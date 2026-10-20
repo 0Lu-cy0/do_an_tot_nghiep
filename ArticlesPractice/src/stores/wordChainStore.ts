@@ -227,8 +227,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     if (existing?.connected) return;
 
     // Ưu tiên VITE_GAME_SERVER_URL nếu được cấu hình; nếu không, kết nối
-    // cùng origin để Vite proxy /socket.io -> http://localhost:3003
-    // (xem vite.config.ts) — tránh hardcode localhost khi deploy.
+    // cùng origin để Vite proxy /socket.io -> http://localhost:3001
+    // (game Word Chain chạy ngay trong server chính, xem vite.config.ts)
+    // — tránh hardcode localhost khi deploy.
     const gameServerUrl = import.meta.env.VITE_GAME_SERVER_URL as string | undefined;
     const socketOptions = {
       transports: ['websocket', 'polling'] as ('websocket' | 'polling')[],

@@ -5,6 +5,8 @@ import cookieParser from 'cookie-parser';
 import path from 'path';
 import fs from 'fs';
 import { execSync } from 'child_process';
+import { createServer } from 'node:http';
+import { attachWordChainGame } from './game/index';
 import practiceRoute from './routes/practice.route';
 import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
@@ -208,13 +210,19 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
     console.warn('[MinIO] Bucket setup warning (server will start anyway):', errorMsg);
   }
 
-  app.listen(PORT, () => {
-    console.log(`\n🚀 Articles Practice Pipeline Server`);
+  // HTTP server dùng chung cho REST API và Socket.IO (Word Chain) —
+  // game realtime không còn chạy tiến trình/cổng riêng (trước là mini-services port 3003).
+  const httpServer = createServer(app);
+  attachWordChainGame(httpServer);
+
+  httpServer.listen(PORT, () => {
+    console.log(`\n🚀 Articles Practice Server (API + Word Chain trên cùng một cổng)`);
     console.log(`   URL:     http://localhost:${PORT}`);
     console.log(`   Health:  http://localhost:${PORT}/health`);
     console.log(`   Upload:  POST http://localhost:${PORT}/api/pipeline/upload`);
     console.log(`   Practice: http://localhost:${PORT}/api/practice`);
     console.log(`   Audio:   http://localhost:${PORT}/api/audio/...`);
+    console.log(`   Game:    Word Chain realtime qua Socket.IO — ws://localhost:${PORT}/socket.io`);
     console.log(`   MinIO:   http://localhost:9001 (admin console)\n`);
   });
 })();

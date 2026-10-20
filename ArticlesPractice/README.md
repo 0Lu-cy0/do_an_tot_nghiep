@@ -72,13 +72,13 @@ Khi một bài được tạo, pipeline ở `server/src/pipeline/` chạy tuần
 - Các chế độ/màn hình: đăng nhập khách, sảnh chờ (lobby), hàng đợi ghép trận (queue), phòng tự tạo (custom room), màn hình chơi, kết quả trận, màn hình đọc từ, hồ sơ cá nhân.
 - Có người chơi máy (bot), ghép trận tự động, gợi ý từ (hint), trò chuyện (chat) trong kênh toàn cục và trong phòng (có kiểm duyệt nội dung chat ở phía server).
 - **Xếp hạng:** điểm RP, hạng (tier), cấp độ, số trận thắng, chuỗi nối từ dài nhất, tổng số từ đã nối; bảng xếp hạng (leaderboard) toàn hệ thống.
-- Kết thúc trận, game-server gửi kết quả về backend chính qua API nội bộ (có khoá bí mật nội bộ và cơ chế thử lại), backend lưu lịch sử trận và cập nhật điểm xếp hạng.
+- Kết thúc trận, module game chạy trong cùng server chính lưu trực tiếp lịch sử trận và cập nhật điểm xếp hạng vào PostgreSQL — không còn tiến trình game riêng hay API nội bộ giữa hai server.
 
 ---
 
 ## 2. Kiến trúc hệ thống
 
-Hệ thống gồm 3 tiến trình chạy độc lập, cộng 2 dịch vụ hạ tầng (cơ sở dữ liệu và lưu trữ file):
+Hệ thống gồm 2 tiến trình — frontend và **server chính** (backend API và game Word Chain chạy chung một tiến trình, một cổng) — cộng 2 dịch vụ hạ tầng (cơ sở dữ liệu và lưu trữ file):
 
 ```text
 ┌─────────────────────────────────────────────────────────────┐
@@ -87,18 +87,19 @@ Hệ thống gồm 3 tiến trình chạy độc lập, cộng 2 dịch vụ h�
 └──────────────┬───────────────────────────┬──────────────────┘
                │ /api  (Vite proxy)        │ /socket.io (Vite proxy, WebSocket)
                ▼                           ▼
-┌──────────────────────────────┐  ┌──────────────────────────────┐
-│ Backend API (Express + TS)   │  │ Game Server (Bun + Socket.IO)│
-│ Cổng 3001                    │  │ Cổng 3003                    │
-│ server/src/                  │  │ mini-services/game-server/   │
-│ - /api/auth                  │  │ - Ghép trận, phòng, bot      │
-│ - /api/practice  (+ pipeline)│  │ - Luật chơi Word Chain       │
-│ - /api/wordchain             │  │ - Chat, gợi ý, đếm giờ lượt  │
-│ - /api/audio/* (proxy MinIO) │  └──────────────┬───────────────┘
-└──────┬───────────────┬───────┘                 │ POST kết quả trận
-       │               │                         │ (API nội bộ, có secret)
-       │               └─────────────────────────┘
-       ▼
+┌─────────────────────────────────────────────────────────────┐
+│ Server chính (Express + Socket.IO, TypeScript)  Cổng 3001   │
+│ server/src/                                                 │
+│ - /api/auth                                                 │
+│ - /api/practice  (+ pipeline)                               │
+│ - /api/wordchain                                            │
+│ - /api/audio/* (proxy MinIO)                                │
+│ - Socket.IO Word Chain (server/src/game/): ghép trận,       │
+│   phòng, bot, luật chơi, chat, gợi ý, đếm giờ lượt;         │
+│   kết quả trận được lưu trực tiếp trong cùng tiến trình     │
+└──────┬───────────────┬──────────────────────────────────────┘
+       │               │
+       ▼               ▼
 ┌──────────────────┐   ┌──────────────────┐   ┌────────────────────────┐
 │ PostgreSQL       │   │ MinIO (S3)       │   │ Dịch vụ ngoài          │
 │ Cổng 5432        │   │ Cổng 9000 / 9001 │   │ - Groq: Whisper (STT)  │
@@ -123,12 +124,12 @@ Hệ thống gồm 3 tiến trình chạy độc lập, cộng 2 dịch vụ h�
 |---|---|
 | Frontend | React 18.3, TypeScript 5.6, Vite 5, React Router 7, Zustand 5, Tailwind CSS 3 + PostCSS/Autoprefixer, socket.io-client 4 |
 | Backend API | Node.js + Express 4, TypeScript 5.7, `pg` (PostgreSQL, SQL thuần — không ORM), JWT (`jsonwebtoken`), Argon2 (`argon2`), `multer` (tải file), `express-rate-limit`, `cookie-parser`, Resend (gửi email) |
-| Game server | Bun, Socket.IO 4, `@paralleldrive/cuid2` |
+| Game Word Chain | Socket.IO 4 tích hợp trong server chính (`server/src/game/`), gắn vào cùng HTTP server với Express và dùng chung cổng 3001; xác thực socket bằng JWT dùng chung với backend |
 | Cơ sở dữ liệu | PostgreSQL (database mặc định `articles_practice`, migration SQL chạy tự động khi backend khởi động) |
 | Lưu trữ file | MinIO (tương thích S3), bucket mặc định `dictation-app` |
 | AI / xử lý media | Groq API — Whisper `whisper-large-v3` (nhận dạng giọng nói), Llama 3.3 `llama-3.3-70b-versatile` (chia câu, dịch EN→VI); FFmpeg / `fluent-ffmpeg` (tách, nén audio); `yt-dlp` (tải video từ URL) |
 | Kiểm thử | Vitest (frontend; có test đơn vị, ví dụ `src/__tests__/unit/textParser.test.ts` và các test phía server trong `server/src/__tests__/`) |
-| Quản lý gói | Frontend có `pnpm-lock.yaml` (khuyến nghị dùng pnpm); backend và game-server cài bằng npm / Bun |
+| Quản lý gói | Frontend có `pnpm-lock.yaml` (khuyến nghị dùng pnpm); backend (đã gồm game Word Chain) cài bằng npm |
 
 > Một số gói ở frontend như `groq-sdk`, `minio`, `fluent-ffmpeg`, `ytdl-core`, `@google/generative-ai` vẫn còn khai báo trong `ArticlesPractice/package.json` dù logic tương ứng chủ yếu nằm ở phía backend. Xem thêm mục [12. Lưu ý và giới hạn đã biết](#12-lưu-ý-và-giới-hạn-đã-biết).
 
@@ -140,7 +141,6 @@ Hệ thống gồm 3 tiến trình chạy độc lập, cộng 2 dịch vụ h�
 |---|---|
 | Node.js | Bản LTS mới (khuyến nghị Node 20 trở lên) — chạy frontend và backend |
 | npm hoặc pnpm | Cài dependencies. Frontend có sẵn `pnpm-lock.yaml` nên pnpm cho kết quả cài đặt khớp lockfile nhất |
-| Bun | Bắt buộc để chạy game-server Word Chain (`mini-services/game-server`) |
 | PostgreSQL | Đang chạy ở `localhost:5432` (hoặc chỉnh trong `.env`), đã tạo database `articles_practice` |
 | MinIO | Đang chạy ở `localhost:9000`, console quản trị ở `localhost:9001`. Có thể chạy bằng Docker (xem mục 5.2) |
 | FFmpeg | Bắt buộc cho pipeline tách/nén audio. Backend tự kiểm tra khi khởi động và chỉ cảnh báo nếu thiếu |
@@ -202,16 +202,10 @@ pnpm install
 # hoặc: npm install
 ```
 
-Backend (tại thư mục `ArticlesPractice/server/`):
+Backend (tại thư mục `ArticlesPractice/server/`, đã gồm cả game Word Chain):
 
 ```bash
 npm install
-```
-
-Game server (tại thư mục `ArticlesPractice/mini-services/game-server/`):
-
-```bash
-bun install
 ```
 
 ---
@@ -236,22 +230,20 @@ Các biến dưới đây lấy từ `server/.env.example` — đây là nguồn
 | `PG_USER` | `postgres` | Người dùng PostgreSQL |
 | `PG_PASSWORD` | `<mat_khau_postgres_cua_ban>` | Mật khẩu PostgreSQL |
 
-Một số biến **tuỳ chọn** khác được code backend/game-server đọc nếu có:
+Một số biến **tuỳ chọn** khác được code backend đọc nếu có:
 
 | Biến | Mặc định trong code | Nơi dùng |
 |---|---|---|
 | `FRONTEND_URL` | `http://localhost:5173` | Backend: cấu hình CORS (cho phép frontend gọi API kèm cookie) |
-| `GAME_SERVER_PORT` | `3003` | Game server: cổng lắng nghe Socket.IO |
-| `BACKEND_INTERNAL_URL` | `http://localhost:3001` | Game server: địa chỉ backend để gửi kết quả trận qua API nội bộ `/api/wordchain/matches/save` (API này yêu cầu khoá bí mật nội bộ khớp giữa hai phía, xem code ở `game-server/src/index.ts` và `server/src/routes/wordchain/matches.route.ts`) |
 | `VITE_API_URL` | _(không bắt buộc)_ | Frontend: khai báo kiểu trong `src/env.d.ts`; khi chạy dev, frontend gọi API qua Vite proxy nên thường không cần đặt biến này |
 
-Frontend khi chạy dev **không gọi thẳng** cổng 3001/3003: `vite.config.ts` đã cấu hình proxy `/api` → `http://localhost:3001` và `/socket.io` → `http://localhost:3003` (kèm WebSocket).
+Frontend khi chạy dev **không gọi thẳng** cổng 3001: `vite.config.ts` đã cấu hình proxy `/api` → `http://localhost:3001` và `/socket.io` → `http://localhost:3001` (kèm WebSocket) — Socket.IO của Word Chain chạy cùng server chính với API nên không còn cổng game riêng.
 
 ---
 
 ## 7. Chạy dự án
 
-Mở **3 cửa sổ terminal** riêng và chạy theo thứ tự: (0) PostgreSQL + MinIO trước, rồi (1) Backend, (2) Frontend, (3) Game server (chỉ cần khi chơi Word Chain).
+Mở **2 cửa sổ terminal** riêng và chạy theo thứ tự: (0) PostgreSQL + MinIO trước, rồi (1) Backend (đã gồm sẵn game Word Chain), (2) Frontend.
 
 ### 7.1. Backend — cổng 3001
 
@@ -261,6 +253,7 @@ npm run dev
 ```
 
 - Địa chỉ: <http://localhost:3001>
+- Socket.IO của Word Chain gắn cùng HTTP server này (mã nguồn ở `server/src/game/`, nạp sẵn danh sách từ vựng từ `server/src/game/data/` khi khởi động) và dùng chung cổng 3001 — không cần chạy tiến trình game riêng.
 - Kiểm tra sống: <http://localhost:3001/health> → trả về `{ "status": "ok", ... }`
 - Khi khởi động, backend kiểm tra `yt-dlp` và `ffmpeg`, chạy migration database và khởi tạo bucket MinIO. Nếu migration/MinIO lỗi, server vẫn khởi động nhưng sẽ in cảnh báo (các tính năng phụ thuộc phần lỗi đó sẽ không hoạt động cho tới khi khắc phục).
 - Build bản production: `npm run build` (biên dịch TypeScript ra `dist/`), chạy: `npm start`.
@@ -275,16 +268,6 @@ pnpm dev
 
 - Địa chỉ: <http://localhost:5173>
 - Build bản production: `npm run build` (chạy `tsc -b && vite build`), xem thử bản build: `npm run preview`.
-
-### 7.3. Game server Word Chain — cổng 3003
-
-```bash
-cd ArticlesPractice/mini-services/game-server
-bun run dev
-# hoặc chạy thường: bun run start
-```
-
-Game server nạp sẵn danh sách từ vựng từ `mini-services/game-server/data/` khi khởi động và lắng nghe Socket.IO ở cổng 3003.
 
 ---
 
@@ -305,7 +288,7 @@ Game server nạp sẵn danh sách từ vựng từ `mini-services/game-server/d
 ArticlesPractice/
 ├── index.html                  # Trang HTML gốc, tiêu đề "Articles Practice — Luyện gõ bài viết tiếng Anh" (lang="vi")
 ├── package.json                # Frontend: React 18 + Vite + TypeScript, script dev/build/preview/test
-├── vite.config.ts              # Vite + plugin React, proxy /api -> 3001, /socket.io -> 3003
+├── vite.config.ts              # Vite + plugin React, proxy /api và /socket.io -> 3001 (cùng server chính)
 ├── tailwind.config.js          # Cấu hình Tailwind CSS (nếu có ở root dự án)
 ├── tsconfig*.json              # Cấu hình TypeScript cho frontend
 ├── public/                     # Tài nguyên tĩnh (favicon.svg, icons.svg,...)
@@ -331,12 +314,12 @@ ArticlesPractice/
 │   ├── types/                  # Kiểu dữ liệu TypeScript dùng chung
 │   ├── utils/                  # Tiện ích, ví dụ textParser.ts (xử lý văn bản luyện gõ)
 │   └── __tests__/              # Test đơn vị của frontend (Vitest)
-├── server/                     # Backend API (Express + TypeScript)
+└── server/                     # Backend API (Express + TypeScript) — đã gồm game Word Chain ở src/game/
 │   ├── package.json            # Script dev (nodemon + ts-node), build (tsc), start (node dist/)
 │   ├── .env.example            # Mẫu biến môi trường — sao chép thành .env khi cài đặt
 │   ├── tsconfig.json
 │   └── src/
-│       ├── index.ts            # Điểm vào: middleware, route, proxy audio, health check, khởi động
+│       ├── index.ts            # Điểm vào: middleware, route, proxy audio, health check, gắn Socket.IO Word Chain, khởi động
 │       ├── routes/             # auth.route.ts, practice.route.ts, wordchain/ (users, matches,
 │       │                       # leaderboard, words, dictionary, rank-system, validation,...)
 │       ├── auth/               # jwt, passwordHasher (Argon2id), cookieConfig, emailService,
@@ -348,19 +331,23 @@ ArticlesPractice/
 │       │                       # audioExtractor.ts (FFmpeg), transcriber.ts (Whisper),
 │       │                       # sentenceSplitter.ts, translator.ts (Llama 3.3), uploader.ts (MinIO)
 │       ├── types/              # Kiểu dữ liệu của pipeline
+│       ├── game/               # Word Chain thời gian thực (Socket.IO) — xem cây riêng bên dưới
 │       └── __tests__/          # Test đơn vị phía server
-└── mini-services/
-    └── game-server/            # Word Chain Game Server (Bun + Socket.IO, cổng 3003)
-        ├── package.json        # Script dev (bun --watch), start (bun)
-        ├── data/               # Dữ liệu từ vựng cho trò chơi (words.txt, words-common.txt,...)
-        └── src/
-            ├── index.ts        # Điểm vào Socket.IO, sự kiện phòng/hàng đợi/chat, lưu kết quả trận
-            ├── game.ts         # Luật chơi, xử lý nộp từ, gợi ý, mất kết nối
-            ├── matchmaking.ts  # Ghép trận, hàng đợi, tạo trận luyện từ vựng với bot
-            ├── room.ts         # Quản lý phòng tự tạo và các trận đang diễn ra
-            ├── bot.ts          # Người chơi máy
-            ├── chat.ts         # Lọc tin nhắn chat, kiểm tra tên hiển thị
-            └── words.ts        # Nạp và tra cứu danh sách từ vựng
+```
+
+Phần game Word Chain nằm trong cây backend ở trên, tại `server/src/game/`:
+
+```text
+server/src/game/                # Word Chain thời gian thực (Socket.IO gắn cùng HTTP server với Express)
+├── index.ts                    # Khởi tạo Socket.IO, sự kiện phòng/hàng đợi/chat, lưu kết quả trận
+├── game.ts                     # Luật chơi, xử lý nộp từ, gợi ý, mất kết nối
+├── matchmaking.ts              # Ghép trận, hàng đợi, tạo trận luyện từ vựng với bot
+├── room.ts                     # Quản lý phòng tự tạo và các trận đang diễn ra
+├── bot.ts                      # Người chơi máy
+├── chat.ts                     # Lọc tin nhắn chat, kiểm tra tên hiển thị
+├── words.ts                    # Nạp và tra cứu danh sách từ vựng
+├── auth.ts                     # Xác thực JWT cho kết nối socket (dùng chung secret với backend)
+└── data/                       # Dữ liệu từ vựng cho trò chơi (words.txt, words-common.txt,...)
 ```
 
 Các tuyến (route) giao diện được khai báo trong `src/App.tsx`:
@@ -416,7 +403,7 @@ Nhóm `/api/auth` có giới hạn tần suất (rate limit) chặt hơn các nh
 | `POST /api/wordchain/users` | Tạo/đăng ký hồ sơ khách cho Word Chain |
 | `GET /api/wordchain/leaderboard` | Bảng xếp hạng (top 20 theo RP), kèm hạng cá nhân khi truyền `?userId=` |
 | `GET /api/wordchain/matches/history` | Lịch sử trận của người dùng |
-| `POST /api/wordchain/matches/save` | **API nội bộ** — chỉ game-server gọi để lưu kết quả trận, bảo vệ bằng khoá bí mật nội bộ (header secret); gọi trùng kết quả trả `409` (idempotent) |
+| `POST /api/wordchain/matches/save` | Đã loại bỏ khi gộp server — module game (`server/src/game/`) lưu kết quả trận trực tiếp trong cùng tiến trình, không còn API nội bộ giữa hai server |
 | `GET /api/wordchain/words/lookup?word=<tu>` | Tra từ điển (ưu tiên dữ liệu đã cache trong DB) |
 
 ### 10.4. Khác
@@ -424,7 +411,7 @@ Nhóm `/api/auth` có giới hạn tần suất (rate limit) chặt hơn các nh
 | Phương thức & đường dẫn | Mô tả |
 |---|---|
 | `GET /health` | Kiểm tra backend còn sống: `{ status: "ok", timestamp }` |
-| Socket.IO (cổng 3003) | Kênh thời gian thực của Word Chain: đăng ký người dùng, vào/rời hàng đợi, tạo/vào/bắt đầu phòng, nộp từ, chat; server phát các sự kiện như `turn:start`, `word:accepted`, `life:lost`, `player:eliminated`, `hint:reveal`, `match:start`, `match:end`, `room:created`, `room:state` |
+| Socket.IO (cùng cổng 3001 với backend, đường dẫn `/socket.io`) | Kênh thời gian thực của Word Chain: đăng ký người dùng, vào/rời hàng đợi, tạo/vào/bắt đầu phòng, nộp từ, chat; server phát các sự kiện như `turn:start`, `word:accepted`, `life:lost`, `player:eliminated`, `hint:reveal`, `match:start`, `match:end`, `room:created`, `room:state` |
 
 ---
 
@@ -445,7 +432,7 @@ npm run test
 - Mã nguồn có thư mục test `server/src/__tests__/` (test cho middleware xác thực, tiện ích auth, từ điển, luật chơi, chống IDOR, hệ thống hạng,…).
 - **Lưu ý:** `server/package.json` hiện **chưa khai báo script `test`**, vì vậy chưa có lệnh test backend chuẩn hoá để ghi vào tài liệu này. Cách kiểm tra backend hiện tại: `npm run build` để kiểm tra biên dịch TypeScript và chạy thử `npm run dev` rồi gọi `GET /health`.
 
-**Game server:** hiện chưa có script test trong `mini-services/game-server/package.json`; kiểm tra thủ công bằng cách chạy server và kết nối từ frontend ở trang `/word-chain`.
+**Game Word Chain:** module game nằm trong cùng mã nguồn backend (`server/src/game/`), hiện chưa có test tự động riêng; kiểm tra thủ công bằng cách chạy backend và frontend rồi kết nối từ trang `/word-chain`.
 
 ---
 

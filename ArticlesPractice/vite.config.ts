@@ -11,7 +11,8 @@ export default defineConfig({
         changeOrigin: true,
       },
       '/socket.io': {
-        target: 'http://localhost:3003',
+        // Word Chain đã gộp vào server chính — Socket.IO chạy cùng cổng 3001 với API.
+        target: 'http://localhost:3001',
         changeOrigin: true,
         ws: true,
       },
