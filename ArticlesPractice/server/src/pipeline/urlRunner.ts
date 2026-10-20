@@ -30,7 +30,7 @@ export async function runUrlPipeline(
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[urlPipeline] ${jobId} — completed`);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown error';
+    const message = err instanceof Error ? err.message : 'Lỗi không xác định';
     console.error(`[urlPipeline] ${jobId} — failed:`, message);
     await updateJobFailed(jobId, message);
   } finally {

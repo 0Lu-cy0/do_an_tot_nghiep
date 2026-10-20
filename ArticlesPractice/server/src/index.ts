@@ -10,6 +10,7 @@ import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
 import { runMigrations } from './db/migrate';
 import { ensureBucket } from './pipeline/uploader';
+import { authenticateProfile, checkOwnership } from './middleware/auth';
 
 // ─── Check external dependencies ────────────────────────────
 function checkDependencies() {
@@ -32,6 +33,15 @@ checkDependencies();
 
 const app = express();
 const PORT = parseInt(process.env.PORT ?? '3001', 10);
+
+// B-14 (phần nhỏ): khi chạy production sau 1 lớp reverse proxy tin cậy,
+// tin X-Forwarded-For của đúng 1 hop để express-rate-limit tính đúng IP
+// người dùng (tránh cả hệ thống dùng chung quota của IP proxy).
+// Chỉ bật ở production — bật bừa ở môi trường không proxy sẽ cho phép
+// client giả mạo X-Forwarded-For để né rate limit.
+if (process.env.NODE_ENV === 'production') {
+  app.set('trust proxy', 1);
+}
 
 // ─── Middleware ─────────────────────────────────────────────
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }));
@@ -64,20 +74,39 @@ app.use('/api/practice', practiceRoute);
 app.use('/api/wordchain', wordchainRouter);
 
 // ─── Audio proxy: stream MinIO files through backend ────────
-// Handles requests like /api/audio/dictation-app/{jobId}/full_audio.wav
+// Handles requests like /api/audio/dictation-app/{articleId}/full_audio.wav
 // This avoids CORS and 403 issues when browser fetches audio directly from MinIO.
 // Supports HTTP Range Requests for instant seeking without re-downloading.
-app.get('/api/audio/*', async (req: express.Request, res: express.Response) => {
+//
+// B-02: trước đây endpoint này KHÔNG xác thực — ai cũng đọc được audio
+// của người khác và ghép path tuỳ ý biến backend thành proxy mở tới MinIO.
+// Nay: bắt buộc authenticateProfile, path phải đúng dạng
+// <MINIO_BUCKET>/<articleId>/<file> với từng đoạn chỉ gồm ký tự an toàn,
+// và articleId phải thuộc profile hiện tại (không phải của mình → 404).
+// Audio được phát qua thẻ <audio>/Audio() cùng origin nên cookie phiên
+// (account hoặc guest JWT) tự đi kèm request của trình duyệt.
+app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: express.Response) => {
   const audioPath = (req.params as Record<string, string>)[0];
   if (!audioPath) {
-    res.status(400).json({ error: 'Audio path required' });
+    res.status(400).json({ error: { code: 'AUDIO_PATH_REQUIRED', message: 'Thiếu đường dẫn âm thanh' } });
     return;
   }
 
-  // Log guest ID if present
-  const guestId = req.headers['x-guest-id'] as string | undefined;
-  if (guestId) {
-    console.log(`[Audio Proxy] Request for ${audioPath} by Guest ID: ${guestId}`);
+  const bucket = process.env.MINIO_BUCKET ?? 'dictation-app';
+  const parts = audioPath.split('/');
+  const isSafePart = (s: string) => /^[A-Za-z0-9._-]+$/.test(s) && s !== '.' && s !== '..';
+  if (parts.length < 3 || parts[0] !== bucket || !parts.every(isSafePart)) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Đường dẫn âm thanh không hợp lệ' } });
+    return;
+  }
+
+  // Map đường dẫn audio → bài viết: object name là {articleId}/<file>,
+  // và articleId chính là id của practice_articles.
+  const articleId = parts[1];
+  const isOwner = await checkOwnership('practice_articles', articleId, req.profileId!);
+  if (!isOwner) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy âm thanh' } });
+    return;
   }
 
   const minioEndpoint = process.env.MINIO_ENDPOINT ?? 'localhost';
@@ -93,7 +122,7 @@ app.get('/api/audio/*', async (req: express.Request, res: express.Response) => {
 
     const upstream = await fetch(minioUrl, { headers: upstreamHeaders });
     if (!upstream.ok && upstream.status !== 206) {
-      res.status(upstream.status).json({ error: `MinIO returned ${upstream.status}` });
+      res.status(upstream.status).json({ error: { code: 'STORAGE_ERROR', message: `Kho lưu trữ tệp trả về lỗi ${upstream.status}` } });
       return;
     }
 
@@ -108,7 +137,9 @@ app.get('/api/audio/*', async (req: express.Request, res: express.Response) => {
       const val = upstream.headers.get(h);
       if (val) res.setHeader(h, val);
     }
-    res.setHeader('Cache-Control', 'public, max-age=86400');
+    // Audio là dữ liệu riêng của từng người dùng — không cho CDN/proxy
+    // trung gian lưu bản sao công khai (B-02).
+    res.setHeader('Cache-Control', 'private, max-age=3600');
 
     // Stream the response body
     if (upstream.body) {
@@ -128,7 +159,7 @@ app.get('/api/audio/*', async (req: express.Request, res: express.Response) => {
     }
   } catch (err) {
     console.error('[Audio Proxy] Error:', (err as Error).message);
-    res.status(502).json({ error: 'Could not fetch audio from storage' });
+    res.status(502).json({ error: { code: 'STORAGE_ERROR', message: 'Không thể tải âm thanh từ kho lưu trữ' } });
   }
 });
 
@@ -139,13 +170,20 @@ app.get('/health', (_req, res) => {
 
 // 404 handler
 app.use((_req, res) => {
-  res.status(404).json({ error: 'Route not found' });
+  res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy đường dẫn API' } });
 });
 
 // Error handler
 app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error('[Server Error]', err);
-  res.status(500).json({ error: err?.message ?? 'Internal server error' });
+  // Giữ lại thông báo thân thiện đã được Việt hoá ở tầng dưới (vd định dạng file
+  // không được hỗ trợ từ multer fileFilter); còn lại không trả err.message thô
+  // ra ngoài để tránh lộ chi tiết nội bộ / tiếng Anh của thư viện.
+  if (typeof err?.message === 'string' && err.message.startsWith('Định dạng file không được hỗ trợ:')) {
+    res.status(500).json({ error: { code: 'UNSUPPORTED_FILE_FORMAT', message: err.message } });
+    return;
+  }
+  res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi máy chủ nội bộ' } });
 });
 
 // ─── Start (async for migrations + MinIO) ───────────────────

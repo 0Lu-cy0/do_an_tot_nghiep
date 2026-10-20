@@ -1,17 +1,46 @@
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
+import { useSettingsStore } from './useSettings';
 
-export function useKeyboardSound(initialEnabled = true) {
-  const [enabled, setEnabled] = useState(initialEnabled);
+/**
+ * Keyboard sound effects.
+ *
+ * FE-10: `enabled` used to be a private useState in this hook while the
+ * Practice page ALSO kept a settings value and pushed it back into the hook
+ * with an effect that ran on every render (the returned object identity
+ * changed each render). The toolbar toggle therefore got overwritten
+ * immediately and never persisted.
+ *
+ * Now the single source of truth is the shared settings store
+ * (useSettings): `enabled` is read from it, `toggle`/`setEnabled` write to
+ * it. The page's sync effect now writes back the very same value, so it is
+ * a harmless no-op, and the toggle persists to localStorage like every
+ * other setting.
+ *
+ * The `initialEnabled` argument is kept for API compatibility with existing
+ * callers; the settings store (initialized from the same localStorage key)
+ * is authoritative.
+ */
+export function useKeyboardSound(_initialEnabled = true) {
+  const enabled = useSettingsStore((s) => s.settings.keyboardSoundEnabled);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+
+  const enabledRef = useRef(enabled);
+  enabledRef.current = enabled;
+
   const audioCtxRef = useRef<AudioContext | null>(null);
   const keyBufferRef = useRef<AudioBuffer | null>(null);
   const beepBufferRef = useRef<AudioBuffer | null>(null);
 
   const getContext = useCallback(() => {
-    if (!audioCtxRef.current) {
+    if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
       audioCtxRef.current = new AudioContext();
+      // Buffers are tied to the old context's sample rate — regenerate.
+      keyBufferRef.current = null;
+      beepBufferRef.current = null;
     }
     if (audioCtxRef.current.state === 'suspended') {
-      audioCtxRef.current.resume();
+      // FE-10: resume() returns a promise — don't leave it unhandled.
+      audioCtxRef.current.resume().catch(() => {});
     }
     return audioCtxRef.current;
   }, []);
@@ -58,7 +87,7 @@ export function useKeyboardSound(initialEnabled = true) {
 
   // Play the keyboard click sound
   const playKeySound = useCallback(() => {
-    if (!enabled) return;
+    if (!enabledRef.current) return;
 
     const ctx = getContext();
     if (!keyBufferRef.current) {
@@ -67,18 +96,18 @@ export function useKeyboardSound(initialEnabled = true) {
 
     const source = ctx.createBufferSource();
     source.buffer = keyBufferRef.current;
-    
+
     const gainNode = ctx.createGain();
     gainNode.gain.value = 0.5;
-    
+
     source.connect(gainNode);
     gainNode.connect(ctx.destination);
     source.start(0);
-  }, [enabled, getContext, generateKeyClickBuffer]);
+  }, [getContext, generateKeyClickBuffer]);
 
   // Play error beep sound
   const playBeep = useCallback(() => {
-    if (!enabled) return;
+    if (!enabledRef.current) return;
 
     const ctx = getContext();
     if (!beepBufferRef.current) {
@@ -87,17 +116,37 @@ export function useKeyboardSound(initialEnabled = true) {
 
     const source = ctx.createBufferSource();
     source.buffer = beepBufferRef.current;
-    
+
     const gainNode = ctx.createGain();
     gainNode.gain.value = 0.3;
-    
+
     source.connect(gainNode);
     gainNode.connect(ctx.destination);
     source.start(0);
-  }, [enabled, getContext, generateBeepBuffer]);
+  }, [getContext, generateBeepBuffer]);
+
+  const setEnabled = useCallback((value: boolean) => {
+    updateSettings({ keyboardSoundEnabled: value });
+  }, [updateSettings]);
 
   const toggle = useCallback(() => {
-    setEnabled(prev => !prev);
+    const current = useSettingsStore.getState().settings.keyboardSoundEnabled;
+    updateSettings({ keyboardSoundEnabled: !current });
+  }, [updateSettings]);
+
+  // FE-10: close the AudioContext on unmount — browsers cap the number of
+  // live contexts (~6), so leaking one per Practice-page visit eventually
+  // breaks sound entirely.
+  useEffect(() => {
+    return () => {
+      const ctx = audioCtxRef.current;
+      audioCtxRef.current = null;
+      keyBufferRef.current = null;
+      beepBufferRef.current = null;
+      if (ctx && ctx.state !== 'closed') {
+        ctx.close().catch(() => {});
+      }
+    };
   }, []);
 
   return {

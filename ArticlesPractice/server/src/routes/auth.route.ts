@@ -17,7 +17,7 @@ import { pool } from '../db';
 import { hashPassword, verifyPassword, dummyHash } from '../auth/passwordHasher';
 import { signToken } from '../auth/jwt';
 import { setAuthCookie, clearAuthCookie } from '../auth/cookieConfig';
-import { generateResetToken, hashToken, isTokenExpired, getTokenExpiry } from '../auth/resetToken';
+import { generateResetToken, hashToken, getTokenExpiry } from '../auth/resetToken';
 import { validateEmail, validatePassword, validateDisplayName } from '../auth/validators';
 import { sendResetPasswordEmail } from '../auth/emailService';
 import { requireAuth } from '../middleware/authMiddleware';
@@ -75,33 +75,59 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       return;
     }
 
-    // Check if email already exists
-    const existing = await pool.query('SELECT id FROM accounts WHERE email = $1', [email.trim()]);
-    if (existing.rows.length > 0) {
-      res.status(409).json({
-        error: { code: 'EMAIL_ALREADY_EXISTS', message: 'Email này đã được đăng ký' },
-      });
-      return;
-    }
-
     // Hash password (SR-01: argon2id, never store plaintext)
     const passwordHash = await hashPassword(password);
 
-    // Create account
-    const accountResult = await pool.query(
-      `INSERT INTO accounts (email, password_hash, display_name)
-       VALUES ($1, $2, $3)
-       RETURNING id, email, display_name, avatar, created_at`,
-      [email.trim(), passwordHash, displayName.trim()]
-    );
-    const account = accountResult.rows[0];
+    // B-09: tạo account + profile trong MỘT transaction trên cùng client.
+    // Trước đây 3 query rời trên pool: lỗi ở bước tạo profile để lại tài
+    // khoản mồ côi (đăng ký lại 409 nhưng login không dùng được practice),
+    // và 2 request đồng thời cùng email có thể trả 500 thay vì 409.
+    const client = await pool.connect();
+    let account: { id: string; email: string; display_name: string };
+    try {
+      await client.query('BEGIN');
 
-    // Create linked profile (account_id set, guest_id NULL, rp=0)
-    await pool.query(
-      `INSERT INTO profiles (id, display_name, avatar, rp, account_id)
-       VALUES (gen_random_uuid()::text, $1, $2, 0, $3)`,
-      [displayName.trim(), '👤', account.id]
-    );
+      // Check if email already exists (trong transaction)
+      const existing = await client.query('SELECT id FROM accounts WHERE email = $1', [email.trim()]);
+      if (existing.rows.length > 0) {
+        await client.query('ROLLBACK');
+        res.status(409).json({
+          error: { code: 'EMAIL_ALREADY_EXISTS', message: 'Email này đã được đăng ký' },
+        });
+        return;
+      }
+
+      // Create account
+      const accountResult = await client.query(
+        `INSERT INTO accounts (email, password_hash, display_name)
+         VALUES ($1, $2, $3)
+         RETURNING id, email, display_name, avatar, created_at`,
+        [email.trim(), passwordHash, displayName.trim()]
+      );
+      account = accountResult.rows[0];
+
+      // Create linked profile (account_id set, guest_id NULL, rp=0)
+      await client.query(
+        `INSERT INTO profiles (id, display_name, avatar, rp, account_id)
+         VALUES (gen_random_uuid()::text, $1, $2, 0, $3)`,
+        [displayName.trim(), '👤', account.id]
+      );
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+      // Hai request đồng thời cùng email: một cái thua ở UNIQUE constraint
+      // của CITEXT — đó là 409, không phải lỗi máy chủ.
+      if ((txErr as { code?: string })?.code === '23505') {
+        res.status(409).json({
+          error: { code: 'EMAIL_ALREADY_EXISTS', message: 'Email này đã được đăng ký' },
+        });
+        return;
+      }
+      throw txErr;
+    } finally {
+      client.release();
+    }
 
     // Sign JWT and set cookie
     const token = signToken({ accountId: account.id, email: account.email });
@@ -287,54 +313,53 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
       return;
     }
 
-    // Hash the incoming token and look it up
+    // B-09: "claim" token bằng MỘT câu UPDATE nguyên tử trong transaction.
+    // Cơ chế SELECT → kiểm tra used_at → UPDATE cũ cho phép 2 request song
+    // song dùng cùng một token đều qua được kiểm tra. Nay điều kiện
+    // used_at IS NULL + chưa hết hạn (AC-07/AC-08) nằm ngay trong WHERE
+    // của UPDATE ... RETURNING: chỉ request đầu tiên lấy được row, các
+    // request sau nhận 0 row → 400. Đổi mật khẩu nằm cùng transaction
+    // với việc claim nên không có trạng thái nửa vời.
     const tokenHash = hashToken(token);
-    const result = await pool.query(
-      `SELECT id, account_id, expires_at, used_at
-       FROM password_reset_tokens
-       WHERE token_hash = $1`,
-      [tokenHash]
-    );
-
-    if (result.rows.length === 0) {
-      res.status(400).json({
-        error: { code: 'INVALID_OR_EXPIRED_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn' },
-      });
-      return;
-    }
-
-    const resetRow = result.rows[0];
-
-    // AC-08: Check if already used
-    if (resetRow.used_at !== null) {
-      res.status(400).json({
-        error: { code: 'INVALID_OR_EXPIRED_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn' },
-      });
-      return;
-    }
-
-    // AC-07: Check expiration
-    if (isTokenExpired(new Date(resetRow.expires_at))) {
-      res.status(400).json({
-        error: { code: 'INVALID_OR_EXPIRED_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn' },
-      });
-      return;
-    }
-
-    // Hash new password and update account
     const newHash = await hashPassword(newPassword);
-    await pool.query(
-      'UPDATE accounts SET password_hash = $1, updated_at = now() WHERE id = $2',
-      [newHash, resetRow.account_id]
-    );
 
-    // Mark token as used
-    await pool.query(
-      'UPDATE password_reset_tokens SET used_at = now() WHERE id = $1',
-      [resetRow.id]
-    );
+    const client = await pool.connect();
+    let accountId: string;
+    try {
+      await client.query('BEGIN');
 
-    console.log(`[Auth] Password reset successful for account ${resetRow.account_id}`);
+      const claim = await client.query(
+        `UPDATE password_reset_tokens
+         SET used_at = now()
+         WHERE token_hash = $1 AND used_at IS NULL AND expires_at > now()
+         RETURNING account_id`,
+        [tokenHash]
+      );
+
+      if (claim.rows.length === 0) {
+        await client.query('ROLLBACK');
+        res.status(400).json({
+          error: { code: 'INVALID_OR_EXPIRED_TOKEN', message: 'Token không hợp lệ hoặc đã hết hạn' },
+        });
+        return;
+      }
+
+      accountId = claim.rows[0].account_id;
+
+      await client.query(
+        'UPDATE accounts SET password_hash = $1, updated_at = now() WHERE id = $2',
+        [newHash, accountId]
+      );
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    console.log(`[Auth] Password reset successful for account ${accountId}`);
 
     res.json({ message: 'Mật khẩu đã được đặt lại thành công' });
   } catch (err) {

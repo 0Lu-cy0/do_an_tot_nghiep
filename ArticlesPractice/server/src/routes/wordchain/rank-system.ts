@@ -106,11 +106,13 @@ export function getRpDelta(placement: number): number {
 
 /**
  * Calculate new RP after a match (floor = 0)
+ * WC-19: rpDelta trả về là thay đổi THỰC TẾ (rpAfter - currentRp) để
+ * rp_before + rp_delta === rp_after luôn đúng khi RP chạm sàn 0.
  */
 export function calculateNewRp(currentRp: number, placement: number): { rpDelta: number; rpAfter: number } {
-  const rpDelta = getRpDelta(placement);
-  const rpAfter = Math.max(0, currentRp + rpDelta);
-  return { rpDelta, rpAfter };
+  const nominalDelta = getRpDelta(placement);
+  const rpAfter = Math.max(0, currentRp + nominalDelta);
+  return { rpDelta: rpAfter - currentRp, rpAfter };
 }
 
 export { TIERS, LEVEL_NAMES, RP_PER_LEVEL, RP_PER_TIER };

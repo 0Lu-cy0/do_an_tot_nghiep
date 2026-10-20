@@ -54,7 +54,11 @@ export function useProgress(articleId: string) {
   }, [articleId]);
 
   // Clear progress
+  // FE-02: must cancel any pending debounced save first — otherwise a save
+  // scheduled before the clear fires afterwards and "resurrects" progress
+  // for an article that was already completed/reset.
   const clearProgress = useCallback(() => {
+    clearTimeout(saveTimerRef.current);
     try {
       const key = `${STORAGE_PREFIX}${articleId}`;
       localStorage.removeItem(key);

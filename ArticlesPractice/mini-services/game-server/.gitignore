@@ -1,0 +1,6 @@
+# Environment variables — không commit file chứa secret thật
+.env
+.env.*
+!.env.example
+
+node_modules/

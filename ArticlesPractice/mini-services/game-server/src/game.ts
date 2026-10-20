@@ -34,7 +34,9 @@ export interface GameState {
   players: Player[];
   wordChain: string[];
   usedWords: Set<string>;
-  currentTurnIndex: number;
+  currentTurnIndex: number; // legacy: chỉ còn để đồng bộ hiển thị, KHÔNG dùng tính lượt
+  currentPlayerId: string | null; // WC-09: lượt được tính theo định danh người chơi, không theo chỉ số mảng active
+  currentTurnId: number;    // WC-13: tăng mỗi lượt, timer cũ tự vô hiệu khi turnId lệch
   turnDeadline: number;     // timestamp
   turnTimer: ReturnType<typeof setTimeout> | null;
   botTimer: ReturnType<typeof setTimeout> | null;
@@ -52,6 +54,7 @@ const SOLO_TURN_TIME = 10_000;    // 10s for Solo/Custom
 const VOCAB_TURN_TIME = 15_000;   // 15s for Vocab Practice
 const MAX_PLAYERS = 5;
 const MAX_WORD_CHAIN_LENGTH = 500;
+const TURN_GRACE_MS = 250; // WC-13: ân hạn trễ mạng khi kiểm tra deadline lúc nộp từ
 
 // Starting words for new games
 const STARTING_WORDS = [
@@ -91,6 +94,8 @@ export function createGame(mode: GameMode, roomCode?: string): GameState {
     wordChain: [],
     usedWords: new Set(),
     currentTurnIndex: 0,
+    currentPlayerId: null,
+    currentTurnId: 0,
     turnDeadline: 0,
     turnTimer: null,
     botTimer: null,
@@ -158,11 +163,26 @@ function getActivePlayers(game: GameState): Player[] {
 
 /**
  * Get the current turn's player
+ * WC-09: lượt neo theo currentPlayerId trên thứ tự ghế cố định (game.players).
+ * Nếu người giữ lượt đã bị loại/không còn, suy ra người còn sống ngay sau ghế của họ.
  */
-function getCurrentPlayer(game: GameState): Player | null {
-  const active = getActivePlayers(game);
-  if (active.length === 0) return null;
-  return active[game.currentTurnIndex % active.length];
+export function getCurrentPlayer(game: GameState): Player | null {
+  if (game.players.length === 0) return null;
+
+  if (game.currentPlayerId) {
+    const current = game.players.find(p => p.id === game.currentPlayerId);
+    if (current && !current.eliminated) return current;
+
+    // Người giữ lượt đã rời cuộc chơi — lấy người còn sống ngay sau ghế cũ
+    const seat = game.players.findIndex(p => p.id === game.currentPlayerId);
+    for (let step = 1; step <= game.players.length; step++) {
+      const candidate = game.players[(seat + step) % game.players.length];
+      if (!candidate.eliminated) return candidate;
+    }
+    return null;
+  }
+
+  return getActivePlayers(game)[0] ?? null;
 }
 
 /**
@@ -171,6 +191,8 @@ function getCurrentPlayer(game: GameState): Player | null {
 export function startGame(game: GameState, callbacks: GameCallbacks): void {
   game.started = true;
   game.startedAt = new Date();
+  // WC-11: hạng loại tính theo SỐ NGƯỜI THẬT của trận, không hardcode MAX_PLAYERS
+  game.eliminationOrder = game.players.length;
 
   // Pick a random starting word
   const startWord = STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
@@ -205,15 +227,22 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
     return;
   }
 
+  // WC-09: chốt người giữ lượt theo id; WC-13: cấp turnId mới cho lượt này
+  game.currentPlayerId = player.id;
+  game.currentTurnIndex = game.players.findIndex(p => p.id === player.id);
+  game.currentTurnId++;
+  const turnId = game.currentTurnId;
+
   const turnTime = getTurnTime(game.mode);
   game.turnDeadline = Date.now() + turnTime;
 
   // Notify turn start
   callbacks.onTurnStart(game, player.id, game.turnDeadline);
 
-  // Set timer for turn timeout
+  // Set timer for turn timeout — WC-13: closure mang turnId, timer của lượt cũ tự vô hiệu
   if (game.turnTimer) clearTimeout(game.turnTimer);
   game.turnTimer = setTimeout(() => {
+    if (game.ended || game.currentTurnId !== turnId || game.currentPlayerId !== player.id) return;
     handleTimeout(game, player, callbacks);
   }, turnTime);
 
@@ -222,6 +251,7 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
     if (game.botTimer) clearTimeout(game.botTimer);
     const delay = getBotDelay();
     game.botTimer = setTimeout(() => {
+      if (game.ended || game.currentTurnId !== turnId) return;
       handleBotTurn(game, player, callbacks);
     }, delay);
   }
@@ -236,6 +266,12 @@ export function submitWord(game: GameState, playerId: string, word: string, call
   const player = getCurrentPlayer(game);
   if (!player || player.id !== playerId) {
     return { valid: false, error: 'Không phải lượt của bạn' };
+  }
+
+  // WC-13: quá deadline (+250ms ân hạn trễ mạng) thì từ bị bỏ qua, KHÔNG trừ mạng —
+  // việc trừ mạng khi hết giờ thuộc về turn timer của đúng lượt đó.
+  if (game.turnDeadline > 0 && Date.now() > game.turnDeadline + TURN_GRACE_MS) {
+    return { valid: false, error: 'Đã hết thời gian của lượt này' };
   }
 
   // Sanitize input (SR-04)
@@ -293,6 +329,12 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
   const player = game.players.find(p => p.id === playerId);
   if (!player || player.eliminated) return { success: false, error: 'Người chơi không hợp lệ' };
 
+  // WC-12: chỉ người đang giữ lượt mới được xin gợi ý (như submitWord)
+  const current = getCurrentPlayer(game);
+  if (!current || current.id !== playerId) {
+    return { success: false, error: 'Chỉ được xin gợi ý trong lượt của bạn' };
+  }
+
   if (player.hintsUsed >= MAX_HINTS_PER_GAME) {
     return { success: false, error: `Đã dùng hết ${MAX_HINTS_PER_GAME} lần gợi ý` };
   }
@@ -308,9 +350,11 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
     return { success: false, error: 'Không đủ từ để gợi ý' };
   }
 
-  // Pick 2 random words
-  const shuffled = candidates.sort(() => Math.random() - 0.5);
-  const hints: [string, string] = [shuffled[0], shuffled[1]];
+  // WC-16: lấy 2 từ ngẫu nhiên bằng chỉ số — không sort() toàn bộ danh sách ứng viên
+  const firstIdx = Math.floor(Math.random() * candidates.length);
+  let secondIdx = Math.floor(Math.random() * (candidates.length - 1));
+  if (secondIdx >= firstIdx) secondIdx++;
+  const hints: [string, string] = [candidates[firstIdx], candidates[secondIdx]];
 
   player.hintsUsed++;
 
@@ -393,7 +437,16 @@ function advanceTurn(game: GameState, callbacks: GameCallbacks): void {
     return;
   }
 
-  game.currentTurnIndex = (game.currentTurnIndex + 1) % active.length;
+  // WC-09: đi vòng theo THỨ TỰ GHẾ cố định từ người giữ lượt hiện tại,
+  // bỏ qua người đã bị loại — không còn nhảy lượt khi mảng active co lại.
+  const seat = game.players.findIndex(p => p.id === game.currentPlayerId);
+  for (let step = 1; step <= game.players.length; step++) {
+    const next = game.players[(seat + step) % game.players.length];
+    if (!next.eliminated) {
+      game.currentPlayerId = next.id;
+      break;
+    }
+  }
   startNextTurn(game, callbacks);
 }
 
@@ -404,14 +457,15 @@ function endGame(game: GameState, callbacks: GameCallbacks): void {
   if (game.turnTimer) clearTimeout(game.turnTimer);
   if (game.botTimer) clearTimeout(game.botTimer);
 
-  // Assign placement 1 to the last player standing
+  // WC-11: người còn sống chiếm các hạng đầu — xếp theo thành tích
+  // (mạng còn lại → số từ đã nối → chuỗi dài nhất), không theo thứ tự vào trận.
   const active = getActivePlayers(game);
-  let nextPlacement = game.eliminationOrder;
-  // Active players get top placements
-  for (const player of active) {
-    player.placement = nextPlacement;
-    nextPlacement--;
-  }
+  const ranked = [...active].sort((a, b) =>
+    b.lives - a.lives || b.wordsCount - a.wordsCount || b.bestStreak - a.bestStreak
+  );
+  ranked.forEach((player, i) => {
+    player.placement = i + 1;
+  });
 
   // Sort by placement ascending
   const sorted = [...game.players].sort((a, b) => a.placement - b.placement);
@@ -437,6 +491,9 @@ export function handleDisconnect(game: GameState, playerId: string, callbacks: G
     const player = game.players.find(p => p.id === playerId);
     if (!player || player.eliminated || game.ended) return;
 
+    // WC-10: xác định người giữ lượt TRƯỚC khi đổi cờ eliminated
+    const wasCurrentPlayer = game.currentPlayerId === playerId;
+
     // Force eliminate after 15s
     player.lives = 0;
     player.eliminated = true;
@@ -448,8 +505,16 @@ export function handleDisconnect(game: GameState, playerId: string, callbacks: G
     const active = getActivePlayers(game);
     if (active.length <= 1) {
       endGame(game, callbacks);
-    } else if (getCurrentPlayer(game)?.id === playerId) {
+      return;
+    }
+
+    if (wasCurrentPlayer) {
+      // Người bị loại đang giữ lượt: huỷ timer của lượt cũ rồi chuyển lượt
+      // (advanceTurn tự cấp turnId mới + timer mới trong startNextTurn).
+      if (game.turnTimer) { clearTimeout(game.turnTimer); game.turnTimer = null; }
+      if (game.botTimer) { clearTimeout(game.botTimer); game.botTimer = null; }
       advanceTurn(game, callbacks);
     }
+    // Không giữ lượt: giữ nguyên người giữ lượt và deadline/timer hiện tại.
   }, 15_000);
 }

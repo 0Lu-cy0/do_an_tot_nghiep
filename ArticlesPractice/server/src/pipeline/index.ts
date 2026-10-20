@@ -62,7 +62,7 @@ async function _runPipeline(
       console.log('[Step 1] Done →', fullAudioPath);
     } catch (err: any) {
       console.error('[Step 1] Audio extraction FAILED:', err);
-      throw new Error(`Audio extraction failed: ${err.message || err}`);
+      throw new Error('Không trích xuất được âm thanh từ file');
     }
 
     // ───────────────────────────────────────────────
@@ -76,7 +76,7 @@ async function _runPipeline(
       console.log(`[Step 1.5] Done → ${compressedAudioPath} (${(compressedSize / (1024 * 1024)).toFixed(1)} MB)`);
     } catch (err: any) {
       console.error('[Step 1.5] Audio compression FAILED:', err);
-      throw new Error(`Audio compression failed: ${err.message || err}`);
+      throw new Error('Nén âm thanh thất bại');
     }
 
     // ───────────────────────────────────────────────
@@ -91,7 +91,7 @@ async function _runPipeline(
       console.log('[Step 2] Done →', audioUrl);
     } catch (err: any) {
       console.error('[Step 2] Full audio upload FAILED:', err);
-      throw new Error(`Full audio upload failed: ${err.message || err}`);
+      throw new Error('Tải âm thanh lên kho lưu trữ thất bại');
     }
 
     // ───────────────────────────────────────────────
@@ -107,7 +107,7 @@ async function _runPipeline(
       console.log(`[Step 3] Done → ${words.length} words with timestamps`);
     } catch (err: any) {
       console.error('[Step 3] Transcription FAILED:', err);
-      throw new Error(`Transcription failed: ${err.message || err}`);
+      throw new Error('Chuyển âm thanh thành văn bản thất bại');
     }
 
     // ───────────────────────────────────────────────
@@ -120,7 +120,7 @@ async function _runPipeline(
       console.log(`[Step 3.5] Done → ${sentences.length} sentences`);
     } catch (err: any) {
       console.error('[Step 3.5] Sentence splitting FAILED:', err);
-      throw new Error(`Sentence splitting failed: ${err.message || err}`);
+      throw new Error('Tách câu thất bại');
     }
 
     // ───────────────────────────────────────────────
@@ -133,7 +133,7 @@ async function _runPipeline(
       console.log(`[Step 3.6] Done → ${rawSegments.length} segments with timestamps`);
     } catch (err: any) {
       console.error('[Step 3.6] Timestamp mapping FAILED:', err);
-      throw new Error(`Timestamp mapping failed: ${err.message || err}`);
+      throw new Error('Gán mốc thời gian cho câu thất bại');
     }
 
     // ───────────────────────────────────────────────
@@ -147,7 +147,7 @@ async function _runPipeline(
       console.log('[Step 4] Done');
     } catch (err: any) {
       console.error('[Step 4] Translation FAILED:', err);
-      throw new Error(`Translation failed: ${err.message || err}`);
+      throw new Error('Dịch bài viết thất bại');
     }
 
     // Build segments directly without cutting audio clips

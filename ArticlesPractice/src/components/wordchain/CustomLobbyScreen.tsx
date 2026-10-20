@@ -48,7 +48,7 @@ export default function CustomLobbyScreen() {
                 <span className="text-sm text-gray-300 flex-1">{p.displayName}</span>
                 {i === 0 && (
                   <span className="text-[10px] px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded-full">
-                    Host
+                    Chủ phòng
                   </span>
                 )}
               </div>
@@ -72,7 +72,7 @@ export default function CustomLobbyScreen() {
             🚀 Bắt đầu ván đấu
           </button>
         ) : (
-          <p className="text-sm text-gray-500">Chờ host bắt đầu ván...</p>
+          <p className="text-sm text-gray-500">Chờ chủ phòng bắt đầu ván...</p>
         )}
 
         <p className="text-xs text-gray-600">

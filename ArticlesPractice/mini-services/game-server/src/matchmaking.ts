@@ -65,11 +65,16 @@ export function leaveQueueBySocket(socketId: string): void {
   }
 }
 
+/** WC-02: callbacks phải là FACTORY tạo theo từng trận (theo matchId),
+ *  không phải một object dùng chung — bản cũ truyền callbacks rỗng khiến
+ *  Solo Rank không emit sự kiện nào và không lưu được kết quả. */
+export type CallbacksFactory = (game: GameState) => GameCallbacks;
+
 /**
  * Try to create a match from the queue
  * Called periodically or when queue reaches MATCH_SIZE
  */
-export function tryCreateMatch(callbacks: GameCallbacks, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {
+export function tryCreateMatch(makeCallbacks: CallbacksFactory, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {
   if (soloRankQueue.length === 0) return;
 
   const now = Date.now();
@@ -99,23 +104,29 @@ export function tryCreateMatch(callbacks: GameCallbacks, onMatchCreated: (game: 
     // Register game
     registerGame(game);
 
+    // Tạo callbacks riêng cho trận này TRƯỚC khi start
+    const callbacks = makeCallbacks(game);
+
+    // Gắn socket + phát match:start TRƯỚC startGame để turn:start đầu tiên
+    // (phát ngay trong startGame) tới được phòng đã có người nghe.
+    onMatchCreated(game, socketIds);
+
     // Start game
     startGame(game, callbacks);
-
-    // Notify
-    onMatchCreated(game, socketIds);
   }
 }
 
 /**
  * Create a Vocab Practice game (single player + 4 bots)
+ * WC-03: chỉ TẠO và đăng ký game, KHÔNG startGame — caller gắn socket vào
+ * phòng sự kiện của trận, tạo callbacks qua registry rồi mới startGame,
+ * để mọi sự kiện cả trận đi về đúng một phòng duy nhất.
  */
 export function createVocabPractice(
   userId: string,
   displayName: string,
   avatar: string,
-  socketId: string,
-  callbacks: GameCallbacks
+  socketId: string
 ): GameState {
   const game = createGame('vocab_practice');
 
@@ -126,7 +137,6 @@ export function createVocabPractice(
   fillWithBots(game, bots);
 
   registerGame(game);
-  startGame(game, callbacks);
 
   return game;
 }
@@ -134,10 +144,10 @@ export function createVocabPractice(
 /**
  * Start periodic queue checking
  */
-export function startQueueChecker(callbacks: GameCallbacks, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {
+export function startQueueChecker(makeCallbacks: CallbacksFactory, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {
   if (queueCheckInterval) return;
   queueCheckInterval = setInterval(() => {
-    tryCreateMatch(callbacks, onMatchCreated);
+    tryCreateMatch(makeCallbacks, onMatchCreated);
   }, 2000); // check every 2s
 }
 

@@ -42,8 +42,14 @@ async function transcribeSingle(audioPath: string): Promise<TranscribeResult> {
     const text = response.text || '';
     const words = (response as any).words as WhisperWord[] | undefined;
 
+    // B-07: KHÔNG throw khi không có words. Một chunk toàn im lặng/nhạc nền
+    // trả words rỗng là chuyện bình thường — việc throw ở đây từng làm hỏng
+    // cả job dài. Trả kết quả rỗng để transcribe() bỏ qua chunk đó; chỉ khi
+    // file/chunk duy nhất (đường transcribe trực tiếp) cũng rỗng thì
+    // transcribe() mới báo lỗi ở tầng trên.
     if (!words || words.length === 0) {
-      throw new Error('[Transcriber] Groq Whisper không trả về words nào.');
+      console.warn('[Transcriber] Groq Whisper không trả về words nào (đoạn im lặng?). Trả kết quả rỗng.');
+      return { text, words: [] };
     }
 
     return {
@@ -78,6 +84,10 @@ export async function transcribe(audioPath: string): Promise<TranscribeResult> {
     // File is small enough — send directly
     console.log(`[Transcriber] Đang transcribe trực tiếp: ${audioPath}`);
     const result = await transcribeSingle(audioPath);
+    if (result.words.length === 0) {
+      // File duy nhất không có lời nói nào — đây mới là lỗi thật.
+      throw new Error('[Transcriber] Không nhận dạng được lời nói nào trong file âm thanh.');
+    }
     console.log(`[Transcriber] OK — ${result.words.length} words.`);
     return result;
   }
@@ -95,33 +105,47 @@ export async function transcribe(audioPath: string): Promise<TranscribeResult> {
 
     const allWords: WhisperWord[] = [];
     let fullText = '';
-    let timeOffset = 0;
+
+    // B-07: các chunk được cắt đều 600 giây (splitAudio với chunkDuration=600)
+    // nên mốc bắt đầu DANH ĐỊNH của chunk i là i * 600. Cách cộng dồn cũ
+    // (offset += end của từ cuối chunk trước) bị lệch dần khi cuối chunk có
+    // khoảng lặng — từ cuối kết thúc ở giây 540 thì mọi chunk sau lùi 60 giây.
+    const CHUNK_SECONDS = 600;
+    let lastWordEnd = 0;
 
     for (let i = 0; i < chunkPaths.length; i++) {
       const chunkPath = chunkPaths[i];
+      const timeOffset = i * CHUNK_SECONDS;
       console.log(`[Transcriber] Transcribing chunk ${i + 1}/${chunkPaths.length}...`);
 
       const chunkResult = await transcribeSingle(chunkPath);
 
-      // Append text
-      if (fullText) fullText += ' ';
-      fullText += chunkResult.text;
-
-      // Adjust timestamps: add the cumulative time offset
-      for (const w of chunkResult.words) {
-        allWords.push({
-          ...w,
-          start: w.start + timeOffset,
-          end: w.end + timeOffset,
-        });
+      // Chunk rỗng (im lặng/nhạc nền): bỏ qua, không làm fail cả job (B-07).
+      if (chunkResult.words.length === 0) {
+        console.warn(`[Transcriber] Chunk ${i + 1} không có lời nói — bỏ qua.`);
+        continue;
       }
 
-      // Calculate offset for next chunk based on the last word's end time
-      if (chunkResult.words.length > 0) {
-        timeOffset += chunkResult.words[chunkResult.words.length - 1].end;
+      // Append text
+      if (chunkResult.text) {
+        if (fullText) fullText += ' ';
+        fullText += chunkResult.text;
+      }
+
+      // Adjust timestamps by the chunk's nominal start offset, keeping the
+      // sequence monotonic even if Whisper returns slightly out-of-range times.
+      for (const w of chunkResult.words) {
+        const start = Math.max(w.start + timeOffset, lastWordEnd);
+        const end = Math.max(w.end + timeOffset, start);
+        lastWordEnd = end;
+        allWords.push({ ...w, start, end });
       }
 
       console.log(`[Transcriber] Chunk ${i + 1} done — ${chunkResult.words.length} words (offset: ${timeOffset.toFixed(2)}s)`);
+    }
+
+    if (allWords.length === 0) {
+      throw new Error('[Transcriber] Không nhận dạng được lời nói nào trong file âm thanh.');
     }
 
     console.log(`[Transcriber] OK — tổng ${allWords.length} words từ ${chunkPaths.length} chunks.`);

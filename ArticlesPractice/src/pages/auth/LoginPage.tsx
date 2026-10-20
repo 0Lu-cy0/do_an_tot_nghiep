@@ -64,7 +64,7 @@ export default function LoginPage() {
               required
               autoComplete="email"
               className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
-              placeholder="you@example.com"
+              placeholder="ban@vidu.com"
             />
           </div>
 

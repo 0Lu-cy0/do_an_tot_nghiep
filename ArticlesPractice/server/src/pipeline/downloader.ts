@@ -1,9 +1,15 @@
-import { exec } from 'child_process';
+import { execFile } from 'child_process';
 import { promisify } from 'util';
+import dns from 'dns/promises';
+import net from 'net';
 import path from 'path';
 import fs from 'fs';
 
-const execAsync = promisify(exec);
+const execFileAsync = promisify(execFile);
+
+/** yt-dlp --dump-json thường vượt 1MB (mặc định của exec) — nới lên 32MB (B-10). */
+const MAX_BUFFER = 32 * 1024 * 1024;
+const MAX_URL_LENGTH = 2048;
 
 export interface UrlMetadata {
   title: string;
@@ -13,45 +19,106 @@ export interface UrlMetadata {
   webpage_url: string;
 }
 
-/**
- * Detect which browsers are likely available on this system.
- * Returns the first browser name that yt-dlp can use for cookies.
- */
-function detectBrowser(): string {
-  // On Windows, Chrome and Edge are most common
-  return 'chrome';
+// ─── SSRF guard (B-01) ──────────────────────────────────────
+// URL do user nhập được đưa cho yt-dlp chạy trên server. Ngoài việc không
+// nối chuỗi vào shell (dùng execFile + mảng args), phải chặn URL trỏ vào
+// mạng nội bộ: chỉ cho http/https công khai, từ chối hostname phân giải
+// tới IP private/loopback/link-local.
+// Lưu ý giới hạn: vẫn tồn tại rủi ro DNS-rebinding hẹp (hostname phân giải
+// lại giữa lúc kiểm tra và lúc yt-dlp kết nối). Muốn đóng hẳn cần egress
+// proxy/pin IP — ghi nhận là việc cứng hoá tiếp theo, không thuộc đợt này.
+
+function isPrivateOrReservedIp(ip: string): boolean {
+  const version = net.isIP(ip);
+  if (version === 4) {
+    const parts = ip.split('.').map(Number);
+    const [a, b] = parts;
+    return (
+      a === 0 ||                                    // 0.0.0.0/8 "this host"
+      a === 10 ||                                   // 10.0.0.0/8 private
+      a === 127 ||                                  // loopback
+      (a === 172 && b >= 16 && b <= 31) ||          // 172.16.0.0/12 private
+      (a === 192 && b === 168) ||                   // 192.168.0.0/16 private
+      (a === 169 && b === 254) ||                   // link-local (cloud metadata)
+      (a === 100 && b >= 64 && b <= 127) ||         // CGNAT 100.64.0.0/10
+      a >= 224                                      // multicast + reserved
+    );
+  }
+  if (version === 6) {
+    const lower = ip.toLowerCase();
+    if (lower === '::1' || lower === '::') return true;
+    if (lower.startsWith('::ffff:')) {
+      // IPv4-mapped — kiểm tra phần IPv4 phía sau
+      return isPrivateOrReservedIp(lower.slice('::ffff:'.length));
+    }
+    // fc00::/7 unique-local (fc.. / fd..), fe80::/10 link-local
+    return /^f[cd]/.test(lower) || /^fe[89ab]/.test(lower);
+  }
+  return true; // Không parse được → từ chối cho an toàn
+}
+
+export async function assertPublicHttpUrl(raw: string): Promise<URL> {
+  if (!raw || raw.length > MAX_URL_LENGTH) {
+    throw new Error('URL không hợp lệ hoặc quá dài');
+  }
+  let u: URL;
+  try {
+    u = new URL(raw);
+  } catch {
+    throw new Error('Định dạng URL không hợp lệ');
+  }
+  if (u.protocol !== 'http:' && u.protocol !== 'https:') {
+    throw new Error('Chỉ hỗ trợ URL http/https');
+  }
+  if (u.username || u.password) {
+    throw new Error('URL không được chứa thông tin đăng nhập');
+  }
+
+  const host = u.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.localhost') || host.endsWith('.local') || host.endsWith('.internal')) {
+    throw new Error('URL trỏ tới địa chỉ nội bộ, bị từ chối');
+  }
+
+  let addresses: string[];
+  if (net.isIP(host)) {
+    addresses = [host];
+  } else {
+    const records = await dns.lookup(host, { all: true });
+    addresses = records.map((r) => r.address);
+    if (addresses.length === 0) {
+      throw new Error('Không phân giải được tên miền của URL');
+    }
+  }
+  if (addresses.some(isPrivateOrReservedIp)) {
+    throw new Error('URL trỏ tới địa chỉ nội bộ, bị từ chối');
+  }
+  return u;
 }
 
 /**
  * Fetch metadata only — no download.
  * Throws if URL is unsupported or unreachable.
  */
-export async function fetchUrlMetadata(url: string): Promise<UrlMetadata> {
-  const baseCmd = `yt-dlp --dump-json --no-playlist "${url}"`;
+export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
+  const u = await assertPublicHttpUrl(rawUrl);
 
-  let stdout: string;
-  try {
-    // First try without cookies
-    const result = await execAsync(baseCmd, { timeout: 30000 });
-    stdout = result.stdout;
-  } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.warn('[Downloader] Metadata fetch failed, retrying with browser cookies:', errMsg);
-
-    // Retry with browser cookies
-    const browser = detectBrowser();
-    const cookieCmd = `yt-dlp --dump-json --no-playlist --cookies-from-browser ${browser} "${url}"`;
-    const result = await execAsync(cookieCmd, { timeout: 30000 });
-    stdout = result.stdout;
-  }
+  // execFile + mảng args: URL là MỘT argv riêng, shell không hề tham gia —
+  // hết hẳn command injection qua dấu ngoặc kép/$()/backtick trong URL (B-01).
+  // Không còn --cookies-from-browser: trên server không có trình duyệt/
+  // cookie của người dùng, nhánh retry cũ gần như luôn lỗi và che lỗi gốc.
+  const { stdout } = await execFileAsync(
+    'yt-dlp',
+    ['--dump-json', '--no-playlist', '--', u.toString()],
+    { timeout: 30000, maxBuffer: MAX_BUFFER }
+  );
 
   const info = JSON.parse(stdout);
   return {
-    title: info.title || 'Untitled',
+    title: info.title || 'Bài chưa có tiêu đề',
     duration: info.duration || 0,
     thumbnail: info.thumbnail || null,
     uploader: info.uploader || null,
-    webpage_url: info.webpage_url || url,
+    webpage_url: info.webpage_url || u.toString(),
   };
 }
 
@@ -59,59 +126,42 @@ export async function fetchUrlMetadata(url: string): Promise<UrlMetadata> {
  * Download media to tempDir.
  * Returns absolute path to downloaded file.
  * Downloads best audio quality available.
- *
- * Strategy:
- * 1. Try without cookies first
- * 2. If fails (403), retry with --cookies-from-browser
- * 3. Use YouTube-specific extractor args for stability
  */
-export async function downloadUrl(url: string, tempDir: string): Promise<string> {
+export async function downloadUrl(rawUrl: string, tempDir: string): Promise<string> {
+  const u = await assertPublicHttpUrl(rawUrl);
   fs.mkdirSync(tempDir, { recursive: true });
 
   const outputTemplate = path.join(tempDir, 'source.%(ext)s');
 
-  // Build base args (shared between attempts)
-  const baseArgs = [
+  await execFileAsync(
     'yt-dlp',
-    '--no-playlist',
-    '-f', '"bestaudio/best"',
-    '-o', `"${outputTemplate}"`,
-    '--no-progress',
-    // YouTube-specific: use web client which is more stable
-    '--extractor-args', '"youtube:player_client=web"',
-  ];
+    [
+      '--no-playlist',
+      '-f', 'bestaudio/best',
+      '-o', outputTemplate,
+      '--no-progress',
+      // YouTube-specific: use web client which is more stable
+      '--extractor-args', 'youtube:player_client=web',
+      '--',
+      u.toString(),
+    ],
+    { timeout: 10 * 60 * 1000, maxBuffer: MAX_BUFFER }
+  );
 
-  // Attempt 1: without cookies
-  const cmd1 = [...baseArgs, `"${url}"`].join(' ');
+  // Chọn file kết quả: bỏ file tạm (.part/.ytdl/.temp), ưu tiên file lớn nhất
+  // (trước đây lấy files[0] theo thứ tự thư mục — không xác định, B-10).
+  const candidates = fs.readdirSync(tempDir)
+    .filter((f) => f.startsWith('source.') && !/\.(part|ytdl|temp)$/i.test(f))
+    .map((f) => {
+      const full = path.join(tempDir, f);
+      return { full, size: fs.statSync(full).size };
+    })
+    .filter((c) => c.size > 0)
+    .sort((a, b) => b.size - a.size);
 
-  try {
-    console.log('[Downloader] Attempt 1: downloading without cookies...');
-    await execAsync(cmd1, { timeout: 10 * 60 * 1000 });
-  } catch (err: unknown) {
-    const errMsg = err instanceof Error ? err.message : String(err);
-    console.warn('[Downloader] Attempt 1 failed:', errMsg);
+  if (candidates.length === 0) throw new Error('Tải xuống thất bại: không tìm thấy file kết quả');
 
-    // Clean up any partial downloads before retry
-    const partialFiles = fs.existsSync(tempDir)
-      ? fs.readdirSync(tempDir).filter(f => f.startsWith('source.'))
-      : [];
-    for (const f of partialFiles) {
-      try { fs.unlinkSync(path.join(tempDir, f)); } catch { /* ignore */ }
-    }
-
-    // Attempt 2: with browser cookies
-    const browser = detectBrowser();
-    console.log(`[Downloader] Attempt 2: retrying with --cookies-from-browser ${browser}...`);
-    const cmd2 = [...baseArgs, '--cookies-from-browser', browser, `"${url}"`].join(' ');
-
-    await execAsync(cmd2, { timeout: 10 * 60 * 1000 });
-  }
-
-  // Find the downloaded file (extension varies)
-  const files = fs.readdirSync(tempDir).filter(f => f.startsWith('source.'));
-  if (files.length === 0) throw new Error('Download failed: no output file found');
-
-  const downloadedPath = path.join(tempDir, files[0]);
+  const downloadedPath = candidates[0].full;
   console.log(`[Downloader] Downloaded: ${downloadedPath}`);
   return downloadedPath;
 }

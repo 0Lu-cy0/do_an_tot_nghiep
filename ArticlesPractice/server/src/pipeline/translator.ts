@@ -1,11 +1,23 @@
 import Groq from 'groq-sdk';
 import 'dotenv/config';
 
-const groq = new Groq({
-  apiKey: process.env.GROQ_API_KEY,
-  timeout: 2 * 60 * 1000, // 2 minutes timeout for translations
-  maxRetries: 3,           // Auto retry on connection failure
-});
+// B-19 (worker-07): khởi tạo Groq LAZY như transcriber.ts/sentenceSplitter.ts.
+// Trước đây client được tạo ở cấp module — groq-sdk ném lỗi ngay khi thiếu
+// GROQ_API_KEY lúc import, làm sập toàn bộ server (kể cả auth) dù các API
+// không cần AI. Nay chỉ tạo khi thật sự dịch và báo lỗi rõ ràng tại đó.
+let _groq: Groq | null = null;
+
+function getGroq(): Groq {
+  if (_groq) return _groq;
+  const apiKey = process.env.GROQ_API_KEY;
+  if (!apiKey) throw new Error('GROQ_API_KEY không được để trống trong .env');
+  _groq = new Groq({
+    apiKey,
+    timeout: 2 * 60 * 1000, // 2 minutes timeout for translations
+    maxRetries: 3,           // Auto retry on connection failure
+  });
+  return _groq;
+}
 
 const BATCH_SIZE = 40; // 40 sentences per batch to avoid context overflow and timeouts
 
@@ -60,7 +72,7 @@ Rules:
 
   const userPrompt = `Translate these sentences:\n${numbered}`;
 
-  const response = await groq.chat.completions.create({
+  const response = await getGroq().chat.completions.create({
     model: 'llama-3.3-70b-versatile',
     messages: [
       { role: 'system', content: systemPrompt },

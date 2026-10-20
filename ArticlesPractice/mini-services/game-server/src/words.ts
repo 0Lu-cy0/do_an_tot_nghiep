@@ -52,22 +52,35 @@ export function isValidWord(word: string): boolean {
   return getFullWordSet().has(word.toLowerCase());
 }
 
+// ─── WC-16: chỉ mục theo chữ cái đầu, dựng 1 lần cho mỗi bộ từ ───
+// Trước đây mỗi lần gọi findWordsStartingWith (mỗi lượt bot + mỗi hint) lại quét
+// toàn bộ Set hàng trăm nghìn từ trên event loop duy nhất, làm trễ timer mọi trận.
+const wordIndexCache = new Map<Set<string>, Map<string, string[]>>();
+
+function getWordIndex(wordSet: Set<string>): Map<string, string[]> {
+  let index = wordIndexCache.get(wordSet);
+  if (!index) {
+    index = new Map();
+    for (const word of wordSet) {
+      const letter = word.charAt(0);
+      const bucket = index.get(letter);
+      if (bucket) bucket.push(word);
+      else index.set(letter, [word]);
+    }
+    wordIndexCache.set(wordSet, index);
+  }
+  return index;
+}
+
 /**
  * Find words that start with a specific letter
  * Used for hint generation and bot word selection
+ * Trả về BẢN SAO của bucket để caller sort/filter tuỳ ý không phá chỉ mục.
  */
 export function findWordsStartingWith(letter: string, useCommon: boolean = false): string[] {
   const wordSet = useCommon ? getCommonWordSet() : getFullWordSet();
-  const results: string[] = [];
-  const lowerLetter = letter.toLowerCase();
-
-  for (const word of wordSet) {
-    if (word.startsWith(lowerLetter)) {
-      results.push(word);
-    }
-  }
-
-  return results;
+  const bucket = getWordIndex(wordSet).get(letter.toLowerCase());
+  return bucket ? [...bucket] : [];
 }
 
 /**

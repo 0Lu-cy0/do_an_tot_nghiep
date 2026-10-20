@@ -28,7 +28,7 @@ export default function ResetPasswordPage() {
     }
 
     if (!token) {
-      setError('Token không hợp lệ. Vui lòng yêu cầu link mới.');
+      setError('Mã đặt lại mật khẩu không hợp lệ. Vui lòng yêu cầu liên kết mới.');
       return;
     }
 
@@ -81,7 +81,7 @@ export default function ResetPasswordPage() {
 
               {!token && (
                 <div className="px-4 py-3 rounded-xl bg-amber-500/10 border border-amber-500/20 text-amber-300 text-sm">
-                  Token không tìm thấy trong URL. Vui lòng sử dụng link từ email.
+                  Không tìm thấy mã đặt lại mật khẩu trong đường dẫn. Vui lòng dùng liên kết trong email của bạn.
                 </div>
               )}
 

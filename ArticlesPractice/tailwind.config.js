@@ -17,6 +17,17 @@ export default {
           secondary: '#12122a',
         },
       },
+      // Thang z-index thống nhất toàn app (UI-03, worker-05):
+      // dropdown < sticky < sidebar < modal-backdrop < modal < popup < toast
+      zIndex: {
+        dropdown: '20',
+        sticky: '30',
+        sidebar: '40',
+        'modal-backdrop': '50',
+        modal: '60',
+        popup: '70',
+        toast: '80',
+      },
       animation: {
         'blink': 'blink 1s ease-in-out infinite',
         'in': 'fadeIn 0.3s ease-out',

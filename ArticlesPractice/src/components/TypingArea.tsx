@@ -92,7 +92,7 @@ export default function TypingArea({
 
           {/* English text with typing words */}
           <div
-            className={`sentence leading-[2.6] text-[1.35rem] tracking-wide ${
+            className={`sentence leading-[2.6] tracking-wide ${
               isSegmentActive(si) ? 'text-white/90' : 'text-white/60'
             }`}
             style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}

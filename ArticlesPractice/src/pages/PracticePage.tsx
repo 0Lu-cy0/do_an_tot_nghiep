@@ -28,7 +28,7 @@ export default function PracticePage() {
 
   useEffect(() => {
     if (!articleId) {
-      setError('No article ID provided');
+      setError('Không có mã bài viết');
       setLoading(false);
       return;
     }
@@ -37,10 +37,18 @@ export default function PracticePage() {
 
     async function fetchArticle() {
       try {
-        const res = await fetch(`/api/practice/${articleId}`);
+        const guestId = localStorage.getItem('app:guestId') || '';
+        const res = await fetch(`/api/practice/${encodeURIComponent(articleId ?? '')}`, {
+          credentials: 'include',
+          headers: { ...(guestId ? { 'X-Guest-Id': guestId } : {}) },
+        });
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Failed to load article (${res.status})`);
+          // Backend error shape is { error: { code, message } } — reading
+          // data.error directly would print "[object Object]" (FE-11)
+          const data = await res.json().catch(() => null);
+          throw new Error(
+            data?.error?.message || data?.message || `Không tải được bài viết (${res.status})`
+          );
         }
         const data: PracticeData = await res.json();
         if (!cancelled) {
@@ -49,7 +57,7 @@ export default function PracticePage() {
         }
       } catch (err) {
         if (!cancelled) {
-          setError(err instanceof Error ? err.message : 'Failed to load article');
+          setError(err instanceof Error ? err.message : 'Không tải được bài viết');
           setLoading(false);
         }
       }
@@ -117,7 +125,7 @@ export default function PracticePage() {
       <div className="min-h-screen bg-[#0d0d1a] flex items-center justify-center">
         <div className="text-center">
           <div className="w-8 h-8 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
-          <p className="text-gray-400 text-sm">Loading practice...</p>
+          <p className="text-gray-400 text-sm">Đang tải bài luyện tập...</p>
         </div>
       </div>
     );
@@ -128,9 +136,9 @@ export default function PracticePage() {
     return (
       <div className="min-h-screen bg-[#0d0d1a] flex items-center justify-center">
         <div className="text-center">
-          <p className="text-red-400 mb-4">{error || 'Failed to load article.'}</p>
+          <p className="text-red-400 mb-4">{error || 'Không tải được bài viết.'}</p>
           <button onClick={() => navigate('/create')} className="text-violet-400 underline text-sm">
-            Go back
+            Quay lại
           </button>
         </div>
       </div>
@@ -139,7 +147,9 @@ export default function PracticePage() {
 
   // Render modal if progress exists
   if (resumeState === 'show_modal' && savedProgress) {
-    const percent = Math.round((savedProgress.segmentIndex / practiceData.segments.length) * 100);
+    const percent = practiceData.segments.length > 0
+      ? Math.round((savedProgress.segmentIndex / practiceData.segments.length) * 100)
+      : 0;
     return (
       <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center p-4">
         {/* Background Gradients */}
@@ -207,6 +217,13 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Impl-11 (FE-05 phần trang): thông báo lỗi âm thanh từ useAudio.onError —
+  // trước đây hook đã báo lỗi nhưng trang không nối nên lỗi bị im lặng.
+  const [audioError, setAudioError] = useState<string | null>(null);
+
+  const handleAudioError = useCallback((message: string) => {
+    setAudioError(message || 'Không phát được âm thanh. Vui lòng thử lại sau.');
+  }, []);
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval>>();
   const [displayTime, setDisplayTime] = useState(0);
 
@@ -225,6 +242,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     initialSpeed: settings.defaultPlaybackSpeed,
     initialVolume: settings.defaultVolume,
     mode: audioMode,
+    onError: handleAudioError,
   });
 
   // Keyboard sounds
@@ -238,6 +256,9 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   const handleSegmentChange = useCallback((segIdx: number) => {
     const segment = data.segments[segIdx];
     if (segment) {
+      // Chuyển câu mới = một lần thử audio mới: xoá banner lỗi cũ, nếu vẫn
+      // lỗi thì onError sẽ hiện lại.
+      setAudioError(null);
       if (settings.autoPlayOnSegmentChange) {
         audio.playSegment(segment, data.audioUrl || '');
       } else {
@@ -276,17 +297,58 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     onWrongKey: () => keyboardSound.playBeep(),
   });
 
-  // Timer display
+  // FE-06 (page part): `engine` is a new object on every render, so an effect
+  // depending on [engine] kept clearing/creating the display interval on each
+  // keystroke, and handleRestart added a SECOND interval without clearing the
+  // first. Keep exactly one interval: it reads the elapsed time through a ref,
+  // and every (re)start clears the previous interval first.
+  const engineRef = useRef(engine);
   useEffect(() => {
+    engineRef.current = engine;
+  });
+
+  const startElapsedTimer = useCallback(() => {
+    if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
     elapsedTimerRef.current = setInterval(() => {
-      setDisplayTime(engine.getElapsedTime());
+      setDisplayTime(engineRef.current.getElapsedTime());
     }, 1000);
-    return () => clearInterval(elapsedTimerRef.current);
-  }, [engine]);
+  }, []);
+
+  // Timer display — created once on mount, cleaned up on unmount
+  useEffect(() => {
+    startElapsedTimer();
+    return () => {
+      if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
+    };
+  }, [startElapsedTimer]);
 
   // Global keyboard shortcuts (Tab, Escape)
+  // Impl-11 (FE-04 phần trang): useTypingEngine cũng nghe keydown toàn cục,
+  // nhưng với Tab/Escape engine CHỈ preventDefault rồi ghi "handled by
+  // parent" — nó không có callback nào cho hai phím này, nên listener ở
+  // trang là nơi xử lý DUY NHẤT (xoá hẳn sẽ mất phím tắt Tab/Escape). Trùng
+  // lặp có hại trước đây là listener này THIẾU guard: nó cướp Tab khỏi ô
+  // nhập liệu/panel Cài đặt và bật gợi ý ngay cả khi đang mở modal. Nay áp
+  // dụng cùng bộ guard như engine (combo Ctrl/Meta/Alt, IME, target là ô
+  // nhập hoặc nằm trong [role="dialog"], panel Cài đặt đang mở) — mỗi phím
+  // chỉ còn một hành vi rõ ràng, không còn tranh chấp.
+  const hintTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
+      if (settingsOpen) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.key === 'Dead' || e.key === 'Process') return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target
+        && (target.tagName === 'INPUT'
+          || target.tagName === 'TEXTAREA'
+          || target.tagName === 'SELECT'
+          || target.isContentEditable
+          || target.closest?.('[role="dialog"]'))
+      ) {
+        return;
+      }
       if (e.key === 'Tab') {
         e.preventDefault();
         audio.replaySegment();
@@ -294,12 +356,16 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       if (e.key === 'Escape') {
         // Show hint (briefly show the word in dictation mode)
         setShowHint(true);
-        setTimeout(() => setShowHint(false), 1500);
+        if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
+        hintTimeoutRef.current = setTimeout(() => setShowHint(false), 1500);
       }
     };
     window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
-  }, [audio]);
+    return () => {
+      window.removeEventListener('keydown', handler);
+      if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
+    };
+  }, [audio, settingsOpen]);
 
   // Word lookup
   const handleWordClick = useCallback((word: string, event: React.MouseEvent) => {
@@ -312,15 +378,15 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     setLookupPosition(null);
   }, []);
 
-  // Restart
+  // Restart — reuse the single display interval (startElapsedTimer clears the
+  // previous one first, e.g. after handleComplete stopped it); never stack a
+  // second interval here (FE-06).
   const handleRestart = useCallback(() => {
     setStats(null);
     engine.reset();
     setDisplayTime(0);
-    elapsedTimerRef.current = setInterval(() => {
-      setDisplayTime(engine.getElapsedTime());
-    }, 1000);
-  }, [engine]);
+    startElapsedTimer();
+  }, [engine, startElapsedTimer]);
 
   // Replay current segment
   const handleReplay = useCallback(() => {
@@ -374,7 +440,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
-                👁 Follow
+                👁 Gõ theo
               </button>
               <button
                 onClick={() => setMode('dictation')}
@@ -384,7 +450,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
-                🎧 Dictation
+                🎧 Nghe chép
               </button>
             </div>
 
@@ -422,7 +488,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
                     : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
                 }`}
               >
-                💡 Gợi ý hover: {allowHoverTip ? 'Bật' : 'Tắt'}
+                💡 Gợi ý khi di chuột: {allowHoverTip ? 'Bật' : 'Tắt'}
               </button>
             )}
 
@@ -438,13 +504,32 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             {/* Keyboard shortcuts hint */}
             <div className="hidden md:flex items-center gap-2 text-xs text-white/20">
               <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">Tab</kbd>
-              <span>Replay</span>
+              <span>Phát lại</span>
               <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 ml-2">Esc</kbd>
               <span>Gợi ý</span>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Audio error banner — nối từ useAudio.onError (Impl-11) */}
+      {audioError && !stats && (
+        <div className="relative z-10 max-w-4xl mx-auto px-6 mt-4" role="alert">
+          <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-200 text-sm">
+            <span aria-hidden="true">🔇</span>
+            <p className="flex-1">
+              {audioError} Bạn vẫn có thể luyện gõ mà không cần âm thanh.
+            </p>
+            <button
+              onClick={() => setAudioError(null)}
+              aria-label="Đóng thông báo lỗi âm thanh"
+              className="shrink-0 w-6 h-6 rounded-md text-red-300/70 hover:text-red-100 hover:bg-red-500/20 transition-colors"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Main content */}
       <main className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28">

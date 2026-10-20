@@ -46,4 +46,38 @@ describe('textParser', () => {
     expect(shouldAutoSkip(words[1])).toBe(true);  // 123 (number)
     expect(shouldAutoSkip(words[2])).toBe(true);  // ! (symbol)
   });
+
+  // FE-07: Unicode words must stay single `word` tokens, not be split into
+  // auto-skipped symbols.
+  it('should keep accented words as single words (café, naïve, résumé)', () => {
+    const words = parseText('Café naïve résumé');
+    expect(words.map(w => w.word)).toEqual(['Café', 'naïve', 'résumé']);
+    expect(words.every(w => w.type === 'word')).toBe(true);
+    expect(words.some(w => shouldAutoSkip(w))).toBe(false);
+  });
+
+  it('should parse Vietnamese sentences into words', () => {
+    const words = parseText('Xin chào thế giới');
+    expect(words.map(w => w.word)).toEqual(['Xin', 'chào', 'thế', 'giới']);
+    expect(words.every(w => w.type === 'word')).toBe(true);
+    expect(words.some(w => shouldAutoSkip(w))).toBe(false);
+  });
+
+  it('should handle apostrophes in accented/French words', () => {
+    const words = parseText("l'amour");
+    expect(words).toHaveLength(1);
+    expect(words[0].word).toBe("l'amour");
+    expect(words[0].type).toBe('word');
+  });
+
+  // FE-17: ids are deterministic across re-parses (stable React keys)
+  it('should generate deterministic ids', () => {
+    const a = parseText('Hello world');
+    const b = parseText('Hello world');
+    expect(a.map(w => w.id)).toEqual(b.map(w => w.id));
+
+    const withPrefix = parseText('Hello world', 'seg-1');
+    expect(withPrefix[0].id).toBe('w-seg-1-0');
+    expect(withPrefix[1].id).toBe('w-seg-1-1');
+  });
 });

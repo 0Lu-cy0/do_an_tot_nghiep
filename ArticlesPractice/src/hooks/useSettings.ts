@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { create } from 'zustand';
 import type { AppSettings } from '../types';
 
 const SETTINGS_KEY = 'app_settings';
@@ -15,31 +15,66 @@ export const DEFAULT_SETTINGS: AppSettings = {
   audioModeDefault: 'continuous',
 };
 
-export function useSettings() {
-  const [settings, setSettings] = useState<AppSettings>(() => {
-    try {
-      const saved = localStorage.getItem(SETTINGS_KEY);
-      if (saved) {
-        return { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
-      }
-    } catch {
-      // Ignore invalid persisted settings and fall back to defaults.
+function loadInitialSettings(): AppSettings {
+  try {
+    const saved = localStorage.getItem(SETTINGS_KEY);
+    if (saved) {
+      return { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
     }
-    return DEFAULT_SETTINGS;
-  });
+  } catch {
+    // Ignore invalid persisted settings and fall back to defaults.
+  }
+  return DEFAULT_SETTINGS;
+}
 
-  const updateSettings = useCallback((partial: Partial<AppSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...partial };
-      localStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
-      return next;
+function persistSettings(settings: AppSettings) {
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // FE-16: localStorage may be disabled/full — never throw into render.
+  }
+}
+
+interface SettingsStore {
+  settings: AppSettings;
+  updateSettings: (partial: Partial<AppSettings>) => void;
+  resetSettings: () => void;
+}
+
+/**
+ * FE-16: settings now live in ONE shared zustand store instead of a separate
+ * useState per component instance, so a change made on the Settings page is
+ * immediately visible to every other mounted consumer (Practice page,
+ * Settings panel, keyboard-sound hook, ...).
+ */
+export const useSettingsStore = create<SettingsStore>((set) => ({
+  settings: loadInitialSettings(),
+
+  updateSettings: (partial) => {
+    set((prev) => {
+      const next = { ...prev.settings, ...partial };
+      persistSettings(next);
+      return { settings: next };
     });
-  }, []);
+  },
 
-  const resetSettings = useCallback(() => {
-    localStorage.removeItem(SETTINGS_KEY);
-    setSettings(DEFAULT_SETTINGS);
-  }, []);
+  resetSettings: () => {
+    try {
+      localStorage.removeItem(SETTINGS_KEY);
+    } catch {
+      // ignore
+    }
+    set({ settings: DEFAULT_SETTINGS });
+  },
+}));
+
+/**
+ * Backwards-compatible hook API: { settings, updateSettings, resetSettings }.
+ */
+export function useSettings() {
+  const settings = useSettingsStore((s) => s.settings);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const resetSettings = useSettingsStore((s) => s.resetSettings);
 
   return { settings, updateSettings, resetSettings };
 }

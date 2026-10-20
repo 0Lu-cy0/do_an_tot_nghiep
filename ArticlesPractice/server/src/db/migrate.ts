@@ -2,9 +2,40 @@ import fs from 'fs';
 import path from 'path';
 import { pool } from './index';
 
+/**
+ * Tìm thư mục chứa các file migration *.sql.
+ * - Dev (ts-node): file .ts chạy từ src/db nên __dirname đã chứa sẵn *.sql.
+ * - Production (tsc): mã đã biên dịch nằm ở dist/db; các file *.sql được
+ *   scripts/copy-sql.mjs copy sang dist/db trong bước build.
+ * - Phòng hờ (chạy từ thư mục gốc dự án / cấu trúc lạ): thử thêm các đường
+ *   dẫn tương đối phổ biến trước khi bỏ cuộc, thay vì crash ENOENT khó hiểu.
+ */
+function resolveSqlDir(): string {
+  const candidates = [
+    __dirname,
+    path.join(__dirname, '..', '..', 'src', 'db'),
+    path.join(process.cwd(), 'src', 'db'),
+    path.join(process.cwd(), 'server', 'src', 'db'),
+  ];
+  for (const dir of candidates) {
+    if (fs.existsSync(path.join(dir, 'schema.sql'))) {
+      return dir;
+    }
+  }
+  throw new Error(
+    `[DB] Không tìm thấy thư mục chứa file migration .sql. Đã thử: ${candidates.join(', ')}`,
+  );
+}
+
+const sqlDir = resolveSqlDir();
+
+function readMigration(fileName: string): string {
+  return fs.readFileSync(path.join(sqlDir, fileName), 'utf8');
+}
+
 export async function runMigrations(): Promise<void> {
   // Original schema migration
-  const sql = fs.readFileSync(path.join(__dirname, 'schema.sql'), 'utf8');
+  const sql = readMigration('schema.sql');
   await pool.query(sql);
   
   // Migration to allow NULL audio_clip_url for segments
@@ -14,48 +45,53 @@ export async function runMigrations(): Promise<void> {
   `);
 
   // Word Chain module migration (002)
-  const wordchainSql = fs.readFileSync(path.join(__dirname, '002_wordchain.sql'), 'utf8');
+  const wordchainSql = readMigration('002_wordchain.sql');
   await pool.query(wordchainSql);
 
   // Migration 003: Rename users to profiles & Add Guest ID
-  const addGuestIdSql = fs.readFileSync(path.join(__dirname, '003_add_guest_id.sql'), 'utf8');
+  const addGuestIdSql = readMigration('003_add_guest_id.sql');
   await pool.query(addGuestIdSql);
 
   // Migration 004: Create accounts table
-  const accountsSql = fs.readFileSync(path.join(__dirname, '004_accounts.sql'), 'utf8');
+  const accountsSql = readMigration('004_accounts.sql');
   await pool.query(accountsSql);
 
   // Migration 005: Create password_reset_tokens table
-  const resetTokensSql = fs.readFileSync(path.join(__dirname, '005_reset_tokens.sql'), 'utf8');
+  const resetTokensSql = readMigration('005_reset_tokens.sql');
   await pool.query(resetTokensSql);
 
   // Migration 006: Add account_id to profiles
-  const profilesAccountIdSql = fs.readFileSync(path.join(__dirname, '006_profiles_account_id.sql'), 'utf8');
+  const profilesAccountIdSql = readMigration('006_profiles_account_id.sql');
   await pool.query(profilesAccountIdSql);
 
   // Migration 007: English Learning Game Platform Refactor
-  const refactorPlatformSql = fs.readFileSync(path.join(__dirname, '007_refactor_platform.sql'), 'utf8');
+  const refactorPlatformSql = readMigration('007_refactor_platform.sql');
   await pool.query(refactorPlatformSql);
 
   // Migration 008: Check constraints
-  const checkConstraintsSql = fs.readFileSync(path.join(__dirname, '008_check_constraints.sql'), 'utf8');
+  const checkConstraintsSql = readMigration('008_check_constraints.sql');
   await pool.query(checkConstraintsSql);
 
   // Migration 009: Foreign keys and data clean up
-  const foreignKeysSql = fs.readFileSync(path.join(__dirname, '009_foreign_keys.sql'), 'utf8');
+  const foreignKeysSql = readMigration('009_foreign_keys.sql');
   await pool.query(foreignKeysSql);
 
   // Migration 010: Indexes on foreign keys
-  const indexesSql = fs.readFileSync(path.join(__dirname, '010_indexes.sql'), 'utf8');
+  const indexesSql = readMigration('010_indexes.sql');
   await pool.query(indexesSql);
 
   // Migration 011: Practice attempts history
-  const attemptsSql = fs.readFileSync(path.join(__dirname, '011_article_attempts.sql'), 'utf8');
+  const attemptsSql = readMigration('011_article_attempts.sql');
   await pool.query(attemptsSql);
 
   // Migration 012: Merge practice_articles guest_id into profile_id
-  const mergeProfileSql = fs.readFileSync(path.join(__dirname, '012_merge_practice_articles_profile_id.sql'), 'utf8');
+  const mergeProfileSql = readMigration('012_merge_practice_articles_profile_id.sql');
   await pool.query(mergeProfileSql);
+
+  // Migration 013: Hardening — jobs.profile_id, hợp nhất cột article_attempts
+  // còn thiếu giữa 007/011 và bổ sung các index bị thiếu (idempotent)
+  const hardeningSql = readMigration('013_hardening.sql');
+  await pool.query(hardeningSql);
 
   console.log('[DB] Migrations applied');
 }

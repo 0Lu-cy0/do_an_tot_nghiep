@@ -46,10 +46,12 @@ router.get('/', async (req: Request, res: Response) => {
       const isInTop = top.some(t => t.id === userId);
 
       if (!isInTop) {
-        // Count how many users have higher RP
+        // WC-22: hạng cá nhân dùng CÙNG khoá sắp xếp với top 20 (rp DESC, wins DESC)
+        // để không còn cảnh cùng một người có 2 hạng khác nhau ở 2 phần của response.
         const rankResult = await pool.query(
           `SELECT u.display_name, u.rp,
-                  (SELECT COUNT(*) + 1 FROM profiles u2 WHERE u2.rp > u.rp) as rank
+                  (SELECT COUNT(*) + 1 FROM profiles u2
+                    WHERE u2.rp > u.rp OR (u2.rp = u.rp AND u2.wins > u.wins)) as rank
            FROM profiles u
            WHERE u.id = $1`,
           [userId]

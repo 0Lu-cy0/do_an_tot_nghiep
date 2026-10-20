@@ -5,6 +5,7 @@
  */
 
 import { Router, Request, Response, NextFunction } from 'express';
+import { createHash, timingSafeEqual } from 'crypto';
 import { pool } from '../../db';
 import { validateMode, validateParticipants } from './validation';
 import { calculateNewRp } from './rank-system';
@@ -29,9 +30,13 @@ function verifyInternalSecret(req: Request, res: Response, next: NextFunction) {
     return;
   }
 
-  const authHeader = req.headers['x-internal-secret'] as string;
-  if (authHeader !== secret) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Unauthorized' } });
+  const authHeader = req.headers['x-internal-secret'] as string | undefined;
+  // WC-05: so sánh hằng-thời-gian — băm cả hai phía về digest 32 byte cố định
+  // rồi timingSafeEqual (tránh rò timing và tránh lỗi lệch độ dài).
+  const providedDigest = createHash('sha256').update(authHeader ?? '').digest();
+  const secretDigest = createHash('sha256').update(secret).digest();
+  if (!authHeader || !timingSafeEqual(providedDigest, secretDigest)) {
+    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Chưa được xác thực' } });
     return;
   }
 
@@ -41,6 +46,7 @@ function verifyInternalSecret(req: Request, res: Response, next: NextFunction) {
 // POST /matches/save — Save match results (internal only)
 router.post('/save', verifyInternalSecret, async (req: Request, res: Response) => {
   const client = await pool.connect();
+  let committed = false;
 
   try {
     const { matchId, mode, roomCode, wordChain, startedAt, endedAt, participants } = req.body;
@@ -64,21 +70,34 @@ router.post('/save', verifyInternalSecret, async (req: Request, res: Response) =
       return;
     }
 
-    // Check for duplicate (409 Conflict)
-    const existingMatch = await client.query('SELECT id FROM game_sessions WHERE id = $1', [matchId]);
-    if (existingMatch.rows.length > 0) {
-      res.status(409).json({ error: { code: 'CONFLICT', message: 'Session đã tồn tại' } });
-      return;
+    // WC-06: kiểm tra mọi người chơi thật đều tồn tại TRƯỚC khi mở transaction —
+    // một userId rác không còn làm rollback cả trận của những người còn lại.
+    const realUserIds = participants.filter((p: any) => !p.isBot).map((p: any) => p.userId);
+    if (realUserIds.length > 0) {
+      const found = await client.query('SELECT id FROM profiles WHERE id = ANY($1)', [realUserIds]);
+      if (found.rows.length !== realUserIds.length) {
+        res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Có người chơi không tồn tại' } });
+        return;
+      }
     }
 
     await client.query('BEGIN');
 
     // 1. Create a game_sessions row
-    await client.query(
+    // WC-06: check trùng NGAY TRONG transaction bằng ON CONFLICT DO NOTHING —
+    // hai request song song cùng matchId: một thắng, một nhận 409 (không còn 500).
+    const sessionInsert = await client.query(
       `INSERT INTO game_sessions (id, game_type_id, started_at, ended_at, metadata)
-       VALUES ($1, 'word_chain', $2, $3, NULL)`,
+       VALUES ($1, 'word_chain', $2, $3, NULL)
+       ON CONFLICT (id) DO NOTHING
+       RETURNING id`,
       [matchId, new Date(startedAt), new Date(endedAt)]
     );
+    if (sessionInsert.rows.length === 0) {
+      await client.query('ROLLBACK');
+      res.status(409).json({ error: { code: 'CONFLICT', message: 'Session đã tồn tại' } });
+      return;
+    }
 
     // 2. Create a word_chain_sessions row
     await client.query(
@@ -133,36 +152,64 @@ router.post('/save', verifyInternalSecret, async (req: Request, res: Response) =
           [matchId, p.userId, rpBefore, rpDelta, rpAfter, p.wordsCount || 0, false]
         );
 
-        // 6. Record passive vocabulary encounters during gameplay
-        if (Array.isArray(wordChain)) {
-          for (const rawWord of wordChain) {
-            if (typeof rawWord === 'string') {
-              const word = rawWord.toLowerCase().trim();
-              // Check if word exists in dict cache to maintain integrity
-              const dictCheck = await client.query('SELECT word FROM word_definitions WHERE word = $1', [word]);
-              if (dictCheck.rows.length > 0) {
-                const vocabId = `uv_${p.userId}_${word}`;
-                await client.query(
-                  `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source_game, source_session)
-                   VALUES ($1, $2, $3, 'NEW', 0, false, 1, now(), 'word_chain', $4)
-                   ON CONFLICT (profile_id, word) DO UPDATE SET
-                     encounter_count = user_vocabularies.encounter_count + 1,
-                     last_encountered_at = now(),
-                     source_session = EXCLUDED.source_session,
-                     source_game = EXCLUDED.source_game`,
-                  [vocabId, p.userId, word, matchId]
-                );
-              }
-            }
-          }
-        }
       }
     }
 
     await client.query('COMMIT');
+    committed = true;
+
+    // 6. Record passive vocabulary encounters during gameplay
+    // WC-06: chuyển ra SAU COMMIT, dạng best-effort (lỗi vocab không làm mất trận),
+    // và gộp truy vấn: 1 SELECT cho cả chain + 1 INSERT nhiều dòng cho mỗi người
+    // (bản cũ: tới 500 từ × N người query tuần tự trong cùng 1 transaction).
+    try {
+      if (Array.isArray(wordChain)) {
+        const uniqueWords = [...new Set(
+          wordChain.filter((w: unknown) => typeof w === 'string')
+            .map((w: string) => w.toLowerCase().trim())
+            .filter((w: string) => w.length > 0)
+        )] as string[];
+
+        if (uniqueWords.length > 0) {
+          const dictResult = await pool.query(
+            'SELECT word FROM word_definitions WHERE word = ANY($1)',
+            [uniqueWords]
+          );
+          const knownWords = dictResult.rows.map((r: any) => r.word as string);
+
+          if (knownWords.length > 0) {
+            for (const p of participants) {
+              if (p.isBot || !p.userId) continue;
+              const values: string[] = [];
+              const params: unknown[] = [];
+              knownWords.forEach((word, i) => {
+                const base = i * 4;
+                values.push(`($${base + 1}, $${base + 2}, $${base + 3}, 'NEW', 0, false, 1, now(), 'word_chain', $${base + 4})`);
+                params.push(`uv_${p.userId}_${word}`, p.userId, word, matchId);
+              });
+              await pool.query(
+                `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source_game, source_session)
+                 VALUES ${values.join(', ')}
+                 ON CONFLICT (profile_id, word) DO UPDATE SET
+                   encounter_count = user_vocabularies.encounter_count + 1,
+                   last_encountered_at = now(),
+                   source_session = EXCLUDED.source_session,
+                   source_game = EXCLUDED.source_game`,
+                params
+              );
+            }
+          }
+        }
+      }
+    } catch (vocabErr) {
+      console.error('[WordChain] POST /matches/save vocab recording error (match already saved):', vocabErr);
+    }
+
     res.status(201).json({ matchId });
   } catch (err) {
-    await client.query('ROLLBACK');
+    if (!committed) {
+      await client.query('ROLLBACK').catch(() => {});
+    }
     console.error('[WordChain] POST /matches/save error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi lưu trận đấu' } });
   } finally {
@@ -187,7 +234,8 @@ router.get('/history', authenticateProfile, async (req: Request, res: Response) 
       return;
     }
 
-    const limit = Math.min(parseInt(req.query.limit as string, 10) || 20, 50);
+    // WC-22: clamp limit vào [1, 50] — limit âm trước đây làm SQL lỗi → 500
+    const limit = Math.min(50, Math.max(1, parseInt(req.query.limit as string, 10) || 20));
 
     const result = await pool.query(
       `SELECT wcs.session_id AS id, wcs.mode, wcs.word_chain, gs.started_at, gs.ended_at,

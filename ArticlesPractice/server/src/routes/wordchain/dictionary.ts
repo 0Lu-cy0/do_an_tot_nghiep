@@ -107,7 +107,10 @@ interface DictApiEntry {
 
 async function fetchFreeDictionary(word: string): Promise<{ phonetic: string | null; audioUrl: string | null; meanings: DictApiMeaning[] } | null> {
   try {
-    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`);
+    // WC-07: timeout 5s — upstream treo không còn treo theo request của user
+    const res = await fetch(`https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`, {
+      signal: AbortSignal.timeout(5_000),
+    });
     if (res.status === 404) return null;
     if (!res.ok) throw new Error(`Dictionary API returned ${res.status}`);
 
@@ -135,7 +138,8 @@ let groqClient: Groq | null = null;
 
 function getGroqClient(): Groq {
   if (!groqClient) {
-    groqClient = new Groq({ apiKey: process.env.GROQ_API_KEY });
+    // WC-07: giới hạn thời gian chờ + số lần retry của Groq
+    groqClient = new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: 10_000, maxRetries: 1 });
   }
   return groqClient;
 }

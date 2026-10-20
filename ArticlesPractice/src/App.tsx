@@ -26,39 +26,125 @@ function AppLayout() {
     checkSession();
   }, [checkSession]);
 
-  // Initialize Guest ID on mount if it doesn't exist
+  // Initialize Guest ID on mount if it doesn't exist.
+  // FE-09: the id (and its display name) are saved to localStorage IMMEDIATELY,
+  // before the registration POST. Previously the id was only saved after a
+  // successful POST, so StrictMode double-mount / two tabs could create two
+  // different guest profiles, and a failed POST meant every reload created a
+  // new orphan profile on the server. Registration is retried on later loads
+  // (tracked by 'app:guestRegisteredFor') until it succeeds for this same id.
   useEffect(() => {
+    // Impl-11: đăng ký một hồ sơ khách và lưu guest JWT server cấp vào
+    // localStorage ('app:guestToken') để wordChainStore gửi kèm trong
+    // handshake khi kết nối Socket.IO — game-server (WC-01) chỉ tin token
+    // này hoặc cookie auth_token, không tin userId client tự khai nữa.
+    // Token KHÔNG bao giờ được log ra console.
+    async function registerGuestProfile(
+      idToRegister: string,
+      nameToRegister: string,
+    ): Promise<'ok' | 'forbidden' | 'conflict' | 'error'> {
+      try {
+        const res = await fetch('/api/wordchain/users', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            id: idToRegister,
+            displayName: nameToRegister,
+            avatar: '👤',
+          }),
+        });
+
+        if (res.ok) {
+          const data = await res.json().catch(() => null);
+          if (data?.token) {
+            localStorage.setItem('app:guestToken', data.token);
+          } else {
+            // token = null nghĩa là hồ sơ thuộc tài khoản thật (WC-17):
+            // phiên nằm ở cookie, xoá guest token cũ để socket không gửi
+            // nhầm danh tính khách thay cho tài khoản.
+            localStorage.removeItem('app:guestToken');
+          }
+          localStorage.setItem('app:guestRegisteredFor', idToRegister);
+          return 'ok';
+        }
+        if (res.status === 403) return 'forbidden';
+        if (res.status === 409) {
+          // Profile with this id already exists on the server (e.g. created by
+          // a concurrent mount) — treat as registered, do not retry forever.
+          localStorage.setItem('app:guestRegisteredFor', idToRegister);
+          return 'conflict';
+        }
+        // Keep the saved id; the next load retries registration with it
+        // instead of creating yet another profile.
+        console.error('[Guest ID] Failed to register guest profile:', await res.text());
+        return 'error';
+      } catch (err) {
+        console.error('[Guest ID] Error registering guest profile:', err);
+        return 'error';
+      }
+    }
+
     async function initGuestId() {
       let guestId = localStorage.getItem('app:guestId');
+      let displayName = localStorage.getItem('app:guestName') || '';
       if (!guestId) {
         guestId = createId();
         const randomNum = Math.floor(1000 + Math.random() * 9000);
-        const displayName = `Guest_${randomNum}`;
-        const avatar = '👤';
+        displayName = `Khách_${randomNum}`;
+        // Save FIRST — before any await — so a concurrent mount/tab reuses it.
+        localStorage.setItem('app:guestId', guestId);
+        localStorage.setItem('app:guestName', displayName);
+      }
+      if (!displayName) {
+        const randomNum = Math.floor(1000 + Math.random() * 9000);
+        displayName = `Khách_${randomNum}`;
+        localStorage.setItem('app:guestName', displayName);
+      }
 
+      // Already registered for this exact id — nothing to do, UNLESS this
+      // browser registered under the pre-Impl-11 frontend and never saved a
+      // guest token. In that case: account sessions keep working via cookie
+      // (skip), while guests re-register once to obtain a token (the server
+      // resolves their profile from the still-valid guest cookie; an expired
+      // cookie falls into the 403 recovery below).
+      if (localStorage.getItem('app:guestRegisteredFor') === guestId) {
+        if (localStorage.getItem('app:guestToken')) return;
         try {
-          const res = await fetch('/api/wordchain/users', {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-            },
-            body: JSON.stringify({
-              id: guestId,
-              displayName,
-              avatar,
-            }),
-          });
-
-          if (res.ok) {
-            localStorage.setItem('app:guestId', guestId);
-            console.log(`[Guest ID] Registered new guest profile: ${guestId} (${displayName})`);
-          } else {
-            console.error('[Guest ID] Failed to register guest profile:', await res.text());
-          }
-        } catch (err) {
-          console.error('[Guest ID] Error registering guest profile:', err);
+          const me = await fetch('/api/auth/me', { credentials: 'include' });
+          if (me.ok) return; // phiên tài khoản — socket dùng cookie
+        } catch {
+          // Coi như khách và thử đăng ký lại ở dưới.
         }
       }
+
+      const result = await registerGuestProfile(guestId, displayName);
+      if (result === 'ok') {
+        console.log(`[Guest ID] Registered new guest profile: ${guestId} (${displayName})`);
+        return;
+      }
+
+      if (result === 'forbidden') {
+        // Impl-11 — khách legacy: id đã tồn tại trên server nhưng trình duyệt
+        // không còn token/cookie chứng minh quyền sở hữu (phiên từ trước
+        // WC-01) nên server trả 403 chống chiếm hồ sơ. Thay vì kẹt vĩnh viễn
+        // với hồ sơ cũ không dùng được, tự tạo hồ sơ MỚI (id + tên mới),
+        // lưu thay thế ngay và đăng ký lại đúng một lần.
+        const newGuestId = createId();
+        const newDisplayName = `Khách_${Math.floor(1000 + Math.random() * 9000)}`;
+        localStorage.setItem('app:guestId', newGuestId);
+        localStorage.setItem('app:guestName', newDisplayName);
+        localStorage.removeItem('app:guestRegisteredFor');
+        localStorage.removeItem('app:guestToken');
+        const retry = await registerGuestProfile(newGuestId, newDisplayName);
+        if (retry === 'ok') {
+          console.log(`[Guest ID] Legacy guest profile replaced with a new one: ${newGuestId} (${newDisplayName})`);
+        }
+      }
+      // 'conflict' đã được đánh dấu registered trong helper; 'error' giữ
+      // nguyên id đã lưu để lần tải sau thử lại với cùng id (FE-09).
     }
     initGuestId();
   }, []);
@@ -79,6 +165,14 @@ function AppLayout() {
             ${isPracticePage ? 'ml-0 md:ml-[60px]' : 'ml-0 md:ml-[220px]'}
           `}
         >
+          {/*
+            FE-14 decision: guest mode is an intentional product flow (guest
+            profile is auto-created above and the backend authenticates guests
+            via cookie / X-Guest-Id), so there is deliberately NO auth guard on
+            the main routes — guests must keep reaching /, /create, /practice,
+            /stats, /settings and /word-chain exactly as before. Only actions
+            that truly need an account are handled inside their own pages.
+          */}
           <Routes>
             <Route path="/" element={<ListPage />} />
             <Route path="/create" element={<CreatePage />} />

@@ -1,6 +1,18 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+
+/** Guest id header, unified with the other pages (cookie auth + guest header). */
+function guestHeaders(): Record<string, string> {
+  const guestId = localStorage.getItem('app:guestId') || '';
+  return guestId ? { 'X-Guest-Id': guestId } : {};
+}
+
+/** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  return data?.error?.message || data?.message || `${fallback} (${res.status})`;
+}
 
 interface ArticleListItem {
   id: string;
@@ -14,8 +26,8 @@ function formatDuration(seconds: number | null): string {
   if (!seconds) return '-';
   const m = Math.floor(seconds / 60);
   const s = Math.floor(seconds % 60);
-  if (m === 0) return `${s}s`;
-  return `${m}m ${s}s`;
+  if (m === 0) return `${s} giây`;
+  return `${m} phút ${s} giây`;
 }
 
 function formatDate(isoString: string): string {
@@ -35,14 +47,25 @@ export default function ListPage() {
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [fadingId, setFadingId] = useState<string | null>(null);
+  const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+
+  // Clear the pending fade-out timeout on unmount (FE-15)
+  useEffect(() => {
+    return () => {
+      if (fadeTimeoutRef.current) clearTimeout(fadeTimeoutRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
 
     async function fetchArticles() {
       try {
-        const res = await fetch('/api/practice');
-        if (!res.ok) throw new Error(`Failed to load articles (${res.status})`);
+        const res = await fetch('/api/practice', {
+          credentials: 'include',
+          headers: { ...guestHeaders() },
+        });
+        if (!res.ok) throw new Error(await readErrorMessage(res, 'Không tải được danh sách bài'));
         const data: ArticleListItem[] = await res.json();
         if (!cancelled) setArticles(data);
       } catch (err) {
@@ -62,24 +85,25 @@ export default function ListPage() {
 
   const handleDelete = useCallback(async (articleId: string) => {
     setDeletingId(articleId);
+    setError('');
     try {
-      const guestId = localStorage.getItem('app:guestId') || '';
-      const res = await fetch(`/api/practice/${articleId}`, {
+      const res = await fetch(`/api/practice/${encodeURIComponent(articleId)}`, {
         method: 'DELETE',
-        headers: {
-          'X-Guest-Id': guestId,
-        },
+        credentials: 'include',
+        headers: { ...guestHeaders() },
       });
       if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || 'Xóa bài thất bại');
+        throw new Error(await readErrorMessage(res, 'Xóa bài thất bại'));
       }
 
-      // Xóa tiến trình học trong localStorage nếu có
+      // Xóa toàn bộ dữ liệu học của bài trong localStorage: cả tiến trình
+      // đang học dở lẫn dấu "đã hoàn thành" (trước đây sót practice_completed_)
       localStorage.removeItem(`practice_progress_${articleId}`);
+      localStorage.removeItem(`practice_completed_${articleId}`);
 
       setFadingId(articleId);
-      setTimeout(() => {
+      if (fadeTimeoutRef.current) clearTimeout(fadeTimeoutRef.current);
+      fadeTimeoutRef.current = setTimeout(() => {
         setArticles((prev) => prev.filter((article) => article.id !== articleId));
         setFadingId(null);
       }, 180);
@@ -167,7 +191,8 @@ export default function ListPage() {
                         {progress && (
                           <span className="text-[10px] font-semibold px-2 py-0.5 rounded border text-amber-300 bg-amber-500/10 border-amber-500/20 whitespace-nowrap self-start mt-1 flex items-center gap-1">
                             <span>🔖</span>
-                            <span>Đang học ({Math.round((progress.segmentIndex / article.segment_count) * 100)}%)</span>
+                            {/* segment_count can be 0 — guard against NaN% (FE-15) */}
+                            <span>Đang học ({article.segment_count > 0 ? Math.round((progress.segmentIndex / article.segment_count) * 100) : 0}%)</span>
                           </span>
                         )}
                         {isCompleted && !progress && (

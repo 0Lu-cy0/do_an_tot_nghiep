@@ -58,7 +58,7 @@ export default function GameScreen() {
             {gameMode === 'solo_rank' ? '⚔️' : gameMode === 'vocab_practice' ? '📚' : '🏠'}
           </span>
           <span className="text-sm font-medium text-gray-300">
-            {gameMode === 'solo_rank' ? 'Solo Rank' : gameMode === 'vocab_practice' ? 'Học từ mới' : 'Phòng riêng'}
+            {gameMode === 'solo_rank' ? 'Đấu hạng đơn' : gameMode === 'vocab_practice' ? 'Học từ mới' : 'Phòng riêng'}
           </span>
         </div>
         <span className="text-xs text-gray-500">

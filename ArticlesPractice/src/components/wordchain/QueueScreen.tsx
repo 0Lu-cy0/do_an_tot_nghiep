@@ -1,5 +1,5 @@
 /**
- * QueueScreen — waiting for Solo Rank matchmaking
+ * QueueScreen — waiting for Đấu hạng đơn (solo_rank) matchmaking
  * Spec: Section 8.1, screen 3
  */
 
@@ -23,7 +23,7 @@ export default function QueueScreen() {
 
         <div>
           <h2 className="text-xl font-bold text-white mb-2">Đang tìm trận...</h2>
-          <p className="text-sm text-gray-400">Ghép 5 người chơi cho ván Solo Rank</p>
+          <p className="text-sm text-gray-400">Ghép 5 người chơi cho ván Đấu hạng đơn</p>
           <p className="text-xs text-gray-500 mt-1">Bot sẽ lấp chỗ trống nếu không đủ người</p>
         </div>
 

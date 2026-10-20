@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
             Quên mật khẩu
           </h1>
-          <p className="text-sm text-white/40 mt-1">Nhập email để nhận link đặt lại mật khẩu</p>
+          <p className="text-sm text-white/40 mt-1">Nhập email để nhận liên kết đặt lại mật khẩu</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#111122] p-6">
@@ -79,7 +79,7 @@ export default function ForgotPasswordPage() {
                   required
                   autoComplete="email"
                   className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
-                  placeholder="you@example.com"
+                  placeholder="ban@vidu.com"
                 />
               </div>
 
@@ -88,7 +88,7 @@ export default function ForgotPasswordPage() {
                 disabled={loading}
                 className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {loading ? 'Đang gửi...' : 'Gửi link đặt lại mật khẩu'}
+                {loading ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}
               </button>
 
               <div className="text-center">

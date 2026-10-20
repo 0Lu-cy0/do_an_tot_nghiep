@@ -27,7 +27,7 @@ export default function ReadingScreen() {
         <span className="text-3xl mb-2 block">📖</span>
         <h2 className="text-xl font-bold text-white">Luyện đọc</h2>
         <p className="text-sm text-gray-400 mt-1">
-          Click vào bất kỳ từ nào để tra nghĩa tiếng Việt
+          Nhấn vào bất kỳ từ nào để tra nghĩa tiếng Việt
         </p>
       </div>
 

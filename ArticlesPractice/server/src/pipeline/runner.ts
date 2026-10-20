@@ -46,7 +46,7 @@ export async function runPipelineAsync(
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[Runner] Job ${jobId} completed → article ${practiceData.id}`);
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Unknown pipeline error';
+    const message = err instanceof Error ? err.message : 'Lỗi xử lý không xác định';
     await updateJobFailed(jobId, message);
     console.error(`[Runner] Job ${jobId} failed:`, message);
   } finally {

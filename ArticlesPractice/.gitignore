@@ -12,6 +12,11 @@ dist
 dist-ssr
 *.local
 
+# Environment variables — không commit file chứa secret thật
+.env
+.env.*
+!.env.example
+
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json

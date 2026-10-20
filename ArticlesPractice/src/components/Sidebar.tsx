@@ -78,26 +78,28 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
       {mobileOpen && (
         <div
           onClick={onMobileClose}
-          className="fixed inset-0 z-40 bg-black/50 backdrop-blur-sm md:hidden"
+          className="fixed inset-0 z-sticky bg-black/50 backdrop-blur-sm md:hidden"
         />
       )}
 
       {/* Sidebar container */}
       <aside
-        className={`fixed left-0 top-0 h-screen flex flex-col bg-[#0f0f1a] border-r border-white/5 z-45 transition-all duration-300
+        className={`fixed left-0 top-0 h-screen flex flex-col bg-[#0f0f1a] border-r border-white/5 z-sidebar transition-all duration-300
           ${collapsed ? 'w-[60px]' : 'w-[220px]'}
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
         `}
       >
         {/* Logo/Branding */}
         <div className="h-16 flex items-center px-4 border-b border-white/5 overflow-hidden whitespace-nowrap">
-          <div
+          <button
+            type="button"
             onClick={() => handleNavigate('/')}
-            className="flex items-center gap-2.5 cursor-pointer text-violet-400 font-bold hover:opacity-85 transition-opacity"
+            aria-label="Về trang danh sách bài"
+            className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-violet-400 font-bold hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-lg"
           >
-            <span className="text-xl">🎧</span>
+            <span className="text-xl" aria-hidden="true">🎧</span>
             {!collapsed && <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent text-sm">Articles Practice</span>}
-          </div>
+          </button>
         </div>
 
         {/* Navigation Items */}
@@ -110,7 +112,7 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
                 onClick={() => handleNavigate(item.route)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
-                className={`w-full flex items-center gap-3 py-2.5 px-3 rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
+                className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
                   ${isActive
                     ? 'bg-violet-600/20 text-violet-300 border-l-2 border-violet-500 pl-[10px]'
                     : 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-l-2 border-transparent'
@@ -129,8 +131,8 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
 
         {/* Footer/Version */}
         <div className="h-12 border-t border-white/5 flex items-center px-4 justify-center">
-          {!collapsed && <span className="text-xs text-white/20">v1.1.0</span>}
-          {collapsed && <span className="text-xs text-white/10">v1.1</span>}
+          {!collapsed && <span className="text-xs text-white/60">v1.1.0</span>}
+          {collapsed && <span className="text-xs text-white/50">v1.1</span>}
         </div>
       </aside>
     </>

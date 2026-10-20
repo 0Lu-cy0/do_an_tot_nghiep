@@ -20,7 +20,7 @@ export default function StatsPage() {
           <div className="text-5xl mb-4 opacity-60">📊</div>
           <h2 className="text-xl font-semibold text-white mb-2">Tính năng đang phát triển</h2>
           <p className="text-white/45 text-sm max-w-sm mx-auto">
-            Hệ thống thống kê chi tiết số bài luyện, độ chính xác (Accuracy), tốc độ gõ (WPM) trung bình sẽ sớm được ra mắt trong phiên bản tiếp theo.
+            Hệ thống thống kê chi tiết số bài luyện, độ chính xác, tốc độ gõ (WPM — số từ mỗi phút) trung bình sẽ sớm được ra mắt trong phiên bản tiếp theo.
           </p>
         </div>
       </main>

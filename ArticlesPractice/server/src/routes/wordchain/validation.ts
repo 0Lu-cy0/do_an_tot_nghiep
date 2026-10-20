@@ -37,6 +37,11 @@ export function validateDisplayName(name: unknown): ValidationResult {
   if (trimmed.length > 20) {
     return { valid: false, error: 'Tên hiển thị tối đa 20 ký tự' };
   }
+  // WC-21: cấm ký tự HTML/ký tự điều khiển trong tên hiển thị (chống stored XSS
+  // khi client khác render tên bằng HTML thô)
+  if (/[<>&"'\u0000-\u001F\u007F]/.test(trimmed)) {
+    return { valid: false, error: 'Tên hiển thị chứa ký tự không được phép' };
+  }
   return { valid: true };
 }
 
@@ -92,6 +97,9 @@ export function validateMode(mode: unknown): ValidationResult {
 
 /**
  * Validate participants array for match save
+ * WC-18: siết chặt — placement phải là SỐ NGUYÊN 1..số người (NaN/1.5 bị loại),
+ * userId không trùng (chống cộng RP 2 lần), wordsCount/streak là số nguyên
+ * trong giới hạn hợp lệ, isBot phải là boolean nếu được gửi.
  */
 export function validateParticipants(participants: unknown): ValidationResult {
   if (!Array.isArray(participants)) {
@@ -101,14 +109,40 @@ export function validateParticipants(participants: unknown): ValidationResult {
     return { valid: false, error: 'participants phải có 2-5 phần tử' };
   }
   const placements = new Set<number>();
+  const seenUserIds = new Set<string>();
   for (const p of participants) {
-    if (typeof p.placement !== 'number' || p.placement < 1 || p.placement > 5) {
-      return { valid: false, error: 'placement phải là số từ 1 đến 5' };
+    if (!p || typeof p !== 'object') {
+      return { valid: false, error: 'participants chứa phần tử không hợp lệ' };
+    }
+    if (!Number.isInteger(p.placement) || p.placement < 1 || p.placement > participants.length) {
+      return { valid: false, error: 'placement phải là số nguyên từ 1 đến số người chơi' };
     }
     if (placements.has(p.placement)) {
       return { valid: false, error: 'placement phải duy nhất trong cùng 1 ván' };
     }
     placements.add(p.placement);
+
+    if (p.isBot !== undefined && typeof p.isBot !== 'boolean') {
+      return { valid: false, error: 'isBot phải là boolean' };
+    }
+    if (!p.isBot) {
+      if (typeof p.userId !== 'string' || p.userId.length === 0) {
+        return { valid: false, error: 'userId của người chơi thật phải là chuỗi khác rỗng' };
+      }
+      if (seenUserIds.has(p.userId)) {
+        return { valid: false, error: 'userId bị trùng trong cùng 1 ván' };
+      }
+      seenUserIds.add(p.userId);
+    }
+
+    const wordsCount = p.wordsCount ?? 0;
+    if (!Number.isInteger(wordsCount) || wordsCount < 0 || wordsCount > 500) {
+      return { valid: false, error: 'wordsCount phải là số nguyên từ 0 đến 500' };
+    }
+    const streak = p.streak ?? 0;
+    if (!Number.isInteger(streak) || streak < 0 || streak > wordsCount) {
+      return { valid: false, error: 'streak phải là số nguyên từ 0 đến wordsCount' };
+    }
   }
   return { valid: true };
 }

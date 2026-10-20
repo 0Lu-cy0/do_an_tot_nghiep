@@ -38,6 +38,9 @@ router.post('/', async (req: Request, res: Response) => {
     const trimmedName = displayName.trim();
 
     let profileId: string | undefined;
+    // WC-17: đánh dấu profile được resolve từ ACCOUNT token để không ghi đè
+    // cookie phiên tài khoản bằng guest JWT ở cuối handler.
+    let resolvedViaAccount = false;
 
     // Try resolving from token (cookie or Authorization header)
     const tokenFromCookie = req.cookies?.auth_token;
@@ -59,6 +62,7 @@ router.post('/', async (req: Request, res: Response) => {
           const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
           if (accResult.rows.length > 0) {
             profileId = accResult.rows[0].id;
+            resolvedViaAccount = true;
           }
         }
       } catch (err) {
@@ -111,7 +115,7 @@ router.post('/', async (req: Request, res: Response) => {
         `UPDATE profiles 
          SET display_name = $1, avatar = $2, updated_at = now()
          WHERE id = $3
-         RETURNING id, display_name, avatar, rp, wins, best_streak, total_words`,
+         RETURNING id, display_name, avatar, rp, wins, best_streak, total_words, account_id`,
         [trimmedName, avatar, profileId]
       );
       if (updateRes.rows.length === 0) {
@@ -123,9 +127,16 @@ router.post('/', async (req: Request, res: Response) => {
 
     const rankInfo = getRankInfo(user.rp);
 
-    // Sign guest JWT and set secure cookie
-    const token = signToken({ profileId: user.id, isGuest: true });
-    setAuthCookie(res, token);
+    // WC-17: profile thuộc ACCOUNT thật → giữ nguyên phiên tài khoản,
+    // KHÔNG ký guest JWT và KHÔNG ghi đè cookie (trước đây user đã đăng nhập
+    // bị "đăng xuất ngầm" mỗi khi gọi POST /users để cập nhật hồ sơ game).
+    const isAccountProfile = resolvedViaAccount || !!user.account_id;
+    let token: string | null = null;
+    if (!isAccountProfile) {
+      // Sign guest JWT and set secure cookie
+      token = signToken({ profileId: user.id, isGuest: true });
+      setAuthCookie(res, token);
+    }
 
     res.status(isNewRegistration ? 201 : 200).json({
       id: user.id,

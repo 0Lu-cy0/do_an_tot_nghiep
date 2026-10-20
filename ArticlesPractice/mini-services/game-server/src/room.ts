@@ -5,17 +5,19 @@
  */
 
 import { createId } from '@paralleldrive/cuid2';
+import { randomInt } from 'node:crypto';
 import { createBot } from './bot';
-import { createGame, addPlayer, fillWithBots, startGame, type GameState, type GameCallbacks, type GameMode } from './game';
+import { createGame, addPlayer, fillWithBots, type GameState, type GameMode } from './game';
 
 // ─── Room Code Generation ───────────────────────────────────
 
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // exclude 0/O, 1/I
 
 function generateRoomCode(): string {
+  // WC-14 (một phần): dùng nguồn ngẫu nhiên mật mã thay Math.random
   let code = '';
   for (let i = 0; i < 6; i++) {
-    code += ROOM_CODE_CHARS.charAt(Math.floor(Math.random() * ROOM_CODE_CHARS.length));
+    code += ROOM_CODE_CHARS.charAt(randomInt(ROOM_CODE_CHARS.length));
   }
   return code;
 }
@@ -67,7 +69,8 @@ export function joinRoom(code: string, userId: string, displayName: string, avat
   // Check if already in room
   const existing = room.game.players.find(p => p.id === userId);
   if (existing) {
-    // Update socket
+    // WC-15: cập nhật CẢ socketId trên Player (game.ts phát hint theo player.socketId)
+    existing.socketId = socketId;
     room.playerSockets.set(userId, socketId);
     return { room };
   }
@@ -79,9 +82,12 @@ export function joinRoom(code: string, userId: string, displayName: string, avat
 }
 
 /**
- * Start a custom room game (host only)
+ * Prepare a custom room game (host only): fill bots + register game.
+ * KHÔNG tự startGame — caller (index.ts) phải gắn socket vào phòng sự kiện,
+ * phát match:start, tạo callbacks theo registry rồi mới gọi startGame(game, callbacks).
+ * Nhờ vậy callbacks được tạo đúng MỘT lần cho cả trận (WC-02/WC-03).
  */
-export function startRoom(code: string, hostId: string, callbacks: GameCallbacks): { game?: GameState; error?: string } {
+export function startRoom(code: string, hostId: string): { game?: GameState; error?: string } {
   const room = rooms.get(code);
   if (!room) return { error: 'ROOM_NOT_FOUND' };
   if (room.hostId !== hostId) return { error: 'NOT_HOST' };
@@ -94,9 +100,6 @@ export function startRoom(code: string, hostId: string, callbacks: GameCallbacks
 
   // Register game by matchId
   gamesByMatchId.set(room.game.matchId, room.game);
-
-  // Start the game
-  startGame(room.game, callbacks);
 
   return { game: room.game };
 }
@@ -124,6 +127,18 @@ export function getRoom(code: string): RoomInfo | undefined {
  */
 export function getGameByMatchId(matchId: string): GameState | undefined {
   return gamesByMatchId.get(matchId);
+}
+
+/**
+ * WC-04: tìm trận đang diễn ra mà user là người chơi (phục vụ disconnect/reconnect)
+ */
+export function findActiveGameByUserId(userId: string): GameState | undefined {
+  for (const game of gamesByMatchId.values()) {
+    if (!game.ended && game.players.some(p => p.id === userId && !p.isBot)) {
+      return game;
+    }
+  }
+  return undefined;
 }
 
 /**

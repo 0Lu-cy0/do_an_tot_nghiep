@@ -42,9 +42,9 @@ export default function ChatPanel({ channel, roomCode, className = '' }: ChatPan
       <div className="px-3 py-2 border-b border-white/5 flex items-center gap-2">
         <span className="text-xs">💬</span>
         <span className="text-xs font-medium text-gray-400">
-          {channel === 'global' ? 'Chat chung' : 'Chat phòng'}
+          {channel === 'global' ? 'Trò chuyện chung' : 'Trò chuyện trong phòng'}
         </span>
-        <span className="text-[10px] text-gray-600 ml-auto">{messages.length} tin</span>
+        <span className="text-[10px] text-gray-600 ml-auto">{messages.length} tin nhắn</span>
       </div>
 
       {/* Messages */}

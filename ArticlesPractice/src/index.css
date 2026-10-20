@@ -14,6 +14,8 @@
   --bg-primary: #0a0a1a;
   --bg-secondary: #12122a;
   --text-primary: #e2e8f0;
+  /* Sàn tương phản cho chữ phụ trên nền tối: không dùng dưới mức này cho nội dung chính (UI-06) */
+  --text-muted: rgba(255, 255, 255, 0.65);
   --accent-violet: #8b5cf6;
   --accent-emerald: #34d399;
   --accent-red: #f87171;
@@ -41,6 +43,8 @@ body {
   background: var(--bg-primary);
   color: var(--text-primary);
   min-height: 100vh;
+  /* Phòng thủ chống tràn ngang (UI-09/UI-12) */
+  overflow-x: clip;
 }
 
 /* Font for code/mono elements */
@@ -120,9 +124,11 @@ body {
   position: relative;
 }
 
-.font-size-sm .typing-area { font-size: 0.875rem; }
-.font-size-md .typing-area { font-size: 1rem; }
-.font-size-lg .typing-area { font-size: 1.125rem; }
+/* UI-04: cỡ chữ phải đặt xuống đúng .sentence — đặt ở .typing-area bị
+   class text-[1.35rem] trên .sentence ghi đè nên trước đây đổi cài đặt không có tác dụng */
+.font-size-sm .typing-area .sentence { font-size: 1.05rem; line-height: 2.3; }
+.font-size-md .typing-area .sentence { font-size: 1.35rem; line-height: 2.6; }
+.font-size-lg .typing-area .sentence { font-size: 1.6rem; line-height: 2.8; }
 
 .typing-word {
   transition: background-color 0.15s ease;
@@ -140,8 +146,9 @@ body {
 }
 
 .sentence {
-  word-break: keep-all;
-  word-wrap: break-word;
+  /* UI-09: keep-all cấm ngắt từ khiến từ dài tràn ngang trên màn hẹp */
+  word-break: normal;
+  overflow-wrap: break-word;
   white-space: pre-wrap;
 }
 
@@ -213,8 +220,13 @@ input[type="range"]::-moz-range-thumb {
 /* =====================
    Scrollbar
    ===================== */
+html {
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.25) transparent;
+}
+
 ::-webkit-scrollbar {
-  width: 6px;
+  width: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -222,12 +234,12 @@ input[type="range"]::-moz-range-thumb {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.1);
-  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.2);
+  border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(255, 255, 255, 0.2);
+  background: rgba(255, 255, 255, 0.3);
 }
 
 /* =====================
@@ -249,9 +261,23 @@ kbd {
 /* =====================
    Focus styles
    ===================== */
-button:focus-visible {
-  outline: 2px solid rgba(139, 92, 246, 0.5);
+/* UI-15: focus visible cho mọi phần tử tương tác, không chỉ <button> */
+:focus-visible {
+  outline: 2px solid rgba(139, 92, 246, 0.7);
   outline-offset: 2px;
+  border-radius: 4px;
+}
+
+input[type="range"]:focus-visible {
+  outline: none;
+}
+
+input[type="range"]:focus-visible::-webkit-slider-thumb {
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.45);
+}
+
+input[type="range"]:focus-visible::-moz-range-thumb {
+  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.45);
 }
 
 /* =====================
@@ -263,14 +289,10 @@ button:focus-visible {
     flex-wrap: wrap;
   }
 
-  .audio-player input[type="range"] {
-    width: 100%;
-  }
-
-  .typing-area .sentence {
-    font-size: 1.1rem !important;
-    line-height: 2.4 !important;
-  }
+  /* UI-08: bỏ !important khoá cứng 1.1rem — thu nhỏ theo từng bậc cỡ chữ người dùng chọn */
+  .font-size-sm .typing-area .sentence { font-size: 0.95rem; line-height: 2.2; }
+  .font-size-md .typing-area .sentence { font-size: 1.1rem; line-height: 2.4; }
+  .font-size-lg .typing-area .sentence { font-size: 1.3rem; line-height: 2.6; }
 
   .stats-panel {
     padding: 1rem 0;
@@ -299,4 +321,21 @@ button:focus-visible {
 
 .allow-hover-tip .word-wrapper.is-pending:hover .dictation-underline {
   opacity: 0 !important;
+}
+
+/* =====================
+   Reduced Motion (UI-16)
+   ===================== */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -24,7 +24,7 @@ export default function ProfileScreen() {
     { label: 'Tổng thắng', value: user.wins, icon: '🏆' },
     { label: 'Chuỗi thắng', value: user.bestStreak, icon: '🔥' },
     { label: 'Tổng từ đúng', value: user.totalWords, icon: '📝' },
-    { label: 'Rank hiện tại', value: user.rp + ' RP', icon: '⭐' },
+    { label: 'Hạng hiện tại', value: user.rp + ' RP', icon: '⭐' },
   ];
 
   return (
@@ -71,7 +71,7 @@ export default function ProfileScreen() {
                   {entry.displayName} {isMe && '(bạn)'}
                 </span>
                 <span className="text-xs text-gray-500">{entry.rp} RP</span>
-                <span className="text-xs text-gray-600">{entry.wins}W</span>
+                <span className="text-xs text-gray-600">{entry.wins} thắng</span>
               </div>
             );
           })}
@@ -107,7 +107,7 @@ export default function ProfileScreen() {
                 </span>
                 <div className="flex-1 min-w-0">
                   <p className="text-xs text-gray-300">
-                    {match.mode === 'solo_rank' ? '⚔️ Solo Rank' : match.mode === 'custom_room' ? '🏠 Phòng riêng' : '📚 Luyện tập'}
+                    {match.mode === 'solo_rank' ? '⚔️ Đấu hạng đơn' : match.mode === 'custom_room' ? '🏠 Phòng riêng' : '📚 Luyện tập'}
                   </p>
                   <p className="text-[10px] text-gray-600">
                     {new Date(match.endedAt).toLocaleDateString('vi-VN')} · {match.wordsCount} từ

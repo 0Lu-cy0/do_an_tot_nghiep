@@ -53,7 +53,9 @@ describe('Rank System', () => {
   describe('calculateNewRp', () => {
     it('should not go below 0 RP', () => {
       const result = calculateNewRp(10, 5); // 10 - 15 = -5 -> 0
-      expect(result.rpDelta).toBe(-15);
+      // WC-19: rpDelta là thay đổi THỰC TẾ sau khi chạm sàn 0 (10 -> 0 = -10),
+      // không phải giá trị danh nghĩa -15 của bảng điểm.
+      expect(result.rpDelta).toBe(-10);
       expect(result.rpAfter).toBe(0);
     });
 

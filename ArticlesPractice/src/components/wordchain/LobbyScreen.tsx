@@ -43,7 +43,7 @@ export default function LobbyScreen() {
 
       {/* Game Modes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Solo Rank */}
+        {/* Đấu hạng đơn */}
         <button
           onClick={joinSoloQueue}
           disabled={!connected}
@@ -51,8 +51,8 @@ export default function LobbyScreen() {
         >
           <div className="absolute top-0 right-0 w-24 h-24 bg-emerald-500/5 rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
           <span className="text-3xl mb-3 block">⚔️</span>
-          <h3 className="text-lg font-bold text-emerald-300 mb-1">Solo Rank</h3>
-          <p className="text-sm text-gray-400">Ghép trận 5 người, xếp hạng RP</p>
+          <h3 className="text-lg font-bold text-emerald-300 mb-1">Đấu hạng đơn</h3>
+          <p className="text-sm text-gray-400">Ghép trận 5 người, xếp hạng RP (điểm xếp hạng)</p>
           <div className="mt-3 flex items-center gap-2 text-xs text-gray-500">
             <span>⏱ 10s/lượt</span>
             <span>·</span>

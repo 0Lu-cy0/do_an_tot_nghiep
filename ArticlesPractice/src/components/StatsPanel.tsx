@@ -106,7 +106,7 @@ export default function StatsPanel({ stats, wrongWords, onRestart }: StatsPanelP
                   onClick={handleCopyWrongWords}
                   className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/60 hover:text-white transition-colors"
                 >
-                  {copied ? '✓ Đã copy' : 'Copy danh sách'}
+                  {copied ? '✓ Đã sao chép' : 'Sao chép danh sách'}
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">

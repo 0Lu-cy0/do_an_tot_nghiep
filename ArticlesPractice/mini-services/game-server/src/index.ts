@@ -6,16 +6,37 @@
 
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, requestHint, handleDisconnect, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
-import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount } from './room';
+import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount } from './room';
 import { filterChatMessage, validateChatName } from './chat';
+import { verifyGameToken, extractHandshakeToken } from './auth';
 
 // ─── Config ─────────────────────────────────────────────────
 
 const PORT = parseInt(process.env.GAME_SERVER_PORT ?? '3003', 10);
+
+// ─── Ánh xạ mã lỗi phòng → thông báo tiếng Việt ───
+// room.ts giữ nguyên mã tiếng Anh (contract nội bộ); chỉ dịch ở tầng hiển thị này.
+const ROOM_ERROR_MESSAGES: Record<string, string> = {
+  ROOM_NOT_FOUND: 'Phòng không tồn tại',
+  ROOM_FULL: 'Phòng đã đầy',
+  ROOM_IN_PROGRESS: 'Phòng đang trong ván đấu, không thể tham gia',
+  NOT_HOST: 'Chỉ chủ phòng được bắt đầu',
+  ALREADY_STARTED: 'Ván đấu đã bắt đầu rồi',
+};
+
+function roomErrorMessage(code: string, fallback: string): string {
+  return ROOM_ERROR_MESSAGES[code] ?? fallback;
+}
+
 const BACKEND_URL = process.env.BACKEND_INTERNAL_URL ?? 'http://localhost:3001';
 const SAVE_SECRET = process.env.WORDCHAIN_MATCHES_SAVE_SECRET ?? '';
+
+// WC-05: thiếu secret thì lưu trận sẽ bị backend từ chối và mất kết quả — cảnh báo to ngay khi boot
+if (!SAVE_SECRET) {
+  console.error('[Game] WORDCHAIN_MATCHES_SAVE_SECRET chưa được cấu hình — kết quả trận sẽ KHÔNG lưu được về backend!');
+}
 
 // ─── Socket.IO Server ───────────────────────────────────────
 
@@ -31,6 +52,43 @@ const io = new Server(PORT, {
 const userSockets = new Map<string, string>();     // userId → socketId
 const socketUsers = new Map<string, { userId: string; displayName: string; avatar: string }>(); // socketId → user info
 const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>(); // userId → reconnect timer
+
+// ─── WC-02/WC-03: Registry callbacks theo trận ─────────────────
+// Mỗi trận có ĐÚNG MỘT bộ callbacks, tạo lúc trận được tạo và dùng cho mọi
+// handler (submit/hint/timer/disconnect). Phòng sự kiện của mọi mode thống nhất
+// là `match:${matchId}` — không còn chế lại callbacks/phòng ở mỗi lần submit.
+const matchCallbacks = new Map<string, GameCallbacks>(); // matchId → callbacks
+
+function matchRoomOf(game: GameState): string {
+  return `match:${game.matchId}`;
+}
+
+function ensureMatchCallbacks(game: GameState): GameCallbacks {
+  let callbacks = matchCallbacks.get(game.matchId);
+  if (!callbacks) {
+    callbacks = createCallbacks(matchRoomOf(game));
+    matchCallbacks.set(game.matchId, callbacks);
+  }
+  return callbacks;
+}
+
+// ─── WC-01: Xác thực JWT ở tầng kết nối ────────────────────────
+// Token lấy từ handshake.auth.token hoặc cookie auth_token (backend cấp qua
+// POST /api/wordchain/users / đăng nhập). profileId trong token là danh tính
+// DUY NHẤT được tin; userId client tự khai trong các sự kiện sẽ bị bỏ qua.
+io.use((socket, next) => {
+  const token = extractHandshakeToken(socket.handshake);
+  if (token) {
+    const payload = verifyGameToken(token);
+    if (payload?.profileId) {
+      (socket.data as Record<string, unknown>).userId = payload.profileId;
+      (socket.data as Record<string, unknown>).isGuest = payload.isGuest === true;
+    }
+  }
+  // Không chặn kết nối khi thiếu token: socket vẫn nối được, nhưng
+  // user:register sẽ từ chối (UNAUTHORIZED) nếu không có danh tính đã xác thực.
+  next();
+});
 
 // ─── Game Callbacks ─────────────────────────────────────────
 
@@ -84,6 +142,7 @@ function createCallbacks(matchSocketRoom: string): GameCallbacks {
       await saveMatchResults(game, results);
 
       // Cleanup
+      matchCallbacks.delete(game.matchId);
       unregisterGame(game.matchId);
       if (game.roomCode) {
         removeRoom(game.roomCode);
@@ -149,25 +208,69 @@ io.on('connection', (socket) => {
   console.log(`[Socket] Connected: ${socket.id}`);
 
   // ── Register user info ──
-  socket.on('user:register', (data: { userId: string; displayName: string; avatar: string }) => {
-    if (!data.userId || !data.displayName) return;
+  // WC-01: danh tính lấy từ JWT đã verify ở io.use (socket.data.userId).
+  // data.userId do client gửi KHÔNG còn được tin — chỉ dùng displayName/avatar
+  // cho hiển thị (và vẫn phải qua validate tên, WC-21 phía game-server).
+  socket.on('user:register', (data: { userId?: string; displayName: string; avatar: string }) => {
+    const verifiedUserId = (socket.data as Record<string, unknown>).userId as string | undefined;
+    if (!verifiedUserId) {
+      socket.emit('error', { code: 'UNAUTHORIZED', message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng tải lại trang và đăng nhập lại.' });
+      return;
+    }
+    if (!data.displayName || !validateChatName(data.displayName.trim())) {
+      socket.emit('error', { code: 'VALIDATION_ERROR', message: 'Tên hiển thị không hợp lệ' });
+      return;
+    }
 
-    socketUsers.set(socket.id, {
-      userId: data.userId,
-      displayName: data.displayName,
-      avatar: data.avatar || '😀',
-    });
-    userSockets.set(data.userId, socket.id);
+    const userId = verifiedUserId;
+    const displayName = data.displayName.trim();
+    const avatar = typeof data.avatar === 'string' && data.avatar.length <= 8 ? data.avatar : '😀';
+
+    // Một profile chỉ có 1 socket active: socket mới đá socket cũ (phục vụ reconnect)
+    const previousSocketId = userSockets.get(userId);
+    if (previousSocketId && previousSocketId !== socket.id) {
+      io.sockets.sockets.get(previousSocketId)?.disconnect(true);
+    }
+
+    socketUsers.set(socket.id, { userId, displayName, avatar });
+    userSockets.set(userId, socket.id);
 
     // Cancel reconnect timer if exists
-    const timer = disconnectTimers.get(data.userId);
+    const timer = disconnectTimers.get(userId);
     if (timer) {
       clearTimeout(timer);
-      disconnectTimers.delete(data.userId);
+      disconnectTimers.delete(userId);
     }
 
     // Join global chat room
     socket.join('global');
+
+    // WC-04: nếu user đang trong một trận chưa kết thúc → gắn socket mới vào
+    // trận và gửi snapshot để client resync (reconnect thật, không treo trận).
+    const activeGame = findActiveGameByUserId(userId);
+    if (activeGame) {
+      const player = activeGame.players.find(p => p.id === userId);
+      if (player) player.socketId = socket.id;
+      socket.join(matchRoomOf(activeGame));
+      if (activeGame.roomCode) socket.join(`room:${activeGame.roomCode}`);
+      socket.emit('match:state', {
+        matchId: activeGame.matchId,
+        mode: activeGame.mode,
+        roomCode: activeGame.roomCode ?? null,
+        wordChain: activeGame.wordChain,
+        players: activeGame.players.map(p => ({
+          id: p.id,
+          displayName: p.displayName,
+          avatar: p.avatar,
+          isBot: p.isBot,
+          lives: p.lives,
+          eliminated: p.eliminated,
+          wordsCount: p.wordsCount,
+        })),
+        currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
+        deadline: activeGame.turnDeadline,
+      });
+    }
   });
 
   // ── Solo Rank Queue ──
@@ -180,13 +283,14 @@ io.on('connection', (socket) => {
 
     if (data.mode === 'vocab_practice') {
       // Create instant game with 4 bots
-      const matchRoom = `match:${Date.now()}`;
-      socket.join(matchRoom);
-
-      const callbacks = createCallbacks(matchRoom);
+      // WC-03: tạo game → vào phòng sự kiện match:${matchId} → callbacks registry
+      // → match:start → startGame. Một phòng + một bộ callbacks cho cả trận.
       const game = createVocabPractice(
-        userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, callbacks
+        userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id
       );
+
+      socket.join(matchRoomOf(game));
+      const callbacks = ensureMatchCallbacks(game);
 
       socket.emit('match:start', {
         matchId: game.matchId,
@@ -200,6 +304,8 @@ io.on('connection', (socket) => {
         wordChain: game.wordChain,
         mode: game.mode,
       });
+
+      startGame(game, callbacks);
       return;
     }
 
@@ -244,7 +350,7 @@ io.on('connection', (socket) => {
     const result = joinRoom(data.roomCode, userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id);
 
     if (result.error) {
-      socket.emit('error', { code: result.error, message: result.error === 'ROOM_NOT_FOUND' ? 'Phòng không tồn tại' : 'Phòng đã đầy' });
+      socket.emit('error', { code: result.error, message: roomErrorMessage(result.error, 'Không thể tham gia phòng') });
       return;
     }
 
@@ -268,12 +374,22 @@ io.on('connection', (socket) => {
     const userInfo = socketUsers.get(socket.id);
     if (!userInfo) return;
 
-    const matchRoom = `match:${data.roomCode}`;
     const room = getRoom(data.roomCode);
     if (!room) {
       socket.emit('error', { code: 'ROOM_NOT_FOUND', message: 'Phòng không tồn tại' });
       return;
     }
+
+    const result = startRoom(data.roomCode, userInfo.userId);
+
+    if (result.error) {
+      socket.emit('error', { code: result.error, message: roomErrorMessage(result.error, 'Không thể bắt đầu ván đấu') });
+      return;
+    }
+
+    const game = result.game!;
+    // WC-03: phòng sự kiện thống nhất match:${matchId} cho mọi mode
+    const matchRoom = matchRoomOf(game);
 
     // Move all room sockets to match room
     for (const [, sid] of room.playerSockets) {
@@ -281,15 +397,8 @@ io.on('connection', (socket) => {
       if (s) s.join(matchRoom);
     }
 
-    const callbacks = createCallbacks(matchRoom);
-    const result = startRoom(data.roomCode, userInfo.userId, callbacks);
+    const callbacks = ensureMatchCallbacks(game);
 
-    if (result.error) {
-      socket.emit('error', { code: result.error, message: result.error === 'NOT_HOST' ? 'Chỉ chủ phòng được bắt đầu' : result.error });
-      return;
-    }
-
-    const game = result.game!;
     io.to(matchRoom).emit('match:start', {
       matchId: game.matchId,
       players: game.players.map(p => ({
@@ -302,6 +411,8 @@ io.on('connection', (socket) => {
       wordChain: game.wordChain,
       mode: game.mode,
     });
+
+    startGame(game, callbacks);
   });
 
   // ── Game Actions ──
@@ -312,8 +423,8 @@ io.on('connection', (socket) => {
     const game = getGameByMatchId(data.matchId);
     if (!game || game.ended) return;
 
-    const matchRoom = game.roomCode ? `match:${game.roomCode}` : `match:${game.matchId}`;
-    const callbacks = createCallbacks(matchRoom);
+    // WC-03: dùng đúng bộ callbacks đã đăng ký cho trận — không tạo lại
+    const callbacks = ensureMatchCallbacks(game);
 
     submitWord(game, userInfo.userId, data.word, callbacks);
   });
@@ -325,8 +436,7 @@ io.on('connection', (socket) => {
     const game = getGameByMatchId(data.matchId);
     if (!game || game.ended) return;
 
-    const matchRoom = game.roomCode ? `match:${game.roomCode}` : `match:${game.matchId}`;
-    const callbacks = createCallbacks(matchRoom);
+    const callbacks = ensureMatchCallbacks(game);
 
     const result = requestHint(game, userInfo.userId, callbacks);
     if (!result.success) {
@@ -354,6 +464,8 @@ io.on('connection', (socket) => {
     if (data.channel === 'global') {
       io.to('global').emit('chat:message', chatPayload);
     } else if (data.channel === 'room' && data.roomCode) {
+      // WC-08 (một phần): chỉ thành viên đang ở trong phòng mới được gửi vào phòng đó
+      if (!socket.rooms.has(`room:${data.roomCode}`)) return;
       io.to(`room:${data.roomCode}`).emit('chat:message', chatPayload);
     }
   });
@@ -368,11 +480,26 @@ io.on('connection', (socket) => {
     // Remove from queue
     leaveQueueBySocket(socket.id);
 
-    // Handle mid-game disconnect (EH-04: 15s grace period)
-    // Find any active game this user is in
-    // (Simplified: iterate active games — in production would use a user→game index)
     socketUsers.delete(socket.id);
-    userSockets.delete(userInfo.userId);
+    // Chỉ xoá mapping nếu socket vừa ngắt vẫn là socket hiện hành của user
+    // (tránh xoá nhầm mapping của socket mới khi user vừa reconnect).
+    if (userSockets.get(userInfo.userId) === socket.id) {
+      userSockets.delete(userInfo.userId);
+    }
+
+    // WC-04: user đang trong trận chưa kết thúc → giữ chỗ 15s chờ reconnect
+    // (EH-04). Quá ân hạn mà không quay lại, handleDisconnect loại khỏi trận.
+    // Nếu register lại trong 15s, timer này bị clear ở user:register.
+    const activeGame = findActiveGameByUserId(userInfo.userId);
+    if (activeGame) {
+      const callbacks = ensureMatchCallbacks(activeGame);
+      const existing = disconnectTimers.get(userInfo.userId);
+      if (existing) clearTimeout(existing);
+      disconnectTimers.set(
+        userInfo.userId,
+        handleDisconnect(activeGame, userInfo.userId, callbacks)
+      );
+    }
   });
 });
 
@@ -404,21 +531,11 @@ function onMatchCreated(game: GameState, socketIds: string[]) {
 
 // ─── Start Queue Checker ────────────────────────────────────
 
-const defaultCallbacks: GameCallbacks = {
-  onTurnStart: () => {},
-  onWordAccepted: () => {},
-  onLifeLost: () => {},
-  onPlayerEliminated: () => {},
-  onHintReveal: () => {},
-  onGameEnd: () => {},
-};
-
-// The actual callbacks will be created per-match in the onMatchCreated handler
+// WC-02: truyền FACTORY tạo callbacks theo từng trận (qua registry) —
+// bản cũ truyền bộ callbacks rỗng () => {} khiến Solo Rank "câm" hoàn toàn:
+// không sự kiện, không lưu trận, không tính RP.
 startQueueChecker(
-  {
-    ...defaultCallbacks,
-    // These will be overridden per-game via createCallbacks in tryCreateMatch
-  },
+  (game) => ensureMatchCallbacks(game),
   onMatchCreated
 );
 

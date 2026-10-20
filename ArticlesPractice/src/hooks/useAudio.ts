@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 interface UseAudioOptions {
   onSegmentEnd?: () => void;
+  /** Called when audio cannot be loaded/played (empty URL, network/format error). */
+  onError?: (message: string) => void;
   initialSpeed?: number;
   initialVolume?: number;
   mode?: 'continuous' | 'segmented';
@@ -29,17 +31,36 @@ export function useAudio(options: UseAudioOptions = {}) {
   const rafRef = useRef<number>();
   const isPlayingRef = useRef(false);
 
-  // ─── Fix 2: Use refs for callbacks to avoid stale closures ───
+  // FE-05: monotonically increasing token — every load/play call invalidates
+  // the deferred callbacks (loadedmetadata/canplay) of all previous calls,
+  // so a stale segment can no longer seek/play over the current one.
+  const loadSeqRef = useRef(0);
+  // The currently registered one-shot load listener, so it can be removed
+  // when superseded instead of lingering forever on load failure.
+  const pendingListenerRef = useRef<{ type: string; fn: () => void } | null>(null);
+  // Named element listeners, so cleanup() can actually remove them
+  // (the old code used anonymous play/pause handlers that could never be removed).
+  const listenersRef = useRef<{
+    play: () => void;
+    pause: () => void;
+    timeupdate: () => void;
+    ended: () => void;
+    error: () => void;
+  } | null>(null);
+
+  // Use refs for callbacks to avoid stale closures
   const onSegmentEndRef = useRef(options.onSegmentEnd);
   onSegmentEndRef.current = options.onSegmentEnd;
+  const onErrorRef = useRef(options.onError);
+  onErrorRef.current = options.onError;
 
-  // ─── Fix 3: Use refs for volume/speed to stabilize useCallback deps ───
+  // Use refs for volume/speed to stabilize useCallback deps
   const volumeRef = useRef(volume);
   volumeRef.current = volume;
   const speedRef = useRef(speed);
   speedRef.current = speed;
 
-  // ─── Use ref for mode to prevent stale closure in callbacks ───
+  // Use ref for mode to prevent stale closure in callbacks
   const modeRef = useRef(options.mode ?? 'continuous');
   modeRef.current = options.mode ?? 'continuous';
 
@@ -88,11 +109,19 @@ export function useAudio(options: UseAudioOptions = {}) {
     cancelAnimationFrame(rafRef.current!);
   }, []);
 
-  // ─── Fix 2: handleTimeUpdate uses ref instead of options directly ───
-  // This prevents stale closure — always calls latest onSegmentEnd
+  const reportError = useCallback((message: string) => {
+    console.warn(`[useAudio] ${message}`);
+    onErrorRef.current?.(message);
+  }, []);
+
+  // Segment boundary handling — uses ref so it always calls latest onSegmentEnd
   const handleTimeUpdate = useCallback(() => {
     const audio = audioRef.current;
     if (!audio) return;
+
+    // FE-18: segEnd is 0 before the first segment is loaded — a stray early
+    // timeupdate would otherwise pause and fire a bogus onSegmentEnd.
+    if (segEndRef.current <= 0) return;
 
     // Segmented: pause slightly before boundary. Continuous: pause exactly at endTime
     const boundary = modeRef.current === 'continuous'
@@ -105,52 +134,118 @@ export function useAudio(options: UseAudioOptions = {}) {
       stopProgressTracking();
       onSegmentEndRef.current?.();
     }
-  }, [stopProgressTracking]); // ← No longer depends on `options`
+  }, [stopProgressTracking]);
+
+  const removePendingListener = useCallback((audio: HTMLAudioElement) => {
+    if (pendingListenerRef.current) {
+      // The pending handler is registered for both event types.
+      audio.removeEventListener('canplay', pendingListenerRef.current.fn);
+      audio.removeEventListener('loadedmetadata', pendingListenerRef.current.fn);
+      pendingListenerRef.current = null;
+    }
+  }, []);
 
   // Initialize audio element (stable — only depends on stable callbacks)
   const initAudio = useCallback(() => {
     if (!audioRef.current) {
-      audioRef.current = new Audio();
-
-      audioRef.current.addEventListener('play', () => {
-        setIsPlaying(true);
-        startProgressTracking();
-      });
-
-      audioRef.current.addEventListener('pause', () => {
-        setIsPlaying(false);
-        stopProgressTracking();
-      });
-
-      audioRef.current.addEventListener('timeupdate', handleTimeUpdate);
+      const audio = new Audio();
+      const listeners = {
+        play: () => {
+          setIsPlaying(true);
+          startProgressTracking();
+        },
+        pause: () => {
+          setIsPlaying(false);
+          stopProgressTracking();
+        },
+        timeupdate: handleTimeUpdate,
+        ended: () => {
+          setIsPlaying(false);
+          stopProgressTracking();
+        },
+        // FE-18: surface load/format errors instead of total silence.
+        error: () => {
+          setIsPlaying(false);
+          stopProgressTracking();
+          reportError('Không phát được âm thanh. Tệp audio có thể bị lỗi hoặc không tải được.');
+        },
+      };
+      audio.addEventListener('play', listeners.play);
+      audio.addEventListener('pause', listeners.pause);
+      audio.addEventListener('timeupdate', listeners.timeupdate);
+      audio.addEventListener('ended', listeners.ended);
+      audio.addEventListener('error', listeners.error);
+      listenersRef.current = listeners;
+      audioRef.current = audio;
     }
     return audioRef.current;
-  }, [startProgressTracking, stopProgressTracking, handleTimeUpdate]);
+  }, [startProgressTracking, stopProgressTracking, handleTimeUpdate, reportError]);
 
-  // Load a segment (seek, but do not play)
-  const loadSegment = useCallback((
+  /**
+   * Shared load/play preparation.
+   * Returns the audio element when playback position should be applied,
+   * invoking `apply` either immediately or once the element can play —
+   * but only if this call has not been superseded by a newer one (FE-05).
+   */
+  const prepareSegment = useCallback((
     segment: { startTime: number; endTime: number },
     mainAudioUrl: string,
+    apply: (audio: HTMLAudioElement) => void,
   ) => {
-    const audio = initAudio();
-    const resolved = resolveUrl(mainAudioUrl);
+    // FE-05: never feed an empty URL into the element and fail silently.
+    if (!mainAudioUrl) {
+      loadSeqRef.current++; // invalidate anything pending
+      reportError('Bài này không có tệp âm thanh.');
+      return;
+    }
 
-    const needsLoad = audio.src !== resolved;
-    if (needsLoad) {
-      audio.src = mainAudioUrl;
+    const audio = initAudio();
+    const seq = ++loadSeqRef.current;
+    removePendingListener(audio);
+
+    // FE-05: always assign the RESOLVED url — assigning the raw relative
+    // url made `audio.src !== resolved` permanently true for urls needing
+    // encoding, reloading the file on every segment.
+    const resolved = resolveUrl(mainAudioUrl);
+    if (audio.src !== resolved) {
+      audio.src = resolved;
       audio.load();
     }
 
     segStartRef.current = segment.startTime;
     segEndRef.current = segment.endTime;
 
-    const setTime = () => {
+    if (audio.readyState >= 1) {
+      apply(audio);
+    } else {
+      const onReady = () => {
+        if (pendingListenerRef.current?.fn === onReady) {
+          pendingListenerRef.current = null;
+        }
+        audio.removeEventListener('canplay', onReady);
+        audio.removeEventListener('loadedmetadata', onReady);
+        // A newer load/play call supersedes this one.
+        if (seq !== loadSeqRef.current) return;
+        apply(audio);
+      };
+      pendingListenerRef.current = { type: 'canplay', fn: onReady };
+      audio.addEventListener('canplay', onReady);
+      audio.addEventListener('loadedmetadata', onReady);
+    }
+  }, [initAudio, removePendingListener, reportError]);
+
+  // Load a segment (seek, but do not play)
+  const loadSegment = useCallback((
+    segment: { startTime: number; endTime: number },
+    mainAudioUrl: string,
+  ) => {
+    prepareSegment(segment, mainAudioUrl, (audio) => {
       audio.volume = volumeRef.current / 100;
       audio.playbackRate = speedRef.current;
 
       if (modeRef.current === 'segmented') {
         audio.currentTime = segment.startTime;
-        
+
         // Update progress states immediately
         const segDuration = segment.endTime - segment.startTime;
         setCurrentTime(0);
@@ -158,47 +253,24 @@ export function useAudio(options: UseAudioOptions = {}) {
         setProgress(0);
       } else {
         // Continuous: don't force seek back to startTime on loading next segment if we are already inside or close
-        // If currentTime is outside segment bounds, seek to startTime
         if (audio.currentTime < segment.startTime || audio.currentTime > segment.endTime) {
           audio.currentTime = segment.startTime;
         }
-        
+
         const fullDuration = audio.duration || 0;
         setProgress(fullDuration > 0 ? audio.currentTime / fullDuration : 0);
         setCurrentTime(audio.currentTime);
         setDuration(fullDuration);
       }
-    };
-
-    if (audio.readyState >= 1) {
-      setTime();
-    } else {
-      const onLoadedMetadata = () => {
-        setTime();
-        audio.removeEventListener('loadedmetadata', onLoadedMetadata);
-      };
-      audio.addEventListener('loadedmetadata', onLoadedMetadata);
-    }
-  }, [initAudio]); // ← Only depends on initAudio (stable)
+    });
+  }, [prepareSegment]);
 
   // Play a segment (seek & play)
   const playSegment = useCallback((
     segment: { startTime: number; endTime: number },
     mainAudioUrl: string,
   ) => {
-    const audio = initAudio();
-    const resolved = resolveUrl(mainAudioUrl);
-
-    const needsLoad = audio.src !== resolved;
-    if (needsLoad) {
-      audio.src = mainAudioUrl;
-      audio.load();
-    }
-
-    segStartRef.current = segment.startTime;
-    segEndRef.current = segment.endTime;
-
-    const playAudio = () => {
+    prepareSegment(segment, mainAudioUrl, (audio) => {
       audio.volume = volumeRef.current / 100;
       audio.playbackRate = speedRef.current;
 
@@ -207,30 +279,25 @@ export function useAudio(options: UseAudioOptions = {}) {
         if (audio.currentTime < segment.startTime || audio.currentTime > segment.endTime) {
           audio.currentTime = segment.startTime;
         }
-        audio.play().catch(() => {});
       } else {
         audio.currentTime = segment.startTime;
-        audio.play().catch(() => { });
       }
-    };
-
-    if (audio.readyState >= 1) {
-      playAudio();
-    } else {
-      const onCanPlay = () => {
-        playAudio();
-        audio.removeEventListener('canplay', onCanPlay);
-      };
-      audio.addEventListener('canplay', onCanPlay);
-    }
-  }, [initAudio]); // ← Only depends on initAudio (stable)
+      // FE-05: log play() failures (autoplay policy etc.) instead of
+      // swallowing them completely.
+      audio.play().catch((err) => {
+        console.warn('[useAudio] play() bị từ chối:', err);
+      });
+    });
+  }, [prepareSegment]);
 
   // Replay current segment
   const replaySegment = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !audio.src) return;
     audio.currentTime = segStartRef.current;
-    audio.play().catch(() => { });
+    audio.play().catch((err) => {
+      console.warn('[useAudio] play() bị từ chối:', err);
+    });
   }, []);
 
   // Pause
@@ -243,48 +310,44 @@ export function useAudio(options: UseAudioOptions = {}) {
     const audio = audioRef.current;
     if (!audio) return;
 
-    let targetTime = 0;
     let clampedTime = 0;
 
     if (modeRef.current === 'continuous') {
       const fullDuration = audio.duration || 0;
-      targetTime = fraction * fullDuration;
-      clampedTime = Math.max(0, Math.min(fullDuration, targetTime));
+      clampedTime = Math.max(0, Math.min(fullDuration, fraction * fullDuration));
     } else {
       const start = segStartRef.current;
       const end = segEndRef.current;
-      targetTime = start + fraction * (end - start);
-      clampedTime = Math.max(start, Math.min(end, targetTime));
+      clampedTime = Math.max(start, Math.min(end, start + fraction * (end - start)));
     }
 
-    const isSeekingBackward = clampedTime < audio.currentTime;
+    // FE-18: seeking must not change play/pause state (the old code forced
+    // playback when seeking backwards while paused).
     audio.currentTime = clampedTime;
-
-    if (isSeekingBackward) {
-      audio.play().catch(() => { });
-    } else {
-      updateProgress();
-    }
+    updateProgress();
   }, [updateProgress]);
 
-  // Toggle play/pause
+  // Toggle play/pause — FE-18: the element itself (audio.paused) is the
+  // source of truth, not React state which can be stale.
   const togglePlay = useCallback(() => {
     const audio = audioRef.current;
-    if (!audio) return;
+    if (!audio || !audio.src) return;
 
-    if (isPlaying) {
+    if (!audio.paused) {
       audio.pause();
     } else {
       const boundary = modeRef.current === 'continuous'
         ? segEndRef.current
         : segEndRef.current - 0.05;
 
-      if (audio.currentTime >= boundary) {
+      if (segEndRef.current > 0 && audio.currentTime >= boundary) {
         audio.currentTime = segStartRef.current;
       }
-      audio.play().catch(() => {});
+      audio.play().catch((err) => {
+        console.warn('[useAudio] play() bị từ chối:', err);
+      });
     }
-  }, [isPlaying]);
+  }, []);
 
   // Change speed
   const changeSpeed = useCallback((newSpeed: number) => {
@@ -302,23 +365,43 @@ export function useAudio(options: UseAudioOptions = {}) {
     }
   }, []);
 
-  // Cleanup
+  // Full cleanup — also used automatically on unmount (FE-05: previously
+  // unmount only cancelled the RAF, so audio kept playing after leaving
+  // the practice page).
   const cleanup = useCallback(() => {
-    cancelAnimationFrame(rafRef.current!);
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.removeEventListener('timeupdate', handleTimeUpdate);
-      audioRef.current.src = '';
+    loadSeqRef.current++; // invalidate pending load callbacks
+    stopProgressTracking();
+    const audio = audioRef.current;
+    if (audio) {
+      removePendingListener(audio);
+      audio.pause();
+      if (listenersRef.current) {
+        audio.removeEventListener('play', listenersRef.current.play);
+        audio.removeEventListener('pause', listenersRef.current.pause);
+        audio.removeEventListener('timeupdate', listenersRef.current.timeupdate);
+        audio.removeEventListener('ended', listenersRef.current.ended);
+        audio.removeEventListener('error', listenersRef.current.error);
+        listenersRef.current = null;
+      }
+      audio.src = '';
+      try {
+        audio.load();
+      } catch {
+        // ignore — element is being discarded anyway
+      }
       audioRef.current = null;
     }
-  }, [handleTimeUpdate]);
+    segStartRef.current = 0;
+    segEndRef.current = 0;
+    setIsPlaying(false);
+  }, [stopProgressTracking, removePendingListener]);
 
-  // Clean up timers on unmount
+  // Clean up on unmount
   useEffect(() => {
     return () => {
-      cancelAnimationFrame(rafRef.current!);
+      cleanup();
     };
-  }, []);
+  }, [cleanup]);
 
   return {
     isPlaying,

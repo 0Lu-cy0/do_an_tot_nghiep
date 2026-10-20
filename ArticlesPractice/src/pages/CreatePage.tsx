@@ -14,6 +14,21 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
+/** Số lần poll lỗi liên tiếp tối đa trước khi bỏ cuộc (FE-13: 1 lỗi mạng thoáng qua không huỷ cả job). */
+const MAX_POLL_FAILURES = 3;
+
+/** Guest id header, unified with the other pages (cookie auth + guest header). */
+function guestHeaders(extra?: Record<string, string>): Record<string, string> {
+  const guestId = localStorage.getItem('app:guestId') || '';
+  return { ...(guestId ? { 'X-Guest-Id': guestId } : {}), ...(extra || {}) };
+}
+
+/** Backend error shape is { error: { code, message } } — read .message, never the object itself (FE-11). */
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  return data?.error?.message || data?.message || `${fallback} (${res.status})`;
+}
+
 export default function CreatePage() {
   const navigate = useNavigate();
 
@@ -25,7 +40,7 @@ export default function CreatePage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [jobId, setJobId] = useState('');
   const [isDragOver, setIsDragOver] = useState(false);
-  const [uploadLabel, setUploadLabel] = useState('Uploading...');
+  const [uploadLabel, setUploadLabel] = useState('Đang tải lên...');
 
   // URL mode state
   const [urlInput, setUrlInput] = useState('');
@@ -40,11 +55,21 @@ export default function CreatePage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval>>();
   const pollingStartRef = useRef<number>(0);
+  // FE-13 guards: which job the active poller belongs to, consecutive poll
+  // failures, double-submit lock, and URL-info request sequencing.
+  const pollingJobRef = useRef<string>('');
+  const pollTickBusyRef = useRef<boolean>(false);
+  const pollFailuresRef = useRef<number>(0);
+  const submittingRef = useRef<boolean>(false);
+  const urlInputRef = useRef<string>('');
+  const fetchInfoSeqRef = useRef<number>(0);
+  const metadataForUrlRef = useRef<string>('');
 
   // Cleanup polling on unmount
   useEffect(() => {
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);
+      pollingJobRef.current = '';
     };
   }, []);
 
@@ -54,6 +79,9 @@ export default function CreatePage() {
     setErrors({});
     setUrlError('');
     setUrlMetadata(null);
+    metadataForUrlRef.current = '';
+    fetchInfoSeqRef.current++; // invalidate any in-flight URL-info response
+    setIsFetchingInfo(false);
   }, []);
 
   // Validate file extension
@@ -74,11 +102,11 @@ export default function CreatePage() {
     setErrors((prev) => ({ ...prev, file: undefined }));
 
     if (!isValidFileType(f)) {
-      setErrors((prev) => ({ ...prev, file: 'Unsupported file format' }));
+      setErrors((prev) => ({ ...prev, file: 'Định dạng tệp không được hỗ trợ' }));
       return;
     }
     if (f.size > MAX_FILE_SIZE) {
-      setErrors((prev) => ({ ...prev, file: 'File size must be under 500 MB' }));
+      setErrors((prev) => ({ ...prev, file: 'Dung lượng tệp phải dưới 500 MB' }));
       return;
     }
 
@@ -115,94 +143,158 @@ export default function CreatePage() {
 
     const trimmedTitle = title.trim();
     if (!trimmedTitle || trimmedTitle.length < 3) {
-      newErrors.title = 'Title must be at least 3 characters';
+      newErrors.title = 'Tiêu đề phải có ít nhất 3 ký tự';
     }
 
     if (!file) {
-      newErrors.file = 'Please select a file';
+      newErrors.file = 'Vui lòng chọn một tệp';
     }
 
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
-  // Start polling for job status
-  const startPolling = useCallback((id: string) => {
-    pollingStartRef.current = Date.now();
+  const stopPolling = useCallback(() => {
+    if (pollingRef.current) clearInterval(pollingRef.current);
+    pollingRef.current = undefined;
+    pollingJobRef.current = '';
+  }, []);
 
-    pollingRef.current = setInterval(async () => {
+  // Start polling for job status.
+  // FE-13: always stop the previous poller first (no stacked pollers after a
+  // double submit), poll once immediately instead of waiting 3s, and let up
+  // to MAX_POLL_FAILURES consecutive network errors pass before giving up —
+  // a single transient failure must not kill a job that is still running.
+  const startPolling = useCallback((id: string) => {
+    stopPolling();
+    pollingJobRef.current = id;
+    pollingStartRef.current = Date.now();
+    pollFailuresRef.current = 0;
+
+    const tick = async () => {
+      // A newer poller (or unmount/retry) replaced this one — stay silent.
+      if (pollingJobRef.current !== id) return;
+      // Never overlap two status requests for the same job.
+      if (pollTickBusyRef.current) return;
+      pollTickBusyRef.current = true;
+      try {
+
       // Timeout after 10 minutes
       if (Date.now() - pollingStartRef.current > 10 * 60 * 1000) {
-        clearInterval(pollingRef.current);
-        setErrorMessage('Processing timed out. Please try again.');
+        stopPolling();
+        setErrorMessage('Xử lý quá thời gian chờ. Vui lòng thử lại.');
         setPageState('error');
         return;
       }
 
       try {
-        const res = await fetch(`/api/practice/job/${id}`);
-        if (!res.ok) throw new Error('Failed to check job status');
+        const res = await fetch(`/api/practice/job/${encodeURIComponent(id)}`, {
+          credentials: 'include',
+          headers: { ...guestHeaders() },
+        });
+        if (!res.ok) throw new Error(await readErrorMessage(res, 'Không kiểm tra được trạng thái xử lý'));
 
         const data = await res.json();
+        pollFailuresRef.current = 0;
 
         if (data.status === 'completed' && data.articleId) {
-          clearInterval(pollingRef.current);
+          stopPolling();
           navigate(`/practice/${data.articleId}`);
         } else if (data.status === 'failed') {
-          clearInterval(pollingRef.current);
-          setErrorMessage(data.message || 'Pipeline processing failed');
+          stopPolling();
+          // Job-status responses keep their own shape: { status, message }
+          setErrorMessage(data.message || 'Quá trình xử lý thất bại');
           setPageState('error');
         }
         // If 'processing', continue polling
-      } catch {
-        clearInterval(pollingRef.current);
-        setErrorMessage('Lost connection to server');
-        setPageState('error');
+      } catch (err) {
+        pollFailuresRef.current++;
+        if (pollFailuresRef.current >= MAX_POLL_FAILURES) {
+          stopPolling();
+          // HTTP errors carry the server's Vietnamese message (via
+          // readErrorMessage); a TypeError is a raw network failure.
+          setErrorMessage(
+            err instanceof TypeError
+              ? 'Mất kết nối tới máy chủ'
+              : err instanceof Error
+                ? err.message
+                : 'Mất kết nối tới máy chủ'
+          );
+          setPageState('error');
+        }
+        // Below the limit: keep polling — the job may still be running fine.
       }
-    }, 3000);
-  }, [navigate]);
+      } finally {
+        pollTickBusyRef.current = false;
+      }
+    };
 
-  // Fetch URL metadata
+    void tick();
+    pollingRef.current = setInterval(tick, 3000);
+  }, [navigate, stopPolling]);
+
+  // Fetch URL metadata.
+  // FE-13 race: a response is applied ONLY if it is still the latest request
+  // AND the URL in the input is still the URL it was requested for — otherwise
+  // a slow response for URL A could overwrite the metadata/title of URL B.
   const handleFetchInfo = useCallback(async () => {
+    const requestedUrl = urlInput.trim();
+    const seq = ++fetchInfoSeqRef.current;
+    const isCurrent = () =>
+      seq === fetchInfoSeqRef.current && urlInputRef.current.trim() === requestedUrl;
+
     setUrlError('');
     setUrlMetadata(null);
+    metadataForUrlRef.current = '';
 
-    if (!urlInput.trim()) {
-      setUrlError('Please enter a URL');
+    if (!requestedUrl) {
+      setUrlError('Vui lòng nhập URL');
       return;
     }
     try {
-      new URL(urlInput.trim());
+      new URL(requestedUrl);
     } catch {
-      setUrlError('Invalid URL format');
+      setUrlError('Định dạng URL không hợp lệ');
       return;
     }
 
     setIsFetchingInfo(true);
     try {
-      const res = await fetch(`/api/practice/url-info?url=${encodeURIComponent(urlInput.trim())}`);
+      const res = await fetch(`/api/practice/url-info?url=${encodeURIComponent(requestedUrl)}`, {
+        credentials: 'include',
+        headers: { ...guestHeaders() },
+      });
+      if (!isCurrent()) return; // stale response — a newer URL/request owns the UI now
       if (!res.ok) {
-        const data = await res.json();
-        setUrlError(data.error || 'Could not fetch URL info');
+        setUrlError(await readErrorMessage(res, 'Không lấy được thông tin từ URL'));
         return;
       }
       const data = await res.json();
+      if (!isCurrent()) return;
+      metadataForUrlRef.current = requestedUrl;
       setUrlMetadata(data);
       setTitle(data.title);   // auto-fill title field
     } catch {
-      setUrlError('Network error. Please try again.');
+      if (isCurrent()) setUrlError('Lỗi mạng. Vui lòng thử lại.');
     } finally {
-      setIsFetchingInfo(false);
+      // Only the latest request may clear the spinner; a stale one must not
+      // hide the fact that a newer fetch is still running.
+      if (seq === fetchInfoSeqRef.current) setIsFetchingInfo(false);
     }
   }, [urlInput]);
 
-  // Handle form submission
+  // Handle form submission.
+  // FE-13: submittingRef locks re-entry, so a double click / double submit
+  // cannot create two jobs with two pollers racing each other.
   const handleSubmit = useCallback(async () => {
+    if (submittingRef.current) return;
+
     if (inputMode === 'file') {
       // ── File upload (existing logic) ──
       if (!validate()) return;
 
-      setUploadLabel('Uploading...');
+      submittingRef.current = true;
+      setUploadLabel('Đang tải lên...');
       setPageState('uploading');
 
       try {
@@ -210,18 +302,15 @@ export default function CreatePage() {
         formData.append('title', title.trim());
         formData.append('file', file!);
 
-        const guestId = localStorage.getItem('app:guestId') || '';
         const res = await fetch('/api/practice/upload', {
           method: 'POST',
-          headers: {
-            'X-Guest-Id': guestId,
-          },
+          credentials: 'include',
+          headers: { ...guestHeaders() },
           body: formData,
         });
 
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || `Upload failed (${res.status})`);
+          throw new Error(await readErrorMessage(res, 'Tải lên thất bại'));
         }
 
         const { jobId: id } = await res.json();
@@ -229,54 +318,68 @@ export default function CreatePage() {
         setPageState('processing');
         startPolling(id);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Upload failed');
+        setErrorMessage(err instanceof Error ? err.message : 'Tải lên thất bại');
         setPageState('error');
+      } finally {
+        submittingRef.current = false;
       }
     } else {
       // ── URL mode ──
       if (!urlMetadata) {
-        setUrlError('Please fetch URL info first');
+        setUrlError('Vui lòng lấy thông tin URL trước');
+        return;
+      }
+      // The fetched metadata must belong to the URL currently in the input —
+      // never submit URL B with URL A's title/metadata (FE-13).
+      if (metadataForUrlRef.current !== urlInput.trim()) {
+        setUrlMetadata(null);
+        metadataForUrlRef.current = '';
+        setUrlError('URL đã thay đổi. Vui lòng lấy lại thông tin cho URL hiện tại.');
         return;
       }
       if (!title.trim() || title.trim().length < 3) {
-        setErrors({ title: 'Title must be at least 3 characters' });
+        setErrors({ title: 'Tiêu đề phải có ít nhất 3 ký tự' });
         return;
       }
 
-      setUploadLabel('Downloading...');
+      submittingRef.current = true;
+      setUploadLabel('Đang tải xuống...');
       setPageState('uploading');
 
       try {
-        const guestId = localStorage.getItem('app:guestId') || '';
         const res = await fetch('/api/practice/upload-url', {
           method: 'POST',
+          credentials: 'include',
           headers: {
             'Content-Type': 'application/json',
-            'X-Guest-Id': guestId,
+            ...guestHeaders(),
           },
           body: JSON.stringify({ url: urlInput.trim(), title: title.trim() }),
         });
         if (!res.ok) {
-          const data = await res.json().catch(() => ({}));
-          throw new Error(data.error || 'Upload failed');
+          throw new Error(await readErrorMessage(res, 'Tải lên thất bại'));
         }
         const { jobId: id } = await res.json();
         setJobId(id);
         setPageState('processing');
         startPolling(id);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Upload failed');
+        setErrorMessage(err instanceof Error ? err.message : 'Tải lên thất bại');
         setPageState('error');
+      } finally {
+        submittingRef.current = false;
       }
     }
   }, [inputMode, title, file, urlInput, urlMetadata, startPolling]);
 
   // Reset to form state
   const handleRetry = useCallback(() => {
+    stopPolling();
+    submittingRef.current = false;
     setPageState('form');
     setErrorMessage('');
     setJobId('');
-  }, []);
+  }, [stopPolling]);
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
@@ -296,9 +399,9 @@ export default function CreatePage() {
           {pageState === 'form' && (
             <div className="animate-fadeIn">
               <div className="text-center mb-8">
-                <h1 className="text-3xl font-bold text-white mb-2">Create Practice</h1>
+                <h1 className="text-3xl font-bold text-white mb-2">Tạo bài luyện tập</h1>
                 <p className="text-gray-400 text-sm">
-                  Generate a typing practice from any audio or video
+                  Tạo bài luyện gõ từ bất kỳ tệp âm thanh hoặc video nào
                 </p>
               </div>
 
@@ -312,7 +415,7 @@ export default function CreatePage() {
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
-                  Upload File
+                  Tải tệp lên
                 </button>
                 <button
                   onClick={() => handleModeSwitch('url')}
@@ -322,7 +425,7 @@ export default function CreatePage() {
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
-                  From URL
+                  Từ URL
                 </button>
               </div>
 
@@ -334,7 +437,7 @@ export default function CreatePage() {
                     {/* Title field */}
                     <div>
                       <label htmlFor="title" className="block text-sm font-medium text-gray-300 mb-2">
-                        Title
+                        Tiêu đề
                       </label>
                       <input
                         id="title"
@@ -344,7 +447,7 @@ export default function CreatePage() {
                           setTitle(e.target.value);
                           setErrors((prev) => ({ ...prev, title: undefined }));
                         }}
-                        placeholder="e.g. CNN 10 — Daily News"
+                        placeholder="Ví dụ: CNN 10 — Tin tức hằng ngày"
                         className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
                           focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
                           ${errors.title ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
@@ -357,7 +460,7 @@ export default function CreatePage() {
                     {/* File field */}
                     <div>
                       <label className="block text-sm font-medium text-gray-300 mb-2">
-                        Source File
+                        Tệp nguồn
                       </label>
 
                       {!file ? (
@@ -382,13 +485,13 @@ export default function CreatePage() {
                             </svg>
                           </div>
                           <p className="text-sm text-gray-300 mb-1">
-                            Drop file here or <span className="text-violet-400 underline">browse</span>
+                            Thả tệp vào đây hoặc <span className="text-violet-400 underline">bấm để chọn tệp</span>
                           </p>
                           <p className="text-xs text-gray-500">
-                            Accepted: {ACCEPTED_EXTENSIONS.join(', ')}
+                            Định dạng được chấp nhận: {ACCEPTED_EXTENSIONS.join(', ')}
                           </p>
                           <p className="text-xs text-gray-500 mt-0.5">
-                            Max size: 500 MB
+                            Dung lượng tối đa: 500 MB
                           </p>
                         </div>
                       ) : (
@@ -410,7 +513,7 @@ export default function CreatePage() {
                             }}
                             className="w-8 h-8 rounded-lg bg-white/5 hover:bg-red-500/20 flex items-center justify-center
                               text-gray-400 hover:text-red-400 transition-all flex-shrink-0"
-                            title="Remove file"
+                            title="Xóa tệp"
                           >
                             ✕
                           </button>
@@ -447,9 +550,20 @@ export default function CreatePage() {
                         <input
                           type="url"
                           value={urlInput}
-                          onChange={e => { setUrlInput(e.target.value); setUrlError(''); }}
+                          onChange={e => {
+                            urlInputRef.current = e.target.value;
+                            setUrlInput(e.target.value);
+                            setUrlError('');
+                            // Editing the URL invalidates metadata fetched for
+                            // the previous URL — it must never be submitted
+                            // with the new URL (FE-13).
+                            if (metadataForUrlRef.current !== e.target.value.trim()) {
+                              setUrlMetadata(null);
+                              metadataForUrlRef.current = '';
+                            }
+                          }}
                           onKeyDown={e => e.key === 'Enter' && handleFetchInfo()}
-                          placeholder="https://www.youtube.com/watch?v=... or direct audio URL"
+                          placeholder="https://www.youtube.com/watch?v=... hoặc URL âm thanh trực tiếp"
                           className="flex-1 bg-[#1a1a2e] border border-white/10 rounded-xl px-4 py-3
                                      text-white placeholder-gray-500 text-sm
                                      focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500
@@ -465,9 +579,9 @@ export default function CreatePage() {
                           {isFetchingInfo ? (
                             <span className="flex items-center gap-2">
                               <span className="w-3 h-3 border border-white/40 border-t-white rounded-full animate-spin" />
-                              Fetching...
+                              Đang lấy thông tin...
                             </span>
-                          ) : 'Fetch Info'}
+                          ) : 'Lấy thông tin'}
                         </button>
                       </div>
                       {urlError && <p className="text-red-400 text-xs mt-1.5">{urlError}</p>}
@@ -479,7 +593,7 @@ export default function CreatePage() {
                         {urlMetadata.thumbnail && (
                           <img
                             src={urlMetadata.thumbnail}
-                            alt="thumbnail"
+                            alt="Ảnh thu nhỏ"
                             className="w-24 h-16 object-cover rounded-lg flex-shrink-0"
                           />
                         )}
@@ -487,7 +601,7 @@ export default function CreatePage() {
                           <p className="text-white text-sm font-medium truncate">{urlMetadata.title}</p>
                           {urlMetadata.duration > 0 && (
                             <p className="text-gray-400 text-xs">
-                              Duration: {formatDuration(urlMetadata.duration)}
+                              Thời lượng: {formatDuration(urlMetadata.duration)}
                             </p>
                           )}
                         </div>
@@ -498,7 +612,7 @@ export default function CreatePage() {
                     {urlMetadata && (
                       <div>
                         <label htmlFor="url-title" className="block text-sm font-medium text-gray-300 mb-2">
-                          Title
+                          Tiêu đề
                         </label>
                         <input
                           id="url-title"
@@ -508,7 +622,7 @@ export default function CreatePage() {
                             setTitle(e.target.value);
                             setErrors((prev) => ({ ...prev, title: undefined }));
                           }}
-                          placeholder="Edit title if needed"
+                          placeholder="Chỉnh sửa tiêu đề nếu cần"
                           className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
                             focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
                             ${errors.title ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
@@ -531,7 +645,7 @@ export default function CreatePage() {
                       transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
                       shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30"
                   >
-                    Generate Practice
+                    Tạo bài luyện tập
                   </button>
                 )}
               </div>
@@ -564,10 +678,10 @@ export default function CreatePage() {
                   style={{ animationDirection: 'reverse', animationDuration: '1.5s' }} />
               </div>
 
-              <h2 className="text-xl font-semibold text-white mb-3">Generating Practice...</h2>
+              <h2 className="text-xl font-semibold text-white mb-3">Đang tạo bài luyện tập...</h2>
               <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
-                Transcribing audio, translating, and building your practice session.
-                This may take a minute.
+                Đang chép lời âm thanh, dịch và tạo buổi luyện tập cho bạn.
+                Quá trình này có thể mất khoảng một phút.
               </p>
 
               {/* Subtle animated dots */}
@@ -589,7 +703,7 @@ export default function CreatePage() {
                 </svg>
               </div>
 
-              <h2 className="text-xl font-semibold text-white mb-2">Something went wrong</h2>
+              <h2 className="text-xl font-semibold text-white mb-2">Đã xảy ra lỗi</h2>
               <p className="text-red-400 text-sm mb-6">{errorMessage}</p>
 
               <button
@@ -599,7 +713,7 @@ export default function CreatePage() {
                   hover:from-violet-500 hover:to-indigo-500
                   transition-all duration-200"
               >
-                Try Again
+                Thử lại
               </button>
             </div>
           )}

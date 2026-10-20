@@ -6,11 +6,14 @@
 import { Router, Request, Response } from 'express';
 import { validateWord, sanitizeWord } from './validation';
 import { lookupWord } from './dictionary';
+import { authenticateProfile } from '../../middleware/auth';
 
 const router = Router();
 
 // GET /words/lookup?word=running
-router.get('/lookup', async (req: Request, res: Response) => {
+// WC-07: bắt buộc xác thực profile (cookie/Bearer JWT hoặc X-Guest-Id legacy qua
+// middleware) để rate limit gắn với danh tính thật — không còn tin ?userId= tự khai.
+router.get('/lookup', authenticateProfile, async (req: Request, res: Response) => {
   try {
     const rawWord = req.query.word as string;
 
@@ -24,8 +27,9 @@ router.get('/lookup', async (req: Request, res: Response) => {
     // Sanitize: lowercase, no lemmatization (FR-10)
     const word = sanitizeWord(rawWord);
 
-    // Rate limit key: use IP address (or userId if provided)
-    const rateLimitKey = (req.query.userId as string) || req.ip || 'unknown';
+    // WC-07: rate limit key = profile đã xác thực + IP.
+    // TUYỆT ĐỐI không dùng req.query.userId — client đổi giá trị là có "xô" mới.
+    const rateLimitKey = `profile:${req.profileId}:ip:${req.ip || 'unknown'}`;
 
     // Lookup (cache-first)
     const result = await lookupWord(word, rateLimitKey);

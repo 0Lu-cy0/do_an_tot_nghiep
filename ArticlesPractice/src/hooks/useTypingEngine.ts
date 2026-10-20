@@ -21,6 +21,18 @@ interface TypingState {
   segments: Segment[];
 }
 
+/** True when the typed input of a word contains at least one wrong character. */
+function wordHadError(word: Word): boolean {
+  if (word.input.length === 0) return false;
+  for (let i = 0; i < word.input.length; i++) {
+    const expected = word.word[i];
+    if (!expected || word.input[i].toLowerCase() !== expected.toLowerCase()) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function useTypingEngine(options: TypingEngineOptions) {
   const { segments: rawSegments, articleId, onSegmentChange, onComplete, onCorrectKey, onWrongKey } = options;
 
@@ -33,128 +45,86 @@ export function useTypingEngine(options: TypingEngineOptions) {
     segments: [],
   });
 
+  // Authoritative state mirror. Every mutation goes through commit(), which
+  // updates this ref SYNCHRONOUSLY before calling setState — so rapid
+  // keystrokes between React renders never read stale state, and no side
+  // effects (counters, callbacks, persistence) ever happen inside a
+  // setState updater (FE-01: updaters must be pure; StrictMode may invoke
+  // them twice).
   const stateRef = useRef(state);
   stateRef.current = state;
 
   // Stats tracking
+  // FE-01: a word is finalized exactly once, when it is completed, based on
+  // whether its final input contains an error. countedRef maps
+  // word.id -> hadError for every finalized word, so Backspace can reopen
+  // a word and subtract exactly its contribution — no more farming, no
+  // dedupe-by-word-string undercounting.
   const wrongWordsSet = useRef<Set<string>>(new Set());
   const correctCount = useRef(0);
   const wrongCount = useRef(0);
-  const startTimeRef = useRef(Date.now());
-  const elapsedRef = useRef(0);
-  const timerRef = useRef<ReturnType<typeof setInterval>>();
+  const countedRef = useRef<Map<string, boolean>>(new Map());
+  const completedRef = useRef(false);
+
+  // FE-06: elapsed time is measured from wall-clock timestamps, not by
+  // counting setInterval ticks (hidden tabs throttle intervals and made
+  // WPM explode). startStampRef is when the current run started;
+  // elapsedBaseRef accumulates seconds from previous runs (resume/pause).
+  const startStampRef = useRef(Date.now());
+  const elapsedBaseRef = useRef(0);
+  const runningRef = useRef(false);
+
+  const getElapsedSeconds = useCallback(() => {
+    if (!runningRef.current) return elapsedBaseRef.current;
+    return elapsedBaseRef.current + Math.floor((Date.now() - startStampRef.current) / 1000);
+  }, []);
 
   // Progress persistence
-  const { loadProgress, saveProgress, clearProgress } = useProgress(articleId);
+  const { loadProgress, saveProgress, saveProgressImmediate, clearProgress } = useProgress(articleId);
 
-  // Initialize: parse segments into Word arrays
-  const initialize = useCallback(() => {
-    const parsed: Segment[] = rawSegments.map(seg => ({
-      ...seg,
-      words: parseText(seg.text),
-    }));
+  const commit = useCallback((next: TypingState) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
 
-    // Try to load saved progress
-    const saved = loadProgress();
+  // ─── Stats finalization (FE-01) ───
 
-    if (saved && saved.segmentIndex < parsed.length) {
-      // Restore progress: mark previous words as completed
-      for (let si = 0; si < parsed.length; si++) {
-        for (let wi = 0; wi < parsed[si].words.length; wi++) {
-          if (si < saved.segmentIndex || (si === saved.segmentIndex && wi < saved.wordIndex)) {
-            parsed[si].words[wi].input = parsed[si].words[wi].word;
-            parsed[si].words[wi].status = 'correct';
-          }
-        }
-      }
-
-      wrongWordsSet.current = new Set(saved.stats.wrongWordsSet || []);
-      correctCount.current = saved.stats.correct;
-      wrongCount.current = saved.stats.wrong;
-      elapsedRef.current = saved.timeSpent || 0;
-      startTimeRef.current = Date.now();
-
-      // Find first non-skippable word from saved position
-      let wIdx = saved.wordIndex;
-      const seg = parsed[saved.segmentIndex];
-      if (seg) {
-        while (wIdx < seg.words.length && shouldAutoSkip(seg.words[wIdx])) {
-          seg.words[wIdx].input = seg.words[wIdx].word;
-          seg.words[wIdx].status = 'skipped';
-          wIdx++;
-        }
-      }
-
-      setState({
-        segmentIndex: saved.segmentIndex,
-        wordIndex: wIdx < (seg?.words.length || 0) ? wIdx : saved.wordIndex,
-        charIndex: 0,
-        isSpace: false,
-        isEnd: false,
-        segments: parsed,
-      });
+  const finalizeWord = useCallback((word: Word) => {
+    if (word.type !== 'word' || countedRef.current.has(word.id)) return;
+    const hadError = wordHadError(word);
+    countedRef.current.set(word.id, hadError);
+    if (hadError) {
+      wrongCount.current++;
+      wrongWordsSet.current.add(word.word.toLowerCase());
+      word.status = 'wrong';
     } else {
-      wrongWordsSet.current = new Set();
-      correctCount.current = 0;
-      wrongCount.current = 0;
-      elapsedRef.current = 0;
-      startTimeRef.current = Date.now();
-
-      // Auto-skip first word if it's a symbol/number
-      let wIdx = 0;
-      if (parsed.length > 0) {
-        while (wIdx < parsed[0].words.length && shouldAutoSkip(parsed[0].words[wIdx])) {
-          parsed[0].words[wIdx].input = parsed[0].words[wIdx].word;
-          parsed[0].words[wIdx].status = 'skipped';
-          wIdx++;
-        }
-      }
-
-      setState({
-        segmentIndex: 0,
-        wordIndex: wIdx,
-        charIndex: 0,
-        isSpace: false,
-        isEnd: false,
-        segments: parsed,
-      });
+      correctCount.current++;
+      word.status = 'correct';
     }
+  }, []);
 
-    // Start timer
-    clearInterval(timerRef.current);
-    timerRef.current = setInterval(() => {
-      elapsedRef.current++;
-    }, 1000);
-  }, [rawSegments, loadProgress]);
+  const unfinalizeWord = useCallback((word: Word) => {
+    const hadError = countedRef.current.get(word.id);
+    if (hadError === undefined) return;
+    countedRef.current.delete(word.id);
+    if (hadError) {
+      wrongCount.current = Math.max(0, wrongCount.current - 1);
+    } else {
+      correctCount.current = Math.max(0, correctCount.current - 1);
+    }
+    // Note: wrongWordsSet keeps the word (it IS a list of words the user
+    // once got wrong — useful for the results screen). Counters stay exact.
+  }, []);
 
-  // Save current progress
-  const saveCurrentProgress = useCallback(() => {
-    const s = stateRef.current;
-    if (s.isEnd) return;
-    const progress: Progress = {
-      segmentIndex: s.segmentIndex,
-      wordIndex: s.wordIndex,
-      charIndex: s.charIndex,
-      stats: {
-        correct: correctCount.current,
-        wrong: wrongCount.current,
-        wrongWordsSet: Array.from(wrongWordsSet.current),
-      },
-      timeSpent: elapsedRef.current,
-      savedAt: new Date().toISOString(),
-    };
-    saveProgress(progress);
-  }, [saveProgress]);
+  // ─── Position helpers ───
 
-  // Move to next word (handles auto-skip)
+  // Move to next word (handles auto-skip). Marks skipped words as it goes.
   const moveToNextWord = useCallback((segments: Segment[], segIdx: number, wIdx: number): { segmentIndex: number; wordIndex: number; isEnd: boolean } => {
     let si = segIdx;
     let wi = wIdx + 1;
-    const segs = segments;
 
-    // Skip symbols/numbers
-    while (si < segs.length) {
-      const seg = segs[si];
+    while (si < segments.length) {
+      const seg = segments[si];
       while (wi < seg.words.length) {
         if (shouldAutoSkip(seg.words[wi])) {
           seg.words[wi].input = seg.words[wi].word;
@@ -164,21 +134,193 @@ export function useTypingEngine(options: TypingEngineOptions) {
           return { segmentIndex: si, wordIndex: wi, isEnd: false };
         }
       }
-      // End of segment, move to next
       si++;
       wi = 0;
-      if (si < segs.length) {
-        // Auto-skip leading symbols in next segment
-        continue;
-      }
     }
 
-    // Reached the end
     return { segmentIndex: si, wordIndex: wi, isEnd: true };
   }, []);
 
-  // Handle a typed character
+  // FE-03: normalize an arbitrary (segmentIndex, wordIndex) position to the
+  // next typeable word — used by initialize/restore so a restored index at
+  // or past the end of a segment (or a segment/article with no typeable
+  // words at all) resolves to a valid position or a clean isEnd instead of
+  // a permanently stuck currentWord === null.
+  const normalizePosition = useCallback((segments: Segment[], segIdx: number, wIdx: number): { segmentIndex: number; wordIndex: number; isEnd: boolean } => {
+    const seg = segments[segIdx];
+    if (seg && wIdx >= 0 && wIdx < seg.words.length && !shouldAutoSkip(seg.words[wIdx])) {
+      return { segmentIndex: segIdx, wordIndex: wIdx, isEnd: false };
+    }
+    return moveToNextWord(segments, segIdx, wIdx - 1);
+  }, [moveToNextWord]);
+
+  // ─── Progress snapshot/save (FE-02) ───
+
+  const buildProgress = useCallback((): Progress | null => {
+    const s = stateRef.current;
+    if (s.isEnd || completedRef.current || s.segments.length === 0) return null;
+    let segmentIndex = s.segmentIndex;
+    let wordIndex = s.wordIndex;
+    let charIndex = s.charIndex;
+    if (s.isSpace) {
+      // The just-finished word is already counted in the stats below, so
+      // the saved position must be the NEXT word to type — otherwise a
+      // restore would let the user retype it and count it twice.
+      const next = moveToNextWord(s.segments, segmentIndex, wordIndex);
+      segmentIndex = next.segmentIndex;
+      wordIndex = next.wordIndex;
+      charIndex = 0;
+    }
+    return {
+      segmentIndex,
+      wordIndex,
+      charIndex,
+      stats: {
+        correct: correctCount.current,
+        wrong: wrongCount.current,
+        wrongWordsSet: Array.from(wrongWordsSet.current),
+      },
+      timeSpent: getElapsedSeconds(),
+      savedAt: new Date().toISOString(),
+    };
+  }, [getElapsedSeconds, moveToNextWord]);
+
+  const saveCurrentProgress = useCallback(() => {
+    const progress = buildProgress();
+    if (progress) saveProgress(progress);
+  }, [buildProgress, saveProgress]);
+
+  // Latest snapshot builder for the unmount/pagehide effect.
+  const buildProgressRef = useRef(buildProgress);
+  buildProgressRef.current = buildProgress;
+
+  // FE-02: persist on unmount and when the tab is hidden/closed — the old
+  // code only saved when crossing a segment boundary, using the pre-update
+  // state, so progress within a segment (and the newest position) was lost.
+  useEffect(() => {
+    const saveNow = () => {
+      const progress = buildProgressRef.current();
+      if (progress) saveProgressImmediate(progress);
+    };
+    const onPageHide = () => saveNow();
+    window.addEventListener('pagehide', onPageHide);
+    return () => {
+      window.removeEventListener('pagehide', onPageHide);
+      saveNow();
+    };
+  }, [saveProgressImmediate]);
+
+  // ─── Finish ───
+
+  // Assigned below; initialize needs it for the "nothing to type" case.
+  const finishPracticeRef = useRef<() => void>(() => {});
+
+  // ─── Initialize ───
+
+  const initialize = useCallback(() => {
+    const parsed: Segment[] = rawSegments.map(seg => ({
+      ...seg,
+      // Deterministic word ids per segment (FE-17) so stats bookkeeping by
+      // id stays valid across re-parses.
+      words: parseText(seg.text, seg.id),
+    }));
+
+    countedRef.current = new Map();
+    completedRef.current = false;
+
+    // Try to load saved progress — FE-02/FE-03: validate it strictly,
+    // discard anything malformed instead of restoring a broken position.
+    const saved = loadProgress();
+    const savedIsValid = !!saved
+      && Number.isInteger(saved.segmentIndex)
+      && Number.isInteger(saved.wordIndex)
+      && saved.segmentIndex >= 0
+      && saved.segmentIndex < parsed.length
+      && saved.wordIndex >= 0
+      && !!saved.stats
+      && Number.isFinite(saved.stats.correct)
+      && Number.isFinite(saved.stats.wrong);
+
+    let start: { segmentIndex: number; wordIndex: number; isEnd: boolean };
+
+    if (savedIsValid && saved) {
+      // Restore: mark previous words as completed (input = full word) and
+      // register them as finalized WITHOUT recounting — the counters come
+      // from the saved stats. hadError is approximated from the saved
+      // wrong-words list so Backspace can still subtract correctly-ish.
+      const savedWrong = new Set((saved.stats.wrongWordsSet || []).map(w => w.toLowerCase()));
+      for (let si = 0; si < parsed.length; si++) {
+        for (let wi = 0; wi < parsed[si].words.length; wi++) {
+          if (si < saved.segmentIndex || (si === saved.segmentIndex && wi < saved.wordIndex)) {
+            const w = parsed[si].words[wi];
+            w.input = w.word;
+            w.status = 'correct';
+            if (w.type === 'word') {
+              countedRef.current.set(w.id, savedWrong.has(w.word.toLowerCase()));
+            }
+          }
+        }
+      }
+
+      wrongWordsSet.current = new Set(saved.stats.wrongWordsSet || []);
+      correctCount.current = saved.stats.correct;
+      wrongCount.current = saved.stats.wrong;
+      elapsedBaseRef.current = saved.timeSpent || 0;
+
+      start = normalizePosition(parsed, saved.segmentIndex, saved.wordIndex);
+    } else {
+      if (saved && !savedIsValid) {
+        clearProgress();
+      }
+      wrongWordsSet.current = new Set();
+      correctCount.current = 0;
+      wrongCount.current = 0;
+      elapsedBaseRef.current = 0;
+
+      start = normalizePosition(parsed, 0, 0);
+    }
+
+    startStampRef.current = Date.now();
+    runningRef.current = !start.isEnd;
+
+    commit({
+      segmentIndex: start.segmentIndex,
+      wordIndex: start.wordIndex,
+      charIndex: 0,
+      isSpace: false,
+      isEnd: start.isEnd,
+      segments: parsed,
+    });
+
+    // FE-03/FE-20: article with no typeable words at all — finish cleanly
+    // (zeroed stats) instead of leaving a stuck blank typing area.
+    if (start.isEnd && parsed.length > 0) {
+      setTimeout(() => finishPracticeRef.current(), 0);
+    }
+  }, [rawSegments, loadProgress, clearProgress, normalizePosition, commit]);
+
+  // ─── Key handling ───
+
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
+    // FE-04: never steal keys from other UI or the OS/browser.
+    // - Ctrl/Meta/Alt combos are shortcuts (copy, select-all, reload...).
+    // - IME composition (Vietnamese Telex/VNI, dead keys) must not be
+    //   intercepted — the composed character arrives as its own event.
+    // - Keys aimed at form fields or an open dialog belong to that UI.
+    if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+    if (e.key === 'Dead' || e.key === 'Process') return;
+    const target = e.target as HTMLElement | null;
+    if (
+      target
+      && (target.tagName === 'INPUT'
+        || target.tagName === 'TEXTAREA'
+        || target.tagName === 'SELECT'
+        || target.isContentEditable
+        || target.closest?.('[role="dialog"]'))
+    ) {
+      return;
+    }
+
     const s = stateRef.current;
     if (s.isEnd || s.segments.length === 0) return;
 
@@ -209,7 +351,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     // Backspace
     if (key === 'Backspace') {
       e.preventDefault();
-      handleBackspace();
+      handleBackspaceRef.current();
       return;
     }
 
@@ -225,56 +367,50 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (s.isSpace) {
       if (key === ' ') {
         // Space pressed, move to next word
-        const next = moveToNextWord(s.segments, s.segmentIndex, s.wordIndex);
         const prevSegIdx = s.segmentIndex;
-
-        setState(prev => {
-          const newState = {
-            ...prev,
-            segmentIndex: next.segmentIndex,
-            wordIndex: next.wordIndex,
-            charIndex: 0,
-            isSpace: false,
-            isEnd: next.isEnd,
-          };
-          return newState;
-        });
-
-        if (next.isEnd) {
-          finishPractice();
-        } else if (next.segmentIndex !== prevSegIdx) {
-          onSegmentChange?.(next.segmentIndex);
-          saveCurrentProgress();
-        }
-
-        onCorrectKey?.();
-      } else {
-        // Wrong key when waiting for space — auto advance anyway
         const next = moveToNextWord(s.segments, s.segmentIndex, s.wordIndex);
-        const prevSegIdx = s.segmentIndex;
 
-        setState(prev => ({
-          ...prev,
+        commit({
+          ...s,
           segmentIndex: next.segmentIndex,
           wordIndex: next.wordIndex,
           charIndex: 0,
           isSpace: false,
           isEnd: next.isEnd,
-        }));
+        });
 
         if (next.isEnd) {
-          finishPractice();
-        } else if (next.segmentIndex !== prevSegIdx) {
-          onSegmentChange?.(next.segmentIndex);
+          finishPracticeRef.current();
+        } else {
+          if (next.segmentIndex !== prevSegIdx) {
+            onSegmentChange?.(next.segmentIndex);
+          }
           saveCurrentProgress();
         }
 
-        // Re-process the key for the next word
-        // We'll use a small trick: queue a synthetic event
-        setTimeout(() => {
-          const fakeEvent = new KeyboardEvent('keydown', { key, code: `Key${key.toUpperCase()}` });
-          handleKeyDown(fakeEvent);
-        }, 0);
+        onCorrectKey?.();
+      } else {
+        // FE-08: a wrong key while waiting for space is an ERROR on the
+        // just-finished word — it must not silently advance, and it must
+        // not be re-processed through a synthetic KeyboardEvent (which
+        // raced with real keystrokes and reordered input). The word flips
+        // to "wrong" in the stats and the user still has to press Space.
+        const word = currentWord;
+        if (word.type === 'word' && countedRef.current.get(word.id) === false) {
+          countedRef.current.set(word.id, true);
+          correctCount.current = Math.max(0, correctCount.current - 1);
+          wrongCount.current++;
+          wrongWordsSet.current.add(word.word.toLowerCase());
+
+          const newSegments = [...s.segments];
+          const seg = { ...newSegments[s.segmentIndex] };
+          const words = [...seg.words];
+          words[s.wordIndex] = { ...word, status: 'wrong' };
+          seg.words = words;
+          newSegments[s.segmentIndex] = seg;
+          commit({ ...s, segments: newSegments });
+        }
+        onWrongKey?.();
       }
       return;
     }
@@ -285,252 +421,228 @@ export function useTypingEngine(options: TypingEngineOptions) {
 
     const isCorrect = key.toLowerCase() === expectedChar.toLowerCase();
 
-    // Update the word's input
-    setState(prev => {
-      const newSegments = [...prev.segments];
-      const seg = { ...newSegments[prev.segmentIndex] };
-      const words = [...seg.words];
-      const word = { ...words[prev.wordIndex] };
+    // Build the next state synchronously (outside any setState updater).
+    const newSegments = [...s.segments];
+    const seg = { ...newSegments[s.segmentIndex] };
+    const words = [...seg.words];
+    const word: Word = { ...words[s.wordIndex], input: words[s.wordIndex].input + key };
+    words[s.wordIndex] = word;
+    seg.words = words;
+    newSegments[s.segmentIndex] = seg;
 
-      word.input += key;
-      words[prev.wordIndex] = word;
-      seg.words = words;
-      newSegments[prev.segmentIndex] = seg;
+    const newCharIndex = s.charIndex + 1;
 
-      const newCharIndex = prev.charIndex + 1;
+    if (newCharIndex >= word.word.length) {
+      // Word finished — finalize its stats exactly once (FE-01).
+      finalizeWord(word);
+      words[s.wordIndex] = { ...word }; // carry the status set by finalizeWord
 
-      // Check if word is complete
-      if (newCharIndex >= word.word.length) {
-        // Word finished
-        word.status = 'correct'; // even if had wrong chars, still "completed"
-        words[prev.wordIndex] = word;
+      if (word.nextSpace) {
+        // Wait for space
+        commit({
+          ...s,
+          segments: newSegments,
+          charIndex: newCharIndex,
+          isSpace: true,
+        });
+        saveCurrentProgress();
+      } else {
+        // No space needed, move to next word directly
+        const prevSegIdx = s.segmentIndex;
+        const next = moveToNextWord(newSegments, s.segmentIndex, s.wordIndex);
 
-        if (word.type === 'word') {
-          correctCount.current++;
-        }
+        commit({
+          ...s,
+          segments: newSegments,
+          segmentIndex: next.segmentIndex,
+          wordIndex: next.wordIndex,
+          charIndex: 0,
+          isSpace: false,
+          isEnd: next.isEnd,
+        });
 
-        if (word.nextSpace) {
-          // Wait for space
-          return {
-            ...prev,
-            segments: newSegments,
-            charIndex: newCharIndex,
-            isSpace: true,
-          };
+        if (next.isEnd) {
+          finishPracticeRef.current();
         } else {
-          // No space needed, move to next word directly
-          const next = moveToNextWord(newSegments, prev.segmentIndex, prev.wordIndex);
-          const prevSegIdx = prev.segmentIndex;
-
-          if (next.isEnd) {
-            setTimeout(() => finishPractice(), 0);
-          } else if (next.segmentIndex !== prevSegIdx) {
-            setTimeout(() => {
-              onSegmentChange?.(next.segmentIndex);
-              saveCurrentProgress();
-            }, 0);
+          if (next.segmentIndex !== prevSegIdx) {
+            onSegmentChange?.(next.segmentIndex);
           }
-
-          return {
-            ...prev,
-            segments: newSegments,
-            segmentIndex: next.segmentIndex,
-            wordIndex: next.wordIndex,
-            charIndex: 0,
-            isSpace: false,
-            isEnd: next.isEnd,
-          };
+          saveCurrentProgress();
         }
       }
-
-      return {
-        ...prev,
+    } else {
+      commit({
+        ...s,
         segments: newSegments,
         charIndex: newCharIndex,
-      };
-    });
+      });
+    }
 
     if (!isCorrect) {
-      if (currentWord.type === 'word') {
-        const wordLower = currentWord.word.toLowerCase();
-        if (!wrongWordsSet.current.has(wordLower)) {
-          wrongWordsSet.current.add(wordLower);
-          wrongCount.current++;
-        }
-      }
       onWrongKey?.();
     } else {
       onCorrectKey?.();
     }
-  }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, saveCurrentProgress]);
+  }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, saveCurrentProgress, finalizeWord, commit]);
 
-  // Handle backspace
+  // ─── Backspace ───
+
   const handleBackspace = useCallback(() => {
-    setState(prev => {
-      if (prev.isEnd) return prev;
+    const prev = stateRef.current;
+    if (prev.isEnd) return;
 
-      const newSegments = [...prev.segments];
-      let si = prev.segmentIndex;
-      let wi = prev.wordIndex;
-      let ci = prev.charIndex;
-      let isSpace = prev.isSpace;
+    const newSegments = [...prev.segments];
+    let si = prev.segmentIndex;
+    let wi = prev.wordIndex;
+    let ci = prev.charIndex;
+    let isSpace = prev.isSpace;
 
-      if (isSpace) {
-        // Cancel the space wait
-        isSpace = false;
-        const word = newSegments[si].words[wi];
-        ci = word.word.length;
-      } else if (ci > 0) {
-        // Remove last character
-        ci--;
-        const seg = { ...newSegments[si] };
-        const words = [...seg.words];
-        const word = { ...words[wi] };
-        word.input = word.input.slice(0, ci);
-        word.status = 'pending';
-        words[wi] = word;
-        seg.words = words;
-        newSegments[si] = seg;
-      } else if (wi > 0) {
-        // Go back to previous word
+    // Replace a word immutably inside newSegments and return the copy.
+    const replaceWord = (segIdx: number, wordIdx: number, patch: Partial<Word>): Word => {
+      const segCopy = { ...newSegments[segIdx] };
+      const wordsCopy = [...segCopy.words];
+      const updated = { ...wordsCopy[wordIdx], ...patch };
+      wordsCopy[wordIdx] = updated;
+      segCopy.words = wordsCopy;
+      newSegments[segIdx] = segCopy;
+      return updated;
+    };
+
+    if (isSpace) {
+      // Cancel the space wait and REOPEN the finished word (FE-01):
+      // it stops counting until it is completed again.
+      const word = newSegments[si].words[wi];
+      unfinalizeWord(word);
+      replaceWord(si, wi, { status: 'pending' });
+      isSpace = false;
+      ci = word.word.length;
+    } else if (ci > 0) {
+      // Remove last character of the current (not yet finalized) word
+      ci--;
+      const word = newSegments[si].words[wi];
+      replaceWord(si, wi, { input: word.input.slice(0, ci), status: 'pending' });
+    } else if (wi > 0) {
+      // Go back to previous word in this segment
+      wi--;
+      while (wi >= 0 && shouldAutoSkip(newSegments[si].words[wi])) {
         wi--;
-        // Skip back over auto-skipped words
-        while (wi >= 0 && shouldAutoSkip(newSegments[si].words[wi])) {
-          wi--;
-        }
-        if (wi >= 0) {
-          const word = newSegments[si].words[wi];
-          if (word.nextSpace) {
-            isSpace = true;
-            ci = word.word.length;
-          } else {
-            ci = Math.max(0, word.word.length - 1);
-            const seg = { ...newSegments[si] };
-            const words = [...seg.words];
-            const w = { ...words[wi] };
-            w.input = w.input.slice(0, ci);
-            w.status = 'pending';
-            words[wi] = w;
-            seg.words = words;
-            newSegments[si] = seg;
-          }
-        } else {
-          wi = 0;
-          ci = 0;
-        }
-      } else if (si > 0) {
-        // Go back to previous segment
-        si--;
-        const prevSeg = newSegments[si];
-        wi = prevSeg.words.length - 1;
-        // Skip back over auto-skipped words
-        while (wi >= 0 && shouldAutoSkip(prevSeg.words[wi])) {
-          wi--;
-        }
-        if (wi >= 0) {
-          const word = prevSeg.words[wi];
-          if (word.nextSpace) {
-            isSpace = true;
-            ci = word.word.length;
-          } else {
-            ci = Math.max(0, word.word.length - 1);
-            const seg = { ...newSegments[si] };
-            const words = [...seg.words];
-            const w = { ...words[wi] };
-            w.input = w.input.slice(0, ci);
-            w.status = 'pending';
-            words[wi] = w;
-            seg.words = words;
-            newSegments[si] = seg;
-          }
-        } else {
-          wi = 0;
-          ci = 0;
-        }
       }
+      if (wi >= 0) {
+        const word = newSegments[si].words[wi];
+        if (word.nextSpace) {
+          // Back to waiting-for-space on the previous (still finalized) word
+          isSpace = true;
+          ci = word.word.length;
+        } else {
+          unfinalizeWord(word);
+          ci = Math.max(0, word.word.length - 1);
+          replaceWord(si, wi, { input: word.input.slice(0, ci), status: 'pending' });
+        }
+      } else {
+        wi = 0;
+        ci = 0;
+      }
+    } else if (si > 0) {
+      // Go back to previous segment
+      si--;
+      const prevSeg = newSegments[si];
+      wi = prevSeg.words.length - 1;
+      while (wi >= 0 && shouldAutoSkip(prevSeg.words[wi])) {
+        wi--;
+      }
+      if (wi >= 0) {
+        const word = prevSeg.words[wi];
+        if (word.nextSpace) {
+          isSpace = true;
+          ci = word.word.length;
+        } else {
+          unfinalizeWord(word);
+          ci = Math.max(0, word.word.length - 1);
+          replaceWord(si, wi, { input: word.input.slice(0, ci), status: 'pending' });
+        }
+      } else {
+        wi = 0;
+        ci = 0;
+      }
+    }
 
-      return {
-        ...prev,
-        segments: newSegments,
-        segmentIndex: si,
-        wordIndex: wi,
-        charIndex: ci,
-        isSpace,
-      };
+    commit({
+      ...prev,
+      segments: newSegments,
+      segmentIndex: si,
+      wordIndex: wi,
+      charIndex: ci,
+      isSpace,
     });
-  }, []);
+  }, [commit, unfinalizeWord]);
 
-  // Skip current sentence
+  const handleBackspaceRef = useRef(handleBackspace);
+  handleBackspaceRef.current = handleBackspace;
+
+  // ─── Skip sentence ───
+
   const skipSentence = useCallback(() => {
-    setState(prev => {
-      if (prev.isEnd) return prev;
+    const prev = stateRef.current;
+    if (prev.isEnd) return;
 
-      const newSegments = [...prev.segments];
-      const currentSeg = { ...newSegments[prev.segmentIndex] };
-      const words = currentSeg.words.map(w => ({
-        ...w,
-        input: w.word,
-        status: 'skipped' as const,
-      }));
-      currentSeg.words = words;
-      newSegments[prev.segmentIndex] = currentSeg;
+    const newSegments = [...prev.segments];
+    const currentSeg = { ...newSegments[prev.segmentIndex] };
+    // Words in a skipped segment must not keep counting toward stats.
+    currentSeg.words.forEach(w => unfinalizeWord(w));
+    currentSeg.words = currentSeg.words.map(w => ({
+      ...w,
+      input: w.word,
+      status: 'skipped' as const,
+    }));
+    newSegments[prev.segmentIndex] = currentSeg;
 
-      const nextSegIdx = prev.segmentIndex + 1;
+    const next = normalizePosition(newSegments, prev.segmentIndex + 1, 0);
 
-      if (nextSegIdx >= newSegments.length) {
-        setTimeout(() => finishPractice(), 0);
-        return {
-          ...prev,
-          segments: newSegments,
-          isEnd: true,
-        };
-      }
-
-      // Auto-skip leading symbols in next segment
-      let wIdx = 0;
-      while (wIdx < newSegments[nextSegIdx].words.length && shouldAutoSkip(newSegments[nextSegIdx].words[wIdx])) {
-        const seg = { ...newSegments[nextSegIdx] };
-        const ws = [...seg.words];
-        ws[wIdx] = { ...ws[wIdx], input: ws[wIdx].word, status: 'skipped' };
-        seg.words = ws;
-        newSegments[nextSegIdx] = seg;
-        wIdx++;
-      }
-
-      setTimeout(() => {
-        onSegmentChange?.(nextSegIdx);
-        saveCurrentProgress();
-      }, 0);
-
-      return {
-        ...prev,
-        segments: newSegments,
-        segmentIndex: nextSegIdx,
-        wordIndex: wIdx,
-        charIndex: 0,
-        isSpace: false,
-      };
+    commit({
+      ...prev,
+      segments: newSegments,
+      segmentIndex: next.segmentIndex,
+      wordIndex: next.wordIndex,
+      charIndex: 0,
+      isSpace: false,
+      isEnd: next.isEnd,
     });
-  }, [onSegmentChange, saveCurrentProgress]);
 
-  // Finish practice
+    if (next.isEnd) {
+      finishPracticeRef.current();
+    } else {
+      onSegmentChange?.(next.segmentIndex);
+      saveCurrentProgress();
+    }
+  }, [normalizePosition, onSegmentChange, saveCurrentProgress, commit, unfinalizeWord]);
+
+  // ─── Finish / reset ───
+
   const finishPractice = useCallback(() => {
-    clearInterval(timerRef.current);
-    
-    // Save completed marker before clearing progress
+    if (completedRef.current) return;
+    completedRef.current = true;
+
+    // Freeze the clock (FE-06).
+    elapsedBaseRef.current = getElapsedSeconds();
+    runningRef.current = false;
+
+    // Save completed marker before clearing progress (clearProgress also
+    // cancels any pending debounced save — FE-02 resurrection race).
     try {
       localStorage.setItem(
         `practice_completed_${articleId}`,
         JSON.stringify({ completedAt: new Date().toISOString() })
       );
-    } catch (e) {
+    } catch {
       // Ignore storage errors
     }
 
     clearProgress();
 
+    // FE-01: total = words actually attempted (finalized), so accuracy is
+    // correct / attempted and can legitimately reach 0%.
     const totalWords = correctCount.current + wrongCount.current;
-    const timeSpent = elapsedRef.current;
+    const timeSpent = elapsedBaseRef.current;
     const wpm = timeSpent > 0 ? Math.round((correctCount.current / timeSpent) * 60) : 0;
 
     const stats: Stats = {
@@ -542,15 +654,17 @@ export function useTypingEngine(options: TypingEngineOptions) {
       wordsPerMinute: wpm,
     };
 
+    commit({ ...stateRef.current, isEnd: true });
     onComplete?.(stats);
-  }, [clearProgress, onComplete, articleId]);
+  }, [clearProgress, onComplete, articleId, getElapsedSeconds, commit]);
+
+  finishPracticeRef.current = finishPractice;
 
   // Reset / restart
   const reset = useCallback(() => {
-    clearInterval(timerRef.current);
     try {
       localStorage.removeItem(`practice_completed_${articleId}`);
-    } catch (e) {
+    } catch {
       // Ignore storage errors
     }
     clearProgress();
@@ -562,9 +676,6 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (rawSegments.length > 0) {
       initialize();
     }
-    return () => {
-      clearInterval(timerRef.current);
-    };
   }, [rawSegments, initialize]);
 
   // Attach keydown listener
@@ -579,8 +690,8 @@ export function useTypingEngine(options: TypingEngineOptions) {
   const currentWord: Word | null = state.segments[state.segmentIndex]?.words[state.wordIndex] || null;
   const currentSegment: Segment | null = state.segments[state.segmentIndex] || null;
 
-  // Get elapsed time
-  const getElapsedTime = useCallback(() => elapsedRef.current, []);
+  // Get elapsed time (wall-clock based — FE-06)
+  const getElapsedTime = useCallback(() => getElapsedSeconds(), [getElapsedSeconds]);
 
   return {
     ...state,

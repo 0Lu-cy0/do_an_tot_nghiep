@@ -29,6 +29,44 @@ interface AuthState {
   resetPassword: (token: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
 }
 
+/**
+ * Ánh xạ mã lỗi của server (server/src/routes/auth.route.ts) sang thông điệp
+ * tiếng Việt hiển thị cho người dùng, thay vì hiển thị message thô.
+ * - Các mã có thông điệp cố định: dùng bản map dưới đây.
+ * - VALIDATION_ERROR / WEAK_PASSWORD: message của server là chi tiết kiểm tra
+ *   đầu vào đã được Việt hoá ở server/src/auth/validators.ts (ví dụ phân biệt
+ *   "Email không đúng định dạng" với "Mật khẩu phải có ít nhất 8 ký tự"),
+ *   nên giữ lại để không mất thông tin; chỉ thay từ "Token" nếu còn sót.
+ * - error dạng chuỗi (endpoint khác) hoặc mã lạ: dùng câu dự phòng tiếng Việt.
+ */
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  EMAIL_ALREADY_EXISTS: 'Email này đã được đăng ký. Vui lòng đăng nhập hoặc dùng email khác.',
+  INVALID_OR_EXPIRED_TOKEN: 'Mã đặt lại mật khẩu không hợp lệ hoặc đã hết hạn. Vui lòng yêu cầu liên kết mới.',
+  RATE_LIMITED: 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.',
+  INTERNAL_ERROR: 'Đã xảy ra lỗi ở máy chủ. Vui lòng thử lại sau.',
+  UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+};
+
+const CONNECTION_ERROR = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
+
+function authErrorMessage(
+  data: unknown,
+  fallback: string,
+  overrides?: Record<string, string>,
+): string {
+  const error = (data as { error?: unknown } | null)?.error;
+  if (!error || typeof error !== 'object') return fallback;
+  const { code, message } = error as { code?: unknown; message?: unknown };
+  if (typeof code !== 'string') return fallback;
+  if (overrides?.[code]) return overrides[code];
+  if (code === 'VALIDATION_ERROR' || code === 'WEAK_PASSWORD') {
+    return typeof message === 'string' && message
+      ? message.replace(/Token/g, 'Mã đặt lại mật khẩu')
+      : fallback;
+  }
+  return AUTH_ERROR_MESSAGES[code] || fallback;
+}
+
 async function apiPost(path: string, body?: Record<string, unknown>): Promise<Response> {
   return fetch(path, {
     method: 'POST',
@@ -79,9 +117,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         });
         return { ok: true };
       }
-      return { ok: false, error: data.error?.message || 'Đăng nhập thất bại' };
+      return { ok: false, error: authErrorMessage(data, 'Đăng nhập thất bại', { INVALID_CREDENTIALS: 'Email hoặc mật khẩu không đúng. Vui lòng kiểm tra lại.' }) };
     } catch {
-      return { ok: false, error: 'Lỗi kết nối server' };
+      return { ok: false, error: CONNECTION_ERROR };
     }
   },
 
@@ -96,9 +134,9 @@ export const useAuthStore = create<AuthState>((set) => ({
         });
         return { ok: true };
       }
-      return { ok: false, error: data.error?.message || 'Đăng ký thất bại' };
+      return { ok: false, error: authErrorMessage(data, 'Đăng ký thất bại') };
     } catch {
-      return { ok: false, error: 'Lỗi kết nối server' };
+      return { ok: false, error: CONNECTION_ERROR };
     }
   },
 
@@ -118,9 +156,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         return { ok: true };
       }
-      return { ok: false, error: data.error?.message || 'Đổi mật khẩu thất bại' };
+      return { ok: false, error: authErrorMessage(data, 'Đổi mật khẩu thất bại', { INVALID_CREDENTIALS: 'Mật khẩu hiện tại không đúng.' }) };
     } catch {
-      return { ok: false, error: 'Lỗi kết nối server' };
+      return { ok: false, error: CONNECTION_ERROR };
     }
   },
 
@@ -131,9 +169,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         return { ok: true, message: data.message };
       }
-      return { ok: false, error: data.error?.message || 'Yêu cầu thất bại' };
+      return { ok: false, error: authErrorMessage(data, 'Yêu cầu thất bại') };
     } catch {
-      return { ok: false, error: 'Lỗi kết nối server' };
+      return { ok: false, error: CONNECTION_ERROR };
     }
   },
 
@@ -144,9 +182,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         return { ok: true };
       }
-      return { ok: false, error: data.error?.message || 'Đặt lại mật khẩu thất bại' };
+      return { ok: false, error: authErrorMessage(data, 'Đặt lại mật khẩu thất bại') };
     } catch {
-      return { ok: false, error: 'Lỗi kết nối server' };
+      return { ok: false, error: CONNECTION_ERROR };
     }
   },
 }));

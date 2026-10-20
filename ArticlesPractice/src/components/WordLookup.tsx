@@ -47,7 +47,7 @@ function PronunciationButton({ audioUrl, label, phonetic }: PronunciationButtonP
   return (
     <button
       onClick={handlePlay}
-      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-all ${isPlaying
+      className={`inline-flex items-center gap-1.5 px-2.5 py-2 min-h-[36px] rounded-full text-xs font-medium border transition-all ${isPlaying
           ? 'bg-emerald-500/25 border-emerald-400/50 text-emerald-300 shadow-sm shadow-emerald-500/20'
           : 'bg-white/5 border-white/10 hover:bg-white/10 hover:border-white/20 text-white/70'
         }`}
@@ -128,33 +128,39 @@ export default function WordLookup({ word, position, onClose }: WordLookupProps)
 
   if (!word || !position) return null;
 
-  // Ensure popup stays within viewport
+  // Ensure popup stays within viewport (UI-02): kẹp cả 2 đầu, bề rộng theo viewport
+  const popupWidth = Math.min(360, window.innerWidth - 16);
+  const popupHeight = 380;
   const style: React.CSSProperties = {
     position: 'fixed',
-    left: Math.min(position.x, window.innerWidth - 380),
-    top: Math.min(position.y + 10, window.innerHeight - 400),
-    zIndex: 1000,
+    width: popupWidth,
+    left: Math.max(8, Math.min(position.x, window.innerWidth - popupWidth - 8)),
+    top: Math.max(8, Math.min(position.y + 10, window.innerHeight - popupHeight - 16)),
   };
 
   return (
     <div
       ref={popoverRef}
       style={style}
-      className="w-[360px] max-h-[380px] overflow-y-auto rounded-xl border border-white/10 bg-[#1a1a2e]/95 backdrop-blur-xl shadow-2xl shadow-black/40 p-5 animate-in"
+      role="dialog"
+      aria-modal="false"
+      aria-label={`Tra từ: ${word}`}
+      className="z-popup max-w-[calc(100vw-16px)] max-h-[380px] overflow-y-auto rounded-xl border border-white/10 bg-[#1a1a2e]/95 backdrop-blur-xl shadow-2xl shadow-black/40 p-5 animate-in"
     >
       {/* Header */}
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-lg font-bold text-white font-mono">{word}</h3>
         <button
           onClick={onClose}
-          className="text-white/40 hover:text-white transition-colors text-xl leading-none px-1"
+          aria-label="Đóng tra từ"
+          className="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center rounded-lg text-white/70 hover:text-white hover:bg-white/10 transition-colors text-xl leading-none"
         >
           ×
         </button>
       </div>
 
       {loading && (
-        <div className="flex items-center gap-2 text-white/50 py-4">
+        <div className="flex items-center gap-2 text-white/70 py-4">
           <div className="w-4 h-4 border-2 border-white/20 border-t-emerald-400 rounded-full animate-spin" />
           <span>Đang tra từ...</span>
         </div>
@@ -193,7 +199,7 @@ export default function WordLookup({ word, position, onClose }: WordLookupProps)
                 <div key={j} className="pl-3 border-l-2 border-white/10">
                   <p className="text-sm text-white/80">{def.definition}</p>
                   {def.example && (
-                    <p className="text-xs text-white/40 mt-1 italic">"{def.example}"</p>
+                    <p className="text-xs text-white/65 mt-1 italic">"{def.example}"</p>
                   )}
                 </div>
               ))}
