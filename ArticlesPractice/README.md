@@ -291,7 +291,7 @@ ArticlesPractice/
 ├── vite.config.ts              # Vite + plugin React, proxy /api và /socket.io -> 3001 (cùng server chính)
 ├── tailwind.config.js          # Cấu hình Tailwind CSS (nếu có ở root dự án)
 ├── tsconfig*.json              # Cấu hình TypeScript cho frontend
-├── public/                     # Tài nguyên tĩnh (favicon.svg, icons.svg,...)
+├── public/                     # Tài nguyên tĩnh (favicon.svg)
 ├── src/                        # Mã nguồn frontend
 │   ├── main.tsx                # Điểm vào: gắn <App/> trong BrowserRouter
 │   ├── App.tsx                 # Khai báo route, Sidebar, khởi tạo Guest ID, kiểm tra phiên đăng nhập
