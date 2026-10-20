@@ -1,0 +1,89 @@
+/**
+ * CustomRoomScreen — Create or join a custom room
+ * Spec: FR-07, Section 8.1, screen 8
+ */
+
+import { useState } from 'react';
+import { useWordChainStore } from '../../stores/wordChainStore';
+
+export default function CustomRoomScreen() {
+  const createCustomRoom = useWordChainStore((s) => s.createCustomRoom);
+  const joinCustomRoom = useWordChainStore((s) => s.joinCustomRoom);
+  const setScreen = useWordChainStore((s) => s.setScreen);
+
+  const [joinCode, setJoinCode] = useState('');
+  const [tab, setTab] = useState<'create' | 'join'>('create');
+
+  return (
+    <div className="max-w-md mx-auto p-4 space-y-6">
+      {/* Back button */}
+      <button
+        onClick={() => setScreen('lobby')}
+        className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors"
+      >
+        ← Về sảnh chờ
+      </button>
+
+      <div className="text-center mb-4">
+        <span className="text-4xl mb-2 block">🏠</span>
+        <h2 className="text-xl font-bold text-white">Phòng riêng</h2>
+        <p className="text-sm text-gray-400 mt-1">Chơi cùng bạn bè, không tính RP</p>
+      </div>
+
+      {/* Tabs */}
+      <div className="flex bg-white/5 rounded-xl p-1 gap-1">
+        <button
+          onClick={() => setTab('create')}
+          className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${
+            tab === 'create' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:text-gray-300'
+          }`}
+        >
+          Tạo phòng
+        </button>
+        <button
+          onClick={() => setTab('join')}
+          className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${
+            tab === 'join' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:text-gray-300'
+          }`}
+        >
+          Vào phòng
+        </button>
+      </div>
+
+      {tab === 'create' ? (
+        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 text-center space-y-4">
+          <p className="text-sm text-gray-400">
+            Tạo phòng mới và gửi mã 6 ký tự cho bạn bè để cùng chơi.
+          </p>
+          <button
+            onClick={createCustomRoom}
+            className="px-8 py-3 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-violet-500/25"
+          >
+            Tạo phòng mới
+          </button>
+        </div>
+      ) : (
+        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 space-y-4">
+          <p className="text-sm text-gray-400 text-center">
+            Nhập mã phòng 6 ký tự để vào chơi cùng bạn bè.
+          </p>
+          <input
+            type="text"
+            value={joinCode}
+            onChange={(e) => setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6))}
+            placeholder="ABCDEF"
+            maxLength={6}
+            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
+          />
+          <button
+            onClick={() => joinCode.length === 6 && joinCustomRoom(joinCode)}
+            disabled={joinCode.length !== 6}
+            className="w-full py-3 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          >
+            Vào phòng
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}

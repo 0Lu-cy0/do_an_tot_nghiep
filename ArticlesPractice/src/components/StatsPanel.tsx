@@ -1,0 +1,166 @@
+import { useCallback, useState } from 'react';
+import type { MouseEvent } from 'react';
+import type { Stats } from '../types';
+import WordLookup from './WordLookup';
+
+interface StatsPanelProps {
+  stats: Stats;
+  wrongWords: string[];
+  onRestart: () => void;
+  onClose?: () => void;
+}
+
+function formatTime(seconds: number): string {
+  const m = Math.floor(seconds / 60);
+  const s = seconds % 60;
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+export default function StatsPanel({ stats, wrongWords, onRestart }: StatsPanelProps) {
+  const [copied, setCopied] = useState(false);
+  const [lookupWord, setLookupWord] = useState<string | null>(null);
+  const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
+
+  const accuracyColor =
+    stats.accuracy >= 90
+      ? 'text-emerald-400'
+      : stats.accuracy >= 70
+        ? 'text-amber-400'
+        : 'text-red-400';
+
+  const handleCopyWrongWords = useCallback(async () => {
+    await navigator.clipboard.writeText(wrongWords.join(', '));
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  }, [wrongWords]);
+
+  const handleWrongWordClick = useCallback((word: string, event: MouseEvent) => {
+    setLookupWord(word);
+    setLookupPosition({ x: event.clientX, y: event.clientY });
+  }, []);
+
+  return (
+    <div className="stats-panel animate-in">
+      <div className="max-w-lg mx-auto">
+        {/* Celebration header */}
+        <div className="text-center mb-8">
+          <div className="text-5xl mb-3">🎉</div>
+          <h2 className="text-2xl font-bold text-white mb-1">Hoàn thành!</h2>
+          <p className="text-white/50 text-sm">Kết quả luyện tập của bạn</p>
+        </div>
+
+        {/* Stats grid */}
+        <div className="grid grid-cols-3 gap-3 mb-6">
+          <StatCard
+            label="Tổng từ"
+            value={stats.totalWords.toString()}
+            icon="📝"
+          />
+          <StatCard
+            label="Chính xác"
+            value={stats.correctWords.toString()}
+            icon="✅"
+            valueClass="text-emerald-400"
+          />
+          <StatCard
+            label="Sai"
+            value={stats.wrongWords.toString()}
+            icon="❌"
+            valueClass={stats.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
+          />
+        </div>
+
+        {/* Big accuracy display */}
+        <div className="text-center mb-6 p-6 rounded-2xl bg-white/5 border border-white/10">
+          <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">Độ chính xác</div>
+          <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
+            {stats.accuracy}%
+          </div>
+        </div>
+
+        {/* Secondary stats */}
+        <div className="grid grid-cols-2 gap-3 mb-8">
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
+            <div className="text-xs text-white/50 uppercase tracking-wider mb-1">Thời gian</div>
+            <div className="text-xl font-bold text-white font-mono">
+              {formatTime(stats.timeSpent)}
+            </div>
+          </div>
+          <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center">
+            <div className="text-xs text-white/50 uppercase tracking-wider mb-1">Tốc độ</div>
+            <div className="text-xl font-bold text-white font-mono">
+              {stats.wordsPerMinute} <span className="text-sm text-white/40">WPM</span>
+            </div>
+          </div>
+        </div>
+
+        {/* Wrong words review */}
+        <div className="mb-8 p-4 rounded-xl bg-white/5 border border-white/10">
+          {wrongWords.length > 0 ? (
+            <>
+              <div className="flex items-center justify-between gap-3 mb-3">
+                <h3 className="text-sm font-semibold text-amber-400">
+                  ⚠ Từ cần ôn lại ({wrongWords.length} từ)
+                </h3>
+                <button
+                  onClick={handleCopyWrongWords}
+                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/60 hover:text-white transition-colors"
+                >
+                  {copied ? '✓ Đã copy' : 'Copy danh sách'}
+                </button>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                {wrongWords.map((word) => (
+                  <button
+                    key={word}
+                    onClick={(event) => handleWrongWordClick(word, event)}
+                    className="px-2 py-1 rounded-md bg-red-500/10 border border-red-500/30 text-red-300 hover:bg-red-500/20 text-sm font-mono transition-colors"
+                  >
+                    {word}
+                  </button>
+                ))}
+              </div>
+            </>
+          ) : (
+            <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-semibold">
+              ✓ Không có từ sai!
+            </div>
+          )}
+        </div>
+
+        {/* Action buttons */}
+        <div className="flex gap-3 justify-center">
+          <button
+            onClick={onRestart}
+            className="px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 hover:shadow-violet-500/30 hover:-translate-y-0.5"
+          >
+            🔄 Luyện lại
+          </button>
+        </div>
+      </div>
+      <WordLookup
+        word={lookupWord}
+        position={lookupPosition}
+        onClose={() => {
+          setLookupWord(null);
+          setLookupPosition(null);
+        }}
+      />
+    </div>
+  );
+}
+
+function StatCard({ label, value, icon, valueClass = 'text-white' }: {
+  label: string;
+  value: string;
+  icon: string;
+  valueClass?: string;
+}) {
+  return (
+    <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center hover:bg-white/8 transition-colors">
+      <div className="text-xl mb-1">{icon}</div>
+      <div className={`text-2xl font-bold font-mono ${valueClass}`}>{value}</div>
+      <div className="text-xs text-white/50 mt-1">{label}</div>
+    </div>
+  );
+}

@@ -1,0 +1,170 @@
+import { useCallback, useEffect, useRef } from 'react';
+import type { Segment, Word, PracticeMode } from '../types';
+import TypingWord from './TypingWord';
+
+interface TypingAreaProps {
+  segments: Segment[];
+  segmentIndex: number;
+  wordIndex: number;
+  charIndex: number;
+  isSpace: boolean;
+  isEnd: boolean;
+  mode: PracticeMode;
+  showTranslation: boolean;
+  onWordClick: (word: string, event: React.MouseEvent) => void;
+  allowHoverTip: boolean;
+}
+
+export default function TypingArea({
+  segments,
+  segmentIndex,
+  wordIndex,
+  charIndex,
+  isSpace,
+  isEnd,
+  mode,
+  showTranslation,
+  onWordClick,
+  allowHoverTip,
+}: TypingAreaProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const activeWordRef = useRef<HTMLSpanElement>(null);
+
+  // Auto-scroll to active word
+  useEffect(() => {
+    if (activeWordRef.current) {
+      const wordEl = activeWordRef.current;
+      const rect = wordEl.getBoundingClientRect();
+      const viewportH = window.innerHeight;
+
+      if (rect.top > viewportH * 0.7 || rect.top < 100) {
+        wordEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      }
+    }
+  }, [segmentIndex, wordIndex]);
+
+  const isWordActive = useCallback(
+    (si: number, wi: number) => si === segmentIndex && wi === wordIndex && !isEnd,
+    [segmentIndex, wordIndex, isEnd]
+  );
+
+  const isWordCompleted = useCallback(
+    (si: number, wi: number) => {
+      if (si < segmentIndex) return true;
+      if (si === segmentIndex && wi < wordIndex) return true;
+      if (si === segmentIndex && wi === wordIndex && isSpace) return true;
+      return false;
+    },
+    [segmentIndex, wordIndex, isSpace]
+  );
+
+  const isSegmentCompleted = useCallback(
+    (si: number) => si < segmentIndex,
+    [segmentIndex]
+  );
+
+  const isSegmentActive = useCallback(
+    (si: number) => si === segmentIndex && !isEnd,
+    [segmentIndex, isEnd]
+  );
+
+  return (
+    <div ref={containerRef} className={`typing-area max-w-3xl mx-auto ${allowHoverTip ? 'allow-hover-tip' : ''}`}>
+      {segments.map((segment, si) => (
+        <div
+          key={segment.id}
+          className={`segment mb-8 transition-all duration-500 ${
+            isSegmentCompleted(si)
+              ? 'opacity-30'
+              : isSegmentActive(si)
+                ? 'opacity-100'
+                : 'opacity-50'
+          }`}
+        >
+          {/* Segment number indicator */}
+          {isSegmentActive(si) && (
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-400 border border-violet-500/30">
+                {si + 1}/{segments.length}
+              </span>
+            </div>
+          )}
+
+          {/* English text with typing words */}
+          <div
+            className={`sentence leading-[2.6] text-[1.35rem] tracking-wide ${
+              isSegmentActive(si) ? 'text-white/90' : 'text-white/60'
+            }`}
+            style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+          >
+            {segment.words.map((word: Word, wi: number) => {
+              const active = isWordActive(si, wi);
+              const completed = isWordCompleted(si, wi);
+
+              return (
+                <span
+                  key={word.id}
+                  ref={active ? activeWordRef : undefined}
+                  className={`inline-block relative ${
+                    active ? 'active-word' : ''
+                  }`}
+                >
+                  <span
+                    className={`word-wrapper relative transition-colors duration-200 ${
+                      completed
+                        ? 'text-white/35 is-completed'
+                        : 'is-pending'
+                    } ${active ? 'is-active' : ''}`}
+                  >
+                    <TypingWord
+                      word={word}
+                      isActive={active}
+                      isDictation={mode === 'dictation'}
+                      onClick={onWordClick}
+                    />
+                    {/* Active word bottom highlight */}
+                    {active && !isSpace && word.type === 'word' && (
+                      <span className="absolute -bottom-0.5 left-0 w-full h-[2px] bg-emerald-500/40 rounded-full" />
+                    )}
+                    {/* Dictation underline */}
+                    {mode === 'dictation' && word.type === 'word' && !completed && !active && (
+                      <span className="dictation-underline absolute bottom-0 left-0 w-full h-[2px] bg-white/15 transition-opacity duration-200" />
+                    )}
+                  </span>
+
+                  {/* Space indicator between words */}
+                  {word.nextSpace && (
+                    <span className="inline-block relative w-[0.5em] h-[1em]">
+                      {active && isSpace && (
+                        <>
+                          <span className="absolute bottom-[2px] left-[1px] right-[1px] h-[2px] bg-white/20 rounded-full" />
+                          <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-emerald-400 rounded-sm animate-blink" />
+                        </>
+                      )}
+                    </span>
+                  )}
+                </span>
+              );
+            })}
+          </div>
+
+          {/* Translation */}
+          {showTranslation && segment.translation && (
+            <div
+              className={`mt-1.5 text-[13px] leading-relaxed transition-all duration-500 ${
+                isSegmentActive(si)
+                  ? 'text-violet-300/60'
+                  : isSegmentCompleted(si)
+                    ? 'text-violet-300/20'
+                    : 'text-violet-300/30'
+              }`}
+              style={{ fontFamily: "'Inter', sans-serif" }}
+            >
+              {segment.translation}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
+  );
+}

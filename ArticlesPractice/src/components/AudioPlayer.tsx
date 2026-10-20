@@ -1,0 +1,234 @@
+import { useCallback, useRef, useState, useEffect } from 'react';
+
+interface AudioPlayerProps {
+  isPlaying: boolean;
+  speed: number;
+  volume: number;
+  currentTime: number;
+  duration: number;
+  progress: number;
+  onPlayPause: () => void;
+  onSpeedChange: (speed: number) => void;
+  onVolumeChange: (volume: number) => void;
+  onSeek: (fraction: number) => void;
+  audioMode: 'continuous' | 'segmented';
+  onAudioModeChange: () => void;
+}
+
+const SPEEDS = [0.75, 1, 1.25, 1.5];
+
+function formatTime(seconds: number): string {
+  if (!seconds || !isFinite(seconds)) return '0:00';
+  const m = Math.floor(seconds / 60);
+  const s = Math.floor(seconds % 60);
+  return `${m}:${s.toString().padStart(2, '0')}`;
+}
+
+export default function AudioPlayer({
+  isPlaying,
+  speed,
+  volume,
+  currentTime,
+  duration,
+  progress,
+  onPlayPause,
+  onSpeedChange,
+  onVolumeChange,
+  onSeek,
+  audioMode,
+  onAudioModeChange,
+}: AudioPlayerProps) {
+  const progressBarRef = useRef<HTMLDivElement>(null);
+  const [prevVolume, setPrevVolume] = useState(volume);
+
+  // Sync prevVolume when volume updates from settings
+  useEffect(() => {
+    if (volume > 0) {
+      setPrevVolume(volume);
+    }
+  }, [volume]);
+
+  const handleProgressClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    const bar = progressBarRef.current;
+    if (!bar) return;
+    const rect = bar.getBoundingClientRect();
+    const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
+    onSeek(fraction);
+  }, [onSeek]);
+
+  const handleProgressKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      const target = Math.min(1, progress + 0.05);
+      onSeek(target);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      const target = Math.max(0, progress - 0.05);
+      onSeek(target);
+    }
+  }, [progress, onSeek]);
+
+  const [showVolume, setShowVolume] = useState(false);
+  const [showSpeed, setShowSpeed] = useState(false);
+
+  // Close popups on click outside
+  useEffect(() => {
+    if (!showVolume) return;
+    const handleClickOutside = () => setShowVolume(false);
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [showVolume]);
+
+  useEffect(() => {
+    if (!showSpeed) return;
+    const handleClickOutside = () => setShowSpeed(false);
+    document.addEventListener('click', handleClickOutside);
+    return () => document.removeEventListener('click', handleClickOutside);
+  }, [showSpeed]);
+
+  const isMuted = volume === 0;
+
+  return (
+    <div className="audio-player flex items-center gap-3 px-4 py-3 bg-[#111122]/90 backdrop-blur-md border border-white/10 rounded-xl shadow-lg shadow-black/25">
+      {/* Play/Pause Button */}
+      <button
+        onClick={onPlayPause}
+        className="w-8 h-8 rounded-full bg-white/5 hover:bg-violet-600/20 text-white flex items-center justify-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 flex-shrink-0"
+        title="Bật/Tạm dừng phát âm thanh"
+        aria-label={isPlaying ? "Tạm dừng phát lại" : "Phát âm thanh"}
+      >
+        {isPlaying ? (
+          <svg className="w-4 h-4 text-violet-400 animate-pulse" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" />
+          </svg>
+        ) : (
+          <svg className="w-4 h-4 text-gray-300 hover:text-violet-400 transition-colors" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M4 4l12 6-12 6V4z" />
+          </svg>
+        )}
+      </button>
+
+      {/* Progress Bar Container */}
+      <div
+        ref={progressBarRef}
+        onClick={handleProgressClick}
+        onKeyDown={handleProgressKeyDown}
+        tabIndex={0}
+        role="slider"
+        aria-label="Tiến trình phát âm thanh"
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-valuenow={Math.round(progress * 100)}
+        aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
+        className="flex-1 relative h-5 flex items-center group cursor-pointer focus:outline-none"
+        title="Click hoặc dùng các phím Mũi Tên để tua"
+      >
+        <div className="w-full bg-white/10 rounded-full h-1.5 group-hover:h-2 group-focus-visible:h-2 transition-all overflow-hidden relative">
+          {/* Filled gradient bar */}
+          <div
+            className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-[width] duration-75"
+            style={{ width: `${progress * 100}%` }}
+          />
+        </div>
+        {/* Thumb dot */}
+        <div
+          className="absolute w-3 h-3 rounded-full bg-white shadow-md shadow-violet-500/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none"
+          style={{ left: `calc(${progress * 100}% - 6px)` }}
+        />
+      </div>
+
+      {/* Time Display */}
+      <span className="text-xs font-mono tabular-nums text-gray-400 whitespace-nowrap flex-shrink-0" aria-live="off">
+        {formatTime(currentTime)} / {formatTime(duration)}
+      </span>
+
+      {/* Volume Mute/Unmute Toggle & Popover */}
+      <div className="relative flex items-center flex-shrink-0" onClick={e => e.stopPropagation()}>
+        <button
+          onClick={() => setShowVolume(v => !v)}
+          className="p-1.5 rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          title={isMuted ? 'Bật âm lượng' : 'Tắt tiếng'}
+          aria-label={isMuted ? 'Bật âm lượng' : 'Tắt tiếng'}
+          aria-expanded={showVolume}
+        >
+          {isMuted ? (
+            <svg className="w-4 h-4 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+              <path strokeLinecap="round" strokeLinejoin="round" d="M17 14l2-2m0 0l2-2m-2 2l-2-2m2 2l2 2" />
+            </svg>
+          ) : (
+            <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+              <path strokeLinecap="round" strokeLinejoin="round" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z" />
+            </svg>
+          )}
+        </button>
+
+        {showVolume && (
+          <div className="absolute top-full left-1/2 -translate-x-1/2 mt-2 bg-[#1a1a2e] border border-white/10 rounded-xl p-3 shadow-xl z-50 flex items-center gap-2 min-w-[130px]">
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={volume}
+              onChange={e => onVolumeChange(Number(e.target.value))}
+              className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-violet-500 hover:accent-violet-400 transition-all"
+              aria-label="Điều chỉnh âm lượng"
+            />
+            <div className="text-xs font-mono text-gray-400 min-w-[28px] text-right">{volume}%</div>
+          </div>
+        )}
+      </div>
+
+      {/* Playback Mode Toggle */}
+      <button
+        onClick={onAudioModeChange}
+        className={`px-2 py-1 text-xs font-semibold rounded border transition-all flex items-center gap-1 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
+          ${audioMode === 'continuous'
+            ? 'bg-violet-500/10 border-violet-500/35 text-violet-300 hover:bg-violet-500/20'
+            : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
+          }`}
+        title={audioMode === 'continuous' 
+          ? 'Chế độ: Liền mạch (Phát liên tục qua các câu, tự dừng chờ gõ xong mới phát tiếp, tua được toàn bộ bài)' 
+          : 'Chế độ: Tách câu (Chỉ tua và phát trong phạm vi câu hiện tại)'}
+        aria-label={`Chế độ phát hiện tại: ${audioMode === 'continuous' ? 'Liền mạch' : 'Tách câu'}. Click để đổi.`}
+      >
+        <span>{audioMode === 'continuous' ? '≋' : '≡'}</span>
+        <span className="hidden sm:inline">{audioMode === 'continuous' ? 'Liền mạch' : 'Tách câu'}</span>
+      </button>
+
+      {/* Speed Dropdown */}
+      <div className="relative flex items-center flex-shrink-0" onClick={e => e.stopPropagation()}>
+        <button
+          onClick={() => setShowSpeed(v => !v)}
+          className="px-2 py-1 text-xs font-mono font-bold rounded border border-white/10 text-gray-300 hover:text-white hover:border-white/30 hover:bg-white/5 transition-all min-w-[40px] text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          title="Tốc độ phát (Click để đổi)"
+          aria-label={`Tốc độ phát hiện tại là ${speed}x. Click để mở bảng chọn.`}
+          aria-expanded={showSpeed}
+        >
+          {speed}x
+        </button>
+
+        {showSpeed && (
+          <div className="absolute top-full right-0 mt-2 bg-[#1a1a2e] border border-white/10 rounded-xl overflow-hidden shadow-xl z-50 min-w-[70px]">
+            {SPEEDS.map(s => (
+              <button
+                key={s}
+                onClick={() => {
+                  onSpeedChange(s);
+                  setShowSpeed(false);
+                }}
+                className={`block w-full px-3 py-1.5 text-xs text-left transition-colors font-mono font-semibold
+                  ${s === speed
+                    ? 'bg-violet-600/30 text-violet-300'
+                    : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                  }`}
+              >
+                {s}x {s === speed && '✓'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

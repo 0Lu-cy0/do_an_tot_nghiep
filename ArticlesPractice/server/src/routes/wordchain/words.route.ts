@@ -1,0 +1,56 @@
+/**
+ * Word Chain — Words route (Dictionary lookup)
+ * GET /api/wordchain/words/lookup?word=xxx   — cache-first dictionary lookup (FR-09, FR-10, FR-11)
+ */
+
+import { Router, Request, Response } from 'express';
+import { validateWord, sanitizeWord } from './validation';
+import { lookupWord } from './dictionary';
+
+const router = Router();
+
+// GET /words/lookup?word=running
+router.get('/lookup', async (req: Request, res: Response) => {
+  try {
+    const rawWord = req.query.word as string;
+
+    // Validate word format
+    const wordResult = validateWord(rawWord);
+    if (!wordResult.valid) {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: wordResult.error } });
+      return;
+    }
+
+    // Sanitize: lowercase, no lemmatization (FR-10)
+    const word = sanitizeWord(rawWord);
+
+    // Rate limit key: use IP address (or userId if provided)
+    const rateLimitKey = (req.query.userId as string) || req.ip || 'unknown';
+
+    // Lookup (cache-first)
+    const result = await lookupWord(word, rateLimitKey);
+
+    res.json({
+      word: result.word,
+      phonetic: result.phonetic,
+      audioUrl: result.audioUrl,
+      definitions: result.definitions,
+      cached: result.cached,
+    });
+  } catch (err: any) {
+    if (err.message === 'RATE_LIMITED') {
+      res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Vui lòng thử lại sau' } });
+      return;
+    }
+
+    if (err.message === 'NOT_FOUND') {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy từ trong từ điển' } });
+      return;
+    }
+
+    console.error('[WordChain] GET /words/lookup error:', err);
+    res.status(502).json({ error: { code: 'UPSTREAM_ERROR', message: 'Lỗi tra từ điển, vui lòng thử lại' } });
+  }
+});
+
+export default router;

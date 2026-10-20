@@ -1,0 +1,92 @@
+import Groq from 'groq-sdk';
+import 'dotenv/config';
+
+const groq = new Groq({
+  apiKey: process.env.GROQ_API_KEY,
+  timeout: 2 * 60 * 1000, // 2 minutes timeout for translations
+  maxRetries: 3,           // Auto retry on connection failure
+});
+
+const BATCH_SIZE = 40; // 40 sentences per batch to avoid context overflow and timeouts
+
+/**
+ * Translate English Whisper segments to Vietnamese with Groq.
+ * Uses batching to translate in chunks of BATCH_SIZE sentences.
+ *
+ * @param texts English segment texts
+ * @returns Vietnamese translations in the same order
+ */
+export async function translateSegments(texts: string[]): Promise<string[]> {
+  if (texts.length === 0) return [];
+
+  console.log(`[Translator] Translating ${texts.length} segments with Groq in batches of ${BATCH_SIZE}...`);
+
+  const allTranslations: string[] = [];
+
+  for (let i = 0; i < texts.length; i += BATCH_SIZE) {
+    const batch = texts.slice(i, i + BATCH_SIZE);
+    console.log(`[Translator] Translating batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(texts.length / BATCH_SIZE)} (${batch.length} sentences)...`);
+
+    try {
+      const batchTranslations = await translateBatchOfTexts(batch);
+      allTranslations.push(...batchTranslations);
+    } catch (err: any) {
+      console.error(`[Translator] Batch translation failed:`, err);
+      // Fallback: use original English text for this batch so the pipeline doesn't crash completely
+      console.warn(`[Translator] Using fallback (original English texts) for this batch.`);
+      allTranslations.push(...batch);
+    }
+  }
+
+  return allTranslations;
+}
+
+/**
+ * Helper to translate a single batch of texts.
+ */
+async function translateBatchOfTexts(texts: string[]): Promise<string[]> {
+  const numbered = texts
+    .map((text, index) => `${index + 1}. ${text}`)
+    .join('\n');
+
+  const systemPrompt = `You are a professional translator.
+Translate the following English sentences into Vietnamese.
+Rules:
+- Return ONLY a numbered list in the exact same format as the input.
+- Keep the same numbering (1. 2. 3. ...).
+- Do not add explanations, notes, or blank lines between items.
+- Preserve proper nouns and technical terms as-is.
+- Output must have exactly the same number of lines as the input.`;
+
+  const userPrompt = `Translate these sentences:\n${numbered}`;
+
+  const response = await groq.chat.completions.create({
+    model: 'llama-3.3-70b-versatile',
+    messages: [
+      { role: 'system', content: systemPrompt },
+      { role: 'user', content: userPrompt },
+    ],
+    temperature: 0.2,
+    max_tokens: 4096,
+  });
+
+  const raw = response.choices[0]?.message?.content || '';
+
+  const lines = raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => /^\d+\./.test(line))
+    .map((line) => line.replace(/^\d+\.\s*/, '').trim());
+
+  if (lines.length !== texts.length) {
+    console.warn(
+      `[Translator] Line count mismatch: expected ${texts.length}, got ${lines.length}. Using fallback.`,
+    );
+    return texts.map((original, index) => lines[index] || original);
+  }
+
+  return lines;
+}
+
+// Backward-compatible export for the existing pipeline orchestrator.
+export const translateBatch = translateSegments;
