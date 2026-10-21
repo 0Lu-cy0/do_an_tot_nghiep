@@ -1,0 +1,86 @@
+# ============================================================
+# nginx cho bộ DEMO-TUNNEL — bản sao của ArticlesPractice/nginx.conf.template
+# (file gốc của repo, dùng cho Render) với ĐÚNG 1 thay đổi:
+#
+#   resolver 1.1.1.1 8.8.8.8  →  resolver 127.0.0.11
+#
+# Lý do: template gốc phục vụ Render, nơi BACKEND_ORIGIN là tên miền
+# CÔNG KHAI (https://*.onrender.com) nên phân giải bằng DNS công cộng.
+# Trong Docker Compose, BACKEND_ORIGIN=http://backend:3001 là tên
+# service NỘI BỘ — chỉ DNS nhúng của Docker (127.0.0.11) mới phân
+# giải được; dùng 1.1.1.1 sẽ khiến nginx trả 502 cho mọi /api.
+#
+# File này được docker-compose.yml (thư mục demo-tunnel) mount đè
+# lên /etc/nginx/templates/default.conf.template trong image build
+# từ Dockerfile.frontend — Dockerfile KHÔNG đổi, cơ chế envsubst
+# (${PORT}, ${BACKEND_ORIGIN}) giữ nguyên.
+# ============================================================
+
+server {
+    listen ${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    resolver 127.0.0.11 valid=30s;
+    resolver_timeout 5s;
+
+    # Khớp giới hạn upload 500 MB/file của backend (multer).
+    # Thiếu dòng này, nginx mặc định 1 MB sẽ trả 413 cho mọi lần tạo bài.
+    client_max_body_size 500m;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml text/plain;
+
+    # Tài sản tĩnh có hash trong tên file (Vite) — cache dài hạn
+    location /assets/ {
+        expires 7d;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Kiểm tra sức khoẻ backend qua cổng public (start-demo.bat polling URL này):
+    #   curl http://localhost:8080/health
+    location = /health {
+        proxy_pass ${BACKEND_ORIGIN}/health;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $host;
+    }
+
+    # API REST của backend (gồm /api/audio/* proxy phát audio từ MinIO)
+    location /api/ {
+        proxy_pass ${BACKEND_ORIGIN};
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Pipeline xử lý bài (Whisper/dịch) chạy nền nhưng request upload
+        # và một số request dài cần timeout rộng; tắt buffering để upload lớn stream thẳng
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+
+    # Socket.IO của Word Chain — BẮT BUỘC có header Upgrade cho WebSocket
+    location /socket.io/ {
+        proxy_pass ${BACKEND_ORIGIN};
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 600s;
+    }
+
+    # SPA: mọi đường dẫn không phải file đều trả index.html (React Router)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

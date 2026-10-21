@@ -1,0 +1,122 @@
+# ============================================================
+# ArticlesPractice — Bộ DEMO CÔNG KHAI QUA CLOUDFLARE TUNNEL
+# Vị trí: ArticlesPractice/demo-tunnel/docker-compose.yml
+# Cách dùng: chạy start-demo.bat trong thư mục này (xem README.md).
+#
+# Khác bộ deploy ở thư mục cha (render.yaml / DEPLOY.md) ở chỗ:
+# bộ này CHỈ phục vụ demo từ máy cá nhân — frontend phát ra
+# internet qua Cloudflare Quick Tunnel (cloudflared chạy trên
+# máy host, KHÔNG chạy trong Docker).
+#
+# Nguyên tắc cổng (giữ nguyên như bản staging đã rà soát):
+#   - Chỉ FRONTEND (cổng 8080 trên máy host) là điểm vào duy nhất —
+#     mọi traffic (trang web, /api, /socket.io) đều qua nginx này,
+#     và cloudflared cũng trỏ vào đúng cổng này.
+#   - Backend 3001, PostgreSQL 5432, MinIO 9000/9001 chỉ bind
+#     127.0.0.1 — KHÔNG phơi ra mạng LAN/Internet.
+#
+# Build dùng CHÍNH Dockerfile sẵn có của repo (không nhân bản):
+#   - backend : ../server/Dockerfile   (context ../server)
+#   - frontend: ../Dockerfile.frontend (context thư mục cha ..)
+# Biến môi trường lấy từ file .env NGAY CẠNH file này (do
+# start-demo.bat tự sinh từ .env.example ở lần chạy đầu).
+# ============================================================
+
+name: articles-practice-demo
+
+services:
+  # ---------- PostgreSQL ----------
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${PG_DATABASE:-articles_practice}
+      POSTGRES_USER: ${PG_USER:-postgres}
+      POSTGRES_PASSWORD: ${PG_PASSWORD:?Chua co PG_PASSWORD trong file .env — hay chay start-demo.bat de tu sinh}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    ports:
+      - "127.0.0.1:5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-postgres} -d ${PG_DATABASE:-articles_practice}"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---------- MinIO (lưu trữ audio, tương thích S3) ----------
+  minio:
+    image: quay.io/minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ACCESS_KEY:?Chua co MINIO_ACCESS_KEY trong file .env}
+      MINIO_ROOT_PASSWORD: ${MINIO_SECRET_KEY:?Chua co MINIO_SECRET_KEY trong file .env}
+    volumes:
+      - minio_data:/data
+    ports:
+      - "127.0.0.1:9000:9000"   # API S3 — chỉ localhost
+      - "127.0.0.1:9001:9001"   # Console quản trị — chỉ localhost
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+
+  # ---------- Backend (Express + Socket.IO, cổng 3001) ----------
+  backend:
+    build:
+      context: ../server
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      # Trong mạng Docker, backend PHẢI trỏ tới tên service — ghi đè giá trị localhost trong .env
+      NODE_ENV: production
+      PG_HOST: postgres
+      PG_PORT: "5432"
+      MINIO_ENDPOINT: minio
+      MINIO_PORT: "9000"
+      PORT: "3001"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:3001:3001"   # chỉ localhost — để kiểm tra /health trực tiếp; public đi qua frontend
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3001/health').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s   # backend cần thời gian chạy migration khi boot lần đầu
+
+  # ---------- Frontend (build tĩnh, phục vụ bằng nginx) ----------
+  frontend:
+    build:
+      context: ..
+      dockerfile: Dockerfile.frontend
+    restart: unless-stopped
+    environment:
+      # Dockerfile.frontend + nginx.conf.template dùng 2 biến này qua
+      # envsubst lúc container khởi động. BACKEND_ORIGIN là địa chỉ
+      # NỘI BỘ trong mạng compose (nginx proxy /api + /socket.io về đó).
+      PORT: "8080"
+      BACKEND_ORIGIN: http://backend:3001
+    volumes:
+      # Ghi đè DUY NHẤT 1 dòng so với nginx.conf.template gốc của repo:
+      # resolver đổi từ DNS công cộng (1.1.1.1/8.8.8.8 — cho Render, nơi
+      # BACKEND_ORIGIN là tên miền công khai) thành DNS nội bộ Docker
+      # 127.0.0.11, vì tên service "backend" chỉ phân giải được trong
+      # mạng compose. Mọi khối proxy giữ nguyên. Xem file đó để đối chiếu.
+      - ./nginx.demo.conf.template:/etc/nginx/templates/default.conf.template:ro
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "${FRONTEND_PORT:-8080}:8080"   # CỔNG PUBLIC DUY NHẤT trên máy host — cloudflared trỏ vào đây
+
+volumes:
+  pg_data:
+  minio_data:

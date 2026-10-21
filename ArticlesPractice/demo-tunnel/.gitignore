@@ -1,0 +1,22 @@
+# ============================================================
+# demo-tunnel/.gitignore — chặn file sinh ra khi chạy demo.
+# (.gitignore ở gốc repo đã chặn sẵn mọi file tên ".env" ở mọi
+# thư mục; file này bổ sung các artefact riêng của bộ demo và
+# QUAN TRỌNG: mở lại .env.example — file mẫu này bị mẫu
+# ".env.*" của .gitignore gốc nuốt mất nếu không có dòng phủ
+# định dưới đây, trong khi nó PHẢI được commit để máy khác
+# clone về còn có khuôn sinh .env.)
+# ============================================================
+
+# Bí mật thật do start-demo.bat tự sinh — TUYỆT ĐỐI không commit
+.env
+
+# Công cụ tải về khi chạy lần đầu (cloudflared.exe ~ 50 MB)
+tools/
+
+# Log + URL của từng lần chạy
+logs/
+demo-url.txt
+
+# Nhưng file mẫu thì phải theo repo
+!.env.example
