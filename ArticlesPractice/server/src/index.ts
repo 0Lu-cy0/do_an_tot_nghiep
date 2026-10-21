@@ -11,7 +11,7 @@ import practiceRoute from './routes/practice.route';
 import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
 import { runMigrations } from './db/migrate';
-import { ensureBucket } from './pipeline/uploader';
+import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { authenticateProfile, checkOwnership } from './middleware/auth';
 
 // ─── Check external dependencies ────────────────────────────
@@ -111,55 +111,70 @@ app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: e
     return;
   }
 
-  const minioEndpoint = process.env.MINIO_ENDPOINT ?? 'localhost';
-  const minioPort = process.env.MINIO_PORT ?? '9000';
-  const minioUrl = `http://${minioEndpoint}:${minioPort}/${audioPath}`;
+  const objectName = parts.slice(1).join('/'); // {articleId}/{file}
 
+  // Đọc từ MinIO bằng client đã xác thực (SigV4). Bucket đã bị gỡ public read
+  // ở ensureBucket() (B-02) nên fetch ẩn danh tới MinIO luôn bị 403 — dùng
+  // client có key thay vì fetch trực tiếp.
+  const minio = getMinioClient();
   try {
-    // Forward Range header from browser to MinIO for partial content support
-    const upstreamHeaders: Record<string, string> = {};
-    if (req.headers.range) {
-      upstreamHeaders['Range'] = req.headers.range;
-    }
+    const stat = await minio.statObject(bucket, objectName);
+    const totalSize = stat.size;
+    const contentType =
+      stat.metaData?.['content-type'] ||
+      (objectName.endsWith('.mp3') ? 'audio/mpeg'
+        : objectName.endsWith('.wav') ? 'audio/wav'
+        : objectName.endsWith('.m4a') ? 'audio/mp4'
+        : 'application/octet-stream');
 
-    const upstream = await fetch(minioUrl, { headers: upstreamHeaders });
-    if (!upstream.ok && upstream.status !== 206) {
-      res.status(upstream.status).json({ error: { code: 'STORAGE_ERROR', message: `Kho lưu trữ tệp trả về lỗi ${upstream.status}` } });
-      return;
-    }
-
-    // Forward status (200 full body, 206 partial content)
-    res.status(upstream.status);
-
-    // Forward essential headers from MinIO
-    const forwardHeaders = [
-      'content-type', 'content-length', 'content-range', 'accept-ranges',
-    ];
-    for (const h of forwardHeaders) {
-      const val = upstream.headers.get(h);
-      if (val) res.setHeader(h, val);
-    }
+    res.setHeader('Accept-Ranges', 'bytes');
     // Audio là dữ liệu riêng của từng người dùng — không cho CDN/proxy
     // trung gian lưu bản sao công khai (B-02).
     res.setHeader('Cache-Control', 'private, max-age=3600');
 
-    // Stream the response body
-    if (upstream.body) {
-      const reader = upstream.body.getReader();
-      const pump = async () => {
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          res.write(value);
+    // Hỗ trợ Range để trình duyệt tua nhanh mà không cần tải lại toàn bộ file.
+    const rangeHeader = req.headers.range;
+    let start = 0;
+    let end = totalSize - 1;
+    let status = 200;
+    if (rangeHeader) {
+      const m = /^bytes=(\d*)-(\d*)$/.exec(rangeHeader.trim());
+      if (m) {
+        const s = m[1] === '' ? null : parseInt(m[1], 10);
+        const e = m[2] === '' ? null : parseInt(m[2], 10);
+        if (s !== null && !Number.isNaN(s)) {
+          start = s;
+          end = e !== null && !Number.isNaN(e) ? e : totalSize - 1;
+        } else if (e !== null && !Number.isNaN(e)) {
+          start = Math.max(totalSize - e, 0); // dạng bytes=-N (N byte cuối)
         }
-        res.end();
-      };
-      pump().catch(() => res.end());
-    } else {
-      const buffer = await upstream.arrayBuffer();
-      res.send(Buffer.from(buffer));
+        if (start <= end && start < totalSize) {
+          end = Math.min(end, totalSize - 1);
+          status = 206;
+          res.setHeader('Content-Range', `bytes ${start}-${end}/${totalSize}`);
+        }
+      }
     }
-  } catch (err) {
+
+    const length = end - start + 1;
+    res.status(status);
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Length', String(length));
+
+    const stream =
+      status === 206
+        ? await minio.getPartialObject(bucket, objectName, start, length)
+        : await minio.getObject(bucket, objectName);
+    stream.on('error', () => {
+      try { res.end(); } catch { /* kết nối đã đóng */ }
+    });
+    stream.pipe(res);
+  } catch (err: any) {
+    const code = err?.code as string | undefined;
+    if (code === 'NoSuchKey' || code === 'NotFound') {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy âm thanh' } });
+      return;
+    }
     console.error('[Audio Proxy] Error:', (err as Error).message);
     res.status(502).json({ error: { code: 'STORAGE_ERROR', message: 'Không thể tải âm thanh từ kho lưu trữ' } });
   }

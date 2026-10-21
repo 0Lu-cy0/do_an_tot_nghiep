@@ -7,7 +7,12 @@ const BUCKET = process.env.MINIO_BUCKET ?? 'dictation-app';
 
 let _client: Client | null = null;
 
-function getClient(): Client {
+/**
+ * Client MinIO đã xác thực (SigV4) dùng chung cho cả upload lẫn proxy audio.
+ * Export để index.ts (proxy /api/audio/*) đọc object từ bucket đã bị gỡ
+ * public read (B-02) — fetch ẩn danh tới MinIO luôn bị 403.
+ */
+export function getMinioClient(): Client {
   if (_client) return _client;
   _client = new Client({
     endPoint: process.env.MINIO_ENDPOINT ?? 'localhost',
@@ -23,7 +28,7 @@ function getClient(): Client {
  * Đảm bảo bucket tồn tại (tạo nếu chưa có) và có policy public read.
  */
 export async function ensureBucket(): Promise<void> {
-  const client = getClient();
+  const client = getMinioClient();
   const exists = await client.bucketExists(BUCKET);
   if (!exists) {
     await client.makeBucket(BUCKET, 'us-east-1');
@@ -49,7 +54,7 @@ export async function uploadFile(
   localPath: string,
   objectName: string,
 ): Promise<string> {
-  const client = getClient();
+  const client = getMinioClient();
   const contentType = guessContentType(localPath);
 
   await client.fPutObject(BUCKET, objectName, localPath, {
@@ -67,7 +72,7 @@ export async function uploadFile(
  * Xóa tất cả các files liên quan đến jobId trên MinIO.
  */
 export async function deleteArticleFiles(jobId: string): Promise<void> {
-  const client = getClient();
+  const client = getMinioClient();
   const objectsList: string[] = [];
 
   const stream = client.listObjects(BUCKET, `${jobId}/`, true);
