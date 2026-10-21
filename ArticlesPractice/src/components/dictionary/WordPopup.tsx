@@ -1,26 +1,20 @@
 /**
  * WordPopup — dictionary popup with 4 states: loading/success/notfound/error
  * Spec: FR-09, Section 8.2
+ *
+ * Nguồn dữ liệu: backend /api/wordchain/words/lookup qua service dùng
+ * chung với WordLookup — response
+ * mở rộng thêm cefr_level, family_root, family, form_of; các khối hiển
+ * thị mới (huy hiệu CEFR, gia đình từ, banner biến hình) theo
+ * POPUP-FAMILY-DESIGN. Điều hướng trong popup: ngăn xếp + cache phiên
+ * (useWordNavigation).
  */
 
-import { useState, useEffect } from 'react';
-
-interface Definition {
-  pos: string;
-  meaning_en: string;
-  meaning_vi: string | null;
-  example: string | null;
-}
-
-interface LookupResult {
-  word: string;
-  phonetic: string | null;
-  audioUrl: string | null;
-  definitions: Definition[];
-  cached: boolean;
-}
-
-type PopupState = 'loading' | 'success' | 'notfound' | 'error';
+import { useRef } from 'react';
+import { useEffect } from 'react';
+import { useNavigationViewEffects, useWordNavigation } from '../../hooks/useWordNavigation';
+import { CefrBadge, FamilySection, FormBanner, FormsChips } from './DictionaryExtras';
+import { hasVisibleFamily } from '../../utils/dictionaryLookup';
 
 interface WordPopupProps {
   word: string;
@@ -29,51 +23,13 @@ interface WordPopupProps {
 }
 
 export default function WordPopup({ word, position, onClose }: WordPopupProps) {
-  const [state, setState] = useState<PopupState>('loading');
-  const [data, setData] = useState<LookupResult | null>(null);
-  const [errorMsg, setErrorMsg] = useState('');
+  const nav = useWordNavigation(word);
+  const contentRef = useRef<HTMLDivElement>(null);
+  const titleRef = useRef<HTMLHeadingElement>(null);
 
-  useEffect(() => {
-    let cancelled = false;
+  useNavigationViewEffects(word, nav.currentWord, contentRef, titleRef);
 
-    const lookup = async () => {
-      setState('loading');
-      try {
-        const res = await fetch(`/api/wordchain/words/lookup?word=${encodeURIComponent(word)}`);
-
-        if (cancelled) return;
-
-        if (res.status === 404) {
-          setState('notfound');
-          return;
-        }
-        if (res.status === 429) {
-          setErrorMsg('Quá nhiều yêu cầu, thử lại sau');
-          setState('error');
-          return;
-        }
-        if (!res.ok) {
-          setErrorMsg('Lỗi tra từ điển');
-          setState('error');
-          return;
-        }
-
-        const result: LookupResult = await res.json();
-        setData(result);
-        setState('success');
-      } catch {
-        if (!cancelled) {
-          setErrorMsg('Không thể kết nối');
-          setState('error');
-        }
-      }
-    };
-
-    lookup();
-    return () => { cancelled = true; };
-  }, [word]);
-
-  // Đóng bằng phím Escape (UI-05, thống nhất với WordLookup)
+  // Đóng bằng phím Escape — thoát hẳn bất kể ngăn xếp điều hướng sâu bao nhiêu
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -82,23 +38,18 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const { status, result } = nav;
+  const data = status === 'success' ? result : null;
+
   const playAudio = () => {
-    if (data?.audioUrl) {
-      const audio = new Audio(data.audioUrl);
+    if (data?.audio_url) {
+      const audio = new Audio(data.audio_url);
       audio.play().catch(() => {});
     }
   };
 
-  const retry = () => {
-    setState('loading');
-    setData(null);
-    setErrorMsg('');
-    // Trigger re-render
-    const el = document.querySelector(`[data-word-popup="${word}"]`);
-    if (el) el.dispatchEvent(new Event('retry'));
-  };
-
-  // Calculate popup position (UI-02): kẹp trong viewport, bề rộng theo viewport
+  // Calculate popup position (UI-02): kẹp trong viewport, bề rộng theo viewport.
+  // Vị trí giữ nguyên trong suốt phiên điều hướng nội bộ.
   const popupWidth = Math.min(300, window.innerWidth - 16);
   const popupHeight = 348;
   const style: React.CSSProperties = {
@@ -107,6 +58,8 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
     left: Math.max(8, Math.min(position.x, window.innerWidth - popupWidth - 8)),
     top: Math.max(8, Math.min(position.y + 24, window.innerHeight - popupHeight - 8)),
   };
+
+  const displayWord = data?.word ?? nav.currentWord ?? word;
 
   return (
     <>
@@ -119,42 +72,70 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
         style={style}
         role="dialog"
         aria-modal="true"
-        aria-label={`Tra từ: ${word}`}
-        className="z-popup max-w-[calc(100vw-16px)] bg-[#1a1a2e] border border-white/10 rounded-xl shadow-2xl shadow-black/50 overflow-hidden animate-in"
+        aria-label={`Tra từ: ${nav.currentWord ?? word}`}
+        className="animate-in z-popup max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-white/10 bg-[#1a1a2e] shadow-2xl shadow-black/50"
       >
         {/* Header */}
-        <div className="px-4 py-3 border-b border-white/5 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <h3 className="text-base font-bold text-white">{word}</h3>
-            {data?.phonetic && (
-              <span className="text-xs text-gray-400">{data.phonetic}</span>
+        <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
+          <div className="flex min-w-0 items-center gap-1.5">
+            {nav.canGoBack && (
+              <button
+                onClick={nav.goBack}
+                aria-label="Quay lại từ trước"
+                className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-gray-300 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              >
+                ←
+              </button>
             )}
+            <div aria-live="polite" className="flex min-w-0 items-center gap-2">
+              <h3
+                ref={titleRef}
+                tabIndex={-1}
+                className="truncate text-base font-bold text-white focus:outline-none"
+              >
+                {displayWord}
+              </h3>
+              {data?.cefr_level && (
+                <CefrBadge
+                  level={data.cefr_level}
+                  inherited={data.level_inherited}
+                  rootWord={data.family_root}
+                />
+              )}
+              {data?.phonetic && (
+                <span className="truncate text-xs text-gray-400">{data.phonetic}</span>
+              )}
+            </div>
           </div>
-          <div className="flex items-center gap-1">
-            {data?.audioUrl && (
-              <button onClick={playAudio} aria-label="Phát âm" className="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center hover:bg-white/10 rounded-lg transition-colors" title="Phát âm">
+          <div className="flex shrink-0 items-center gap-1">
+            {data?.audio_url && (
+              <button onClick={playAudio} aria-label="Phát âm" className="flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg transition-colors hover:bg-white/10" title="Phát âm">
                 🔊
               </button>
             )}
-            <button onClick={onClose} aria-label="Đóng tra từ" className="w-10 h-10 min-w-[40px] min-h-[40px] flex items-center justify-center hover:bg-white/10 rounded-lg transition-colors text-gray-300">
+            <button onClick={onClose} aria-label="Đóng tra từ" className="flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/10">
               ✕
             </button>
           </div>
         </div>
 
         {/* Content */}
-        <div className="px-4 py-3 max-h-[300px] overflow-y-auto">
-          {state === 'loading' && (
+        <div ref={contentRef} className="max-h-[300px] overflow-y-auto px-4 py-3">
+          {status === 'loading' && (
             <div className="flex items-center justify-center py-6">
-              <div className="w-6 h-6 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" />
+              <div className="h-6 w-6 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-500" />
             </div>
           )}
 
-          {state === 'success' && data && (
+          {status === 'success' && data && (
             <div className="space-y-3">
+              {data.form_of && (
+                <FormBanner formOf={data.form_of} onNavigate={nav.navigate} />
+              )}
+
               {data.definitions.map((def, i) => (
                 <div key={i} className="space-y-1">
-                  <span className="text-[10px] px-1.5 py-0.5 bg-emerald-500/10 text-emerald-400 rounded font-medium">
+                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
                     {def.pos}
                   </span>
                   <p className="text-sm text-gray-200">{def.meaning_en}</p>
@@ -162,27 +143,37 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
                     <p className="text-sm text-emerald-400/80">🇻🇳 {def.meaning_vi}</p>
                   )}
                   {def.example && (
-                    <p className="text-xs text-gray-400 italic">"{def.example}"</p>
+                    <p className="text-xs italic text-gray-400">"{def.example}"</p>
                   )}
                 </div>
               ))}
+
+              {hasVisibleFamily(data.family) && (
+                <FamilySection
+                  family={data.family}
+                  currentWord={data.word}
+                  onNavigate={nav.navigate}
+                />
+              )}
+
+              <FormsChips forms={data.forms} />
             </div>
           )}
 
-          {state === 'notfound' && (
-            <div className="text-center py-6">
-              <span className="text-2xl mb-2 block">🔍</span>
-              <p className="text-sm text-gray-300">Không tìm thấy từ "<strong>{word}</strong>"</p>
+          {status === 'notfound' && (
+            <div className="py-6 text-center">
+              <span className="mb-2 block text-2xl">🔍</span>
+              <p className="text-sm text-gray-300">Không tìm thấy từ "<strong>{nav.currentWord ?? word}</strong>"</p>
             </div>
           )}
 
-          {state === 'error' && (
-            <div className="text-center py-6">
-              <span className="text-2xl mb-2 block">⚠️</span>
-              <p className="text-sm text-gray-300 mb-3">{errorMsg}</p>
+          {status === 'error' && (
+            <div className="py-6 text-center">
+              <span className="mb-2 block text-2xl">⚠️</span>
+              <p className="mb-3 text-sm text-gray-300">{nav.errorMessage ?? 'Lỗi tra từ điển'}</p>
               <button
-                onClick={retry}
-                className="px-4 py-2.5 min-h-[44px] bg-white/5 hover:bg-white/10 text-gray-200 text-sm rounded-lg transition-colors"
+                onClick={nav.retry}
+                className="min-h-[44px] rounded-lg bg-white/5 px-4 py-2.5 text-sm text-gray-200 transition-colors hover:bg-white/10"
               >
                 Thử lại
               </button>

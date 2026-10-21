@@ -55,30 +55,160 @@ export interface WordDefinition {
   example: string | null;
 }
 
+/** Một thành viên của gia đình từ (hợp đồng API: xem dictionary-data/design/API-CONTRACT-FINAL.md) */
+export interface FamilyMember {
+  word: string;
+  cefr_level: string | null;
+}
+
+/** Thông tin biến hình: từ đã tra là dạng biến hình của lemma này */
+export interface FormOf {
+  lemma: string;
+  form_class: string;
+  label_vi: string;
+}
+
 export interface LookupResult {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
   definitions: WordDefinition[];
   cached: boolean;
+  // ── Trường bổ sung từ bộ dữ liệu nạp sẵn (migration 014) ──
+  // Dòng cache runtime (source='dictionaryapi') không có các dữ liệu này
+  // -> cefrLevel/familyRoot = null, family = null, đúng tương thích ngược.
+  cefrLevel: string | null;
+  levelInherited: boolean;
+  familyRoot: string | null;
+  family: FamilyMember[] | null;
+  formOf: FormOf | null;
+  formAlternatives: FormOf[];
+  resolvedFrom: string | null;
+}
+
+const CEFR_RANK: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
+
+function sortFamilyMembers(members: FamilyMember[]): FamilyMember[] {
+  const rank = (lv: string | null) => (lv ? CEFR_RANK[lv] ?? 99 : 99);
+  return [...members].sort((a, b) => rank(a.cefr_level) - rank(b.cefr_level) || a.word.localeCompare(b.word));
+}
+
+function toFormOf(c: any): FormOf {
+  return { lemma: c.lemma, form_class: c.form_class, label_vi: c.label_vi };
 }
 
 // ─── Cache Lookup ───────────────────────────────────────────
 
+// Một truy vấn duy nhất cho đường cache-hit: kèm metadata CEFR/gia đình từ
+// (cột của migration 014) + 2 subquery tương quan:
+//  - family_members: mọi dòng cùng họ — loader đã làm phẳng family_root về
+//    gốc cuối khi nạp (điều kiện C5 của QC) nên họ của một từ = {gốc} ∪
+//    {mọi dòng có family_root = gốc}; từ là gốc thì gốc chính là nó.
+//  - form_candidates: các ứng viên biến hình của CHÍNH từ này trong
+//    word_forms (lemma khác nó) — chỉ đóng vai gợi ý phụ khi từ đã có mục
+//    headword riêng (bất biến headword-thắng, WORD-FORMS-DESIGN mục 4.2).
 async function lookupCache(word: string): Promise<LookupResult | null> {
   const result = await pool.query(
-    'SELECT word, phonetic, audio_url, definitions FROM word_definitions WHERE word = $1',
+    `SELECT wd.word, wd.phonetic, wd.audio_url, wd.definitions,
+            wd.cefr_level, wd.family_root, wd.level_inherited,
+            (SELECT COALESCE(json_agg(json_build_object('word', m.word, 'cefr_level', m.cefr_level)), '[]'::json)
+               FROM word_definitions m
+              WHERE m.word = COALESCE(wd.family_root, wd.word)
+                 OR m.family_root = COALESCE(wd.family_root, wd.word)) AS family_members,
+            (SELECT COALESCE(json_agg(json_build_object('lemma', wf.lemma, 'form_class', wf.form_class, 'label_vi', wf.label_vi) ORDER BY wf.priority), '[]'::json)
+               FROM word_forms wf
+              WHERE wf.form = wd.word AND wf.lemma <> wd.word) AS form_candidates
+       FROM word_definitions wd
+      WHERE wd.word = $1`,
     [word]
   );
   if (result.rows.length === 0) return null;
 
   const row = result.rows[0];
+
+  const rawMembers: any[] = Array.isArray(row.family_members) ? row.family_members : [];
+  const members: FamilyMember[] = rawMembers
+    .filter(m => m && typeof m.word === 'string')
+    .map(m => ({ word: m.word, cefr_level: m.cefr_level ?? null }));
+  // Họ chỉ có ý nghĩa hiển thị khi có từ 2 thành viên trở lên (gốc + >= 1 họ hàng).
+  const family = members.length >= 2 ? sortFamilyMembers(members) : null;
+
+  const rawForms: any[] = Array.isArray(row.form_candidates) ? row.form_candidates : [];
+  const formCandidates: FormOf[] = rawForms
+    .filter(c => c && typeof c.lemma === 'string' && c.lemma !== row.word)
+    .map(toFormOf);
+
   return {
     word: row.word,
     phonetic: row.phonetic,
     audioUrl: row.audio_url,
     definitions: row.definitions,
     cached: true,
+    cefrLevel: row.cefr_level ?? null,
+    levelInherited: row.level_inherited === true,
+    familyRoot: row.family_root ?? null,
+    family,
+    formOf: formCandidates.length > 0 ? formCandidates[0] : null,
+    formAlternatives: formCandidates.slice(1),
+    resolvedFrom: null,
+  };
+}
+
+// ─── Inflected-form resolution (word_forms) ─────────────────
+
+/**
+ * Tra các ứng viên biến hình của một từ trong bảng word_forms.
+ * Lỗi DB ở đây (vd bảng chưa tồn tại trên DB chưa chạy migration 014)
+ * KHÔNG được làm hỏng luồng tra từ chính — nuốt lỗi, coi như không có ứng viên.
+ */
+async function lookupFormCandidates(word: string): Promise<FormOf[]> {
+  try {
+    const result = await pool.query(
+      'SELECT lemma, form_class, label_vi FROM word_forms WHERE form = $1 AND lemma <> $1 ORDER BY priority ASC',
+      [word]
+    );
+    return result.rows.map(toFormOf);
+  } catch (err) {
+    console.error('[Dictionary] word_forms lookup error:', (err as Error).message);
+    return [];
+  }
+}
+
+/**
+ * Nếu `word` là biến hình của một lemma có mục trong word_definitions,
+ * trả mục của lemma (ứng viên đầu tiên theo thứ tự ưu tiên có mục thật),
+ * kèm resolvedFrom/formOf để frontend hiện banner. Headword có mục riêng
+ * luôn thắng: hàm này CHỈ chạy khi tra trực tiếp đã miss (xem lookupWord).
+ * Toàn bộ là dữ liệu nội bộ nên không tốn rate limit (như cache hit, FR-11).
+ */
+async function resolveInflectedForm(word: string): Promise<LookupResult | null> {
+  const candidates = await lookupFormCandidates(word);
+  if (candidates.length === 0) return null;
+
+  const lemmaOrder: string[] = [];
+  for (const c of candidates) {
+    if (!lemmaOrder.includes(c.lemma)) lemmaOrder.push(c.lemma);
+  }
+
+  const entries = new Map<string, LookupResult>();
+  for (const lemma of lemmaOrder) {
+    const entry = await lookupCache(lemma);
+    if (entry) entries.set(lemma, entry);
+  }
+
+  const winnerLemma = lemmaOrder.find(l => entries.has(l));
+  if (!winnerLemma) return null;
+
+  const winnerEntry = entries.get(winnerLemma)!;
+  const winnerCand = candidates.find(c => c.lemma === winnerLemma)!;
+  const alternatives = candidates.filter(c => c !== winnerCand && entries.has(c.lemma));
+
+  return {
+    ...winnerEntry,
+    cached: true,
+    resolvedFrom: word,
+    formOf: winnerCand,
+    formAlternatives: alternatives,
   };
 }
 
@@ -200,6 +330,13 @@ export async function lookupWord(word: string, rateLimitKey: string): Promise<Lo
   const cached = await lookupCache(word);
   if (cached) return cached;
 
+  // 1b. Biến hình -> từ gốc (word_forms, dữ liệu nội bộ — cũng bỏ qua rate
+  // limit như cache hit). Chỉ chạy khi từ KHÔNG có mục headword riêng:
+  // headword thật luôn thắng, biến hình không bao giờ nuốt mục riêng
+  // (WORD-FORMS-DESIGN mục 4.2; TEST-PLAN DICT-12/13/14).
+  const resolved = await resolveInflectedForm(word);
+  if (resolved) return resolved;
+
   // 2. Cache miss — check rate limit before external calls
   if (!checkRateLimit(rateLimitKey)) {
     const error = new Error('RATE_LIMITED');
@@ -250,5 +387,14 @@ export async function lookupWord(word: string, rateLimitKey: string): Promise<Lo
     audioUrl: dictResult.audioUrl,
     definitions,
     cached: false,
+    // Từ vừa lấy từ API ngoài không thuộc bộ dữ liệu nạp sẵn -> không có
+    // metadata CEFR/gia đình từ/biến hình.
+    cefrLevel: null,
+    levelInherited: false,
+    familyRoot: null,
+    family: null,
+    formOf: null,
+    formAlternatives: [],
+    resolvedFrom: null,
   };
 }

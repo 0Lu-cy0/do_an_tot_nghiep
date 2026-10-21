@@ -93,5 +93,11 @@ export async function runMigrations(): Promise<void> {
   const hardeningSql = readMigration('013_hardening.sql');
   await pool.query(hardeningSql);
 
+  // Migration 014: Bộ dữ liệu từ điển — cefr_level/family_root/level_inherited
+  // trên word_definitions + bảng word_forms (ánh xạ biến hình -> từ gốc).
+  // Idempotent tuyệt đối như 013 vì runner chạy lại toàn bộ mỗi lần boot.
+  const dictionaryDatasetSql = readMigration('014_dictionary_dataset.sql');
+  await pool.query(dictionaryDatasetSql);
+
   console.log('[DB] Migrations applied');
 }

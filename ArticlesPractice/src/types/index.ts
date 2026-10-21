@@ -111,6 +111,69 @@ export interface DictionaryEntry {
 }
 
 // ========================
+// Word Lookup V2 (backend /api/wordchain/words/lookup?word=)
+// Shape dùng chung cho WordLookup (Luyện tập) và WordPopup (Word Chain).
+// Mọi trường mới đều cộng thêm (additive): backend cũ trả thiếu thì
+// chuẩn hoá về null/false/[] — UI ẩn phần tương ứng, không vỡ.
+// Đặc tả: dictionary-data/design/POPUP-FAMILY-DESIGN.md mục 3.2.
+// ========================
+
+export type CefrLevel = 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
+
+export interface WordDefinition {
+  pos: string;
+  meaning_en: string;
+  meaning_vi: string | null;
+  example: string | null;
+}
+
+export interface FamilyMember {
+  word: string;
+  pos: string | null;
+  gloss_vi: string | null;
+  gloss_en: string | null;
+  cefr_level: CefrLevel | null;
+  level_inherited: boolean;
+}
+
+export interface WordFamilyInfo {
+  root: string;
+  root_cefr_level: CefrLevel | null;
+  root_pos: string | null;
+  root_gloss_vi: string | null;
+  root_gloss_en: string | null;
+  /** Thành viên (không gồm từ gốc), server đã sắp: CEFR tăng dần → alphabet. */
+  members: FamilyMember[];
+  /** Tổng số thành viên thật (>= members.length nếu server cắt). */
+  total: number;
+}
+
+export interface WordFormInfo {
+  /** Dạng người dùng vừa tra, vd "decided". */
+  input_form: string;
+  /** Từ gốc, vd "decide". Nội dung chính của response là của lemma này. */
+  lemma: string;
+  /** Nhãn dạng: 'past' | 'past_participle' | 'present_participle' | 'third_person' | 'plural' | 'comparative' | 'superlative' | ... */
+  form_tag: string;
+}
+
+export interface WordLookupResult {
+  word: string;
+  phonetic: string | null;
+  audio_url: string | null;
+  cefr_level: CefrLevel | null;
+  level_inherited: boolean;
+  family_root: string | null;
+  definitions: WordDefinition[];
+  family: WordFamilyInfo | null;
+  form_of: WordFormInfo | null;
+  /** Các biến hình chính của từ đang xem (chips tĩnh). */
+  forms: string[];
+  source: string | null;
+  cached: boolean;
+}
+
+// ========================
 // Practice Mode
 // ========================
 

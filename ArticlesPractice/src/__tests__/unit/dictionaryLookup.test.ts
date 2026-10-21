@@ -1,0 +1,237 @@
+import { describe, it, expect } from 'vitest';
+import {
+  CEFR_BADGE_CLASSES,
+  cefrBadgeAriaLabel,
+  cefrBadgeTooltip,
+  familyView,
+  formTagLabelVi,
+  hasVisibleFamily,
+  normalizeLookupResponse,
+} from '../../utils/dictionaryLookup';
+import type { WordFamilyInfo } from '../../types';
+
+const baseDefinitions = [
+  { pos: 'verb', meaning_en: 'to make a choice', meaning_vi: 'quyết định', example: null },
+];
+
+describe('normalizeLookupResponse — hợp đồng tối thiểu', () => {
+  it('chuẩn hoá shape tối thiểu: audio_url, family dạng mảng, form_of', () => {
+    const result = normalizeLookupResponse(
+      {
+        word: 'decide',
+        phonetic: '/dɪˈsaɪd/',
+        audio_url: 'https://example.org/decide.mp3',
+        definitions: baseDefinitions,
+        source: 'kaikki+fvdp',
+        cefr_level: 'A2',
+        family_root: null,
+        family: [
+          { word: 'decide', cefr_level: 'A2' },
+          { word: 'decision', cefr_level: 'B1' },
+          { word: 'decisive', cefr_level: 'B2' },
+        ],
+        form_of: null,
+      },
+      'decide',
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.word).toBe('decide');
+    expect(result!.audio_url).toBe('https://example.org/decide.mp3');
+    expect(result!.cefr_level).toBe('A2');
+    expect(result!.level_inherited).toBe(false);
+    expect(result!.family).not.toBeNull();
+    // Gốc được tách khỏi danh sách thành viên; thành viên giữ thứ tự server.
+    expect(result!.family!.root).toBe('decide');
+    expect(result!.family!.root_cefr_level).toBe('A2');
+    expect(result!.family!.members.map((m) => m.word)).toEqual(['decision', 'decisive']);
+    expect(result!.family!.total).toBe(2);
+    expect(result!.form_of).toBeNull();
+  });
+
+  it('form_of {lemma, form_class} → banner biến hình, input_form là từ đã tra', () => {
+    const result = normalizeLookupResponse(
+      {
+        word: 'decide',
+        phonetic: null,
+        audio_url: null,
+        definitions: baseDefinitions,
+        form_of: { lemma: 'decide', form_class: 'past' },
+      },
+      'decided',
+    );
+
+    expect(result!.form_of).toEqual({
+      input_form: 'decided',
+      lemma: 'decide',
+      form_tag: 'past',
+    });
+  });
+});
+
+describe('normalizeLookupResponse — shape thiết kế (POPUP-FAMILY-DESIGN 3.2)', () => {
+  it('chuẩn hoá audioUrl, family dạng đối tượng, form_info', () => {
+    const result = normalizeLookupResponse(
+      {
+        word: 'decision',
+        phonetic: '/dɪˈsɪʒn̩/',
+        audioUrl: 'https://example.org/decision.mp3',
+        definitions: [
+          { pos: 'noun', meaning_en: 'The act of deciding', meaning_vi: 'sự quyết định', example: null },
+        ],
+        cefr_level: 'B1',
+        family_root: 'decide',
+        level_inherited: false,
+        family: {
+          root: 'decide',
+          root_cefr_level: 'A2',
+          members: [
+            { word: 'decision', pos: 'noun', gloss_vi: 'sự quyết định', gloss_en: null, cefr_level: 'B1', level_inherited: false },
+            { word: 'decisive', pos: 'adjective', gloss_vi: 'dứt khoát', gloss_en: null, cefr_level: 'B2', level_inherited: false },
+          ],
+          total: 2,
+        },
+        form_info: null,
+        forms: ['decisions'],
+      },
+      'decision',
+    );
+
+    expect(result!.audio_url).toBe('https://example.org/decision.mp3');
+    expect(result!.family_root).toBe('decide');
+    expect(result!.family!.root).toBe('decide');
+    expect(result!.family!.root_cefr_level).toBe('A2');
+    expect(result!.family!.members).toHaveLength(2);
+    expect(result!.forms).toEqual(['decisions']);
+  });
+});
+
+describe('normalizeLookupResponse — tương thích ngược', () => {
+  it('response kiểu cũ (không trường mới) → mọi trường mới về null/false/rỗng', () => {
+    const result = normalizeLookupResponse(
+      {
+        word: 'book',
+        phonetic: '/bʊk/',
+        audioUrl: 'https://example.org/book.mp3',
+        definitions: [
+          { pos: 'noun', meaning_en: 'a set of pages', meaning_vi: 'sách', example: null },
+        ],
+        cached: true,
+      },
+      'book',
+    );
+
+    expect(result).not.toBeNull();
+    expect(result!.cefr_level).toBeNull();
+    expect(result!.level_inherited).toBe(false);
+    expect(result!.family_root).toBeNull();
+    expect(result!.family).toBeNull();
+    expect(result!.form_of).toBeNull();
+    expect(result!.forms).toEqual([]);
+    expect(result!.cached).toBe(true);
+  });
+
+  it('cefr_level không hợp lệ → null (không hiển thị badge sai)', () => {
+    const result = normalizeLookupResponse(
+      { word: 'x', definitions: baseDefinitions, cefr_level: 'X9' },
+      'x',
+    );
+    expect(result!.cefr_level).toBeNull();
+  });
+
+  it('không có definitions hợp lệ → null (popup xử lý như notfound)', () => {
+    expect(normalizeLookupResponse({ word: 'x', definitions: [] }, 'x')).toBeNull();
+    expect(normalizeLookupResponse({ word: 'x' }, 'x')).toBeNull();
+    expect(normalizeLookupResponse(null, 'x')).toBeNull();
+    expect(normalizeLookupResponse('không phải object', 'x')).toBeNull();
+  });
+});
+
+describe('hasVisibleFamily + familyView', () => {
+  const makeFamily = (memberCount: number, total = memberCount): WordFamilyInfo => ({
+    root: 'decide',
+    root_cefr_level: 'A2',
+    root_pos: 'verb',
+    root_gloss_vi: 'quyết định',
+    root_gloss_en: null,
+    members: Array.from({ length: memberCount }, (_, i) => ({
+      word: `member${i}`,
+      pos: 'noun',
+      gloss_vi: null,
+      gloss_en: null,
+      cefr_level: null,
+      level_inherited: false,
+    })),
+    total,
+  });
+
+  it('ẩn khối khi family null hoặc không có thành viên', () => {
+    expect(hasVisibleFamily(null)).toBe(false);
+    expect(hasVisibleFamily(makeFamily(0))).toBe(false);
+    expect(hasVisibleFamily(makeFamily(1))).toBe(true);
+  });
+
+  it('mặc định hiển thị 8, "Xem thêm" báo đúng số còn lại', () => {
+    const view = familyView(makeFamily(12), false);
+    expect(view.shown).toHaveLength(8);
+    expect(view.remaining).toBe(4);
+    expect(view.canExpand).toBe(true);
+    expect(view.canCollapse).toBe(false);
+  });
+
+  it('mở rộng hiển thị hết và có thể thu gọn', () => {
+    const view = familyView(makeFamily(12), true);
+    expect(view.shown).toHaveLength(12);
+    expect(view.remaining).toBe(0);
+    expect(view.canExpand).toBe(false);
+    expect(view.canCollapse).toBe(true);
+  });
+
+  it('trần cứng 24 hàng khi mở rộng dù dữ liệu lớn hơn', () => {
+    const view = familyView(makeFamily(40), true);
+    expect(view.shown).toHaveLength(24);
+    expect(view.remaining).toBe(16);
+  });
+});
+
+describe('huy hiệu CEFR', () => {
+  it('mỗi mốc có lớp màu hue riêng theo bảng thiết kế', () => {
+    expect(CEFR_BADGE_CLASSES.A1).toContain('text-green-400');
+    expect(CEFR_BADGE_CLASSES.A2).toContain('text-lime-400');
+    expect(CEFR_BADGE_CLASSES.B1).toContain('text-amber-400');
+    expect(CEFR_BADGE_CLASSES.B2).toContain('text-orange-400');
+    expect(CEFR_BADGE_CLASSES.C1).toContain('text-rose-400');
+  });
+
+  it('aria-label ghi mốc + tên mức tiếng Việt', () => {
+    expect(cefrBadgeAriaLabel('A1', false)).toBe('Trình độ CEFR: A1, Sơ cấp');
+    expect(cefrBadgeAriaLabel('C1', false)).toBe('Trình độ CEFR: C1, Cao cấp');
+  });
+
+  it('mốc kế thừa: aria-label và tooltip nói rõ kế thừa từ từ gốc', () => {
+    expect(cefrBadgeAriaLabel('B1', true, 'decide')).toContain('khoảng B1');
+    expect(cefrBadgeAriaLabel('B1', true, 'decide')).toContain('kế thừa từ gốc decide');
+    expect(cefrBadgeTooltip('B1', true, 'decide')).toBe(
+      'Khoảng trình độ B1 — kế thừa từ từ gốc "decide"',
+    );
+    expect(cefrBadgeTooltip('B1', false)).toBe('Trình độ B1 — trung cấp (theo CEFR-J)');
+  });
+});
+
+describe('formTagLabelVi', () => {
+  it('ánh xạ các dạng chính sang tiếng Việt', () => {
+    expect(formTagLabelVi('past')).toBe('quá khứ');
+    expect(formTagLabelVi('past_participle')).toBe('phân từ quá khứ');
+    expect(formTagLabelVi('present_participle')).toBe('dạng -ing');
+    expect(formTagLabelVi('third_person')).toBe('ngôi thứ ba số ít');
+    expect(formTagLabelVi('plural')).toBe('số nhiều');
+    expect(formTagLabelVi('comparative')).toBe('so sánh hơn');
+    expect(formTagLabelVi('superlative')).toBe('so sánh nhất');
+  });
+
+  it('dạng lạ/rỗng → nhãn trung tính, không vỡ', () => {
+    expect(formTagLabelVi('unknown_tag')).toBe('biến hình');
+    expect(formTagLabelVi('')).toBe('biến hình');
+    expect(formTagLabelVi(null)).toBe('biến hình');
+  });
+});

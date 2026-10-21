@@ -40,6 +40,16 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
       audioUrl: result.audioUrl,
       definitions: result.definitions,
       cached: result.cached,
+      // Trường bổ sung của bộ dữ liệu nạp sẵn (migration 014) — cộng thêm
+      // thuần tuý, client cũ bỏ qua vẫn chạy. Hợp đồng đầy đủ:
+      // dictionary-data/design/API-CONTRACT-FINAL.md
+      cefr_level: result.cefrLevel,
+      level_inherited: result.levelInherited,
+      family_root: result.familyRoot,
+      family: result.family,
+      form_of: result.formOf,
+      form_alternatives: result.formAlternatives,
+      resolved_from: result.resolvedFrom,
     });
   } catch (err: any) {
     if (err.message === 'RATE_LIMITED') {

@@ -1,0 +1,38 @@
+{
+ "input_records": 7803,
+ "valid_records": 7606,
+ "skipped_records": 197,
+ "skip_reasons": {
+  "word không phải đơn token [a-z] khớp sanitizeWord": 197
+ },
+ "warnings": {},
+ "by_source": {
+  "kaikki+fvdp": 7308,
+  "kaikki": 298
+ },
+ "by_cefr_level": {
+  "A1": 1056,
+  "A2": 1197,
+  "B1": 2097,
+  "B2": 2356,
+  "C1": 900
+ },
+ "family": {
+  "pointers_in_file": 3081,
+  "resolved_direct": 2509,
+  "resolved_flattened": 423,
+  "dropped_unresolvable": 11,
+  "self_pointer_blocked": 0,
+  "records_with_family_root": 2932
+ },
+ "word_forms": {
+  "forms_in_file": 15246,
+  "candidates_in_file": 22014,
+  "candidates_dropped_orphan_lemma": 73,
+  "candidates_dropped_invalid": 0,
+  "candidates_dropped_identity": 0,
+  "forms_to_load": 15187,
+  "candidates_to_load": 21941
+ },
+ "mode": "dry-run (chưa nạp)"
+}

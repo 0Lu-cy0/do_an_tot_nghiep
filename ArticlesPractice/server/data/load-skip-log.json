@@ -1,0 +1,790 @@
+[
+ {
+  "word": "'m",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: \"'m\""
+ },
+ {
+  "word": "'re",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: \"'re\""
+ },
+ {
+  "word": "'s",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: \"'s\""
+ },
+ {
+  "word": "a.m.",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'a.m.'"
+ },
+ {
+  "word": "all right",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'all right'"
+ },
+ {
+  "word": "cd player",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'cd player'"
+ },
+ {
+  "word": "credit card",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'credit card'"
+ },
+ {
+  "word": "dining room",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'dining room'"
+ },
+ {
+  "word": "each other",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'each other'"
+ },
+ {
+  "word": "good morning",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'good morning'"
+ },
+ {
+  "word": "have to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'have to'"
+ },
+ {
+  "word": "ice cream",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ice cream'"
+ },
+ {
+  "word": "last name",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'last name'"
+ },
+ {
+  "word": "living room",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'living room'"
+ },
+ {
+  "word": "mobile phone",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mobile phone'"
+ },
+ {
+  "word": "mr.",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mr.'"
+ },
+ {
+  "word": "mrs.",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mrs.'"
+ },
+ {
+  "word": "o'clock",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: \"o'clock\""
+ },
+ {
+  "word": "p.m.",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'p.m.'"
+ },
+ {
+  "word": "swimming pool",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'swimming pool'"
+ },
+ {
+  "word": "t-shirt",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 't-shirt'"
+ },
+ {
+  "word": "alarm clock",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'alarm clock'"
+ },
+ {
+  "word": "board game",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'board game'"
+ },
+ {
+  "word": "bus station",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bus station'"
+ },
+ {
+  "word": "bus stop",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bus stop'"
+ },
+ {
+  "word": "capital letter",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'capital letter'"
+ },
+ {
+  "word": "car park",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'car park'"
+ },
+ {
+  "word": "classical music",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'classical music'"
+ },
+ {
+  "word": "department store",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'department store'"
+ },
+ {
+  "word": "digital camera",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'digital camera'"
+ },
+ {
+  "word": "driver's license",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: \"driver's license\""
+ },
+ {
+  "word": "fast food",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'fast food'"
+ },
+ {
+  "word": "first name",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first name'"
+ },
+ {
+  "word": "good-looking",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'good-looking'"
+ },
+ {
+  "word": "grocery store",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'grocery store'"
+ },
+ {
+  "word": "half-price",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'half-price'"
+ },
+ {
+  "word": "high school",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'high school'"
+ },
+ {
+  "word": "id card",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'id card'"
+ },
+ {
+  "word": "left-hand",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'left-hand'"
+ },
+ {
+  "word": "main course",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'main course'"
+ },
+ {
+  "word": "make-up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'make-up'"
+ },
+ {
+  "word": "mineral water",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mineral water'"
+ },
+ {
+  "word": "mp3 player",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mp3 player'"
+ },
+ {
+  "word": "ms.",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ms.'"
+ },
+ {
+  "word": "next to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'next to'"
+ },
+ {
+  "word": "no one",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'no one'"
+ },
+ {
+  "word": "olive oil",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'olive oil'"
+ },
+ {
+  "word": "out of",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'out of'"
+ },
+ {
+  "word": "petrol station",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'petrol station'"
+ },
+ {
+  "word": "police officer",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'police officer'"
+ },
+ {
+  "word": "police station",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'police station'"
+ },
+ {
+  "word": "post office",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'post office'"
+ },
+ {
+  "word": "right-hand",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'right-hand'"
+ },
+ {
+  "word": "shop assistant",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'shop assistant'"
+ },
+ {
+  "word": "sitting room",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'sitting room'"
+ },
+ {
+  "word": "soft drink",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'soft drink'"
+ },
+ {
+  "word": "sports center",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'sports center'"
+ },
+ {
+  "word": "swimming costume",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'swimming costume'"
+ },
+ {
+  "word": "table tennis",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'table tennis'"
+ },
+ {
+  "word": "text message",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'text message'"
+ },
+ {
+  "word": "tour guide",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'tour guide'"
+ },
+ {
+  "word": "traffic light",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'traffic light'"
+ },
+ {
+  "word": "video game",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'video game'"
+ },
+ {
+  "word": "washing machine",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'washing machine'"
+ },
+ {
+  "word": "washing-up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'washing-up'"
+ },
+ {
+  "word": "web page",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'web page'"
+ },
+ {
+  "word": "well-known",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-known'"
+ },
+ {
+  "word": "according to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'according to'"
+ },
+ {
+  "word": "air conditioning",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'air conditioning'"
+ },
+ {
+  "word": "air force",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'air force'"
+ },
+ {
+  "word": "bank account",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bank account'"
+ },
+ {
+  "word": "because of",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'because of'"
+ },
+ {
+  "word": "brand-new",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'brand-new'"
+ },
+ {
+  "word": "bye-bye",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bye-bye'"
+ },
+ {
+  "word": "cd-rom",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'cd-rom'"
+ },
+ {
+  "word": "central heating",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'central heating'"
+ },
+ {
+  "word": "chat show",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'chat show'"
+ },
+ {
+  "word": "check-in counter",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'check-in counter'"
+ },
+ {
+  "word": "check-in desk",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'check-in desk'"
+ },
+ {
+  "word": "chest of drawers",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'chest of drawers'"
+ },
+ {
+  "word": "chewing gum",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'chewing gum'"
+ },
+ {
+  "word": "common sense",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'common sense'"
+ },
+ {
+  "word": "definite article",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'definite article'"
+ },
+ {
+  "word": "disc jockey",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'disc jockey'"
+ },
+ {
+  "word": "duty-free",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'duty-free'"
+ },
+ {
+  "word": "exchange rate",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'exchange rate'"
+ },
+ {
+  "word": "face to face",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'face to face'"
+ },
+ {
+  "word": "face-to-face",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'face-to-face'"
+ },
+ {
+  "word": "fire station",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'fire station'"
+ },
+ {
+  "word": "first floor",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first floor'"
+ },
+ {
+  "word": "first lady",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first lady'"
+ },
+ {
+  "word": "first-floor",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first-floor'"
+ },
+ {
+  "word": "frying pan",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'frying pan'"
+ },
+ {
+  "word": "full stop",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'full stop'"
+ },
+ {
+  "word": "full-time",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'full-time'"
+ },
+ {
+  "word": "good-bye",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'good-bye'"
+ },
+ {
+  "word": "ground floor",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ground floor'"
+ },
+ {
+  "word": "hand-held",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'hand-held'"
+ },
+ {
+  "word": "hard-working",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'hard-working'"
+ },
+ {
+  "word": "heart attack",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'heart attack'"
+ },
+ {
+  "word": "ice hockey",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ice hockey'"
+ },
+ {
+  "word": "ice skating",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ice skating'"
+ },
+ {
+  "word": "identity card",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'identity card'"
+ },
+ {
+  "word": "indefinite article",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'indefinite article'"
+ },
+ {
+  "word": "instead of",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'instead of'"
+ },
+ {
+  "word": "message board",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'message board'"
+ },
+ {
+  "word": "middle-aged",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'middle-aged'"
+ },
+ {
+  "word": "mixing bowl",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mixing bowl'"
+ },
+ {
+  "word": "modal verb",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'modal verb'"
+ },
+ {
+  "word": "navy blue",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'navy blue'"
+ },
+ {
+  "word": "next door",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'next door'"
+ },
+ {
+  "word": "next-door",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'next-door'"
+ },
+ {
+  "word": "old-fashioned",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'old-fashioned'"
+ },
+ {
+  "word": "ought to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'ought to'"
+ },
+ {
+  "word": "out-of-date",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'out-of-date'"
+ },
+ {
+  "word": "part-time",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'part-time'"
+ },
+ {
+  "word": "phrasal verb",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'phrasal verb'"
+ },
+ {
+  "word": "pocket money",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'pocket money'"
+ },
+ {
+  "word": "primary school",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'primary school'"
+ },
+ {
+  "word": "public transport",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'public transport'"
+ },
+ {
+  "word": "question mark",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'question mark'"
+ },
+ {
+  "word": "remote control",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'remote control'"
+ },
+ {
+  "word": "science fiction",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'science fiction'"
+ },
+ {
+  "word": "second-hand",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'second-hand'"
+ },
+ {
+  "word": "secondary school",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'secondary school'"
+ },
+ {
+  "word": "self-service",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'self-service'"
+ },
+ {
+  "word": "soap opera",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'soap opera'"
+ },
+ {
+  "word": "social networking",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'social networking'"
+ },
+ {
+  "word": "traffic jam",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'traffic jam'"
+ },
+ {
+  "word": "travel agent",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'travel agent'"
+ },
+ {
+  "word": "up-to-date",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'up-to-date'"
+ },
+ {
+  "word": "used to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'used to'"
+ },
+ {
+  "word": "vice president",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'vice president'"
+ },
+ {
+  "word": "video clip",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'video clip'"
+ },
+ {
+  "word": "weather forecast",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'weather forecast'"
+ },
+ {
+  "word": "well-dressed",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-dressed'"
+ },
+ {
+  "word": "bad-tempered",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bad-tempered'"
+ },
+ {
+  "word": "brother-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'brother-in-law'"
+ },
+ {
+  "word": "carbon dioxide",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'carbon dioxide'"
+ },
+ {
+  "word": "carbon footprint",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'carbon footprint'"
+ },
+ {
+  "word": "carbon monoxide",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'carbon monoxide'"
+ },
+ {
+  "word": "climate change",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'climate change'"
+ },
+ {
+  "word": "daughter-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'daughter-in-law'"
+ },
+ {
+  "word": "de facto",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'de facto'"
+ },
+ {
+  "word": "debit card",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'debit card'"
+ },
+ {
+  "word": "environmentally friendly",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'environmentally friendly'"
+ },
+ {
+  "word": "exclamation mark",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'exclamation mark'"
+ },
+ {
+  "word": "father-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'father-in-law'"
+ },
+ {
+  "word": "fed up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'fed up'"
+ },
+ {
+  "word": "fire brigade",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'fire brigade'"
+ },
+ {
+  "word": "first language",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first language'"
+ },
+ {
+  "word": "first person",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'first person'"
+ },
+ {
+  "word": "global warming",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'global warming'"
+ },
+ {
+  "word": "grown-up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'grown-up'"
+ },
+ {
+  "word": "hard drive",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'hard drive'"
+ },
+ {
+  "word": "health care",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'health care'"
+ },
+ {
+  "word": "high-tech",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'high-tech'"
+ },
+ {
+  "word": "human rights",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'human rights'"
+ },
+ {
+  "word": "inverted commas",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'inverted commas'"
+ },
+ {
+  "word": "junk food",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'junk food'"
+ },
+ {
+  "word": "last minute",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'last minute'"
+ },
+ {
+  "word": "last-minute",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'last-minute'"
+ },
+ {
+  "word": "long-distance",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'long-distance'"
+ },
+ {
+  "word": "long-term",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'long-term'"
+ },
+ {
+  "word": "martial art",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'martial art'"
+ },
+ {
+  "word": "mother-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mother-in-law'"
+ },
+ {
+  "word": "native speaker",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'native speaker'"
+ },
+ {
+  "word": "non-smoking",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'non-smoking'"
+ },
+ {
+  "word": "owing to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'owing to'"
+ },
+ {
+  "word": "point of view",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'point of view'"
+ },
+ {
+  "word": "polar bear",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'polar bear'"
+ },
+ {
+  "word": "prime minister",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'prime minister'"
+ },
+ {
+  "word": "real estate",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'real estate'"
+ },
+ {
+  "word": "rush hour",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'rush hour'"
+ },
+ {
+  "word": "second person",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'second person'"
+ },
+ {
+  "word": "self-confidence",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'self-confidence'"
+ },
+ {
+  "word": "self-confident",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'self-confident'"
+ },
+ {
+  "word": "short-term",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'short-term'"
+ },
+ {
+  "word": "sister-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'sister-in-law'"
+ },
+ {
+  "word": "so-called",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'so-called'"
+ },
+ {
+  "word": "son-in-law",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'son-in-law'"
+ },
+ {
+  "word": "steering wheel",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'steering wheel'"
+ },
+ {
+  "word": "stock market",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'stock market'"
+ },
+ {
+  "word": "third person",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'third person'"
+ },
+ {
+  "word": "upside down",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'upside down'"
+ },
+ {
+  "word": "virtual reality",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'virtual reality'"
+ },
+ {
+  "word": "well-balanced",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-balanced'"
+ },
+ {
+  "word": "well-built",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-built'"
+ },
+ {
+  "word": "well-organized",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-organized'"
+ },
+ {
+  "word": "well-paid",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'well-paid'"
+ },
+ {
+  "word": "x-ray",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'x-ray'"
+ },
+ {
+  "word": "bulk up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'bulk up'"
+ },
+ {
+  "word": "cost-effective",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'cost-effective'"
+ },
+ {
+  "word": "mark-up",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'mark-up'"
+ },
+ {
+  "word": "self-conscious",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'self-conscious'"
+ },
+ {
+  "word": "self-worth",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'self-worth'"
+ },
+ {
+  "word": "turn to",
+  "reason": "word không phải đơn token [a-z] khớp sanitizeWord: 'turn to'"
+ }
+]
