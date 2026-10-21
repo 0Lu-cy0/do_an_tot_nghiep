@@ -5,7 +5,7 @@ import { validateChatDisplayName } from './chat-moderation';
 import { getRankInfo } from './rank-system';
 import { signToken, verifyToken } from '../../auth/jwt';
 import { setAuthCookie } from '../../auth/cookieConfig';
-import { v4 as uuidv4 } from 'uuid';
+import { randomUUID as uuidv4 } from 'node:crypto';
 
 const router = Router();
 
