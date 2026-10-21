@@ -1,0 +1,1 @@
+{"rewrites":[{"destination":"https://articles-practice-backend.onrender.com/api/:path*","source":"/api/:path*"},{"destination":"https://articles-practice-backend.onrender.com/socket.io/:path*","source":"/socket.io/:path*"},{"destination":"https://articles-practice-backend.onrender.com/health","source":"/health"},{"destination":"/index.html","source":"/:path*"}]}
