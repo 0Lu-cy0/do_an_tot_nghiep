@@ -283,6 +283,55 @@ describe('DICT — biến hình (word_forms)', () => {
   });
 });
 
+describe('DICT — DB chưa chạy migration 014 (suy giảm mềm của lookupCache)', () => {
+  it('truy vấn đầy đủ ném lỗi 42703 (thiếu cột) -> vẫn trả mục cache cũ với metadata null, không 502', async () => {
+    (pool.query as any).mockImplementation(async (sql: string, params: any[]) => {
+      // Truy vấn đầy đủ (chạm cột 014) lỗi như trên DB chưa migrate
+      if (sql.includes('cefr_level')) {
+        const err: any = new Error('column wd.cefr_level does not exist');
+        err.code = '42703';
+        throw err;
+      }
+      // Truy vấn dự phòng: chỉ các cột cũ
+      if (sql.includes('word_definitions')) {
+        return {
+          rows: [{
+            word: 'book', phonetic: '/bʊk/', audio_url: null,
+            definitions: [{ pos: 'noun', meaning_en: 'A collection of sheets of paper bound together.', meaning_vi: 'sách', example: null }],
+          }],
+        };
+      }
+      throw new Error('Unexpected SQL: ' + sql);
+    });
+
+    const result = await lookupWord('book', 'key-no014');
+    expect(result.word).toBe('book');
+    expect(result.cached).toBe(true);
+    expect(result.definitions[0].meaning_vi).toBe('sách');
+    // Metadata 014 rỗng an toàn thay vì throw
+    expect(result.cefrLevel).toBeNull();
+    expect(result.levelInherited).toBe(false);
+    expect(result.familyRoot).toBeNull();
+    expect(result.family).toBeNull();
+    expect(result.formOf).toBeNull();
+    expect(result.formAlternatives).toEqual([]);
+    expect(result.resolvedFrom).toBeNull();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lỗi DB không thuộc nhóm schema (08006) vẫn ném ra — không nuốt lỗi thật', async () => {
+    (pool.query as any).mockImplementation(async () => {
+      const err: any = new Error('connection failure');
+      err.code = '08006';
+      throw err;
+    });
+
+    const err = await lookupWord('book', 'key-dberr').catch(e => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.code).toBe('08006');
+  });
+});
+
 describe('DICT — miss & validate', () => {
   it('DICT-04: từ không tồn tại -> NOT_FOUND, không ghi cache âm', async () => {
     await expect(lookupWord('zzzqx', 'key-dict04')).rejects.toMatchObject({ message: 'NOT_FOUND', statusCode: 404 });

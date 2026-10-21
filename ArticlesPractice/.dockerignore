@@ -1,0 +1,12 @@
+# Build context frontend là gốc ArticlesPractice/ — loại phần backend
+# và rác build để context nhẹ và không rò rỉ .env vào image.
+node_modules
+dist
+dist-ssr
+server
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.local

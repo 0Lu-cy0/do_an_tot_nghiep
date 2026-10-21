@@ -50,7 +50,7 @@ setInterval(() => {
 
 export interface WordDefinition {
   pos: string;           // part of speech
-  meaning_en: string;
+  meaning_en: string | null; // null ở 39 bản ghi FVDP-only (chỉ có nghĩa Việt) — API-CONTRACT-FINAL mục 5
   meaning_vi: string | null;
   example: string | null;
 }
@@ -107,7 +107,7 @@ function toFormOf(c: any): FormOf {
 //  - form_candidates: các ứng viên biến hình của CHÍNH từ này trong
 //    word_forms (lemma khác nó) — chỉ đóng vai gợi ý phụ khi từ đã có mục
 //    headword riêng (bất biến headword-thắng, WORD-FORMS-DESIGN mục 4.2).
-async function lookupCache(word: string): Promise<LookupResult | null> {
+async function lookupCacheFull(word: string): Promise<LookupResult | null> {
   const result = await pool.query(
     `SELECT wd.word, wd.phonetic, wd.audio_url, wd.definitions,
             wd.cefr_level, wd.family_root, wd.level_inherited,
@@ -150,6 +150,55 @@ async function lookupCache(word: string): Promise<LookupResult | null> {
     family,
     formOf: formCandidates.length > 0 ? formCandidates[0] : null,
     formAlternatives: formCandidates.slice(1),
+    resolvedFrom: null,
+  };
+}
+
+// ─── Suy giảm mềm khi DB chưa có schema migration 014 ───────
+
+// Mã lỗi PostgreSQL thuộc nhóm schema: 42P01 = bảng chưa tồn tại,
+// 42703 = cột chưa tồn tại. Server vẫn khởi động khi migration lỗi
+// (index.ts bắt lỗi runMigrations rồi chạy tiếp) nên DB thiếu 014 là
+// trạng thái có thể gặp thật — khi đó lookup KHÔNG được chết 502 hàng
+// loạt: tra lại bằng truy vấn chỉ dùng các cột cũ và trả metadata
+// CEFR/gia đình từ/biến hình rỗng (đúng shape của dòng runtime).
+// Lỗi DB khác (mất kết nối, ...) vẫn ném ra như cũ.
+const SCHEMA_ERROR_CODES = new Set(['42P01', '42703']);
+let schemaFallbackWarned = false;
+
+async function lookupCache(word: string): Promise<LookupResult | null> {
+  try {
+    return await lookupCacheFull(word);
+  } catch (err) {
+    if (!SCHEMA_ERROR_CODES.has((err as any).code)) throw err;
+    if (!schemaFallbackWarned) {
+      schemaFallbackWarned = true;
+      console.warn(
+        '[Dictionary] DB chưa có schema migration 014 (thiếu cột cefr_level/family_root hoặc bảng word_forms) — ' +
+        'tra từ tạm bằng các cột cũ, metadata CEFR/gia đình từ để trống. Hãy khởi động lại server để migration tự áp.'
+      );
+    }
+  }
+
+  const result = await pool.query(
+    'SELECT word, phonetic, audio_url, definitions FROM word_definitions WHERE word = $1',
+    [word]
+  );
+  if (result.rows.length === 0) return null;
+
+  const row = result.rows[0];
+  return {
+    word: row.word,
+    phonetic: row.phonetic,
+    audioUrl: row.audio_url,
+    definitions: row.definitions,
+    cached: true,
+    cefrLevel: null,
+    levelInherited: false,
+    familyRoot: null,
+    family: null,
+    formOf: null,
+    formAlternatives: [],
     resolvedFrom: null,
   };
 }

@@ -1,0 +1,33 @@
+# ============================================================
+# Frontend ArticlesPractice — Dockerfile đa giai đoạn
+# Vị trí: ArticlesPractice/Dockerfile.frontend
+# Build context: thư mục ArticlesPractice/ (Render: dockerContext = ArticlesPractice)
+# Lệnh build thật của dự án (package.json): tsc -b && vite build -> dist/
+# Frontend có pnpm-lock.yaml (lockfileVersion 9.0) -> dùng pnpm qua corepack.
+# Bản build KHÔNG cần biến VITE_* nào: mặc định frontend gọi API bằng
+# đường tương đối /api/... và Socket.IO cùng origin (qua nginx proxy).
+# ============================================================
+
+# ---------- Stage 1: build ----------
+FROM node:20-bookworm-slim AS build
+WORKDIR /app
+RUN corepack enable && corepack prepare pnpm@9 --activate
+COPY package.json pnpm-lock.yaml ./
+RUN pnpm install --frozen-lockfile
+COPY . .
+RUN pnpm run build
+
+# ---------- Stage 2: serve bằng nginx ----------
+FROM nginx:1.27-alpine AS runtime
+# Cổng mặc định khi chạy ngoài Render; trên Render biến PORT do
+# nền tảng cấp sẽ ghi đè giá trị này ở runtime.
+ENV PORT=8080
+# Chỉ cho envsubst thay đúng 2 biến này trong template — mọi biến
+# nginx ($host, $uri, $http_upgrade...) giữ nguyên.
+ENV NGINX_ENVSUBST_FILTER="^(PORT|BACKEND_ORIGIN)$"
+# Entrypoint mặc định của image nginx tự envsubst các file trong
+# /etc/nginx/templates/*.template -> /etc/nginx/conf.d/*.conf khi start.
+COPY nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --from=build /app/dist /usr/share/nginx/html
+EXPOSE 8080
+CMD ["nginx", "-g", "daemon off;"]

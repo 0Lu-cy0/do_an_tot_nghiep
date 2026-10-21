@@ -1,0 +1,113 @@
+# ============================================================
+# Render Blueprint — ArticlesPractice
+# File này nằm ở ArticlesPractice/render.yaml. Khi tạo Blueprint
+# trên Render Dashboard, ở ô "Blueprint Path" hãy điền:
+#   ArticlesPractice/render.yaml
+# (mặc định Render tìm render.yaml ở gốc repo).
+#
+# Kiến trúc tạo ra:
+#   - 1 Render PostgreSQL (gói free — HẾT HẠN sau 30 ngày, xem RENDER.md)
+#   - articles-practice-backend  : Docker, Express + Socket.IO
+#   - articles-practice-frontend : Docker, nginx phục vụ bản build tĩnh
+#     và proxy /api/ + /socket.io/ về backend qua BACKEND_ORIGIN.
+# Mọi đường dẫn dockerfilePath/dockerContext tính từ GỐC repo.
+# Chi tiết thao tác + các ô bí mật phải điền: xem ArticlesPractice/RENDER.md
+# ============================================================
+
+databases:
+  - name: articles-practice-db
+    plan: free
+    region: singapore
+    postgresMajorVersion: "16"
+    databaseName: articles_practice
+    # user: để Render tự sinh; backend lấy qua fromDatabase bên dưới.
+
+services:
+  # ---------------- Backend ----------------
+  - type: web
+    name: articles-practice-backend
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: ArticlesPractice/server
+    dockerfilePath: ArticlesPractice/server/Dockerfile
+    dockerContext: ArticlesPractice/server
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      # PORT do Render tự cấp — server đọc process.env.PORT, không khai ở đây.
+
+      # --- PostgreSQL: server đọc biến rời PG_*, KHÔNG đọc DATABASE_URL
+      #     (server/src/db/index.ts) nên nối từng thuộc tính từ database. ---
+      - key: PG_HOST
+        fromDatabase:
+          name: articles-practice-db
+          property: host
+      - key: PG_PORT
+        fromDatabase:
+          name: articles-practice-db
+          property: port
+      - key: PG_DATABASE
+        fromDatabase:
+          name: articles-practice-db
+          property: database
+      - key: PG_USER
+        fromDatabase:
+          name: articles-practice-db
+          property: user
+      - key: PG_PASSWORD
+        fromDatabase:
+          name: articles-practice-db
+          property: password
+
+      # --- Bí mật / cấu hình do người dùng điền trên Dashboard ---
+      # Key MỚI tạo tại console.groq.com/keys (key cũ đã lộ trong git — không dùng lại).
+      - key: GROQ_API_KEY
+        sync: false
+      # Render tự sinh chuỗi ngẫu nhiên 256-bit (>= 32 ký tự, đạt điều kiện fail-fast của server).
+      - key: JWT_SECRET
+        generateValue: true
+      # URL công khai của frontend (cho CORS + link email đặt lại mật khẩu).
+      # Điền: https://articles-practice-frontend.onrender.com
+      - key: FRONTEND_URL
+        sync: false
+      # Tuỳ chọn — gửi email đặt lại mật khẩu qua Resend. Để trống thì
+      # backend in link đặt lại mật khẩu ra log (chỉ hợp khi demo).
+      - key: RESEND_API_KEY
+        sync: false
+
+      # --- Kho lưu file audio: Cloudflare R2 (S3-compatible) qua client MinIO ---
+      # MINIO_ENDPOINT điền hostname R2, DẠNG: <account-id>.r2.cloudflarestorage.com
+      # (KHÔNG kèm https://, KHÔNG kèm tên bucket — cách lấy xem RENDER.md mục 3).
+      - key: MINIO_ENDPOINT
+        sync: false
+      - key: MINIO_PORT
+        value: "443"
+      - key: MINIO_USE_SSL
+        value: "true"
+      - key: MINIO_ACCESS_KEY
+        sync: false
+      - key: MINIO_SECRET_KEY
+        sync: false
+      - key: MINIO_BUCKET
+        value: dictation-app
+      # Tuỳ chọn: giới hạn tần suất tra từ điển — cần thì thêm tay trên Dashboard:
+      # WORDCHAIN_DICTIONARY_RATE_LIMIT
+
+  # ---------------- Frontend ----------------
+  - type: web
+    name: articles-practice-frontend
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: ArticlesPractice
+    dockerfilePath: ArticlesPractice/Dockerfile.frontend
+    dockerContext: ArticlesPractice
+    envVars:
+      # URL công khai của backend để nginx proxy /api/ và /socket.io/.
+      # Điền: https://articles-practice-backend.onrender.com (KHÔNG dấu / ở cuối).
+      # Nếu tên miền onrender.com thực tế khác (trùng tên toàn cầu), sửa lại
+      # biến này trên Dashboard của service frontend rồi Manual Deploy.
+      - key: BACKEND_ORIGIN
+        sync: false

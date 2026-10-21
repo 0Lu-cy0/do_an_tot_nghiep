@@ -1,0 +1,89 @@
+# ============================================================
+# nginx — phục vụ frontend tĩnh + reverse proxy về backend
+# Vị trí: ArticlesPractice/nginx.conf.template
+# Frontend gọi API bằng đường tương đối /api/... và Socket.IO
+# cùng origin (xem src/services, src/stores/wordChainStore.ts),
+# nên chỉ cần proxy đúng 2 tiền tố này về BACKEND_ORIGIN.
+#
+# File này là TEMPLATE: entrypoint của image nginx chính thức tự
+# chạy envsubst khi khởi động (thư mục /etc/nginx/templates) và
+# sinh ra /etc/nginx/conf.d/default.conf. Chỉ 2 biến được thay:
+#   ${PORT}            — cổng nginx lắng nghe (Render tự cấp;
+#                        Dockerfile đặt mặc định 8080 khi chạy local)
+#   ${BACKEND_ORIGIN}  — URL công khai của backend, dạng
+#                        https://<backend>.onrender.com (KHÔNG dấu / ở cuối)
+# Các biến nginx ($host, $uri...) được giữ nguyên nhờ
+# NGINX_ENVSUBST_FILTER đặt trong Dockerfile.frontend.
+# Vì proxy_pass dùng biến nên PHẢI có resolver: nginx phân giải
+# tên miền backend ở thời điểm có request (backend có thể lên
+# sau frontend vẫn dùng được, không cần restart frontend).
+# ============================================================
+
+server {
+    listen ${PORT};
+    server_name _;
+
+    root /usr/share/nginx/html;
+    index index.html;
+
+    resolver 1.1.1.1 8.8.8.8 valid=30s;
+    resolver_timeout 5s;
+
+    # Khớp giới hạn upload 500 MB/file của backend (multer).
+    # Thiếu dòng này, nginx mặc định 1 MB sẽ trả 413 cho mọi lần tạo bài.
+    client_max_body_size 500m;
+
+    gzip on;
+    gzip_min_length 1024;
+    gzip_types text/css application/javascript application/json image/svg+xml text/plain;
+
+    # Tài sản tĩnh có hash trong tên file (Vite) — cache dài hạn
+    location /assets/ {
+        expires 7d;
+        add_header Cache-Control "public, immutable";
+        try_files $uri =404;
+    }
+
+    # Kiểm tra sức khoẻ backend qua cổng public (tiện khi smoke-test):
+    #   curl https://<frontend>.onrender.com/health
+    location = /health {
+        proxy_pass ${BACKEND_ORIGIN}/health;
+        proxy_ssl_server_name on;
+        proxy_set_header Host $host;
+    }
+
+    # API REST của backend (gồm /api/audio/* proxy phát audio từ kho S3/R2)
+    location /api/ {
+        proxy_pass ${BACKEND_ORIGIN};
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        # Pipeline xử lý bài (Whisper/dịch) chạy nền nhưng request upload
+        # và một số request dài cần timeout rộng; tắt buffering để upload lớn stream thẳng
+        proxy_request_buffering off;
+        proxy_read_timeout 600s;
+        proxy_send_timeout 600s;
+    }
+
+    # Socket.IO của Word Chain — BẮT BUỘC có header Upgrade cho WebSocket
+    location /socket.io/ {
+        proxy_pass ${BACKEND_ORIGIN};
+        proxy_ssl_server_name on;
+        proxy_http_version 1.1;
+        proxy_set_header Upgrade $http_upgrade;
+        proxy_set_header Connection "upgrade";
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_read_timeout 600s;
+    }
+
+    # SPA: mọi đường dẫn không phải file đều trả index.html (React Router)
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

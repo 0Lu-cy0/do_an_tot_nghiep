@@ -1,0 +1,10 @@
+# Build context backend là thư mục server/ — loại rác build và file bí mật
+node_modules
+dist
+temp
+.env
+.env.*
+!.env.example
+*.log
+data/load-summary.json
+data/load-skip-log.json

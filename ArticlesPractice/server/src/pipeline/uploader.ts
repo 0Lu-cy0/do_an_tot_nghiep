@@ -14,12 +14,32 @@ let _client: Client | null = null;
  */
 export function getMinioClient(): Client {
   if (_client) return _client;
+
+  // F1: KHÔNG fallback âm thầm về credential MinIO mặc định công khai.
+  // - Production: thiếu MINIO_ACCESS_KEY/MINIO_SECRET_KEY là fail-fast
+  //   ngay khi client được tạo (theo tiền lệ JWT_SECRET trong auth/jwt.ts).
+  // - Dev: vẫn cho dùng mặc định để tiện chạy local, nhưng cảnh báo rõ.
+  const accessKey = process.env.MINIO_ACCESS_KEY;
+  const secretKey = process.env.MINIO_SECRET_KEY;
+  if (!accessKey || !secretKey) {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error(
+        '[MinIO] MINIO_ACCESS_KEY và MINIO_SECRET_KEY bắt buộc trong production. ' +
+        'Hãy đặt hai biến này trong .env rồi khởi động lại server — không dùng credential mặc định công khai.'
+      );
+    }
+    console.warn(
+      '[MinIO] CẢNH BÁO: MINIO_ACCESS_KEY/MINIO_SECRET_KEY chưa được cấu hình — ' +
+      'đang dùng credential mặc định công khai, chỉ chấp nhận được ở môi trường dev local. KHÔNG dùng trong production.'
+    );
+  }
+
   _client = new Client({
     endPoint: process.env.MINIO_ENDPOINT ?? 'localhost',
     port: parseInt(process.env.MINIO_PORT ?? '9000', 10),
     useSSL: process.env.MINIO_USE_SSL === 'true',
-    accessKey: process.env.MINIO_ACCESS_KEY ?? 'minioadmin',
-    secretKey: process.env.MINIO_SECRET_KEY ?? 'minioadmin123',
+    accessKey: accessKey ?? 'minioadmin',
+    secretKey: secretKey ?? 'minioadmin123',
   });
   return _client;
 }
