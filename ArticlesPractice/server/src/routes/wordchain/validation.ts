@@ -3,11 +3,17 @@
  * Rules from spec section 7.3 and 6.1
  */
 
-// Allowed emoji whitelist (~20 face/animal emojis)
+// Allowed emoji whitelist (face/animal emojis + '👤').
+// '👤' is the system-wide DEFAULT avatar: the frontend's automatic guest
+// registration (App.tsx) and the account-profile creation in
+// routes/auth.route.ts both use it — it must stay whitelisted, otherwise
+// every first-time guest registration fails validation with 422 and all
+// authenticated API calls cascade into 401.
 const EMOJI_WHITELIST = new Set([
   '😀', '😃', '😄', '😁', '😆', '😅', '🤣', '😂', '🙂', '😊',
   '😎', '🤓', '🥳', '😇', '🤗', '🐱', '🐶', '🐻', '🦊', '🐼',
   '🐨', '🐯', '🦁', '🐸', '🐵', '🐲', '🦄', '🐧', '🐰', '🐹',
+  '👤',
 ]);
 
 // Room code generation charset (excludes 0/O, 1/I to avoid confusion)

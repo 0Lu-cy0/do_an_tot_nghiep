@@ -33,6 +33,9 @@ describe('Validation Utilities', () => {
     it('should pass on whitelist emoji', () => {
       expect(validateAvatar('😀').valid).toBe(true);
       expect(validateAvatar('🐼').valid).toBe(true);
+      // '👤' is the system default avatar (guest auto-registration +
+      // account profile creation) — regression guard for the 422 cascade.
+      expect(validateAvatar('👤').valid).toBe(true);
     });
 
     it('should fail on non-whitelist emoji', () => {
