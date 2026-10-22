@@ -1,18 +1,22 @@
 /**
  * Word Chain — Leaderboard route
  * GET /api/wordchain/leaderboard   — top 20 + personal rank (FR-14)
+ * Yêu cầu tài khoản (authenticateProfile); hạng cá nhân lấy từ hồ sơ do
+ * server resolve (req.profileId), không còn nhận ?userId= tự khai.
+ * Bảng top 20 KHÔNG lọc hồ sơ khách lịch sử — dữ liệu cũ giữ nguyên.
  */
 
 import { Router, Request, Response } from 'express';
 import { pool } from '../../db';
 import { getRankInfo } from './rank-system';
+import { authenticateProfile } from '../../middleware/auth';
 
 const router = Router();
 
-// GET /leaderboard?userId=xxx
-router.get('/', async (req: Request, res: Response) => {
+// GET /leaderboard
+router.get('/', authenticateProfile, async (req: Request, res: Response) => {
   try {
-    const userId = req.query.userId as string | undefined;
+    const userId = req.profileId;
 
     // Top 20 by RP descending
     const topResult = await pool.query(

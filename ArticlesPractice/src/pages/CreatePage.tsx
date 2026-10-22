@@ -17,12 +17,6 @@ function formatDuration(seconds: number): string {
 /** Số lần poll lỗi liên tiếp tối đa trước khi bỏ cuộc (FE-13: 1 lỗi mạng thoáng qua không huỷ cả job). */
 const MAX_POLL_FAILURES = 3;
 
-/** Guest id header, unified with the other pages (cookie auth + guest header). */
-function guestHeaders(extra?: Record<string, string>): Record<string, string> {
-  const guestId = localStorage.getItem('app:guestId') || '';
-  return { ...(guestId ? { 'X-Guest-Id': guestId } : {}), ...(extra || {}) };
-}
-
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself (FE-11). */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   const data = await res.json().catch(() => null);
@@ -190,7 +184,6 @@ export default function CreatePage() {
       try {
         const res = await fetch(`/api/practice/job/${encodeURIComponent(id)}`, {
           credentials: 'include',
-          headers: { ...guestHeaders() },
         });
         if (!res.ok) throw new Error(await readErrorMessage(res, 'Không kiểm tra được trạng thái xử lý'));
 
@@ -262,7 +255,6 @@ export default function CreatePage() {
     try {
       const res = await fetch(`/api/practice/url-info?url=${encodeURIComponent(requestedUrl)}`, {
         credentials: 'include',
-        headers: { ...guestHeaders() },
       });
       if (!isCurrent()) return; // stale response — a newer URL/request owns the UI now
       if (!res.ok) {
@@ -305,7 +297,6 @@ export default function CreatePage() {
         const res = await fetch('/api/practice/upload', {
           method: 'POST',
           credentials: 'include',
-          headers: { ...guestHeaders() },
           body: formData,
         });
 
@@ -350,10 +341,7 @@ export default function CreatePage() {
         const res = await fetch('/api/practice/upload-url', {
           method: 'POST',
           credentials: 'include',
-          headers: {
-            'Content-Type': 'application/json',
-            ...guestHeaders(),
-          },
+          headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ url: urlInput.trim(), title: title.trim() }),
         });
         if (!res.ok) {

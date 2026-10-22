@@ -37,10 +37,8 @@ export default function PracticePage() {
 
     async function fetchArticle() {
       try {
-        const guestId = localStorage.getItem('app:guestId') || '';
         const res = await fetch(`/api/practice/${encodeURIComponent(articleId ?? '')}`, {
           credentials: 'include',
-          headers: { ...(guestId ? { 'X-Guest-Id': guestId } : {}) },
         });
         if (!res.ok) {
           // Backend error shape is { error: { code, message } } — reading

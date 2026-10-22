@@ -1,39 +1,29 @@
 /**
  * LoginScreen — Word Chain module
- * First-time setup: display name + emoji avatar selection
+ * Màn hình dự phòng khi chưa có phiên tài khoản: chính sách mức chặt —
+ * Nối Từ chỉ dành cho tài khoản, không còn tạo hồ sơ khách tại đây.
+ * Điều hướng sang /login hoặc /register (mang state from để quay lại
+ * /word-chain sau khi đăng nhập), cộng nút thử lại nạp hồ sơ phòng khi
+ * phiên đã có nhưng lần nạp trước lỗi mạng.
  * Spec: Section 8.1, screen 1
  */
 
 import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useWordChainStore } from '../../stores/wordChainStore';
 
-const AVATAR_OPTIONS = [
-  '😀', '😃', '😄', '😁', '😆', '😅', '😂', '🙂', '😊', '😎',
-  '🤓', '🥳', '😇', '🤗', '🐱', '🐶', '🐻', '🦊', '🐼', '🐨',
-  '🐯', '🦁', '🐸', '🐵', '🐲', '🦄', '🐧', '🐰', '🐹',
-];
-
 export default function LoginScreen() {
-  const createUser = useWordChainStore((s) => s.createUser);
-  const [name, setName] = useState('');
-  const [avatar, setAvatar] = useState('😀');
-  const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
+  const navigate = useNavigate();
+  const loadUser = useWordChainStore((s) => s.loadUser);
+  const [retrying, setRetrying] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = name.trim();
-    if (trimmed.length < 2 || trimmed.length > 20) {
-      setError('Tên phải từ 2 đến 20 ký tự');
-      return;
-    }
-    setLoading(true);
-    setError('');
-    const ok = await createUser(trimmed, avatar);
-    if (!ok) {
-      setError('Không thể tạo hồ sơ. Vui lòng thử lại.');
-    }
-    setLoading(false);
+  const goLogin = () => navigate('/login', { state: { from: '/word-chain' } });
+  const goRegister = () => navigate('/register', { state: { from: '/word-chain' } });
+
+  const handleRetry = async () => {
+    setRetrying(true);
+    await loadUser();
+    setRetrying(false);
   };
 
   return (
@@ -43,92 +33,45 @@ export default function LoginScreen() {
         <div className="text-center mb-8">
           <div className="text-5xl mb-4">🔗</div>
           <h1 className="text-3xl font-bold bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">
-            Nối Từ
+            Nối Từ cần có tài khoản
           </h1>
           <p className="text-gray-400 mt-2 text-sm">
-            Tạo hồ sơ để bắt đầu chơi
+            Đăng nhập để vào sảnh Nối Từ và giữ điểm RP, thứ hạng của bạn trên mọi thiết bị.
           </p>
         </div>
 
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6 space-y-6">
-          {/* Name Input */}
-          <div>
-            <label htmlFor="wc-name" className="block text-sm font-medium text-gray-300 mb-2">
-              Tên hiển thị
-            </label>
-            <input
-              id="wc-name"
-              type="text"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Nhập tên của bạn..."
-              maxLength={20}
-              className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 focus:border-emerald-500/50 transition-all"
-              autoFocus
-            />
-            <div className="flex justify-between mt-1">
-              <span className="text-xs text-gray-500">2-20 ký tự</span>
-              <span className={`text-xs ${name.trim().length > 20 ? 'text-red-400' : 'text-gray-500'}`}>
-                {name.trim().length}/20
-              </span>
-            </div>
-          </div>
-
-          {/* Avatar Selection */}
-          <div>
-            <label className="block text-sm font-medium text-gray-300 mb-2">
-              Chọn avatar
-            </label>
-            <div className="grid grid-cols-8 gap-2">
-              {AVATAR_OPTIONS.map((emoji) => (
-                <button
-                  key={emoji}
-                  type="button"
-                  onClick={() => setAvatar(emoji)}
-                  className={`w-10 h-10 flex items-center justify-center text-xl rounded-lg transition-all hover:scale-110
-                    ${avatar === emoji
-                      ? 'bg-emerald-500/20 ring-2 ring-emerald-500 scale-110'
-                      : 'bg-white/5 hover:bg-white/10'
-                    }
-                  `}
-                >
-                  {emoji}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Preview */}
-          <div className="flex items-center gap-3 p-3 bg-white/5 rounded-xl">
-            <span className="text-3xl">{avatar}</span>
-            <div>
-              <p className="text-white font-medium">{name.trim() || 'Tên của bạn'}</p>
-              <p className="text-xs text-gray-500">Đồng IV · 0 RP</p>
-            </div>
-          </div>
-
-          {/* Error */}
-          {error && (
-            <p className="text-red-400 text-sm text-center">{error}</p>
-          )}
-
-          {/* Submit */}
+        {/* Actions */}
+        <div className="bg-white/[0.03] backdrop-blur-xl border border-white/10 rounded-2xl p-6 space-y-3">
           <button
-            type="submit"
-            disabled={loading || name.trim().length < 2}
-            className="w-full py-3 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed hover:shadow-lg hover:shadow-emerald-500/25"
+            type="button"
+            onClick={goLogin}
+            className="w-full py-3 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-emerald-500/25"
           >
-            {loading ? (
+            Đăng nhập
+          </button>
+          <button
+            type="button"
+            onClick={goRegister}
+            className="w-full py-3 px-6 bg-white/5 hover:bg-white/10 border border-white/10 text-white font-semibold rounded-xl transition-all"
+          >
+            Đăng ký
+          </button>
+          <button
+            type="button"
+            onClick={handleRetry}
+            disabled={retrying}
+            className="w-full py-2.5 px-6 text-gray-400 hover:text-white text-sm font-medium rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            {retrying ? (
               <span className="flex items-center justify-center gap-2">
                 <span className="w-4 h-4 border-2 border-white/30 border-t-white rounded-full animate-spin" />
-                Đang tạo...
+                Đang thử lại...
               </span>
             ) : (
-              'Bắt đầu chơi'
+              'Đã đăng nhập rồi? Thử tải lại hồ sơ'
             )}
           </button>
-        </form>
+        </div>
       </div>
     </div>
   );

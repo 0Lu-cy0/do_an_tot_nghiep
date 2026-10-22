@@ -13,6 +13,8 @@ interface NavItemData {
   icon: React.ReactNode;
 }
 
+const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain']);
+
 export default function Sidebar({ collapsed = false, mobileOpen = false, onMobileClose }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -89,7 +91,14 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
   ];
 
   const handleNavigate = (route: string) => {
-    navigate(route);
+    const isBlockedForGuest = GUEST_BLOCKED_ROUTES.has(route) || route.startsWith('/practice');
+
+    if (!isAuthLoading && !account && isBlockedForGuest) {
+      navigate('/login', { state: { from: route } });
+    } else {
+      navigate(route);
+    }
+
     if (onMobileClose) {
       onMobileClose();
     }

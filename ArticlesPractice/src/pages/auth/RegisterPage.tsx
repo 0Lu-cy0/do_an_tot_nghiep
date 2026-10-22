@@ -171,12 +171,12 @@ export default function RegisterPage() {
           <div className="text-center space-y-2 text-sm">
             <p className="text-white/40">
               Đã có tài khoản?{' '}
-              <Link to="/login" className="text-violet-400 hover:text-violet-300 transition-colors">
+              <Link to="/login" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors">
                 Đăng nhập
               </Link>
             </p>
             <Link to="/" className="text-white/30 hover:text-white/50 transition-colors block text-xs mt-2">
-              ← Tiếp tục với chế độ Khách
+              ← Về trang chủ
             </Link>
           </div>
         </form>

@@ -13,9 +13,16 @@ declare global {
 }
 
 /**
- * Middleware to resolve the current active profile (either via JWT cookie or X-Guest-Id header).
- * Saves req.profileId on request object.
+ * Middleware to resolve the current active profile from an ACCOUNT JWT
+ * (cookie or Authorization Bearer). Saves req.profileId on request object.
  * Prevents IDOR by resolving user identities on the server.
+ *
+ * Chính sách (mức chặt): luyện tập, tạo bài và Word Chain đều yêu cầu tài
+ * khoản. Khách ẩn danh KHÔNG còn được xác thực ở tầng API này — nhánh JWT
+ * khách và nhánh X-Guest-Id trần đã bị xoá (đóng nợ F3: trước đây chỉ cần
+ * biết một profile id bất kỳ là đọc/ghi được dữ liệu của hồ sơ đó). Hồ sơ
+ * khách lịch sử vẫn tồn tại trong DB (bảng xếp hạng, lịch sử đấu) nhưng
+ * không còn đường API nào resolve chúng nữa.
  */
 export async function authenticateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
   // Extract token from cookie or Authorization header
@@ -27,29 +34,18 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
     }
   }
 
-  // 1. Authenticated via JWT (both account users and guests)
+  // Account JWT — resolve profile via account_id
   if (token) {
     try {
       const payload = verifyToken(token);
 
-      // 1a. Guest JWT — contains profileId directly
-      if (payload.isGuest && payload.profileId) {
-        const result = await pool.query('SELECT id FROM profiles WHERE id = $1', [payload.profileId]);
-        if (result.rows.length > 0) {
-          req.profileId = result.rows[0].id;
-          return next();
-        }
-      }
-
-      // 1b. Account JWT — resolve profile via account_id
       if (payload.accountId) {
         // Thu hồi phiên (migration 016): đối chiếu claim `tv` với
         // accounts.token_version — cùng phép kiểm tra như requireAuth,
         // nếu thiếu bước này token tài khoản đã bị thu hồi vẫn resolve
-        // được profile qua middleware này. Fail-closed theo ngữ nghĩa
-        // của authenticateProfile: version lệch hoặc không đọc được
-        // version → coi token như không hợp lệ và rơi xuống nhánh
-        // X-Guest-Id bên dưới (KHÔNG resolve profile tài khoản).
+        // được profile qua middleware này. Fail-closed: version lệch
+        // hoặc không đọc được version → coi token như không hợp lệ
+        // (KHÔNG resolve profile tài khoản) và rơi xuống 401 bên dưới.
         let versionOk = false;
         try {
           const currentVersion = await getTokenVersion(payload.accountId);
@@ -70,29 +66,15 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
         }
       }
     } catch (err) {
-      // Invalid token, fall through to X-Guest-Id header validation
+      // Invalid token — fall through to the 401 below
     }
   }
 
-  // 2. Fallback: Guest user via X-Guest-Id header (legacy support)
-  const guestId = req.headers['x-guest-id'] || req.headers['X-Guest-Id'];
-  if (guestId && typeof guestId === 'string') {
-    try {
-      const result = await pool.query('SELECT id FROM profiles WHERE id = $1', [guestId]);
-      if (result.rows.length > 0) {
-        req.profileId = result.rows[0].id;
-        return next();
-      }
-    } catch (err) {
-      console.error('[Auth Middleware] Error validating guest ID:', err);
-    }
-  }
-
-  // 3. Unauthenticated fallback
+  // Unauthenticated: tính năng yêu cầu tài khoản
   res.status(401).json({
     error: {
       code: 'UNAUTHENTICATED',
-      message: 'Yêu cầu đăng nhập hoặc mã Guest ID hợp lệ',
+      message: 'Tính năng này yêu cầu đăng nhập bằng tài khoản',
     },
   });
 }

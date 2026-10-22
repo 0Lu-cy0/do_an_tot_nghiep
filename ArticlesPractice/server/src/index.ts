@@ -86,7 +86,7 @@ app.use('/api/wordchain', wordchainRouter);
 // <MINIO_BUCKET>/<articleId>/<file> với từng đoạn chỉ gồm ký tự an toàn,
 // và articleId phải thuộc profile hiện tại (không phải của mình → 404).
 // Audio được phát qua thẻ <audio>/Audio() cùng origin nên cookie phiên
-// (account hoặc guest JWT) tự đi kèm request của trình duyệt.
+// tài khoản (JWT qua authenticateProfile) tự đi kèm request của trình duyệt.
 app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: express.Response) => {
   const audioPath = (req.params as Record<string, string>)[0];
   if (!audioPath) {

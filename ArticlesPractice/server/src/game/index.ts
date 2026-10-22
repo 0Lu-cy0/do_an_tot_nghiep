@@ -17,6 +17,8 @@ import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveG
 import { filterChatMessage, validateChatName } from './chat';
 import { verifyGameToken, extractHandshakeToken } from './auth';
 import { saveMatchResult } from '../services/wordchainMatches';
+import { pool } from '../db';
+import { getTokenVersion } from '../auth/tokenVersion';
 
 // ─── Ánh xạ mã lỗi phòng → thông báo tiếng Việt ───
 // room.ts giữ nguyên mã tiếng Anh (contract nội bộ); chỉ dịch ở tầng hiển thị này.
@@ -72,20 +74,48 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   }
 
   // ─── WC-01: Xác thực JWT ở tầng kết nối ────────────────────
-  // Token lấy từ handshake.auth.token hoặc cookie auth_token (backend cấp qua
-  // POST /api/wordchain/users / đăng nhập). profileId trong token là danh tính
-  // DUY NHẤT được tin; userId client tự khai trong các sự kiện sẽ bị bỏ qua.
-  io.use((socket, next) => {
+  // Token lấy từ handshake.auth.token hoặc cookie auth_token (backend cấp
+  // khi đăng nhập tài khoản). CHÍNH SÁCH MỨC CHẶT: chỉ tài khoản mới chơi
+  // được game — token KHÁCH (isGuest) KHÔNG còn được gán danh tính, kể cả
+  // khi chứa profileId như trước đây; khách bị chặn ở user:register hệt
+  // như chưa đăng nhập. Với token tài khoản: đối chiếu claim `tv` với
+  // accounts.token_version (thu hồi phiên, migration 016) rồi resolve
+  // accountId → profile liên kết; id của profile đó mới là danh tính
+  // được tin, gán vào socket.data.userId như các handler đang dùng.
+  // userId client tự khai trong các sự kiện sẽ bị bỏ qua.
+  io.use(async (socket, next) => {
     const token = extractHandshakeToken(socket.handshake);
     if (token) {
       const payload = verifyGameToken(token);
-      if (payload?.profileId) {
-        (socket.data as Record<string, unknown>).userId = payload.profileId;
-        (socket.data as Record<string, unknown>).isGuest = payload.isGuest === true;
+      if (payload && !payload.isGuest && payload.accountId) {
+        // Fail-closed: `tv` lệch hoặc không đọc được version từ DB →
+        // KHÔNG gán danh tính (phiên coi như chưa đăng nhập), cùng phép
+        // kiểm tra như requireAuth/authenticateProfile ở tầng REST.
+        let versionOk = false;
+        try {
+          const currentVersion = await getTokenVersion(payload.accountId);
+          const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+          versionOk = tokenVersion === currentVersion;
+        } catch {
+          versionOk = false;
+        }
+
+        if (versionOk) {
+          try {
+            const result = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
+            if (result.rows.length > 0) {
+              (socket.data as Record<string, unknown>).userId = result.rows[0].id;
+              (socket.data as Record<string, unknown>).isGuest = false;
+            }
+            // Tài khoản không có profile liên kết → không gán danh tính.
+          } catch (err) {
+            console.error('[Game] Resolve profile từ tài khoản thất bại:', (err as Error).message);
+          }
+        }
       }
     }
-    // Không chặn kết nối khi thiếu token: socket vẫn nối được, nhưng
-    // user:register sẽ từ chối (UNAUTHORIZED) nếu không có danh tính đã xác thực.
+    // Không chặn kết nối khi thiếu/không đạt xác thực: socket vẫn nối được,
+    // nhưng user:register sẽ từ chối (UNAUTHORIZED) nếu không có danh tính đã xác thực.
     next();
   });
 
@@ -209,7 +239,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     socket.on('user:register', (data: { userId?: string; displayName: string; avatar: string }) => {
       const verifiedUserId = (socket.data as Record<string, unknown>).userId as string | undefined;
       if (!verifiedUserId) {
-        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Phiên đăng nhập không hợp lệ hoặc đã hết hạn. Vui lòng tải lại trang và đăng nhập lại.' });
+        socket.emit('error', { code: 'UNAUTHORIZED', message: 'Tính năng này yêu cầu đăng nhập bằng tài khoản. Vui lòng đăng nhập rồi thử lại.' });
         return;
       }
       if (!data.displayName || !validateChatName(data.displayName.trim())) {

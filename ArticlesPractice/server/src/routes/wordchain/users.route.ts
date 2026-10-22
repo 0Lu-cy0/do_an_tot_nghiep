@@ -3,16 +3,68 @@ import { pool } from '../../db';
 import { validateDisplayName, validateAvatar } from './validation';
 import { validateChatDisplayName } from './chat-moderation';
 import { getRankInfo } from './rank-system';
-import { signToken, verifyToken } from '../../auth/jwt';
-import { setAuthCookie } from '../../auth/cookieConfig';
+import { verifyToken } from '../../auth/jwt';
+import { getTokenVersion } from '../../auth/tokenVersion';
+import { authenticateProfile } from '../../middleware/auth';
 import { randomUUID as uuidv4 } from 'node:crypto';
 
 const router = Router();
 
-// POST /users — Create guest user
+// POST /users — Resolve/create the game profile LINKED TO the caller's account
+// and update its display name/avatar. Chính sách (mức chặt): Word Chain yêu
+// cầu tài khoản — hồ sơ khách không còn được tạo qua endpoint này, và hồ sơ
+// chỉ được resolve từ account token (cookie/Bearer), không từ body.
 router.post('/', async (req: Request, res: Response) => {
   try {
-    const { id, displayName, avatar } = req.body;
+    // 0. Kiểm tra tài khoản LÊN ĐẦU (trước mọi validate): chỉ chấp nhận
+    // token tài khoản hợp lệ (cookie hoặc Authorization Bearer). JWT khách,
+    // body id do client tự khai (compat-shim cũ) đều không còn hiệu lực.
+    const tokenFromCookie = req.cookies?.auth_token;
+    let tokenFromHeader: string | undefined;
+    if (req.headers.authorization) {
+      const parts = req.headers.authorization.split(' ');
+      if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
+        tokenFromHeader = parts[1];
+      }
+    }
+    const activeToken = tokenFromCookie || tokenFromHeader;
+
+    let accountIdFromToken: string | undefined;
+    if (activeToken) {
+      try {
+        const payload = verifyToken(activeToken);
+        if (payload.accountId) {
+          // Thu hồi phiên (migration 016): endpoint này tự resolve tài
+          // khoản từ JWT nên phải đối chiếu token version như mọi đường
+          // qua authenticateProfile/requireAuth. Fail-closed: version
+          // lệch hoặc không đọc được → không resolve tài khoản và rơi
+          // xuống 401 bên dưới; token thiếu claim tv được hiểu là 0.
+          try {
+            const currentVersion = await getTokenVersion(payload.accountId);
+            const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+            if (tokenVersion === currentVersion) {
+              accountIdFromToken = payload.accountId;
+            }
+          } catch {
+            // Không đọc được token_version — giữ accountIdFromToken trống.
+          }
+        }
+      } catch (err) {
+        // ignore invalid token — xử lý 401 ngay bên dưới
+      }
+    }
+
+    if (!accountIdFromToken) {
+      res.status(401).json({
+        error: {
+          code: 'UNAUTHENTICATED',
+          message: 'Tính năng này yêu cầu đăng nhập bằng tài khoản',
+        },
+      });
+      return;
+    }
+
+    const { displayName, avatar } = req.body;
 
     // Validate displayName
     const nameResult = validateDisplayName(displayName);
@@ -37,53 +89,19 @@ router.post('/', async (req: Request, res: Response) => {
 
     const trimmedName = displayName.trim();
 
+    // Resolve hồ sơ liên kết với tài khoản
     let profileId: string | undefined;
-    // WC-17: đánh dấu profile được resolve từ ACCOUNT token để không ghi đè
-    // cookie phiên tài khoản bằng guest JWT ở cuối handler.
-    let resolvedViaAccount = false;
-    // accountId lấy từ token tài khoản đã verify (nếu có) — dùng ở nhánh
-    // tài khoản legacy bên dưới.
-    let accountIdFromToken: string | undefined;
-
-    // Try resolving from token (cookie or Authorization header)
-    const tokenFromCookie = req.cookies?.auth_token;
-    let tokenFromHeader: string | undefined;
-    if (req.headers.authorization) {
-      const parts = req.headers.authorization.split(' ');
-      if (parts.length === 2 && parts[0].toLowerCase() === 'bearer') {
-        tokenFromHeader = parts[1];
-      }
-    }
-    const activeToken = tokenFromCookie || tokenFromHeader;
-
-    if (activeToken) {
-      try {
-        const payload = verifyToken(activeToken);
-        if (payload.isGuest && payload.profileId) {
-          profileId = payload.profileId;
-        } else if (payload.accountId) {
-          accountIdFromToken = payload.accountId;
-          const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
-          if (accResult.rows.length > 0) {
-            profileId = accResult.rows[0].id;
-            resolvedViaAccount = true;
-          }
-        }
-      } catch (err) {
-        // ignore invalid token
-      }
+    const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountIdFromToken]);
+    if (accResult.rows.length > 0) {
+      profileId = accResult.rows[0].id;
     }
 
     // Tài khoản legacy: token tài khoản HỢP LỆ nhưng không tìm thấy
     // profile liên kết (tài khoản tạo trước khi register tự tạo profile,
-    // hoặc profile liên kết đã bị xoá). Trước đây handler rơi xuống nhánh
-    // khách bên dưới: tạo hồ sơ KHÔNG có account_id rồi ký guest JWT ghi
-    // đè cookie — phá phiên của user đã đăng nhập. Nay tạo ngay profile
-    // LIÊN KẾT tại đây (account_id set, display_name/avatar lấy từ body
-    // đã validate) và đánh dấu resolvedViaAccount = true để cuối handler
-    // trả token = null theo WC-17, giữ nguyên cookie tài khoản.
+    // hoặc profile liên kết đã bị xoá) → tạo ngay profile LIÊN KẾT tại
+    // đây (account_id set, display_name/avatar lấy từ body đã validate).
     let user: any;
-    if (!profileId && accountIdFromToken) {
+    if (!profileId) {
       try {
         profileId = uuidv4();
         const insertRes = await pool.query(
@@ -93,63 +111,21 @@ router.post('/', async (req: Request, res: Response) => {
           [profileId, trimmedName, avatar, accountIdFromToken]
         );
         user = insertRes.rows[0];
-        resolvedViaAccount = true;
       } catch (err: any) {
         if (err?.code !== '23505') throw err;
         // Hai request đồng thời cùng tạo profile liên kết: request thua
         // chạm UNIQUE — resolve lại profile vừa được tạo và đi tiếp
         // theo nhánh cập nhật thông thường thay vì trả 500.
-        const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountIdFromToken]);
-        if (accResult.rows.length === 0) throw err;
-        profileId = accResult.rows[0].id;
-        resolvedViaAccount = true;
+        const retryResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountIdFromToken]);
+        if (retryResult.rows.length === 0) throw err;
+        profileId = retryResult.rows[0].id;
       }
     }
 
-    let isNewRegistration = false;
-
-    // If not authenticated, check body id (compat-shim for legacy client localstorage guest IDs)
-    // NOTE: This is a temporary compat-shim. Target design is to ignore req.body.id entirely
-    // and generate all guest IDs on the server once all active clients have migrated.
-    // Recommended deprecation timeline: after 30 days of active cookie/Bearer token adoption.
-    if (!profileId) {
-      isNewRegistration = true;
-      if (id && typeof id === 'string') {
-        const existCheck = await pool.query('SELECT id FROM profiles WHERE id = $1', [id]);
-        if (existCheck.rows.length > 0) {
-          res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Hồ sơ đã tồn tại và bạn không sở hữu nó.' } });
-          return;
-        }
-        profileId = id;
-      } else {
-        profileId = uuidv4();
-      }
-    }
-
-    if (user) {
-      // Nhánh tài khoản legacy ở trên đã INSERT profile liên kết và có
-      // sẵn bản ghi đầy đủ — không insert/update thêm.
-    } else if (isNewRegistration) {
-      // 1. Strict insert for new guest profiles (handles race conditions with UNIQUE constraint)
-      try {
-        const insertRes = await pool.query(
-          `INSERT INTO profiles (id, display_name, avatar, rp, wins, best_streak, total_words)
-           VALUES ($1, $2, $3, 0, 0, 0, 0)
-           RETURNING id, display_name, avatar, rp, wins, best_streak, total_words`,
-          [profileId, trimmedName, avatar]
-        );
-        user = insertRes.rows[0];
-      } catch (err: any) {
-        if (err.code === '23505') { // Unique violation
-          res.status(409).json({ error: { code: 'CONFLICT', message: 'Hồ sơ đã tồn tại' } });
-          return;
-        }
-        throw err;
-      }
-    } else {
-      // 2. Safe update for already authenticated profile
+    if (!user) {
+      // Cập nhật tên/avatar cho hồ sơ liên kết đã tồn tại
       const updateRes = await pool.query(
-        `UPDATE profiles 
+        `UPDATE profiles
          SET display_name = $1, avatar = $2, updated_at = now()
          WHERE id = $3
          RETURNING id, display_name, avatar, rp, wins, best_streak, total_words, account_id`,
@@ -164,18 +140,9 @@ router.post('/', async (req: Request, res: Response) => {
 
     const rankInfo = getRankInfo(user.rp);
 
-    // WC-17: profile thuộc ACCOUNT thật → giữ nguyên phiên tài khoản,
-    // KHÔNG ký guest JWT và KHÔNG ghi đè cookie (trước đây user đã đăng nhập
-    // bị "đăng xuất ngầm" mỗi khi gọi POST /users để cập nhật hồ sơ game).
-    const isAccountProfile = resolvedViaAccount || !!user.account_id;
-    let token: string | null = null;
-    if (!isAccountProfile) {
-      // Sign guest JWT and set secure cookie
-      token = signToken({ profileId: user.id, isGuest: true });
-      setAuthCookie(res, token);
-    }
-
-    res.status(isNewRegistration ? 201 : 200).json({
+    // WC-17: hồ sơ thuộc ACCOUNT → response luôn trả token = null, KHÔNG
+    // ký guest JWT và KHÔNG đụng cookie phiên tài khoản.
+    res.status(200).json({
       id: user.id,
       displayName: user.display_name,
       avatar: user.avatar,
@@ -184,7 +151,7 @@ router.post('/', async (req: Request, res: Response) => {
       level: rankInfo.level,
       rankName: rankInfo.name,
       progress: rankInfo.progress,
-      token,
+      token: null,
     });
   } catch (err) {
     console.error('[WordChain] POST /users error:', err);
@@ -192,10 +159,22 @@ router.post('/', async (req: Request, res: Response) => {
   }
 });
 
-// GET /users/:id — Get user profile
-router.get('/:id', async (req: Request, res: Response) => {
+// GET /users/:id — Get OWN user profile (yêu cầu tài khoản; chỉ đọc hồ sơ
+// của chính mình — FE chỉ gọi endpoint này cho hồ sơ hiện tại của user,
+// thông tin người chơi khác đi qua socket/leaderboard, không qua REST này)
+router.get('/:id', authenticateProfile, async (req: Request, res: Response) => {
   try {
     const { id } = req.params;
+
+    if (id !== req.profileId) {
+      res.status(403).json({
+        error: {
+          code: 'FORBIDDEN',
+          message: 'Bạn chỉ có thể xem hồ sơ của chính mình',
+        },
+      });
+      return;
+    }
 
     const result = await pool.query(
       'SELECT id, display_name, avatar, rp, wins, best_streak, total_words FROM profiles WHERE id = $1',

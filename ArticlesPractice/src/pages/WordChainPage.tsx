@@ -5,7 +5,8 @@
  * Spec: Section 8.1
  */
 
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useWordChainStore } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import NavBar from '../components/wordchain/NavBar';
@@ -22,18 +23,34 @@ import CustomLobbyScreen from '../components/wordchain/CustomLobbyScreen';
 export default function WordChainPage() {
   const screen = useWordChainStore((s) => s.screen);
   const loadUser = useWordChainStore((s) => s.loadUser);
+  const disconnectSocket = useWordChainStore((s) => s.disconnectSocket);
   const accountId = useAuthStore((s) => s.account?.id ?? null);
+  const navigate = useNavigate();
 
-  // Nạp hồ sơ game theo danh tính HIỆN TẠI (loadUser tự rẽ nhánh:
-  // tài khoản → hồ sơ liên kết, khách → hồ sơ khách). accountId đổi —
-  // đăng nhập, đăng xuất, hay đổi tài khoản — thì nạp lại để màn hình
-  // chuyển đúng hồ sơ, không kẹt ở danh tính trước.
+  // Nạp hồ sơ game của tài khoản HIỆN TẠI. accountId đổi — đăng nhập
+  // hay đổi tài khoản — thì nạp lại để màn hình chuyển đúng hồ sơ liên
+  // kết, không kẹt ở danh tính trước. Không có tài khoản thì loadUser
+  // trả false ngay (chính sách mức chặt), màn hình dự phòng hiển thị.
   useEffect(() => {
     loadUser();
   }, [loadUser, accountId]);
 
+  // Đang ở trang mà phiên tài khoản mất (đăng xuất ở tab khác, phiên bị
+  // thu hồi khi đổi mật khẩu...): ngắt socket game ngay và đưa về trang
+  // đăng nhập, mang theo điểm quay lại /word-chain. Chỉ kích hoạt khi
+  // accountId chuyển từ có → null, không chạy ở lần mount đầu (route đã
+  // nằm sau guard nên khách không tới được đây từ đầu).
+  const prevAccountIdRef = useRef<string | null>(accountId);
+  useEffect(() => {
+    const prevAccountId = prevAccountIdRef.current;
+    prevAccountIdRef.current = accountId;
+    if (prevAccountId && !accountId) {
+      disconnectSocket();
+      navigate('/login', { state: { from: '/word-chain' } });
+    }
+  }, [accountId, disconnectSocket, navigate]);
+
   // Cleanup socket on unmount
-  const disconnectSocket = useWordChainStore((s) => s.disconnectSocket);
   useEffect(() => {
     return () => {
       disconnectSocket();

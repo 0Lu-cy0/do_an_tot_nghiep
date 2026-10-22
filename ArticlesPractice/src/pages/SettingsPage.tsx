@@ -1,5 +1,4 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
 import type { AppSettings, PracticeMode } from '../types';
 import { useSettings } from '../hooks/useSettings';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -121,10 +120,9 @@ export default function SettingsPage() {
 /**
  * Mục Tài khoản: xem thông tin (email chỉ đọc, tên hiển thị, avatar hiện tại),
  * sửa tên hiển thị + chọn avatar, và đổi mật khẩu ngay trong trang Cài đặt.
- * Chưa đăng nhập → hiện lời mời đăng nhập/đăng ký.
+ * Trang Cài đặt nằm sau guard đăng nhập nên mục này chỉ chạy khi đã có tài khoản.
  */
 function AccountSection() {
-  const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const account = useAuthStore((s) => s.account);
   const updateProfile = useAuthStore((s) => s.updateProfile);
 
@@ -147,29 +145,9 @@ function AccountSection() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [account?.id]);
 
-  if (!isAuthenticated || !account) {
-    return (
-      <div className="space-y-4">
-        <p className="text-sm text-white/60">
-          Bạn đang dùng chế độ khách. Đăng nhập hoặc tạo tài khoản để xem và chỉnh sửa thông tin cá nhân, đổi avatar và quản lý tài khoản ngay tại đây.
-        </p>
-        <div className="flex flex-wrap gap-3">
-          <Link
-            to="/login"
-            className="px-4 py-2.5 min-h-[44px] inline-flex items-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20"
-          >
-            Đăng nhập
-          </Link>
-          <Link
-            to="/register"
-            className="px-4 py-2.5 min-h-[44px] inline-flex items-center rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/80 hover:text-white text-sm font-semibold transition-colors"
-          >
-            Đăng ký
-          </Link>
-        </div>
-      </div>
-    );
-  }
+  // Trang nằm sau guard đăng nhập nên account luôn có ở đây; chốt null
+  // này chỉ để an toàn kiểu khi store chưa kịp nạp phiên ở lần render đầu.
+  if (!account) return null;
 
   const clearSaveStatus = () => {
     if (saveState !== 'idle') {

@@ -106,17 +106,17 @@ export default function LoginPage() {
           </button>
 
           <div className="text-center space-y-2 text-sm">
-            <Link to="/forgot-password" className="text-violet-400 hover:text-violet-300 transition-colors block">
+            <Link to="/forgot-password" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors block">
               Quên mật khẩu?
             </Link>
             <p className="text-white/40">
               Chưa có tài khoản?{' '}
-              <Link to="/register" className="text-violet-400 hover:text-violet-300 transition-colors">
+              <Link to="/register" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors">
                 Đăng ký
               </Link>
             </p>
             <Link to="/" className="text-white/30 hover:text-white/50 transition-colors block text-xs mt-2">
-              ← Tiếp tục với chế độ Khách
+              ← Về trang chủ
             </Link>
           </div>
         </form>

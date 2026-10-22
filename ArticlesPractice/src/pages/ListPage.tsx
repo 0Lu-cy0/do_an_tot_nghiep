@@ -2,12 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 
-/** Guest id header, unified with the other pages (cookie auth + guest header). */
-function guestHeaders(): Record<string, string> {
-  const guestId = localStorage.getItem('app:guestId') || '';
-  return guestId ? { 'X-Guest-Id': guestId } : {};
-}
-
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   const data = await res.json().catch(() => null);
@@ -63,7 +57,6 @@ export default function ListPage() {
       try {
         const res = await fetch('/api/practice', {
           credentials: 'include',
-          headers: { ...guestHeaders() },
         });
         if (!res.ok) throw new Error(await readErrorMessage(res, 'Không tải được danh sách bài'));
         const data: ArticleListItem[] = await res.json();
@@ -90,7 +83,6 @@ export default function ListPage() {
       const res = await fetch(`/api/practice/${encodeURIComponent(articleId)}`, {
         method: 'DELETE',
         credentials: 'include',
-        headers: { ...guestHeaders() },
       });
       if (!res.ok) {
         throw new Error(await readErrorMessage(res, 'Xóa bài thất bại'));

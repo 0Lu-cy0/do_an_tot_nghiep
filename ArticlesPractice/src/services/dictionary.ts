@@ -23,20 +23,12 @@ export type LookupOutcome =
 export async function lookupWord(word: string): Promise<LookupOutcome> {
   let res: Response;
   try {
-    // Endpoint bắt buộc authenticateProfile (cookie JWT / Bearer /
-    // X-Guest-Id). credentials:'include' để gửi cookie như mọi lời gọi
-    // API khác của app; X-Guest-Id theo đúng mẫu apiGet của
-    // wordChainStore cho người chơi khách chưa có cookie.
-    const headers: Record<string, string> = {};
-    try {
-      const guestId = localStorage.getItem('app:guestId');
-      if (guestId) headers['X-Guest-Id'] = guestId;
-    } catch {
-      // Không có localStorage (môi trường test) — bỏ qua, cookie vẫn gửi.
-    }
+    // Endpoint bắt buộc xác thực tài khoản (authenticateProfile qua
+    // cookie JWT). credentials:'include' để gửi cookie như mọi lời gọi
+    // API khác của app.
     res = await fetch(
       `/api/wordchain/words/lookup?word=${encodeURIComponent(word)}`,
-      { credentials: 'include', headers },
+      { credentials: 'include' },
     );
   } catch {
     return { status: 'error', message: 'Không thể kết nối' };

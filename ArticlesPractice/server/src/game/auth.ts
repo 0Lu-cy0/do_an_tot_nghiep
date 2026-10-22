@@ -16,8 +16,12 @@
  *   vẫn verify được, còn kẻ ngoài không thể giả chữ ký vì secret ngẫu
  *   nhiên 48 byte — không tồn tại khóa rỗng/mặc định như thiết kế cũ lo ngại.
  *
- * Danh tính duy nhất được tin là `profileId` trong token; userId client
- * tự khai trong các sự kiện socket sẽ bị bỏ qua (xem tầng socket ./index).
+ * Chính sách mức chặt: chỉ token TÀI KHOẢN mới là danh tính được tin ở
+ * tầng socket — `accountId` trong token được tầng socket (./index) đối
+ * chiếu claim `tv` với DB rồi resolve sang profile liên kết; token KHÁCH
+ * (isGuest, kể cả khi chứa profileId) không còn được gán danh tính.
+ * userId client tự khai trong các sự kiện socket sẽ bị bỏ qua
+ * (xem tầng socket ./index).
  */
 
 import { verifyToken } from '../auth/jwt';
@@ -27,6 +31,13 @@ export interface GameJwtPayload {
   email?: string;
   profileId?: string;
   isGuest?: boolean;
+  /**
+   * Token version — CHỈ dành cho token TÀI KHOẢN (migration 016):
+   * tầng socket đối chiếu với accounts.token_version để thu hồi phiên
+   * chạm được tới socket, giống requireAuth ở tầng REST. Token cấp
+   * trước migration 016 không có trường này — hiểu là 0.
+   */
+  tv?: number;
   exp?: number;
   iat?: number;
 }
@@ -44,6 +55,7 @@ export function verifyGameToken(token: string): GameJwtPayload | null {
       email: payload.email,
       profileId: payload.profileId,
       isGuest: payload.isGuest,
+      tv: payload.tv,
     };
   } catch {
     return null;

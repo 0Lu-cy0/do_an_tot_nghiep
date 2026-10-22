@@ -11,8 +11,9 @@ import { authenticateProfile } from '../../middleware/auth';
 const router = Router();
 
 // GET /words/lookup?word=running
-// WC-07: bắt buộc xác thực profile (cookie/Bearer JWT hoặc X-Guest-Id legacy qua
-// middleware) để rate limit gắn với danh tính thật — không còn tin ?userId= tự khai.
+// WC-07 + siết quyền khách mức chặt: bắt buộc JWT tài khoản qua
+// authenticateProfile để rate limit gắn với danh tính thật — khách và
+// X-Guest-Id không còn hiệu lực, không tin ?userId= tự khai.
 router.get('/lookup', authenticateProfile, async (req: Request, res: Response) => {
   try {
     const rawWord = req.query.word as string;
