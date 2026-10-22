@@ -52,6 +52,17 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
 
   updateSettings: (partial) => {
     set((prev) => {
+      // BUGFIX (vòng lặp render vô hạn ở trang Luyện tập): trước đây hàm này
+      // LUÔN tạo object settings mới và gọi set() kể cả khi giá trị không đổi,
+      // khiến effect đồng bộ của useKeyboardSound (vốn chạy lại mỗi render vì
+      // object trả về không được memo) ghi lại cùng một giá trị → store đổi →
+      // render lại → effect chạy lại... ("Maximum update depth exceeded",
+      // trang luyện tập treo hoàn toàn). Bỏ qua khi không có gì thay đổi để
+      // việc ghi-trùng-giá-trị là no-op đúng nghĩa.
+      const changed = (Object.keys(partial) as (keyof AppSettings)[]).some(
+        (k) => prev.settings[k] !== partial[k],
+      );
+      if (!changed) return prev;
       const next = { ...prev.settings, ...partial };
       persistSettings(next);
       return { settings: next };
