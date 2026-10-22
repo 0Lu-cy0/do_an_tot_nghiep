@@ -4,11 +4,28 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
+import PasswordInput from './PasswordInput';
+
+/**
+ * Đích điều hướng sau khi đăng nhập thành công: trang người dùng đang
+ * dở do nơi gọi truyền qua location.state.from (chuỗi đường dẫn hoặc
+ * object location của React Router). Không có thì về trang chủ.
+ */
+function getRedirectTarget(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from === 'string' && from) return from;
+  if (from && typeof from === 'object') {
+    const loc = from as { pathname?: string; search?: string; hash?: string };
+    if (loc.pathname) return `${loc.pathname}${loc.search ?? ''}${loc.hash ?? ''}`;
+  }
+  return '/';
+}
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const login = useAuthStore((s) => s.login);
 
   const [email, setEmail] = useState('');
@@ -25,7 +42,7 @@ export default function LoginPage() {
     setLoading(false);
 
     if (result.ok) {
-      navigate('/');
+      navigate(getRedirectTarget(location.state), { replace: true });
     } else {
       setError(result.error || 'Đăng nhập thất bại');
     }
@@ -70,14 +87,12 @@ export default function LoginPage() {
 
           <div>
             <label htmlFor="login-password" className="block text-sm text-white/70 mb-1.5">Mật khẩu</label>
-            <input
+            <PasswordInput
               id="login-password"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
               autoComplete="current-password"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               placeholder="Nhập mật khẩu"
             />
           </div>

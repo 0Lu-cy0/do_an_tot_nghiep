@@ -3,13 +3,23 @@
  * Spec: P22, FR-07, AC-07, AC-08
  */
 
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
+import PasswordInput from './PasswordInput';
 
 export default function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
-  const token = searchParams.get('token') || '';
+  // Giữ token trong state của lần render đầu, rồi xoá ngay khỏi thanh
+  // địa chỉ: token đặt lại mật khẩu không nên nằm lại trong URL (lịch
+  // sử trình duyệt, ảnh chụp màn hình, log truy cập).
+  const [token] = useState(() => searchParams.get('token') || '');
+
+  useEffect(() => {
+    if (searchParams.get('token')) {
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+  }, [searchParams]);
   const resetPassword = useAuthStore((s) => s.resetPassword);
 
   const [newPassword, setNewPassword] = useState('');
@@ -17,13 +27,36 @@ export default function ResetPasswordPage() {
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  // Lỗi theo trường, kiểm tra ngay phía client trước khi gọi API.
+  const passwordError =
+    newPassword.length > 0 && newPassword.length < 8
+      ? 'Mật khẩu phải có ít nhất 8 ký tự'
+      : '';
+  const showPasswordError =
+    passwordError !== '' &&
+    (passwordTouched || confirmPassword.length > 0 || submitAttempted);
+  const confirmError =
+    confirmPassword.length > 0 && confirmPassword !== newPassword
+      ? 'Mật khẩu xác nhận không khớp'
+      : '';
+  const showConfirmError =
+    confirmError !== '' && (confirmTouched || submitAttempted);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setSubmitAttempted(true);
 
+    if (newPassword.length < 8) {
+      setPasswordTouched(true);
+      return;
+    }
     if (newPassword !== confirmPassword) {
-      setError('Mật khẩu xác nhận không khớp');
+      setConfirmTouched(true);
       return;
     }
 
@@ -87,31 +120,30 @@ export default function ResetPasswordPage() {
 
               <div>
                 <label htmlFor="reset-new-password" className="block text-sm text-white/70 mb-1.5">Mật khẩu mới</label>
-                <input
+                <PasswordInput
                   id="reset-new-password"
-                  type="password"
                   value={newPassword}
                   onChange={(e) => setNewPassword(e.target.value)}
+                  onBlur={() => setPasswordTouched(true)}
                   required
                   minLength={8}
                   autoComplete="new-password"
-                  className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
                   placeholder="Tối thiểu 8 ký tự"
+                  error={showPasswordError ? passwordError : undefined}
                 />
               </div>
 
               <div>
                 <label htmlFor="reset-confirm-password" className="block text-sm text-white/70 mb-1.5">Xác nhận mật khẩu</label>
-                <input
+                <PasswordInput
                   id="reset-confirm-password"
-                  type="password"
                   value={confirmPassword}
                   onChange={(e) => setConfirmPassword(e.target.value)}
+                  onBlur={() => setConfirmTouched(true)}
                   required
-                  minLength={8}
                   autoComplete="new-password"
-                  className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
                   placeholder="Nhập lại mật khẩu mới"
+                  error={showConfirmError ? confirmError : undefined}
                 />
               </div>
 

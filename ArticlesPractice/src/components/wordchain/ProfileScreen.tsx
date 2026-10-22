@@ -1,10 +1,17 @@
 /**
  * ProfileScreen — personal stats and match history
  * Spec: FR-13, FR-14, Section 8.1, screen 7
+ *
+ * Hồ sơ game hiển thị ở đây là hồ sơ theo danh tính hiện tại (khách hoặc
+ * hồ sơ liên kết tài khoản — wordChainStore.loadUser quyết định). Chế độ
+ * sửa ghi qua POST /api/wordchain/users (store.updateUser): server tự
+ * resolve đúng hồ sơ theo phiên và cập nhật display_name/avatar.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { AVATAR_OPTIONS } from '../../lib/avatarOptions';
 import RankBadge from './RankBadge';
 
 export default function ProfileScreen() {
@@ -13,12 +20,54 @@ export default function ProfileScreen() {
   const leaderboard = useWordChainStore((s) => s.leaderboard);
   const myRank = useWordChainStore((s) => s.myRank);
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
+  const updateUser = useWordChainStore((s) => s.updateUser);
+  const account = useAuthStore((s) => s.account);
+
+  // Edit-mode state (chỉ áp dụng cho hồ sơ game đang hiển thị)
+  const [editing, setEditing] = useState(false);
+  const [editName, setEditName] = useState('');
+  const [editAvatar, setEditAvatar] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState('');
+  const [savedNote, setSavedNote] = useState('');
 
   useEffect(() => {
     loadLeaderboard();
   }, [loadLeaderboard]);
 
   if (!user) return null;
+
+  const startEdit = () => {
+    setEditName(user.displayName);
+    setEditAvatar(user.avatar);
+    setFormError('');
+    setSavedNote('');
+    setEditing(true);
+  };
+
+  const cancelEdit = () => {
+    setEditing(false);
+    setFormError('');
+  };
+
+  const handleSave = async () => {
+    const trimmed = editName.trim();
+    if (trimmed.length < 2 || trimmed.length > 20) {
+      setFormError('Tên hiển thị phải từ 2 đến 20 ký tự');
+      return;
+    }
+    setSaving(true);
+    setFormError('');
+    const result = await updateUser(trimmed, editAvatar);
+    setSaving(false);
+    if (result.ok) {
+      setEditing(false);
+      setSavedNote('Đã cập nhật hồ sơ');
+      window.setTimeout(() => setSavedNote(''), 3000);
+    } else {
+      setFormError(result.error || 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.');
+    }
+  };
 
   const stats = [
     { label: 'Tổng thắng', value: user.wins, icon: '🏆' },
@@ -31,15 +80,95 @@ export default function ProfileScreen() {
     <div className="max-w-3xl mx-auto p-4 space-y-6">
       {/* Profile Card */}
       <div className="bg-gradient-to-br from-emerald-900/30 to-teal-900/20 border border-emerald-500/20 rounded-2xl p-6">
-        <div className="flex items-center gap-4">
-          <span className="text-5xl">{user.avatar}</span>
-          <div className="flex-1">
-            <h2 className="text-xl font-bold text-white">{user.displayName}</h2>
-            <div className="mt-2">
-              <RankBadge tier={user.tier} rankName={user.rankName} rp={user.rp} progress={user.progress} size="md" showProgress />
+        {!editing ? (
+          <div className="flex items-center gap-4">
+            <span className="text-5xl">{user.avatar}</span>
+            <div className="flex-1 min-w-0">
+              <h2 className="text-xl font-bold text-white">{user.displayName}</h2>
+              {account && (
+                <p className="text-xs text-gray-400 mt-0.5 truncate">
+                  Hồ sơ game liên kết với tài khoản {account.email}
+                </p>
+              )}
+              <div className="mt-2">
+                <RankBadge tier={user.tier} rankName={user.rankName} rp={user.rp} progress={user.progress} size="md" showProgress />
+              </div>
+              {savedNote && <p className="text-xs text-emerald-300 mt-2">✅ {savedNote}</p>}
+            </div>
+            <button
+              type="button"
+              onClick={startEdit}
+              className="shrink-0 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 transition-colors"
+            >
+              ✏️ Chỉnh sửa hồ sơ
+            </button>
+          </div>
+        ) : (
+          <div className="space-y-4">
+            <div className="flex items-center gap-4">
+              <span className="text-5xl">{editAvatar}</span>
+              <div className="flex-1">
+                <label htmlFor="profile-edit-name" className="block text-xs font-medium text-gray-400 mb-1">
+                  Tên hiển thị
+                </label>
+                <input
+                  id="profile-edit-name"
+                  type="text"
+                  value={editName}
+                  onChange={(e) => setEditName(e.target.value)}
+                  maxLength={20}
+                  autoFocus
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400/60"
+                  placeholder="Nhập tên hiển thị"
+                />
+                <p className="text-[11px] text-gray-500 mt-1">Từ 2 đến 20 ký tự.</p>
+              </div>
+            </div>
+
+            <div>
+              <p className="text-xs font-medium text-gray-400 mb-2">Chọn avatar</p>
+              <div className="grid grid-cols-6 sm:grid-cols-8 md:grid-cols-10 gap-1.5" role="group" aria-label="Danh sách avatar">
+                {AVATAR_OPTIONS.map((emoji) => (
+                  <button
+                    key={emoji}
+                    type="button"
+                    aria-pressed={editAvatar === emoji}
+                    aria-label={`Chọn avatar ${emoji}`}
+                    onClick={() => setEditAvatar(emoji)}
+                    className={`text-2xl p-1.5 rounded-lg transition-colors ${
+                      editAvatar === emoji
+                        ? 'bg-emerald-500/20 ring-2 ring-emerald-400'
+                        : 'hover:bg-white/10'
+                    }`}
+                  >
+                    {emoji}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {formError && <p className="text-sm text-red-400">{formError}</p>}
+
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={handleSave}
+                disabled={saving}
+                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+              >
+                {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
+              </button>
+              <button
+                type="button"
+                onClick={cancelEdit}
+                disabled={saving}
+                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 disabled:opacity-50 transition-colors"
+              >
+                Hủy
+              </button>
             </div>
           </div>
-        </div>
+        )}
       </div>
 
       {/* Stats Grid */}

@@ -41,6 +41,9 @@ router.post('/', async (req: Request, res: Response) => {
     // WC-17: đánh dấu profile được resolve từ ACCOUNT token để không ghi đè
     // cookie phiên tài khoản bằng guest JWT ở cuối handler.
     let resolvedViaAccount = false;
+    // accountId lấy từ token tài khoản đã verify (nếu có) — dùng ở nhánh
+    // tài khoản legacy bên dưới.
+    let accountIdFromToken: string | undefined;
 
     // Try resolving from token (cookie or Authorization header)
     const tokenFromCookie = req.cookies?.auth_token;
@@ -59,6 +62,7 @@ router.post('/', async (req: Request, res: Response) => {
         if (payload.isGuest && payload.profileId) {
           profileId = payload.profileId;
         } else if (payload.accountId) {
+          accountIdFromToken = payload.accountId;
           const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
           if (accResult.rows.length > 0) {
             profileId = accResult.rows[0].id;
@@ -67,6 +71,38 @@ router.post('/', async (req: Request, res: Response) => {
         }
       } catch (err) {
         // ignore invalid token
+      }
+    }
+
+    // Tài khoản legacy: token tài khoản HỢP LỆ nhưng không tìm thấy
+    // profile liên kết (tài khoản tạo trước khi register tự tạo profile,
+    // hoặc profile liên kết đã bị xoá). Trước đây handler rơi xuống nhánh
+    // khách bên dưới: tạo hồ sơ KHÔNG có account_id rồi ký guest JWT ghi
+    // đè cookie — phá phiên của user đã đăng nhập. Nay tạo ngay profile
+    // LIÊN KẾT tại đây (account_id set, display_name/avatar lấy từ body
+    // đã validate) và đánh dấu resolvedViaAccount = true để cuối handler
+    // trả token = null theo WC-17, giữ nguyên cookie tài khoản.
+    let user: any;
+    if (!profileId && accountIdFromToken) {
+      try {
+        profileId = uuidv4();
+        const insertRes = await pool.query(
+          `INSERT INTO profiles (id, display_name, avatar, rp, wins, best_streak, total_words, account_id)
+           VALUES ($1, $2, $3, 0, 0, 0, 0, $4)
+           RETURNING id, display_name, avatar, rp, wins, best_streak, total_words, account_id`,
+          [profileId, trimmedName, avatar, accountIdFromToken]
+        );
+        user = insertRes.rows[0];
+        resolvedViaAccount = true;
+      } catch (err: any) {
+        if (err?.code !== '23505') throw err;
+        // Hai request đồng thời cùng tạo profile liên kết: request thua
+        // chạm UNIQUE — resolve lại profile vừa được tạo và đi tiếp
+        // theo nhánh cập nhật thông thường thay vì trả 500.
+        const accResult = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountIdFromToken]);
+        if (accResult.rows.length === 0) throw err;
+        profileId = accResult.rows[0].id;
+        resolvedViaAccount = true;
       }
     }
 
@@ -90,9 +126,10 @@ router.post('/', async (req: Request, res: Response) => {
       }
     }
 
-    let user: any;
-
-    if (isNewRegistration) {
+    if (user) {
+      // Nhánh tài khoản legacy ở trên đã INSERT profile liên kết và có
+      // sẵn bản ghi đầy đủ — không insert/update thêm.
+    } else if (isNewRegistration) {
       // 1. Strict insert for new guest profiles (handles race conditions with UNIQUE constraint)
       try {
         const insertRes = await pool.query(

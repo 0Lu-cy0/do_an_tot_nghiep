@@ -4,9 +4,42 @@
  *
  * Manages: account info, isAuthenticated flag, session check on mount
  * Guest mode: if /me returns 401, user is in Guest mode (no error shown)
+ *
+ * Session hint: login/register success writes a localStorage hint so
+ * checkSession only probes GET /api/auth/me when an account session is
+ * plausible. Pure guests skip the probe entirely (no stray 401 in the
+ * console); a stale hint is removed when /me rejects it.
  */
 
 import { create } from 'zustand';
+
+/** localStorage key marking "this browser likely holds an account session". */
+export const ACCOUNT_SESSION_HINT_KEY = 'app:accountSessionHint';
+
+function hasSessionHint(): boolean {
+  try {
+    return localStorage.getItem(ACCOUNT_SESSION_HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+}
+
+function setSessionHint(): void {
+  try {
+    localStorage.setItem(ACCOUNT_SESSION_HINT_KEY, '1');
+  } catch {
+    // Storage unavailable (private mode, quota) — the probe just stays off
+    // until the next successful login/register on a writable storage.
+  }
+}
+
+function clearSessionHint(): void {
+  try {
+    localStorage.removeItem(ACCOUNT_SESSION_HINT_KEY);
+  } catch {
+    // Nothing to clean up if storage is unavailable.
+  }
+}
 
 export interface Account {
   id: string;
@@ -23,6 +56,7 @@ interface AuthState {
   checkSession: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
   register: (email: string, password: string, displayName: string) => Promise<{ ok: boolean; error?: string }>;
+  updateProfile: (patch: { displayName?: string; avatar?: string }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
   forgotPassword: (email: string) => Promise<{ ok: boolean; message?: string; error?: string }>;
@@ -76,12 +110,29 @@ async function apiPost(path: string, body?: Record<string, unknown>): Promise<Re
   });
 }
 
+async function apiPatch(path: string, body?: Record<string, unknown>): Promise<Response> {
+  return fetch(path, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    credentials: 'include',
+    body: body ? JSON.stringify(body) : undefined,
+  });
+}
+
 export const useAuthStore = create<AuthState>((set) => ({
   account: null,
   isAuthenticated: false,
   isLoading: true,
 
   checkSession: async () => {
+    // No session hint → this browser has no plausible account session:
+    // skip the /me probe entirely so guests don't get a stray 401 in the
+    // console. Trade-off: users logged in before the hint existed have no
+    // hint and must log in once more to recreate it.
+    if (!hasSessionHint()) {
+      set({ account: null, isAuthenticated: false, isLoading: false });
+      return;
+    }
     set({ isLoading: true });
     try {
       const res = await fetch('/api/auth/me', { credentials: 'include' });
@@ -98,10 +149,14 @@ export const useAuthStore = create<AuthState>((set) => ({
           isLoading: false,
         });
       } else {
-        // 401 = Guest mode — this is normal, not an error (AC-04)
+        // 401 = session is gone — drop the stale hint so later loads take
+        // the silent guest path again (AC-04: guest mode is not an error).
+        clearSessionHint();
         set({ account: null, isAuthenticated: false, isLoading: false });
       }
     } catch {
+      // Network failure says nothing about the session — keep the hint so
+      // the next load retries the probe.
       set({ account: null, isAuthenticated: false, isLoading: false });
     }
   },
@@ -111,8 +166,9 @@ export const useAuthStore = create<AuthState>((set) => ({
       const res = await apiPost('/api/auth/login', { email, password });
       const data = await res.json();
       if (res.ok) {
+        setSessionHint();
         set({
-          account: { id: data.id, email: data.email, displayName: data.displayName },
+          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
           isAuthenticated: true,
         });
         return { ok: true };
@@ -128,13 +184,36 @@ export const useAuthStore = create<AuthState>((set) => ({
       const res = await apiPost('/api/auth/register', { email, password, displayName });
       const data = await res.json();
       if (res.ok) {
+        setSessionHint();
         set({
-          account: { id: data.id, email: data.email, displayName: data.displayName },
+          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
           isAuthenticated: true,
         });
         return { ok: true };
       }
       return { ok: false, error: authErrorMessage(data, 'Đăng ký thất bại') };
+    } catch {
+      return { ok: false, error: CONNECTION_ERROR };
+    }
+  },
+
+  updateProfile: async (patch) => {
+    try {
+      const res = await apiPatch('/api/auth/me', patch);
+      const data = await res.json();
+      if (res.ok) {
+        set({
+          account: {
+            id: data.id,
+            email: data.email,
+            displayName: data.displayName,
+            avatar: data.avatar,
+          },
+          isAuthenticated: true,
+        });
+        return { ok: true };
+      }
+      return { ok: false, error: authErrorMessage(data, 'Cập nhật thông tin thất bại') };
     } catch {
       return { ok: false, error: CONNECTION_ERROR };
     }
@@ -146,6 +225,7 @@ export const useAuthStore = create<AuthState>((set) => ({
     } catch {
       // Clear state regardless
     }
+    clearSessionHint();
     set({ account: null, isAuthenticated: false });
   },
 

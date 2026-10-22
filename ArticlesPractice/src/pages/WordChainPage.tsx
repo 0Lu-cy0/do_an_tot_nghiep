@@ -7,6 +7,7 @@
 
 import { useEffect } from 'react';
 import { useWordChainStore } from '../stores/wordChainStore';
+import { useAuthStore } from '../stores/useAuthStore';
 import NavBar from '../components/wordchain/NavBar';
 import LoginScreen from '../components/wordchain/LoginScreen';
 import LobbyScreen from '../components/wordchain/LobbyScreen';
@@ -21,11 +22,15 @@ import CustomLobbyScreen from '../components/wordchain/CustomLobbyScreen';
 export default function WordChainPage() {
   const screen = useWordChainStore((s) => s.screen);
   const loadUser = useWordChainStore((s) => s.loadUser);
+  const accountId = useAuthStore((s) => s.account?.id ?? null);
 
-  // Try to load existing user from localStorage on mount
+  // Nạp hồ sơ game theo danh tính HIỆN TẠI (loadUser tự rẽ nhánh:
+  // tài khoản → hồ sơ liên kết, khách → hồ sơ khách). accountId đổi —
+  // đăng nhập, đăng xuất, hay đổi tài khoản — thì nạp lại để màn hình
+  // chuyển đúng hồ sơ, không kẹt ở danh tính trước.
   useEffect(() => {
     loadUser();
-  }, [loadUser]);
+  }, [loadUser, accountId]);
 
   // Cleanup socket on unmount
   const disconnectSocket = useWordChainStore((s) => s.disconnectSocket);

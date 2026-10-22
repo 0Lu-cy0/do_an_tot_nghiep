@@ -1,4 +1,5 @@
 import { useLocation, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../stores/useAuthStore';
 
 interface SidebarProps {
   collapsed?: boolean; // True when on PracticePage
@@ -15,6 +16,28 @@ interface NavItemData {
 export default function Sidebar({ collapsed = false, mobileOpen = false, onMobileClose }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
+  const account = useAuthStore((s) => s.account);
+  const isAuthLoading = useAuthStore((s) => s.isLoading);
+  const logout = useAuthStore((s) => s.logout);
+
+  // Avatar của tài khoản là emoji do user chọn; rỗng/null thì dùng avatar mặc định.
+  const avatarEmoji = account?.avatar?.trim() ? account.avatar : '👤';
+
+  const loginIcon = (
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
+    </svg>
+  );
+  const registerIcon = (
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
+    </svg>
+  );
+  const logoutIcon = (
+    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+      <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+    </svg>
+  );
 
   const NAV_ITEMS: NavItemData[] = [
     {
@@ -70,6 +93,11 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
     if (onMobileClose) {
       onMobileClose();
     }
+  };
+
+  const handleLogout = async () => {
+    await logout();
+    handleNavigate('/');
   };
 
   return (
@@ -128,6 +156,105 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
             );
           })}
         </nav>
+
+        {/* Account block — pinned above the footer, per sidebar convention */}
+        <div className="border-t border-white/5 px-2 py-3">
+          {isAuthLoading ? (
+            // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout / chớp sai trạng thái
+            <div className="h-11 rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
+          ) : account ? (
+            collapsed ? (
+              <div className="flex flex-col items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('/settings')}
+                  title={account.displayName}
+                  aria-label={`Hồ sơ của ${account.displayName} — đi tới Cài đặt để xem và chỉnh sửa hồ sơ`}
+                  className="w-11 h-11 flex items-center justify-center rounded-full bg-violet-600/20 hover:bg-violet-600/30 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                >
+                  <span className="text-xl leading-none" aria-hidden="true">{avatarEmoji}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleLogout(); }}
+                  title="Đăng xuất"
+                  aria-label="Đăng xuất"
+                  className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                >
+                  {logoutIcon}
+                </button>
+              </div>
+            ) : (
+              <div className="space-y-1">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('/settings')}
+                  aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
+                  className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] rounded-lg text-left hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                >
+                  <span className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full bg-violet-600/20" aria-hidden="true">
+                    <span className="text-xl leading-none">{avatarEmoji}</span>
+                  </span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block text-sm font-medium text-gray-100 truncate">{account.displayName}</span>
+                    <span className="block text-xs text-gray-400 truncate">{account.email}</span>
+                  </span>
+                  <svg className="w-4 h-4 flex-shrink-0 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
+                  </svg>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => { void handleLogout(); }}
+                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                >
+                  <span className="flex-shrink-0">{logoutIcon}</span>
+                  <span>Đăng xuất</span>
+                </button>
+              </div>
+            )
+          ) : collapsed ? (
+            <div className="flex flex-col items-center gap-1">
+              <button
+                type="button"
+                onClick={() => handleNavigate('/login')}
+                title="Đăng nhập"
+                aria-label="Đăng nhập"
+                className="w-11 h-11 flex items-center justify-center rounded-lg bg-violet-600 text-white hover:bg-violet-500 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                {loginIcon}
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('/register')}
+                title="Đăng ký"
+                aria-label="Đăng ký"
+                className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                {registerIcon}
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-1">
+              <button
+                type="button"
+                onClick={() => handleNavigate('/login')}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium bg-violet-600 text-white hover:bg-violet-500 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                <span className="flex-shrink-0">{loginIcon}</span>
+                <span>Đăng nhập</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => handleNavigate('/register')}
+                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-200 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              >
+                <span className="flex-shrink-0">{registerIcon}</span>
+                <span>Đăng ký</span>
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Footer/Version */}
         <div className="h-12 border-t border-white/5 flex items-center px-4 justify-center">

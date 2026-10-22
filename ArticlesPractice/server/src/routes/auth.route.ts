@@ -5,6 +5,7 @@
  * POST /register       — Create account + profile + set JWT cookie
  * POST /login          — Authenticate + set JWT cookie
  * GET  /me             — Get current session info
+ * PATCH /me            — Update own display name and/or avatar (account + linked profile)
  * POST /logout         — Clear JWT cookie
  * POST /forgot-password — Request password reset email
  * POST /reset-password  — Reset password with token
@@ -16,11 +17,13 @@ import rateLimit from 'express-rate-limit';
 import { pool } from '../db';
 import { hashPassword, verifyPassword, dummyHash } from '../auth/passwordHasher';
 import { signToken } from '../auth/jwt';
+import { bumpTokenVersion } from '../auth/tokenVersion';
 import { setAuthCookie, clearAuthCookie } from '../auth/cookieConfig';
 import { generateResetToken, hashToken, getTokenExpiry } from '../auth/resetToken';
 import { validateEmail, validatePassword, validateDisplayName } from '../auth/validators';
 import { sendResetPasswordEmail } from '../auth/emailService';
 import { requireAuth } from '../middleware/authMiddleware';
+import { EMOJI_WHITELIST } from './wordchain/validation';
 
 const router = Router();
 
@@ -83,7 +86,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     // khoản mồ côi (đăng ký lại 409 nhưng login không dùng được practice),
     // và 2 request đồng thời cùng email có thể trả 500 thay vì 409.
     const client = await pool.connect();
-    let account: { id: string; email: string; display_name: string };
+    let account: { id: string; email: string; display_name: string; avatar: string; token_version: number };
     try {
       await client.query('BEGIN');
 
@@ -97,12 +100,14 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         return;
       }
 
-      // Create account
+      // Create account (avatar mặc định '👤' — cùng avatar mặc định của
+      // profile liên kết bên dưới; trước đây cột này để NULL khiến /me
+      // trả avatar: null vĩnh viễn)
       const accountResult = await client.query(
-        `INSERT INTO accounts (email, password_hash, display_name)
-         VALUES ($1, $2, $3)
-         RETURNING id, email, display_name, avatar, created_at`,
-        [email.trim(), passwordHash, displayName.trim()]
+        `INSERT INTO accounts (email, password_hash, display_name, avatar)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, email, display_name, avatar, created_at, token_version`,
+        [email.trim(), passwordHash, displayName.trim(), '👤']
       );
       account = accountResult.rows[0];
 
@@ -129,8 +134,9 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       client.release();
     }
 
-    // Sign JWT and set cookie
-    const token = signToken({ accountId: account.id, email: account.email });
+    // Sign JWT and set cookie — nhúng token version hiện tại (migration
+    // 016) để requireAuth đối chiếu thu hồi phiên về sau.
+    const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
     setAuthCookie(res, token);
 
     console.log(`[Auth] New account registered: ${account.email} (${account.id})`);
@@ -139,6 +145,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       id: account.id,
       email: account.email,
       displayName: account.display_name,
+      avatar: account.avatar,
     });
   } catch (err) {
     console.error('[Auth] Register error:', (err as Error).message);
@@ -165,7 +172,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 
     // Lookup account by email (case-insensitive via CITEXT)
     const result = await pool.query(
-      'SELECT id, email, password_hash, display_name, avatar FROM accounts WHERE email = $1',
+      'SELECT id, email, password_hash, display_name, avatar, token_version FROM accounts WHERE email = $1',
       [email.trim()]
     );
 
@@ -189,8 +196,8 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
       return;
     }
 
-    // Sign JWT and set cookie
-    const token = signToken({ accountId: account.id, email: account.email });
+    // Sign JWT and set cookie — kèm token version hiện tại (migration 016)
+    const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
     setAuthCookie(res, token);
 
     console.log(`[Auth] Login successful: ${account.email}`);
@@ -199,6 +206,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
       id: account.id,
       email: account.email,
       displayName: account.display_name,
+      avatar: account.avatar,
     });
   } catch (err) {
     console.error('[Auth] Login error:', (err as Error).message);
@@ -232,6 +240,108 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[Auth] /me error:', (err as Error).message);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi lấy thông tin phiên' } });
+  }
+});
+
+// ─── PATCH /me — Sửa hồ sơ tài khoản ────────────────────────
+// Body JSON chứa displayName và/hoặc avatar (ít nhất một trường).
+// Cập nhật trong MỘT transaction lên cả accounts và profile liên kết
+// (account_id) để tên/avatar tài khoản và hồ sơ game không lệch nhau —
+// trước đây accounts.display_name/avatar không có đường ghi nào cả.
+
+router.patch('/me', requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { displayName, avatar } = req.body ?? {};
+
+    const hasDisplayName = displayName !== undefined;
+    const hasAvatar = avatar !== undefined;
+
+    if (!hasDisplayName && !hasAvatar) {
+      res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Cần cung cấp displayName hoặc avatar để cập nhật' },
+      });
+      return;
+    }
+
+    let trimmedName: string | undefined;
+    if (hasDisplayName) {
+      const nameCheck = validateDisplayName(displayName);
+      if (!nameCheck.valid) {
+        res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: nameCheck.error } });
+        return;
+      }
+      trimmedName = (displayName as string).trim();
+    }
+
+    if (hasAvatar && (typeof avatar !== 'string' || !EMOJI_WHITELIST.has(avatar))) {
+      res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Avatar không nằm trong danh sách cho phép' },
+      });
+      return;
+    }
+
+    // Chỉ build các cột được gửi lên — trường không gửi giữ nguyên giá trị cũ.
+    const accountSets: string[] = ['updated_at = now()'];
+    const profileSets: string[] = [];
+    const params: unknown[] = [];
+    if (hasDisplayName) {
+      params.push(trimmedName);
+      accountSets.push(`display_name = $${params.length}`);
+      profileSets.push(`display_name = $${params.length}`);
+    }
+    if (hasAvatar) {
+      params.push(avatar);
+      accountSets.push(`avatar = $${params.length}`);
+      profileSets.push(`avatar = $${params.length}`);
+    }
+    params.push(req.accountId);
+    const accountIdParam = params.length;
+
+    const client = await pool.connect();
+    let updated: { id: string; email: string; display_name: string; avatar: string | null };
+    try {
+      await client.query('BEGIN');
+
+      const updateResult = await client.query(
+        `UPDATE accounts SET ${accountSets.join(', ')}
+         WHERE id = $${accountIdParam}
+         RETURNING id, email, display_name, avatar`,
+        params
+      );
+
+      if (updateResult.rows.length === 0) {
+        await client.query('ROLLBACK');
+        res.status(401).json({
+          error: { code: 'UNAUTHENTICATED', message: 'Tài khoản không tồn tại' },
+        });
+        return;
+      }
+      updated = updateResult.rows[0];
+
+      // Đồng bộ hồ sơ game liên kết (nếu có) — không có profile thì bỏ qua.
+      await client.query(
+        `UPDATE profiles SET ${profileSets.join(', ')}
+         WHERE account_id = $${accountIdParam}`,
+        params
+      );
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    res.json({
+      id: updated.id,
+      email: updated.email,
+      displayName: updated.display_name,
+      avatar: updated.avatar,
+    });
+  } catch (err) {
+    console.error('[Auth] PATCH /me error:', (err as Error).message);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi cập nhật hồ sơ' } });
   }
 });
 
@@ -269,11 +379,36 @@ router.post('/forgot-password', forgotPasswordLimiter, async (req: Request, res:
       const { raw, hashed } = generateResetToken();
       const expiresAt = getTokenExpiry();
 
-      await pool.query(
-        `INSERT INTO password_reset_tokens (account_id, token_hash, expires_at)
-         VALUES ($1, $2, $3)`,
-        [account.id, hashed, expiresAt]
-      );
+      // Huỷ mọi token reset chưa dùng của account này trước khi cấp token
+      // mới — tại một thời điểm chỉ MỘT link reset còn sống (trước đây các
+      // token cũ vẫn dùng được song song tới hết 30 phút).
+      // Hai thao tác chạy trong MỘT transaction: nếu là hai query rời trên
+      // pool, hai request forgot-password đồng thời cho cùng account có thể
+      // xen kẽ (cả hai cùng huỷ rồi cùng insert) và để lại hai token sống.
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        await client.query(
+          `UPDATE password_reset_tokens
+           SET used_at = now()
+           WHERE account_id = $1 AND used_at IS NULL`,
+          [account.id]
+        );
+
+        await client.query(
+          `INSERT INTO password_reset_tokens (account_id, token_hash, expires_at)
+           VALUES ($1, $2, $3)`,
+          [account.id, hashed, expiresAt]
+        );
+
+        await client.query('COMMIT');
+      } catch (txErr) {
+        try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+        throw txErr;
+      } finally {
+        client.release();
+      }
 
       // Send email (async, errors logged server-side per SR-04)
       await sendResetPasswordEmail(account.email, raw);
@@ -351,6 +486,11 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
         [newHash, accountId]
       );
 
+      // Thu hồi phiên (migration 016): đặt lại mật khẩu phải cắt MỌI phiên
+      // đã cấp trước đó ở mọi thiết bị — tăng token_version nguyên tử
+      // trong cùng transaction với claim token + đổi mật khẩu.
+      await bumpTokenVersion(accountId, client);
+
       await client.query('COMMIT');
     } catch (txErr) {
       try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
@@ -370,7 +510,7 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
 
 // ─── POST /change-password (FR-05, AC-05) ───────────────────
 
-router.post('/change-password', requireAuth, async (req: Request, res: Response) => {
+router.post('/change-password', authLimiter, requireAuth, async (req: Request, res: Response) => {
   try {
     const { currentPassword, newPassword } = req.body;
 
@@ -415,6 +555,18 @@ router.post('/change-password', requireAuth, async (req: Request, res: Response)
       'UPDATE accounts SET password_hash = $1, updated_at = now() WHERE id = $2',
       [newHash, req.accountId]
     );
+
+    // Thu hồi phiên (migration 016): tăng token_version để cắt mọi phiên
+    // đã cấp trước đó ở các thiết bị khác, rồi cấp lại cookie tươi (mang
+    // tv mới) cho CHÍNH phiên đang đổi mật khẩu — người dùng hợp lệ không
+    // bị đăng xuất oan, trong khi token cũ ở nơi khác đều bị requireAuth
+    // và authenticateProfile từ chối.
+    const newTokenVersion = await bumpTokenVersion(req.accountId as string);
+    setAuthCookie(res, signToken({
+      accountId: req.accountId,
+      email: req.accountEmail,
+      tv: newTokenVersion,
+    }));
 
     console.log(`[Auth] Password changed for account ${req.accountId}`);
 

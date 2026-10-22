@@ -4,29 +4,76 @@
  */
 
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
+import PasswordInput from './PasswordInput';
+
+/**
+ * Đích điều hướng sau khi đăng ký thành công: trang người dùng đang
+ * dở do nơi gọi truyền qua location.state.from (chuỗi đường dẫn hoặc
+ * object location của React Router). Không có thì về trang chủ.
+ */
+function getRedirectTarget(state: unknown): string {
+  const from = (state as { from?: unknown } | null)?.from;
+  if (typeof from === 'string' && from) return from;
+  if (from && typeof from === 'object') {
+    const loc = from as { pathname?: string; search?: string; hash?: string };
+    if (loc.pathname) return `${loc.pathname}${loc.search ?? ''}${loc.hash ?? ''}`;
+  }
+  return '/';
+}
 
 export default function RegisterPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const register = useAuthStore((s) => s.register);
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const [passwordTouched, setPasswordTouched] = useState(false);
+  const [confirmTouched, setConfirmTouched] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  // Lỗi theo trường, kiểm tra ngay phía client trước khi gọi API.
+  const passwordError =
+    password.length > 0 && password.length < 8
+      ? 'Mật khẩu phải có ít nhất 8 ký tự'
+      : '';
+  const showPasswordError =
+    passwordError !== '' &&
+    (passwordTouched || confirmPassword.length > 0 || submitAttempted);
+  const confirmError =
+    confirmPassword.length > 0 && confirmPassword !== password
+      ? 'Mật khẩu nhập lại không khớp'
+      : '';
+  const showConfirmError =
+    confirmError !== '' && (confirmTouched || submitAttempted);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setSubmitAttempted(true);
+
+    if (password.length < 8) {
+      setPasswordTouched(true);
+      return;
+    }
+    if (password !== confirmPassword) {
+      setConfirmTouched(true);
+      return;
+    }
+
     setLoading(true);
 
     const result = await register(email, password, displayName);
     setLoading(false);
 
     if (result.ok) {
-      navigate('/');
+      navigate(getRedirectTarget(location.state), { replace: true });
     } else {
       setError(result.error || 'Đăng ký thất bại');
     }
@@ -86,16 +133,30 @@ export default function RegisterPage() {
 
           <div>
             <label htmlFor="register-password" className="block text-sm text-white/70 mb-1.5">Mật khẩu</label>
-            <input
+            <PasswordInput
               id="register-password"
-              type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
+              onBlur={() => setPasswordTouched(true)}
               required
               minLength={8}
               autoComplete="new-password"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               placeholder="Tối thiểu 8 ký tự"
+              error={showPasswordError ? passwordError : undefined}
+            />
+          </div>
+
+          <div>
+            <label htmlFor="register-confirm-password" className="block text-sm text-white/70 mb-1.5">Nhập lại mật khẩu</label>
+            <PasswordInput
+              id="register-confirm-password"
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              onBlur={() => setConfirmTouched(true)}
+              required
+              autoComplete="new-password"
+              placeholder="Nhập lại mật khẩu"
+              error={showConfirmError ? confirmError : undefined}
             />
           </div>
 

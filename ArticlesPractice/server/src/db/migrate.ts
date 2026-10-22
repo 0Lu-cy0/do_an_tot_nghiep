@@ -99,5 +99,15 @@ export async function runMigrations(): Promise<void> {
   const dictionaryDatasetSql = readMigration('014_dictionary_dataset.sql');
   await pool.query(dictionaryDatasetSql);
 
+  // Migration 015: Chuẩn hoá avatar mặc định của accounts về '👤'
+  // (SET DEFAULT cho tài khoản mới + backfill các dòng avatar đang NULL)
+  const accountsAvatarDefaultSql = readMigration('015_accounts_avatar_default.sql');
+  await pool.query(accountsAvatarDefaultSql);
+
+  // Migration 016: Token version — thêm accounts.token_version làm nền
+  // cho cơ chế thu hồi phiên khi đổi/đặt lại mật khẩu (auth/tokenVersion.ts)
+  const tokenVersionSql = readMigration('016_token_version.sql');
+  await pool.query(tokenVersionSql);
+
   console.log('[DB] Migrations applied');
 }

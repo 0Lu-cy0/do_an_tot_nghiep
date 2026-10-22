@@ -19,6 +19,15 @@ export interface JwtPayload {
   email?: string;
   profileId?: string;
   isGuest?: boolean;
+  /**
+   * Token version — CHỈ dành cho token TÀI KHOẢN: ảnh chụp của
+   * accounts.token_version tại thời điểm ký (migration 016,
+   * auth/tokenVersion.ts). requireAuth đối chiếu trường này với DB để
+   * thu hồi phiên khi đổi/đặt lại mật khẩu. Token KHÁCH không dùng
+   * trường này. Token cấp trước migration 016 không có `tv` — được hiểu
+   * là 0, khớp DEFAULT 0 của cột, nên không bị thu hồi oan.
+   */
+  tv?: number;
 }
 
 const JWT_EXPIRY = '7d';
@@ -75,5 +84,6 @@ export function verifyToken(token: string): JwtPayload {
     email: decoded.email,
     profileId: decoded.profileId,
     isGuest: decoded.isGuest,
+    tv: decoded.tv,
   };
 }

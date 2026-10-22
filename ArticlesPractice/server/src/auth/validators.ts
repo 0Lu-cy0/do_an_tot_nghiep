@@ -63,5 +63,10 @@ export function validateDisplayName(name: unknown): ValidationResult {
   if (trimmed.length > 20) {
     return { valid: false, error: 'Tên hiển thị tối đa 20 ký tự' };
   }
+  // Đồng bộ vá WC-21 phía wordchain: cấm ký tự HTML/ký tự điều khiển trong
+  // tên hiển thị (chống stored XSS khi client render tên bằng HTML thô)
+  if (/[<>&"'\u0000-\u001F\u007F]/.test(trimmed)) {
+    return { valid: false, error: 'Tên hiển thị chứa ký tự không được phép' };
+  }
   return { valid: true };
 }

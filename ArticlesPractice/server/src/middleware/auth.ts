@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { pool } from '../db';
 import { verifyToken } from '../auth/jwt';
+import { getTokenVersion } from '../auth/tokenVersion';
 import { COOKIE_NAME } from '../auth/cookieConfig';
 
 declare global {
@@ -42,12 +43,30 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
 
       // 1b. Account JWT — resolve profile via account_id
       if (payload.accountId) {
-        req.accountId = payload.accountId;
-        req.accountEmail = payload.email;
-        const result = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
-        if (result.rows.length > 0) {
-          req.profileId = result.rows[0].id;
-          return next();
+        // Thu hồi phiên (migration 016): đối chiếu claim `tv` với
+        // accounts.token_version — cùng phép kiểm tra như requireAuth,
+        // nếu thiếu bước này token tài khoản đã bị thu hồi vẫn resolve
+        // được profile qua middleware này. Fail-closed theo ngữ nghĩa
+        // của authenticateProfile: version lệch hoặc không đọc được
+        // version → coi token như không hợp lệ và rơi xuống nhánh
+        // X-Guest-Id bên dưới (KHÔNG resolve profile tài khoản).
+        let versionOk = false;
+        try {
+          const currentVersion = await getTokenVersion(payload.accountId);
+          const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+          versionOk = tokenVersion === currentVersion;
+        } catch {
+          versionOk = false;
+        }
+
+        if (versionOk) {
+          req.accountId = payload.accountId;
+          req.accountEmail = payload.email;
+          const result = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
+          if (result.rows.length > 0) {
+            req.profileId = result.rows[0].id;
+            return next();
+          }
         }
       }
     } catch (err) {

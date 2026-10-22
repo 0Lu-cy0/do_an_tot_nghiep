@@ -13,7 +13,7 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import Sidebar from './components/Sidebar';
 import { SidebarContext } from './hooks/useSidebarContext';
-import { useAuthStore } from './stores/useAuthStore';
+import { useAuthStore, ACCOUNT_SESSION_HINT_KEY } from './stores/useAuthStore';
 
 function AppLayout() {
   const location = useLocation();
@@ -88,6 +88,30 @@ function AppLayout() {
     }
 
     async function initGuestId() {
+      // Tích hợp auth: KHÔNG đăng ký khách khi trình duyệt đang có phiên
+      // TÀI KHOẢN. Trước đây initGuestId chạy vô điều kiện — POST /users
+      // mang theo cookie tài khoản khiến server resolve hồ sơ tài khoản
+      // rồi GHI ĐÈ display_name/avatar của nó bằng tên 'Khách_xxxx' +
+      // avatar '👤' của khách (đây là gốc rễ lỗi "đăng nhập rồi bị hồ sơ
+      // đổi tên"). Cơ chế: chỉ khi localStorage có ACCOUNT_SESSION_HINT_KEY
+      // (store auth ghi lúc login/register thành công) mới kiểm tra —
+      // đọc trạng thái từ useAuthStore, gọi checkSession() nếu store chưa
+      // có account (chấp nhận thêm một lần gọi /me lúc khởi động, đổi lại
+      // quyết định dựa trên phiên đã verify ở server chứ không đoán).
+      // account != null → bỏ qua toàn bộ đăng ký khách. Không có hint →
+      // hành vi khách nguyên trạng bên dưới.
+      try {
+        if (localStorage.getItem(ACCOUNT_SESSION_HINT_KEY)) {
+          if (!useAuthStore.getState().account) {
+            await useAuthStore.getState().checkSession();
+          }
+          if (useAuthStore.getState().account) return;
+        }
+      } catch {
+        // Lỗi đọc/kiểm tra trạng thái phiên không được chặn luồng khách —
+        // rơi xuống hành vi mặc định bên dưới.
+      }
+
       let guestId = localStorage.getItem('app:guestId');
       let displayName = localStorage.getItem('app:guestName') || '';
       if (!guestId) {
@@ -122,7 +146,8 @@ function AppLayout() {
 
       const result = await registerGuestProfile(guestId, displayName);
       if (result === 'ok') {
-        console.log(`[Guest ID] Registered new guest profile: ${guestId} (${displayName})`);
+        // Không log guestId/tên khách — định danh phiên không thuộc về console.
+        console.log('[Guest ID] Registered new guest profile');
         return;
       }
 
@@ -140,7 +165,7 @@ function AppLayout() {
         localStorage.removeItem('app:guestToken');
         const retry = await registerGuestProfile(newGuestId, newDisplayName);
         if (retry === 'ok') {
-          console.log(`[Guest ID] Legacy guest profile replaced with a new one: ${newGuestId} (${newDisplayName})`);
+          console.log('[Guest ID] Legacy guest profile replaced with a new one');
         }
       }
       // 'conflict' đã được đánh dấu registered trong helper; 'error' giữ

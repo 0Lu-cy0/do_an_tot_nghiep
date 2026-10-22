@@ -7,6 +7,8 @@
 import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
 import { createId } from '@paralleldrive/cuid2';
+import { useAuthStore, type Account } from './useAuthStore';
+import { DEFAULT_AVATAR } from '../lib/avatarOptions';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -110,6 +112,7 @@ interface WordChainState {
   setUser: (user: UserProfile) => void;
   loadUser: () => Promise<boolean>;
   createUser: (displayName: string, avatar: string) => Promise<boolean>;
+  updateUser: (displayName: string, avatar: string) => Promise<{ ok: boolean; error?: string }>;
 
   // Game state
   matchId: string | null;
@@ -159,6 +162,8 @@ interface WordChainState {
 
   // Internal
   _setupSocketListeners: () => void;
+  _fetchProfile: (profileId: string) => Promise<boolean>;
+  _loadAccountUser: (account: Account) => Promise<boolean>;
 }
 
 // ─── API Helpers ────────────────────────────────────────────
@@ -173,6 +178,15 @@ const API_BASE = '/api/wordchain';
 // Token được lưu ở localStorage để App.tsx / store dùng chung, TUYỆT ĐỐI
 // không log ra console.
 export const GUEST_TOKEN_KEY = 'app:guestToken';
+
+// ─── Hồ sơ game gắn tài khoản ───────────────────────────────
+// Khi đã đăng nhập, Word Chain dùng hồ sơ game LIÊN KẾT với tài khoản
+// (server tự resolve qua cookie auth_token khi POST /users), KHÔNG dùng
+// hồ sơ khách 'app:guestId'. Id hồ sơ tài khoản lưu ở khóa riêng kèm id
+// tài khoản sở hữu — tránh nạp nhầm hồ sơ khi đăng nhập tài khoản khác
+// trên cùng một trình duyệt.
+export const ACCOUNT_PROFILE_ID_KEY = 'app:accountProfileId';
+export const ACCOUNT_PROFILE_FOR_KEY = 'app:accountProfileFor';
 
 function saveGuestToken(token: unknown) {
   if (typeof token === 'string' && token.length > 0) {
@@ -197,6 +211,10 @@ async function apiPost(path: string, body: object) {
   const res = await fetch(`${API_BASE}${path}`, {
     method: 'POST',
     headers,
+    // Gửi kèm cookie (guest JWT / phiên tài khoản) để server xác thực
+    // bằng cookie như kênh chính; header X-Guest-Id ở trên giữ nguyên
+    // làm đường tương thích chuyển đổi.
+    credentials: 'include',
     body: JSON.stringify(body),
   });
   return res;
@@ -208,7 +226,7 @@ async function apiGet(path: string) {
   if (guestId) {
     headers['X-Guest-Id'] = guestId;
   }
-  return fetch(`${API_BASE}${path}`, { headers });
+  return fetch(`${API_BASE}${path}`, { headers, credentials: 'include' });
 }
 
 // ─── Store ──────────────────────────────────────────────────
@@ -243,6 +261,16 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       //   localStorage (kể cả khi token được cấp lại sau lúc socket đã tạo).
       withCredentials: true,
       auth: (cb: (data: object) => void) => {
+        // Đã đăng nhập tài khoản: KHÔNG gửi guest token. Game-server ưu
+        // tiên handshake.auth.token HƠN cookie auth_token
+        // (server/src/game/auth.ts), nên gửi guest token cũ trong
+        // localStorage sẽ làm socket đăng ký nhầm danh tính khách dù
+        // REST đã dùng hồ sơ tài khoản. Để trống để server xác thực
+        // bằng cookie của tài khoản (withCredentials ở trên).
+        if (useAuthStore.getState().account) {
+          cb({});
+          return;
+        }
         const token = readGuestToken();
         cb(token ? { token } : {});
       },
@@ -286,11 +314,21 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   setUser: (user) => set({ user }),
 
   loadUser: async () => {
+    // Danh tính ưu tiên theo trạng thái đăng nhập hiện tại:
+    // - Đã đăng nhập → hồ sơ game LIÊN KẾT với tài khoản (_loadAccountUser).
+    // - Chưa đăng nhập → hồ sơ khách 'app:guestId' như hành vi cũ.
+    const account = useAuthStore.getState().account;
+    if (account) {
+      return get()._loadAccountUser(account);
+    }
     const storedId = localStorage.getItem('app:guestId');
     if (!storedId) return false;
+    return get()._fetchProfile(storedId);
+  },
 
+  _fetchProfile: async (profileId) => {
     try {
-      const res = await apiGet(`/users/${storedId}`);
+      const res = await apiGet(`/users/${profileId}`);
       if (!res.ok) return false;
 
       const data = await res.json();
@@ -308,15 +346,67 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         totalWords: data.totalWords,
       };
 
+      const previousId = get().user?.id;
       set({
         user,
         matchHistory: data.matchHistory || [],
         screen: 'lobby',
       });
 
+      // Vừa đổi danh tính (khách ↔ tài khoản, hoặc đổi tài khoản): socket
+      // hiện tại đang đăng ký theo hồ sơ cũ — ngắt để connectSocket tạo
+      // phiên mới và user:register chạy lại với hồ sơ vừa nạp.
+      if (previousId && previousId !== user.id && get().socket) {
+        get().disconnectSocket();
+      }
+
       // Connect socket after user loaded
       get().connectSocket();
       return true;
+    } catch {
+      return false;
+    }
+  },
+
+  _loadAccountUser: async (account) => {
+    // Các lần nạp sau khi đã biết id hồ sơ của ĐÚNG tài khoản này: nạp
+    // thẳng bằng GET, KHÔNG POST lại giá trị tài khoản — nếu không, tên/
+    // avatar người dùng vừa sửa ngay trong game (ProfileScreen) sẽ bị
+    // ghi đè ngược về giá trị phía tài khoản ở lần vào Word Chain sau.
+    const storedProfileId = localStorage.getItem(ACCOUNT_PROFILE_ID_KEY);
+    const storedFor = localStorage.getItem(ACCOUNT_PROFILE_FOR_KEY);
+    if (storedProfileId && storedFor === account.id) {
+      if (await get()._fetchProfile(storedProfileId)) return true;
+      // Hồ sơ không còn nạp được — rơi xuống resolve lại qua POST.
+    }
+
+    // Resolve lần đầu sau đăng nhập: POST /users KHÔNG kèm id khách.
+    // Server tự nhận diện tài khoản từ cookie auth_token
+    // (credentials: 'include') và trả hồ sơ game liên kết (WC-17).
+    // displayName/avatar gửi lên là giá trị HIỆN TẠI của tài khoản lấy
+    // từ state auth (đồng bộ từ GET /api/auth/me / login / register) —
+    // tuyệt đối không gửi tên "Khách_xxxx" hay dữ liệu khách lên, vì
+    // handler sẽ UPDATE hồ sơ tài khoản theo đúng các giá trị này.
+    try {
+      const res = await fetch(`${API_BASE}/users`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          displayName: account.displayName,
+          avatar: account.avatar || DEFAULT_AVATAR,
+        }),
+      });
+      if (!res.ok) return false;
+      const data = await res.json();
+      // Hồ sơ resolve từ tài khoản luôn trả token = null (WC-17). Nếu
+      // server trả guest token thì cookie không được nhận diện là phiên
+      // tài khoản (hết hạn / tài khoản chưa có hồ sơ liên kết) — không
+      // nhận id đó làm hồ sơ tài khoản.
+      if (!data?.id || data.token) return false;
+      localStorage.setItem(ACCOUNT_PROFILE_ID_KEY, data.id);
+      localStorage.setItem(ACCOUNT_PROFILE_FOR_KEY, account.id);
+      return get()._fetchProfile(data.id);
     } catch {
       return false;
     }
@@ -361,6 +451,83 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       return true;
     } catch {
       return false;
+    }
+  },
+
+  updateUser: async (displayName, avatar) => {
+    // Cập nhật hồ sơ game đang hiển thị qua POST /users — server tự
+    // resolve hồ sơ theo phiên (cookie auth_token / guest JWT) và UPDATE
+    // display_name + avatar của chính hồ sơ đó. KHÔNG gửi kèm id khách.
+    try {
+      const account = useAuthStore.getState().account;
+      const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+      if (!account) {
+        // Khách: đính kèm guest JWT qua Bearer làm đường dự phòng khi
+        // cookie khách đã hết hạn (server ưu tiên cookie trước, Bearer
+        // chỉ được dùng khi cookie vắng/không hợp lệ). Đang đăng nhập
+        // tài khoản thì KHÔNG gửi — tránh resolve nhầm danh tính khách.
+        const token = readGuestToken();
+        if (token) headers['Authorization'] = `Bearer ${token}`;
+      }
+      const res = await fetch(`${API_BASE}/users`, {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        body: JSON.stringify({ displayName, avatar }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        const message = (data as { error?: { message?: unknown } } | null)?.error?.message;
+        return {
+          ok: false,
+          error: typeof message === 'string' && message
+            ? message
+            : 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.',
+        };
+      }
+
+      // Phản hồi POST chỉ có core fields (không có wins/bestStreak/
+      // totalWords) — hợp nhất lên user hiện tại để không mất thống kê
+      // đang hiển thị trên ProfileScreen.
+      set((state) => ({
+        user: state.user
+          ? {
+              ...state.user,
+              id: data.id,
+              displayName: data.displayName,
+              avatar: data.avatar,
+              rp: data.rp,
+              tier: data.tier,
+              level: data.level,
+              rankName: data.rankName,
+              progress: data.progress,
+            }
+          : state.user,
+      }));
+
+      // Đồng bộ khóa localStorage theo đúng danh tính vừa sửa để các lần
+      // nạp sau không quay về tên cũ / hồ sơ cũ.
+      if (account) {
+        localStorage.setItem(ACCOUNT_PROFILE_ID_KEY, data.id);
+        localStorage.setItem(ACCOUNT_PROFILE_FOR_KEY, account.id);
+      } else if (data.id === localStorage.getItem('app:guestId')) {
+        localStorage.setItem('app:guestName', data.displayName);
+        saveGuestToken(data.token);
+      }
+
+      // Đang kết nối game: đăng ký lại danh tính để người chơi khác thấy
+      // tên/avatar mới ngay trong phiên, không phải chờ reconnect.
+      const socket = get().socket;
+      if (socket?.connected) {
+        socket.emit('user:register', {
+          userId: data.id,
+          displayName: data.displayName,
+          avatar: data.avatar,
+        });
+      }
+      return { ok: true };
+    } catch {
+      return { ok: false, error: 'Lỗi kết nối máy chủ. Vui lòng thử lại.' };
     }
   },
 
