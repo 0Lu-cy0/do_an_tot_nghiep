@@ -174,12 +174,17 @@ router.get('/:id', async (req: Request, res: Response) => {
     const rankInfo = getRankInfo(user.rp);
 
     // Get match history (last 20)
+    // NOTE: placement nằm ở game_session_players (migration 007), KHÔNG có
+    // trong word_chain_session_players — truy vấn wcsp.placement làm
+    // PostgreSQL ném lỗi 42703 → endpoint trả 500 cho mọi hồ sơ.
     const historyResult = await pool.query(
       `SELECT wcs.session_id AS id, wcs.mode, gs.started_at, gs.ended_at,
-              wcsp.placement, wcsp.rp_before, wcsp.rp_delta, wcsp.rp_after, wcsp.words_count
+              gsp.placement, wcsp.rp_before, wcsp.rp_delta, wcsp.rp_after, wcsp.words_count
        FROM word_chain_session_players wcsp
        JOIN word_chain_sessions wcs ON wcs.session_id = wcsp.session_id
        JOIN game_sessions gs ON gs.id = wcs.session_id
+       JOIN game_session_players gsp
+         ON gsp.session_id = wcsp.session_id AND gsp.profile_id = wcsp.profile_id
        WHERE wcsp.profile_id = $1
        ORDER BY gs.ended_at DESC
        LIMIT 20`,
