@@ -26,32 +26,34 @@ Mở thư mục `demo-tunnel/` và chạy **`start-demo.bat`** (nháy đúp, ho�
 3. Sinh file `.env` với **bí mật ngẫu nhiên tự tạo** (mật khẩu PostgreSQL, JWT secret, khoá MinIO) — chỉ ở lần đầu.
 4. Build + khởi động 4 service: PostgreSQL, MinIO, backend, frontend.
 5. Nạp **bộ từ điển 7.606 từ** vào database (tự bỏ qua phần đã nạp — chạy lại vô hại).
-6. Nếu chưa có bài nào: chèn sẵn **bài demo mẫu "Học tiếng Anh mỗi ngày"** (5 câu).
+6. Nếu chưa có bài nào: chèn sẵn **tài khoản demo** và **bài demo mẫu "Học tiếng Anh mỗi ngày"** (5 câu) thuộc tài khoản đó.
 7. Mở Cloudflare Tunnel và **in LINK DEMO CÔNG KHAI** ra màn hình (đồng thời ghi vào `demo-url.txt`).
 
 Lần đầu chạy sẽ lâu (tải image + build, tuỳ mạng có thể 5–15 phút). Các lần sau nhanh hơn nhiều. Khi thấy khung `LINK DEMO CÔNG KHAI` là xong — gửi link đó cho người cần xem.
 
 ## Mở link thì kiểm tra gì
 
-- **Trang chủ app** mở được, đăng nhập khách bình thường.
-- **Tra từ điển có dữ liệu Việt + CEFR:** vào một ván **Word Chain** (hoặc trang luyện tập), tra thử từ **`decide`** — kết quả phải hiện huy hiệu **CEFR A2**, nghĩa tiếng Việt và khối gia đình từ (`decision`, `decisive`). Thấy đủ là bộ từ điển đã nạp đúng.
-- **Bài demo mẫu:** xem mục ngay dưới đây (bài gắn với một hồ sơ khách demo riêng nên cần thêm 1 thao tác nhỏ).
+- **Trang giới thiệu** mở được. App hiện **không còn chế độ khách**: chưa đăng nhập chỉ xem được trang giới thiệu này, mọi tính năng đều yêu cầu tài khoản.
+- **Đăng nhập được bằng tài khoản demo** (thông tin ở mục ngay dưới đây).
+- **Tra từ điển có dữ liệu Việt + CEFR:** sau khi đăng nhập, vào một ván **Word Chain** (hoặc trang luyện tập), tra thử từ **`decide`** — kết quả phải hiện huy hiệu **CEFR A2**, nghĩa tiếng Việt và khối gia đình từ (`decision`, `decisive`). Thấy đủ là bộ từ điển đã nạp đúng.
+- **Bài demo mẫu:** thuộc tài khoản demo — đăng nhập bằng tài khoản demo là bài hiện ngay trong danh sách (xem mục ngay dưới đây).
 
-### Xem bài demo mẫu "Học tiếng Anh mỗi ngày"
+### Đăng nhập và xem bài demo mẫu "Học tiếng Anh mỗi ngày"
 
-Vì lý do bảo mật, mỗi người mở app có một *hồ sơ khách* riêng và chỉ thấy bài của chính mình; bài mẫu thuộc hồ sơ **"Khách Demo"**. Để xem bài mẫu (kèm phát audio) trên trình duyệt của bạn:
+App không còn chế độ khách (chính sách tài khoản hiện hành): mỗi người chỉ thấy bài của tài khoản mình đăng nhập, và bài mẫu thuộc về **tài khoản demo** do `seed-demo.mjs` tạo sẵn. Để xem bài mẫu (kèm phát audio):
 
-1. Mở link demo, nhấn **F12** → thẻ **Console**.
-2. Dán đoạn sau rồi Enter, trang sẽ tải lại với hồ sơ Khách Demo — bài mẫu hiện ngay trong danh sách:
+1. Mở link demo → bấm **Đăng nhập**.
+2. Nhập tài khoản demo:
 
-```js
-localStorage.setItem('app:guestId', 'demoguest00000000demo01');
-localStorage.removeItem('app:guestRegisteredFor');
-localStorage.removeItem('app:guestToken');
-location.reload();
-```
+   | Trường | Giá trị |
+   |---|---|
+   | Email | `demo@example.com` |
+   | Mật khẩu | `demo1234` |
+   | Tên hiển thị | Tài Khoản Demo |
 
-Muốn quay lại hồ sơ khách mới tinh: chạy `localStorage.removeItem('app:guestId'); location.reload();` trong Console.
+3. Đăng nhập xong, bài **"Học tiếng Anh mỗi ngày"** hiện ngay trong danh sách bài — mở ra là luyện gõ + nghe audio được luôn. Link sâu tới bài (dòng hai của `demo-url.txt`) cũng dùng được: app sẽ đưa bạn qua trang đăng nhập rồi tự quay lại đúng bài.
+
+Tài khoản demo là tài khoản thật như mọi tài khoản đăng ký khác (cùng cơ chế hồ sơ liên kết, điểm RP, Word Chain), chỉ khác là thông tin đăng nhập được in công khai ở đây để ai trình diễn cũng dùng được. Người xem cũng có thể tự **Đăng ký** tài khoản riêng ngay trên app nếu muốn — bài mẫu khi đó không hiện (bài gắn với chủ sở hữu), nhưng mọi tính năng khác dùng bình thường.
 
 *Lưu ý: audio của bài mẫu là âm thanh demo 30 giây (để kiểm tra đường phát tiếng), không phải giọng đọc thật.*
 
@@ -79,10 +81,11 @@ Muốn xoá sạch dữ liệu làm lại từ đầu: `docker compose down -v` 
 | Backend lỗi kết nối PostgreSQL sau khi bạn sửa `.env` | Mật khẩu DB chỉ đặt ở lần tạo volume đầu tiên. Hoặc sửa lại `PG_PASSWORD` về như cũ, hoặc làm lại sạch: `docker compose down -v` rồi chạy lại (mất dữ liệu demo). |
 | Tra từ không ra nghĩa Việt / huy hiệu CEFR | Bước nạp từ điển (bước 6 của script) chưa chạy xong hoặc báo lỗi — chạy lại `start-demo.bat`, loader sẽ nạp tiếp phần còn thiếu. |
 | Word Chain quay mãi không vào phòng | Kiểm tra cửa sổ Tunnel còn mở không; mở lại bằng `start-demo.bat` nếu cần (URL sẽ đổi). |
+| Vào Luyện tập / Tạo bài / Word Chain bị đưa sang trang đăng nhập | Đúng thiết kế hiện tại — app không còn chế độ khách. Đăng nhập bằng tài khoản demo ở mục "Đăng nhập và xem bài demo mẫu" phía trên. |
 
 ## Bảo mật — đọc trước khi gửi link
 
-- **Link tunnel là công khai:** bất kỳ ai có link đều vào được app (như một khách) trong lúc demo đang chạy. Chỉ gửi cho người cần xem, và **tắt demo khi dùng xong**.
+- **Link tunnel là công khai:** bất kỳ ai có link đều mở được app (trang giới thiệu) trong lúc demo đang chạy; và vì thông tin **tài khoản demo in công khai ngay trong README này**, ai có cả link lẫn README đều đăng nhập được bằng tài khoản demo. Hãy coi tài khoản demo là tài khoản trình diễn dùng chung — đừng lưu dữ liệu thật vào đó, chỉ gửi link cho người cần xem, và **tắt demo khi dùng xong**.
 - File **`.env`** chứa bí mật do script tự sinh — **không gửi cho ai, không commit lên Git** (đã có `.gitignore` chặn sẵn). PostgreSQL/MinIO/backend chỉ mở ở `localhost` trên máy bạn, không phơi ra mạng; điểm vào Internet duy nhất là tunnel → cổng 8080.
 - Máy bạn phải **bật và có mạng** suốt buổi demo — tắt máy/ngủ máy là link chết.
 
@@ -97,4 +100,4 @@ Muốn xoá sạch dữ liệu làm lại từ đầu: `docker compose down -v` 
 | `.env.example` | Khuôn mẫu của `.env` (bản thật `.env` không theo Git) |
 | `docker-compose.yml` | Stack 4 service — dùng chính `server/Dockerfile` + `Dockerfile.frontend` sẵn có của repo |
 | `nginx.demo.conf.template` | Cấu hình nginx cho frontend trong Docker (chỉ khác bản gốc ở dòng `resolver` — xem ghi chú đầu file) |
-| `seed-demo.mjs` | Chèn bài demo mẫu (chạy trong container backend) |
+| `seed-demo.mjs` | Chèn tài khoản demo + bài demo mẫu (chạy trong container backend) |

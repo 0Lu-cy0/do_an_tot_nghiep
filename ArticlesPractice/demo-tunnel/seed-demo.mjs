@@ -1,4 +1,4 @@
-// seed-demo.mjs — Chèn bài luyện tập mẫu cho bộ DEMO-TUNNEL.
+// seed-demo.mjs — Chèn TÀI KHOẢN DEMO + bài luyện tập mẫu cho bộ DEMO-TUNNEL.
 //
 // Cách chạy (do start-demo.bat tự thực hiện, chỉ khi DB chưa có bài nào):
 //   docker compose cp .\seed-demo.mjs backend:/tmp/seed-demo.mjs
@@ -12,16 +12,22 @@
 //   1. Sinh audio demo 30 giây (sóng sine 440Hz, như bản đã quay
 //      video demo trong VM) và upload lên MinIO tại object key mà
 //      bài viết tham chiếu.
-//   2. Tạo hồ sơ khách demo trong `profiles` + 1 bài trong
+//   2. Tạo TÀI KHOẢN DEMO trong `accounts` + hồ sơ liên kết trong
+//      `profiles` (account_id trỏ về tài khoản) + 1 bài trong
 //      `practice_articles` + 5 dòng `segments` + chỉ mục `segment_words`
-//      — đúng cách saveArticle() thật của server ghi dữ liệu.
+//      — đúng cách một lần ĐĂNG KÝ THẬT và saveArticle() của server
+//      ghi dữ liệu.
 // Nội dung bài: 5 câu đầu của bài mẫu đã kiểm chứng trong VM
 // (~/workspace/demo/seed.mjs — bản gốc có 8 câu; bộ này theo brief 5 câu).
 //
-// Vì sao bài phải gắn hồ sơ khách demo: API danh sách bài chỉ trả bài
-// của hồ sơ hiện tại và proxy audio chỉ cho chủ bài nghe (chốt bảo
-// mật B-04/B-02). Cách mở bài mẫu trên trình duyệt: xem README.md
-// mục "Xem bài demo mẫu".
+// Vì sao phải là tài khoản thật thay vì hồ sơ khách như trước: từ đợt
+// siết quyền mức chặt (commit f6694111), app KHÔNG còn chế độ khách —
+// khách chỉ xem được trang giới thiệu, mọi tính năng (danh sách bài,
+// phát audio, Word Chain...) đều yêu cầu đăng nhập bằng tài khoản và
+// server tự resolve hồ sơ qua account_id của JWT tài khoản. Bài mẫu
+// do đó phải thuộc hồ sơ LIÊN KẾT của một tài khoản đăng nhập được.
+// Cách xem bài mẫu: đăng nhập bằng tài khoản demo — xem README.md
+// mục "Đăng nhập và xem bài demo mẫu".
 
 import fs from 'node:fs';
 import os from 'node:os';
@@ -34,9 +40,25 @@ const requireFromServer = createRequire('/app/package.json');
 const { Pool } = requireFromServer('pg');
 const { Client: MinioClient } = requireFromServer('minio');
 
+// ─── Tài khoản demo CỐ ĐỊNH (in công khai trong README của gói) ───
+// Email/mật khẩu/tên đều HỢP LỆ theo đúng validators của server
+// (server/src/auth/validators.ts: email đúng định dạng, mật khẩu
+// 8–128 ký tự, tên hiển thị 2–20 ký tự) nên gõ tay ở form đăng nhập
+// là vào được ngay — và cũng đăng ký tay được nếu seed chưa chạy.
+const ACCOUNT_EMAIL = 'demo@example.com';
+const ACCOUNT_NAME = 'Tài Khoản Demo';
+const ACCOUNT_PASSWORD_PLAIN = 'demo1234'; // chỉ để đối chiếu với README; DB chỉ lưu bản băm dưới đây
+// Băm argon2id của ACCOUNT_PASSWORD_PLAIN, sinh bằng ĐÚNG tham số của
+// server/src/auth/passwordHasher.ts (argon2id, memoryCost 65536,
+// timeCost 3, parallelism 1) và đã verify khớp. Nhúng sẵn chuỗi băm
+// để seed không cần thêm phụ thuộc nào trên máy chạy demo.
+const ACCOUNT_PASSWORD_HASH = '$argon2id$v=19$m=65536,t=3,p=1$f0OzmyxUB/OFWJ6cT50swA$et86w4qSE+dADfdKhdT0U6tJv5e0BLpFh/zrE7I+Jhc';
+
 // ─── Định danh demo CỐ ĐỊNH (để seed lại không tạo rác) ───
-const GUEST_ID = 'demoguest00000000demo01'; // profiles.id là TEXT PK
-const GUEST_NAME = 'Khách Demo';
+// Id hồ sơ giữ nguyên giá trị cũ (trước đây là hồ sơ khách demo) để
+// các hàng bài mẫu/segments không đổi; nay hồ sơ này là hồ sơ LIÊN KẾT
+// của tài khoản demo (cột account_id), không còn ý nghĩa "khách".
+const PROFILE_ID = 'demoguest00000000demo01'; // profiles.id là TEXT PK
 const ARTICLE_ID = '123e4567-e89b-42d3-a456-426614174000'; // UUID cố định
 const ARTICLE_TITLE = 'Học tiếng Anh mỗi ngày';
 const AUDIO_FILE_NAME = 'full_audio.mp3';
@@ -118,23 +140,52 @@ async function main() {
     await minio.fPutObject(cfg.bucket, AUDIO_OBJECT_KEY, tmpMp3, { 'Content-Type': 'audio/mpeg' });
     console.log(`[seed-demo] Đã upload audio: ${AUDIO_URL}`);
 
-    // ── 3) DB: xoá dữ liệu demo cũ rồi chèn mới trong 1 transaction ──
+    // ── 3) DB: tạo tài khoản demo + hồ sơ liên kết + bài mẫu trong 1 transaction ──
     const client = await pool.connect();
     try {
       await client.query('BEGIN');
       // segments / segment_words / article_attempts đều ON DELETE CASCADE theo bài/hồ sơ.
       await client.query('DELETE FROM practice_articles WHERE id = $1', [ARTICLE_ID]);
-      await client.query('DELETE FROM profiles WHERE id = $1', [GUEST_ID]);
 
+      // Tài khoản demo — mirror ĐÚNG câu INSERT của luồng đăng ký thật
+      // (server/src/routes/auth.route.ts): email đã trim, avatar '👤',
+      // id do DEFAULT gen_random_uuid() sinh, token_version DEFAULT 0.
+      // Upsert theo email (cột CITEXT có UNIQUE): chạy lại seed chỉ đưa
+      // tài khoản về đúng trạng thái demo (băm mật khẩu + tên + avatar +
+      // token_version = 0), không tạo tài khoản trùng.
+      const accountRes = await client.query(
+        `INSERT INTO accounts (email, password_hash, display_name, avatar)
+         VALUES ($1, $2, $3, '👤')
+         ON CONFLICT (email) DO UPDATE
+           SET password_hash = EXCLUDED.password_hash,
+               display_name = EXCLUDED.display_name,
+               avatar = '👤',
+               token_version = 0,
+               updated_at = now()
+         RETURNING id`,
+        [ACCOUNT_EMAIL, ACCOUNT_PASSWORD_HASH, ACCOUNT_NAME],
+      );
+      const accountId = accountRes.rows[0].id;
+
+      // Hồ sơ liên kết: dọn mọi hồ sơ đang gắn với tài khoản demo (ví dụ
+      // hồ sơ do một lần đăng ký tay bằng chính email demo sinh ra với id
+      // ngẫu nhiên) và hồ sơ mang id cố định cũ — để câu INSERT dưới đây
+      // không đụng unique index idx_profiles_account_id (mỗi tài khoản
+      // tối đa 1 hồ sơ) và seed luôn kết thúc ở đúng 1 hồ sơ cố định.
+      await client.query('DELETE FROM profiles WHERE account_id = $1 OR id = $2', [accountId, PROFILE_ID]);
+
+      // Mirror câu INSERT hồ sơ của server (auth.route.ts dùng
+      // gen_random_uuid()::text cho id; ở đây id cố định để idempotent,
+      // các cột còn lại và giá trị khởi tạo giữ nguyên).
       await client.query(
-        `INSERT INTO profiles (id, display_name, avatar, rp, wins, best_streak, total_words)
-         VALUES ($1, $2, '👤', 0, 0, 0, 0)`,
-        [GUEST_ID, GUEST_NAME],
+        `INSERT INTO profiles (id, display_name, avatar, rp, wins, best_streak, total_words, account_id)
+         VALUES ($1, $2, '👤', 0, 0, 0, 0, $3)`,
+        [PROFILE_ID, ACCOUNT_NAME, accountId],
       );
 
       await client.query(
         `INSERT INTO practice_articles (id, title, audio_url, profile_id) VALUES ($1, $2, $3, $4)`,
-        [ARTICLE_ID, ARTICLE_TITLE, AUDIO_URL, GUEST_ID],
+        [ARTICLE_ID, ARTICLE_TITLE, AUDIO_URL, PROFILE_ID],
       );
 
       for (let i = 0; i < SEGMENTS.length; i++) {
@@ -154,7 +205,7 @@ async function main() {
         }
       }
       await client.query('COMMIT');
-      console.log(`[seed-demo] Đã tạo hồ sơ "${GUEST_NAME}" + bài "${ARTICLE_TITLE}" với ${SEGMENTS.length} câu.`);
+      console.log(`[seed-demo] Đã tạo tài khoản demo "${ACCOUNT_EMAIL}" + hồ sơ liên kết + bài "${ARTICLE_TITLE}" với ${SEGMENTS.length} câu.`);
     } catch (err) {
       await client.query('ROLLBACK');
       throw err;
