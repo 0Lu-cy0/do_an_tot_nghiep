@@ -16,14 +16,27 @@ export interface SentenceSegment {
 //   1. Chia bản chép thành các đoạn ~700 từ theo ranh giới từ của Whisper.
 //   2. Prompt cấm rõ việc khử trùng lặp/gộp câu lặp.
 //   3. Sau mỗi đoạn, ĐO độ phủ = số từ đầu ra / số từ đầu vào; đoạn nào
-//      phủ < 95% thì gọi lại một lần với yêu cầu nghiêm hơn và giữ bản
-//      phủ cao hơn. Lỗi mất nội dung từ nay bị phát hiện thay vì im lặng.
+//      phủ < 95% thì gọi lại với yêu cầu nghiêm hơn (tối đa 3 lần thử,
+//      giữ bản phủ cao nhất). Vẫn không đạt thì CHIA ĐÔI đoạn và xử lý
+//      từng nửa — vì model còn thỉnh thoảng trả về RỖNG cả khi đã gọi
+//      lại (live 2026-10-23: một đoạn 700 từ mất trắng sau 2 lần gọi,
+//      bài thiếu ~20% nội dung). Lỗi mất nội dung từ nay bị phát hiện
+//      và tự cứu thay vì im lặng.
 
 /** Số từ tối đa trong một đoạn gửi cho model. */
 export const SPLIT_CHUNK_WORDS = 700;
 
 /** Ngưỡng độ phủ tối thiểu của một đoạn; dưới ngưỡng này sẽ gọi lại. */
 export const SPLIT_MIN_COVERAGE = 0.95;
+
+/** Số lần gọi model tối đa cho một đoạn trước khi chuyển sang chia đôi. */
+export const SPLIT_MAX_ATTEMPTS = 3;
+
+/** Nghỉ cơ số giữa các lần gọi lại (nhân với số thứ tự lần thử). */
+const RETRY_BACKOFF_MS = 1000;
+
+/** Đoạn nhỏ hơn mức này thì không chia đôi nữa (tránh đệ quy vô ích). */
+const SPLIT_MIN_BISECT_WORDS = 200;
 
 const SPLIT_SYSTEM_PROMPT = `You are a sentence boundary detector for audio transcripts.
 Split the given English text into individual sentences.
@@ -88,6 +101,62 @@ async function splitChunkOnce(
     .filter(line => line.length > 0);
 }
 
+const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
+
+/**
+ * Xử lý MỘT đoạn token với lưới an toàn nhiều lớp:
+ *   1. Gọi model tối đa SPLIT_MAX_ATTEMPTS lần (lần đầu thường, các lần
+ *      sau dùng prompt nghiêm hơn + nghỉ ngắn giữa các lần), giữ lại bản
+ *      có độ phủ từ cao nhất.
+ *   2. Nếu vẫn dưới ngưỡng phủ và đoạn đủ lớn, chia đôi đoạn và xử lý
+ *      đệ quy từng nửa (chỉ 1 cấp chia đôi) — đầu vào nhỏ ít khi bị
+ *      model trả rỗng, và hai nửa cùng rỗng là gần như không thể.
+ */
+async function splitChunkResilient(
+  groq: Groq,
+  chunk: string[],
+  label: string,
+  depth: number,
+): Promise<string[]> {
+  const chunkText = chunk.join(' ').replace(/\s+/g, ' ').trim();
+  let bestLines: string[] = [];
+  let bestCoverage = 0;
+
+  for (let attempt = 1; attempt <= SPLIT_MAX_ATTEMPTS; attempt++) {
+    if (attempt > 1) await sleep(RETRY_BACKOFF_MS * (attempt - 1));
+    const lines = await splitChunkOnce(groq, chunkText, attempt > 1);
+    const coverage = wordCoverage(chunkText, lines);
+    if (coverage > bestCoverage) {
+      bestLines = lines;
+      bestCoverage = coverage;
+    }
+    if (bestCoverage >= SPLIT_MIN_COVERAGE) break;
+    console.warn(
+      `[SentenceSplitter] ${label} attempt ${attempt}/${SPLIT_MAX_ATTEMPTS} coverage ${(coverage * 100).toFixed(1)}% < ${SPLIT_MIN_COVERAGE * 100}%`,
+    );
+  }
+
+  if (bestCoverage < SPLIT_MIN_COVERAGE && depth === 0 && chunk.length >= SPLIT_MIN_BISECT_WORDS) {
+    const mid = Math.floor(chunk.length / 2);
+    console.warn(
+      `[SentenceSplitter] ${label} still at ${(bestCoverage * 100).toFixed(1)}% after ${SPLIT_MAX_ATTEMPTS} attempts — splitting in half`,
+    );
+    const left = await splitChunkResilient(groq, chunk.slice(0, mid), `${label}a`, depth + 1);
+    const right = await splitChunkResilient(groq, chunk.slice(mid), `${label}b`, depth + 1);
+    const joined = [...left, ...right];
+    const joinedCoverage = wordCoverage(chunkText, joined);
+    if (joinedCoverage > bestCoverage) {
+      bestLines = joined;
+      bestCoverage = joinedCoverage;
+    }
+  }
+
+  console.log(
+    `[SentenceSplitter] ${label}: ${chunk.length} words → ${bestLines.length} sentences (coverage ${(bestCoverage * 100).toFixed(1)}%)`,
+  );
+  return bestLines;
+}
+
 export async function splitIntoSentences(fullText: string, words: WhisperWord[]): Promise<string[]> {
   const groq = new Groq({
     apiKey: process.env.GROQ_API_KEY,
@@ -104,25 +173,7 @@ export async function splitIntoSentences(fullText: string, words: WhisperWord[])
 
   const allSentences: string[] = [];
   for (let i = 0; i < chunks.length; i++) {
-    const chunkText = chunks[i].join(' ').replace(/\s+/g, ' ').trim();
-    let lines = await splitChunkOnce(groq, chunkText, false);
-    let coverage = wordCoverage(chunkText, lines);
-
-    if (coverage < SPLIT_MIN_COVERAGE) {
-      console.warn(
-        `[SentenceSplitter] Chunk ${i + 1}/${chunks.length} coverage ${(coverage * 100).toFixed(1)}% < ${SPLIT_MIN_COVERAGE * 100}% — retrying with strict prompt`,
-      );
-      const retryLines = await splitChunkOnce(groq, chunkText, true);
-      const retryCoverage = wordCoverage(chunkText, retryLines);
-      if (retryCoverage > coverage) {
-        lines = retryLines;
-        coverage = retryCoverage;
-      }
-    }
-
-    console.log(
-      `[SentenceSplitter] Chunk ${i + 1}/${chunks.length}: ${chunks[i].length} words → ${lines.length} sentences (coverage ${(coverage * 100).toFixed(1)}%)`,
-    );
+    const lines = await splitChunkResilient(groq, chunks[i], `Chunk ${i + 1}/${chunks.length}`, 0);
     allSentences.push(...lines);
   }
 

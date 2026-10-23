@@ -101,7 +101,7 @@ describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
     expect(countWords(sentences)).toBe(100);
   });
 
-  it('lần gọi lại còn tệ hơn: giữ bản đầu, không mất thêm từ', async () => {
+  it('các lần gọi lại còn tệ hơn: thử đủ 3 lần, giữ bản tốt nhất, không mất thêm từ', async () => {
     const words = makeWords(100);
     let calls = 0;
     createMock.mockImplementation((params: any) => {
@@ -113,7 +113,33 @@ describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
       return completion(groupLines(isStrict ? ws.slice(0, 30) : ws.slice(0, 40)));
     });
     const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
-    expect(calls).toBe(2);
+    expect(calls).toBe(3);
     expect(countWords(sentences)).toBe(40);
-  });
+  }, 20000);
+
+  it('đoạn lớn bị trả rỗng ở cả 3 lần thử: tự chia đôi và cứu đủ nội dung', async () => {
+    const words = makeWords(600);
+    let calls = 0;
+    createMock.mockImplementation((params: any) => {
+      calls++;
+      const raw: string = params.messages[1].content;
+      const text = raw.replace(/^Your previous attempt[\s\S]*?\n\n/, '');
+      const ws = text.split(/\s+/).filter(Boolean);
+      // "Model" cứ gặp đoạn > 400 từ là trả rỗng; đoạn nhỏ thì làm đúng.
+      if (ws.length > 400) return completion([]);
+      return completion(groupLines(ws));
+    });
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    // 3 lần thử hỏng cho đoạn 600 từ + 1 lần cho mỗi nửa 300 từ.
+    expect(calls).toBe(5);
+    expect(countWords(sentences)).toBe(600);
+  }, 20000);
+
+  it('model trả rỗng dai dẳng với đoạn nhỏ: trả mảng rỗng sau 3 lần thử, không ném lỗi', async () => {
+    const words = makeWords(100);
+    createMock.mockImplementation(async () => completion([]));
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(createMock).toHaveBeenCalledTimes(3);
+    expect(sentences).toEqual([]);
+  }, 20000);
 });
