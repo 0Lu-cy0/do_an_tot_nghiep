@@ -334,19 +334,25 @@ def aifill_apply(results: list[dict]) -> dict:
                 defs = row[0]
                 changed = False
                 for it in items:
-                    hit = False
+                    # Ưu tiên phần tử còn null khớp (pos + meaning_en);
+                    # chỉ khi không còn phần tử null nào khớp mới tính
+                    # là đã-điền (xử lý đúng ca trùng triple trong hàng đợi).
+                    target = None
+                    seen_match = False
                     for d in defs:
                         if (d.get("pos") == it["pos"]
                                 and d.get("meaning_en") == it["meaning_en"]):
+                            seen_match = True
                             if d.get("meaning_vi") is None:
-                                d["meaning_vi"] = it["meaning_vi"]
-                                counts["defs_filled"] += 1
-                                changed = True
-                            else:
-                                counts["defs_already_filled"] += 1
-                            hit = True
-                            break
-                    if not hit:
+                                target = d
+                                break
+                    if target is not None:
+                        target["meaning_vi"] = it["meaning_vi"]
+                        counts["defs_filled"] += 1
+                        changed = True
+                    elif seen_match:
+                        counts["defs_already_filled"] += 1
+                    else:
                         counts["defs_no_match"] += 1
                 if changed:
                     cur.execute("UPDATE word_definitions SET definitions = %s "
