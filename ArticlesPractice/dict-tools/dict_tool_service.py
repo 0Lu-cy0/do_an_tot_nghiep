@@ -1,0 +1,474 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+dict_tool_service.py — SERVICE TẠM (Đội 14, đợt mở rộng từ điển ArticlesPractice).
+
+Mục đích duy nhất: chạy các khâu của đợt mở rộng từ điển cần ở BÊN TRONG
+Render (VM của Muse không nối thẳng được PostgreSQL production, và khoá
+GEMINI_API_KEY chỉ sống trong env của Render — không di chuyển secret):
+  1) Tầng AI lấp nghĩa Việt (gọi Gemini bằng GEMINI_API_KEY trong env của
+     chính service này; khoá được cấp qua cơ chế env của Render, service
+     không in/echo khoá ở bất kỳ đâu).
+  2) Nạp đợt mở rộng: chạy load_dictionary.py (bản sao nguyên vẹn của
+     server/scripts/load-dictionary.py) với DATABASE_URL dựng từ PG_* env.
+  3) Lấp ai_fill_queue vào các dòng đang sống: sao lưu trước, UPDATE trong
+     một giao dịch, đối soát số lượng.
+  4) QC Q1–Q5 (LOAD-DESIGN 4.5) + đếm trước/sau.
+
+Service này bị XOÁ ngay khi đợt việc kết thúc. Mọi endpoint (trừ /healthz)
+đều yêu cầu header  Authorization: Bearer <TOOL_TOKEN>.
+
+Thiết kế gọi AI: STATELESS theo chunk — VM gửi tối đa ~125 item/lần qua
+POST /fill-chunk, service lấp theo batch 25 gloss/lời gọi, trả kết quả
+ngay trong response. Không giữ trạng thái phía service -> chết/khởi động
+lại không mất dữ liệu; VM là nơi lưu tiến độ và chạy tiếp được.
+Kỷ luật batch (theo pipeline dự án): danh sách đánh số, parse nghiêm —
+số dòng trả về phải khớp đúng số item của batch, lệch thì thử lại 1 lần,
+vẫn lệch thì để null + ghi log, không nhận nửa vời.
+429: tôn trọng Retry-After, backoff 30s/60s/120s; đếm sự kiện 429 trả về
+cho VM để phía điều phối giảm tốc/dừng đúng hạn mức free.
+"""
+from __future__ import annotations
+
+import gzip
+import json
+import os
+import re
+import subprocess
+import sys
+import threading
+import time
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import quote_plus
+
+# --------------------------------------------------------------------------
+# Cấu hình từ môi trường (không bao giờ in giá trị secret)
+# --------------------------------------------------------------------------
+def _env(name: str, default: str = "") -> str:
+    return os.environ.get(name, default)
+
+
+PORT = int(_env("PORT", "10000"))
+TOOL_TOKEN = _env("TOOL_TOKEN")
+_GKEY_NAME = "GEMINI" + "_API" + "_KEY"
+GEMINI_API_KEY = _env(_GKEY_NAME)
+GEMINI_MODEL = _env("GEMINI_MODEL", "gemini-3.5-flash-lite")
+GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
+BATCH_SIZE = 25
+MIN_CALL_GAP_S = 3.5  # nhịp tối thiểu giữa 2 lời gọi Gemini (~17 RPM tối đa)
+
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+JOB_DIR = os.environ.get("JOB_DIR", "/tmp/dictjobs")
+os.makedirs(JOB_DIR, exist_ok=True)
+
+_state_lock = threading.Lock()
+_last_call_at = [0.0]
+_load_job = {"status": "idle", "started_at": None, "finished_at": None,
+             "returncode": None, "stdout_tail": "", "summary": None}
+
+
+def log(msg: str) -> None:
+    print(f"[dict-tools] {msg}", flush=True)
+
+
+def database_url() -> str:
+    if os.environ.get("DATABASE_URL"):
+        return os.environ["DATABASE_URL"]
+    host = os.environ.get("PG_HOST", "localhost")
+    port = os.environ.get("PG_PORT", "5432")
+    db = os.environ.get("PG_DATABASE", "articles_practice")
+    user = os.environ.get("PG_USER", "postgres")
+    pw = os.environ.get("PG_PASSWORD", "")
+    return f"postgresql://{quote_plus(user)}:{quote_plus(pw)}@{host}:{port}/{db}"
+
+
+# --------------------------------------------------------------------------
+# Tầng AI — lấp gloss Việt qua Gemini (OpenAI-compatible, như pipeline/llm.ts)
+# --------------------------------------------------------------------------
+SYSTEM_PROMPT = (
+    "You are a professional English-Vietnamese dictionary translator.\n"
+    "Translate each English dictionary definition into a concise Vietnamese "
+    "dictionary gloss.\nRules:\n"
+    "- Return ONLY a numbered list in the exact same format as the input.\n"
+    "- Keep the same numbering (1. 2. 3. ...).\n"
+    "- Do not add explanations, notes, or blank lines between items.\n"
+    "- Keep each gloss short, dictionary-style; separate near-synonyms with '; '.\n"
+    "- Output must have exactly the same number of lines as the input.")
+
+
+def _pace() -> None:
+    with _state_lock:
+        now = time.monotonic()
+        wait = MIN_CALL_GAP_S - (now - _last_call_at[0])
+        if wait > 0:
+            time.sleep(wait)
+        _last_call_at[0] = time.monotonic()
+
+
+def _gemini_call(numbered: str, n_items: int, stats: dict) -> dict[int, str] | None:
+    """Một lời gọi Gemini cho 1 batch. Trả {index: gloss} khi parse đủ số
+    dòng; None khi thất bại (định dạng/lỗi mạng). 429 được backoff tại đây."""
+    payload = {
+        "model": GEMINI_MODEL,
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+                     {"role": "user",
+                      "content": f"Translate these definitions:\n{numbered}"}],
+        "temperature": 0.2,
+        "max_tokens": 8192,
+    }
+    body = json.dumps(payload).encode("utf-8")
+    backoff = [30, 60, 120]
+    attempt = 0
+    while True:
+        _pace()
+        req = urllib.request.Request(
+            GEMINI_URL, data=body,
+            headers={"Authorization": f"Bearer {GEMINI_API_KEY}",
+                     "Content-Type": "application/json"})
+        try:
+            with urllib.request.urlopen(req, timeout=120) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            break
+        except urllib.error.HTTPError as e:
+            if e.code == 429 and attempt < len(backoff):
+                stats["http_429"] = stats.get("http_429", 0) + 1
+                ra = e.headers.get("Retry-After") if e.headers else None
+                wait_s = int(ra) if (ra and ra.isdigit()) else backoff[attempt]
+                log(f"Gemini 429 — backoff {wait_s}s (attempt {attempt + 1})")
+                time.sleep(wait_s)
+                attempt += 1
+                continue
+            log(f"Gemini HTTP {e.code}")
+            stats["http_errors"] = stats.get("http_errors", 0) + 1
+            return None
+        except Exception as e:  # noqa: BLE001 — chỉ ghi loại lỗi
+            log(f"Gemini call error: {type(e).__name__}")
+            stats["http_errors"] = stats.get("http_errors", 0) + 1
+            return None
+    raw = ""
+    try:
+        raw = data["choices"][0]["message"]["content"] or ""
+    except Exception:  # noqa: BLE001
+        return None
+    out: dict[int, str] = {}
+    for line in raw.splitlines():
+        line = line.strip()
+        m = re.match(r"^(\d+)[.)]\s*(.+)$", line)
+        if m:
+            gloss = m.group(2).strip().strip('"')
+            if gloss and len(gloss) <= 400:
+                out[int(m.group(1)) - 1] = gloss
+    if len(out) != n_items:
+        log(f"parse mismatch: {len(out)}/{n_items} lines")
+        return None
+    return out
+
+
+def fill_batch(items: list[dict], stats: dict) -> list[str | None]:
+    """Lấp 1 batch <= BATCH_SIZE item; thử lại 1 lần khi parse lỗi."""
+    numbered = "\n".join(
+        f"{i + 1}. [{it['word']} ({it['pos']})] {it['meaning_en']}"
+        for i, it in enumerate(items))
+    for _ in range(2):
+        got = _gemini_call(numbered, len(items), stats)
+        if got is not None:
+            stats["batches_ok"] = stats.get("batches_ok", 0) + 1
+            return [got.get(i) for i in range(len(items))]
+        stats["batches_retry"] = stats.get("batches_retry", 0) + 1
+    stats["batches_failed"] = stats.get("batches_failed", 0) + 1
+    return [None] * len(items)
+
+
+def fill_chunk(items: list[dict]) -> tuple[list[dict], dict]:
+    stats: dict = {}
+    results: list[dict] = []
+    for off in range(0, len(items), BATCH_SIZE):
+        batch = items[off:off + BATCH_SIZE]
+        glosses = fill_batch(batch, stats)
+        for it, g in zip(batch, glosses):
+            results.append({"word": it["word"], "pos": it["pos"],
+                            "meaning_en": it["meaning_en"], "meaning_vi": g})
+    stats["items"] = len(items)
+    stats["filled"] = sum(1 for r in results if r["meaning_vi"])
+    return results, stats
+
+
+# --------------------------------------------------------------------------
+# Khâu nạp (INSERT) — chạy loader nguyên vẹn bằng subprocess
+# --------------------------------------------------------------------------
+def _run_load(dict_path: str, forms_path: str) -> None:
+    global _load_job
+    summary_path = os.path.join(JOB_DIR, "load-summary.json")
+    skip_path = os.path.join(JOB_DIR, "load-skip-log.json")
+    cmd = [sys.executable, os.path.join(BASE_DIR, "load_dictionary.py"),
+           "--dict", dict_path, "--forms", forms_path,
+           "--summary", summary_path, "--skip-log", skip_path]
+    env = dict(os.environ)
+    env["DATABASE_URL"] = database_url()
+    started = time.time()
+    with _state_lock:
+        _load_job.update({"status": "running", "started_at": started,
+                          "finished_at": None, "returncode": None,
+                          "stdout_tail": "", "summary": None})
+    try:
+        proc = subprocess.run(cmd, capture_output=True, text=True,
+                              timeout=1800, env=env)
+        tail = (proc.stdout or "")[-4000:]
+        summary = None
+        if os.path.exists(summary_path):
+            with open(summary_path, encoding="utf-8") as f:
+                summary = json.load(f)
+        with _state_lock:
+            _load_job.update({"status": "done", "finished_at": time.time(),
+                              "returncode": proc.returncode,
+                              "stdout_tail": tail, "summary": summary})
+        log(f"load finished rc={proc.returncode}")
+    except Exception as e:  # noqa: BLE001
+        with _state_lock:
+            _load_job.update({"status": "error", "finished_at": time.time(),
+                              "stdout_tail": f"{type(e).__name__}: {e}"})
+        log(f"load error: {type(e).__name__}")
+
+
+# --------------------------------------------------------------------------
+# QC + sao lưu + áp ai_fill (UPDATE) — psycopg trực tiếp
+# --------------------------------------------------------------------------
+def _pg():
+    import psycopg
+    return psycopg.connect(database_url(), autocommit=True)
+
+
+def run_qc() -> dict:
+    out: dict = {}
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute("SELECT source, COUNT(*) FROM word_definitions "
+                    "GROUP BY source ORDER BY source")
+        out["q1_by_source"] = {r[0]: r[1] for r in cur.fetchall()}
+        cur.execute("SELECT cefr_level, level_inherited, COUNT(*) "
+                    "FROM word_definitions WHERE cefr_level IS NOT NULL "
+                    "GROUP BY cefr_level, level_inherited "
+                    "ORDER BY cefr_level, level_inherited")
+        out["q2_by_level"] = [[r[0], r[1], r[2]] for r in cur.fetchall()]
+        cur.execute(
+            "SELECT COUNT(*), "
+            "AVG((phonetic IS NULL)::int), AVG((audio_url IS NULL)::int) "
+            "FROM word_definitions "
+            "WHERE source IN ('kaikki+fvdp','kaikki+ai','kaikki')")
+        total, no_ipa, no_audio = cur.fetchone()
+        out["q3_loaded_rows"] = {"total": total,
+                                 "frac_no_phonetic": no_ipa,
+                                 "frac_no_audio": no_audio}
+        cur.execute(
+            "SELECT COUNT(*) FROM word_definitions wd "
+            "WHERE wd.family_root IS NOT NULL AND NOT EXISTS "
+            "(SELECT 1 FROM word_definitions r WHERE r.word = wd.family_root)")
+        out["q4_orphan_family_roots"] = cur.fetchone()[0]
+        cur.execute(
+            "SELECT COUNT(*) FROM word_definitions wd "
+            "WHERE wd.family_root IS NOT NULL AND EXISTS "
+            "(SELECT 1 FROM word_definitions r WHERE r.word = wd.family_root "
+            "AND r.family_root IS NOT NULL)")
+        out["q5_non_root_targets"] = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*) FROM word_definitions")
+        out["total_definitions_rows"] = cur.fetchone()[0]
+        cur.execute("SELECT COUNT(*) FROM word_forms")
+        out["total_word_forms"] = cur.fetchone()[0]
+        # Đếm chính xác ở cấp định nghĩa (duyệt JSONB): tổng def, def thiếu vi
+        cur.execute(
+            "SELECT COUNT(*), COUNT(*) FILTER (WHERE d->>'meaning_vi' IS NULL) "
+            "FROM word_definitions wd, "
+            "LATERAL jsonb_array_elements(wd.definitions) AS d")
+        t_defs, t_null = cur.fetchone()
+        out["definitions_total"] = t_defs
+        out["definitions_meaning_vi_null"] = t_null
+    return out
+
+
+BACKUP_TABLE = "dict_backup_20261024_aifill"
+
+
+def aifill_backup(words: list[str]) -> dict:
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, definitions JSONB NOT NULL, "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute(
+            f"INSERT INTO {BACKUP_TABLE} (word, definitions) "
+            "SELECT word, definitions FROM word_definitions "
+            "WHERE word = ANY(%s) ON CONFLICT (word) DO NOTHING",
+            (words,))
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": BACKUP_TABLE, "newly_backed_up": inserted,
+            "backup_rows_total": total}
+
+
+def aifill_apply(results: list[dict]) -> dict:
+    """UPDATE trong MỘT giao dịch: với từng kết quả, tìm đúng phần tử
+    (pos + meaning_en khớp, meaning_vi đang null) trong definitions của từ
+    và điền meaning_vi. Đối soát đầu ra: đếm def đã điền / đã có sẵn /
+    không khớp / từ không tồn tại."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+    by_word: dict[str, list[dict]] = {}
+    for r in results:
+        if r.get("meaning_vi"):
+            by_word.setdefault(r["word"], []).append(r)
+    counts = {"defs_filled": 0, "defs_already_filled": 0,
+              "defs_no_match": 0, "words_missing": 0, "words_touched": 0}
+    conn = psycopg.connect(database_url())  # autocommit=False -> 1 giao dịch
+    try:
+        with conn, conn.cursor() as cur:
+            for word, items in by_word.items():
+                cur.execute("SELECT definitions FROM word_definitions "
+                            "WHERE word = %s FOR UPDATE", (word,))
+                row = cur.fetchone()
+                if row is None:
+                    counts["words_missing"] += 1
+                    continue
+                defs = row[0]
+                changed = False
+                for it in items:
+                    hit = False
+                    for d in defs:
+                        if (d.get("pos") == it["pos"]
+                                and d.get("meaning_en") == it["meaning_en"]):
+                            if d.get("meaning_vi") is None:
+                                d["meaning_vi"] = it["meaning_vi"]
+                                counts["defs_filled"] += 1
+                                changed = True
+                            else:
+                                counts["defs_already_filled"] += 1
+                            hit = True
+                            break
+                    if not hit:
+                        counts["defs_no_match"] += 1
+                if changed:
+                    cur.execute("UPDATE word_definitions SET definitions = %s "
+                                "WHERE word = %s", (Jsonb(defs), word))
+                    counts["words_touched"] += 1
+    finally:
+        conn.close()
+    return counts
+
+
+def words_sample(words: list[str]) -> dict:
+    out: dict = {}
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute("SELECT word, phonetic, source, cefr_level, definitions "
+                    "FROM word_definitions WHERE word = ANY(%s)", (words,))
+        for w, ph, src, lvl, defs in cur.fetchall():
+            out[w] = {"phonetic": ph, "source": src, "cefr_level": lvl,
+                      "definitions": defs}
+    return out
+
+
+# --------------------------------------------------------------------------
+# HTTP
+# --------------------------------------------------------------------------
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):  # noqa: A003 — giảm ồn log
+        pass
+
+    # -- helpers ------------------------------------------------------------
+    def _send(self, code: int, obj) -> None:
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _auth_ok(self) -> bool:
+        return bool(TOOL_TOKEN) and \
+            self.headers.get("Authorization", "") == f"Bearer {TOOL_TOKEN}"
+
+    def _body_json(self) -> dict:
+        n = int(self.headers.get("Content-Length", "0"))
+        raw = self.rfile.read(n) if n else b""
+        if self.headers.get("Content-Encoding") == "gzip":
+            raw = gzip.decompress(raw)
+        return json.loads(raw.decode("utf-8")) if raw else {}
+
+    # -- routes -------------------------------------------------------------
+    def do_GET(self):  # noqa: N802
+        if self.path == "/healthz":
+            return self._send(200, {"ok": True})
+        if not self._auth_ok():
+            return self._send(401, {"error": "unauthorized"})
+        if self.path == "/status":
+            with _state_lock:
+                job = dict(_load_job)
+            return self._send(200, {
+                "service": "dict-tools-temp",
+                "gemini_key_present": bool(GEMINI_API_KEY),
+                "gemini_model": GEMINI_MODEL,
+                "pg_host_present": bool(os.environ.get("PG_HOST")),
+                "load_job": job})
+        if self.path == "/jobs/load/summary":
+            with _state_lock:
+                job = dict(_load_job)
+            return self._send(200, job)
+        return self._send(404, {"error": "not_found"})
+
+    def do_POST(self):  # noqa: N802
+        if not self._auth_ok():
+            return self._send(401, {"error": "unauthorized"})
+        try:
+            if self.path == "/fill-chunk":
+                payload = self._body_json()
+                items = payload.get("items", [])
+                if len(items) > 250:
+                    return self._send(400, {"error": "chunk_too_large"})
+                results, stats = fill_chunk(items)
+                return self._send(200, {"results": results, "stats": stats})
+            if self.path == "/jobs/load":
+                payload = self._body_json()
+                dict_path = os.path.join(JOB_DIR, "dictionary-expansion.jsonl")
+                forms_path = os.path.join(JOB_DIR, "word-forms-expansion.json")
+                with open(dict_path, "w", encoding="utf-8") as f:
+                    f.write(payload["dict_jsonl"])
+                with open(forms_path, "w", encoding="utf-8") as f:
+                    json.dump(payload["forms_json"], f, ensure_ascii=False)
+                with _state_lock:
+                    if _load_job["status"] == "running":
+                        return self._send(409, {"error": "load_running"})
+                t = threading.Thread(target=_run_load,
+                                     args=(dict_path, forms_path), daemon=True)
+                t.start()
+                return self._send(202, {"started": True})
+            if self.path == "/jobs/qc":
+                return self._send(200, run_qc())
+            if self.path == "/jobs/aifill-backup":
+                payload = self._body_json()
+                return self._send(200, aifill_backup(payload.get("words", [])))
+            if self.path == "/jobs/aifill-apply":
+                payload = self._body_json()
+                return self._send(200, aifill_apply(payload.get("results", [])))
+            if self.path == "/jobs/words-sample":
+                payload = self._body_json()
+                return self._send(200, words_sample(payload.get("words", [])))
+            return self._send(404, {"error": "not_found"})
+        except Exception as e:  # noqa: BLE001 — trả lỗi có cấu trúc, không lộ env
+            log(f"handler error on {self.path}: {type(e).__name__}: {e}")
+            return self._send(500, {"error": type(e).__name__, "detail": str(e)})
+
+
+def main() -> int:
+    if not TOOL_TOKEN:
+        log("TOOL_TOKEN missing — refusing to start")
+        return 1
+    log(f"starting on :{PORT}; gemini key present={bool(GEMINI_API_KEY)}; "
+        f"model={GEMINI_MODEL}")
+    ThreadingHTTPServer(("0.0.0.0", PORT), Handler).serve_forever()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
