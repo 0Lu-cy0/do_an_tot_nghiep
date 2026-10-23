@@ -102,7 +102,10 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
 // hay link chết trông giống hệt nhau, người dùng không tự xử lý được.
 // classifyUrlError là hàm THUẦN (chuỗi lỗi → code) để test độc lập;
 // route dùng code này (FE map code → hướng dẫn cụ thể) kèm message
-// tiếng Việt dựng sẵn trong URL_FETCH_ERROR_MESSAGES.
+// tiếng Việt dựng sẵn trong URL_FETCH_ERROR_MESSAGES. ĐẦU VÀO của
+// hàm phải là stderr thật của yt-dlp trích qua extractUrlErrorText
+// — không đưa message của lỗi execFile vào (chứa nguyên dòng lệnh,
+// xem doc của extractUrlErrorText).
 //
 // Thứ tự kiểm tra có chủ đích:
 //   1. "Unsupported URL" — câu chữ đặc hiệu của yt-dlp, không lẫn.
@@ -156,6 +159,43 @@ export function classifyUrlError(errorText: string): UrlFetchErrorCode {
   }
 
   return 'URL_FETCH_FAILED';
+}
+
+/**
+ * Trích văn bản lỗi THẬT của yt-dlp từ một lỗi execFile để đưa vào
+ * classifyUrlError — hàm này là nửa còn lại của hợp đồng P1-10:
+ * văn bản phân loại CHỈ được lấy từ stderr, không bao giờ lấy từ
+ * dòng lệnh đã chạy.
+ *
+ * Vì sao: lỗi của promisify(execFile) mang `message` dạng
+ * "Command failed: yt-dlp --cookies /tmp/…/cookies.txt …" — nguyên
+ * dòng lệnh kèm args vận hành (đường dẫn file cookies khi
+ * YTDLP_COOKIES được cấu hình, --js-runtimes…). Đợt 2 kiểm chứng
+ * live: route gộp cả message vào văn bản phân loại nên mẫu /cookies/
+ * tự khớp trong MỌI lỗi mỗi khi server có cấu hình cookies, và
+ * video không tồn tại bị báo thành URL_NEEDS_COOKIES. Output thật
+ * của yt-dlp ("ERROR: Video unavailable", "Fresh cookies … are
+ * needed") nằm ở thuộc tính `stderr` của lỗi.
+ *
+ * Thứ tự ưu tiên:
+ *   1. `err.stderr` nếu là chuỗi có nội dung — nguồn chuẩn.
+ *   2. Phần message SAU dòng đầu tiên: Node gắn stderr vào cuối
+ *      message của lỗi execFile sau dòng "Command failed: …", nên
+ *      bỏ đúng dòng lệnh ở đầu là lấy lại được stderr khi thuộc
+ *      tính stderr vắng mặt.
+ *   3. Còn lại (lỗi thường không phải execFile, message một dòng)
+ *      → chuỗi rỗng: classifyUrlError trả URL_FETCH_FAILED, an
+ *      toàn và không chứa bất kỳ mảnh dòng lệnh nào.
+ */
+export function extractUrlErrorText(err: unknown): string {
+  if (!err || typeof err !== 'object') return '';
+  const e = err as { stderr?: unknown; message?: unknown };
+  if (typeof e.stderr === 'string' && e.stderr.trim()) return e.stderr;
+  if (typeof e.message === 'string') {
+    const firstNewline = e.message.indexOf('\n');
+    return firstNewline >= 0 ? e.message.slice(firstNewline + 1) : '';
+  }
+  return '';
 }
 
 /**

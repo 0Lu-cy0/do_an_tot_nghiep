@@ -6,7 +6,7 @@ import { randomUUID as uuidv4 } from 'node:crypto';
 import { createJob, getJob } from '../db/jobs';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
-import { fetchUrlMetadata, classifyUrlError, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
+import { fetchUrlMetadata, classifyUrlError, extractUrlErrorText, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
 import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, checkOwnership } from '../middleware/auth';
@@ -265,15 +265,16 @@ router.get('/url-info', authenticateProfile, async (req: Request, res: Response)
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[url-info] error:', message);
     // P1-10: phân loại lỗi yt-dlp thành code riêng thay vì một mã
-    // URL_FETCH_FAILED cho mọi nguyên nhân. Văn bản phân loại gồm cả
-    // message và stderr — lỗi execFile mang output thật của yt-dlp ở
-    // thuộc tính stderr ("ERROR: This video is private", "Sign in to
-    // confirm ...", "Unsupported URL" ...), còn message chỉ chứa dòng
-    // lệnh đã chạy. FE map theo code là chính, message là phương án
-    // hiển thị dự phòng tử tế cho người dùng.
-    const stderr = (err as { stderr?: unknown })?.stderr;
-    const errorText = [message, typeof stderr === 'string' ? stderr : ''].join('\n');
-    const code = classifyUrlError(errorText);
+    // URL_FETCH_FAILED cho mọi nguyên nhân. Văn bản phân loại CHỈ
+    // lấy từ stderr thật của yt-dlp qua extractUrlErrorText —
+    // TUYỆT ĐỐI không gộp err.message: message của lỗi execFile
+    // chứa nguyên dòng lệnh đã chạy ("yt-dlp --cookies /tmp/… …")
+    // nên mẫu /cookies/ tự khớp trong mọi lỗi mỗi khi server cấu
+    // hình YTDLP_COOKIES, làm video không tồn tại bị phân loại
+    // thành URL_NEEDS_COOKIES (lỗi đã gặp trên production, Đợt 2).
+    // FE map theo code là chính, message là phương án hiển thị dự
+    // phòng tử tế cho người dùng.
+    const code = classifyUrlError(extractUrlErrorText(err));
     res.status(422).json({
       error: { code, message: URL_FETCH_ERROR_MESSAGES[code] },
     });

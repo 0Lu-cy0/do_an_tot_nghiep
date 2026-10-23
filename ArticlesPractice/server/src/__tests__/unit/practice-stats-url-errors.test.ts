@@ -20,6 +20,7 @@ import type { Request, Response } from 'express';
 import { pool } from '../../db';
 import {
   classifyUrlError,
+  extractUrlErrorText,
   URL_FETCH_ERROR_MESSAGES,
   fetchUrlMetadata,
 } from '../../pipeline/downloader';
@@ -220,6 +221,45 @@ describe('classifyUrlError (P1-10)', () => {
 });
 
 // ════════════════════════════════════════════════════════════
+// 1b. extractUrlErrorText — chỉ lấy stderr, không bao giờ lấy
+// dòng lệnh execFile (hồi quy lỗi production Đợt 2: message chứa
+// "yt-dlp --cookies /tmp/…" làm mẫu /cookies/ tự khớp mọi lỗi)
+// ════════════════════════════════════════════════════════════
+
+describe('extractUrlErrorText (vá lỗi Đợt 2)', () => {
+  it('ưu tiên stderr khi có — bỏ hoàn toàn message chứa dòng lệnh --cookies', () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --js-runtimes deno --dump-json --no-playlist -- https://www.youtube.com/watch?v=xxxxxxxxxxx',
+    ) as Error & { stderr?: string };
+    err.stderr = 'Video unavailable. This video is unavailable';
+    expect(extractUrlErrorText(err)).toBe('Video unavailable. This video is unavailable');
+    expect(extractUrlErrorText(err)).not.toMatch(/cookies/i);
+  });
+
+  it('không có stderr: cắt bỏ dòng lệnh ở đầu message, giữ phần stderr Node gắn kèm', () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --dump-json -- https://youtu.be/x\nERROR: Video unavailable',
+    );
+    expect(extractUrlErrorText(err)).toBe('ERROR: Video unavailable');
+  });
+
+  it('lỗi thường một dòng / không phải object → chuỗi rỗng (phân loại rơi về mặc định an toàn)', () => {
+    expect(extractUrlErrorText(new Error('boom'))).toBe('');
+    expect(extractUrlErrorText('chuỗi lạ')).toBe('');
+    expect(extractUrlErrorText(null)).toBe('');
+    expect(extractUrlErrorText(undefined)).toBe('');
+  });
+
+  it('chuỗi trích được từ hình dạng production phân loại thành URL_UNAVAILABLE, không phải NEEDS_COOKIES', () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --dump-json --no-playlist -- https://www.youtube.com/watch?v=xxxxxxxxxxx',
+    ) as Error & { stderr?: string };
+    err.stderr = 'Video unavailable. This video is unavailable';
+    expect(classifyUrlError(extractUrlErrorText(err))).toBe('URL_UNAVAILABLE');
+  });
+});
+
+// ════════════════════════════════════════════════════════════
 // 2. Route url-info trả code đã phân loại
 // ════════════════════════════════════════════════════════════
 
@@ -264,6 +304,35 @@ describe('GET /url-info — mã lỗi phân loại (P1-10)', () => {
     expect(bodyOf(res)).toEqual({
       error: { code: 'URL_FETCH_FAILED', message: URL_FETCH_ERROR_MESSAGES.URL_FETCH_FAILED },
     });
+  });
+
+  it('HỒI QUY production: dòng lệnh có --cookies + stderr "Video unavailable" → URL_UNAVAILABLE (không phải NEEDS_COOKIES)', async () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --js-runtimes deno --dump-json --no-playlist -- https://www.youtube.com/watch?v=xxxxxxxxxxx',
+    ) as Error & { stderr?: string };
+    err.stderr = 'Video unavailable. This video is unavailable';
+    const res = await runUrlInfo(err);
+    expect(statusOf(res)).toBe(422);
+    expect(bodyOf(res).error.code).toBe('URL_UNAVAILABLE');
+  });
+
+  it('HỒI QUY production (đường fallback): không có thuộc tính stderr, stderr nằm sau dòng lệnh trong message → vẫn URL_UNAVAILABLE', async () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --dump-json -- https://www.youtube.com/watch?v=xxxxxxxxxxx\nERROR: Video unavailable',
+    );
+    const res = await runUrlInfo(err);
+    expect(statusOf(res)).toBe(422);
+    expect(bodyOf(res).error.code).toBe('URL_UNAVAILABLE');
+  });
+
+  it('stderr "Fresh cookies … are needed" thật (Douyin) → 422 URL_NEEDS_COOKIES dù dòng lệnh cũng chứa --cookies', async () => {
+    const err = new Error(
+      'Command failed: yt-dlp --cookies /tmp/ap-cookies/cookies.txt --dump-json -- https://www.douyin.com/video/7000000000000000000',
+    ) as Error & { stderr?: string };
+    err.stderr = 'ERROR: [Douyin] 7000000000000000000: Fresh cookies (not necessarily logged in) are needed';
+    const res = await runUrlInfo(err);
+    expect(statusOf(res)).toBe(422);
+    expect(bodyOf(res).error.code).toBe('URL_NEEDS_COOKIES');
   });
 });
 

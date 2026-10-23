@@ -122,5 +122,12 @@ export async function runMigrations(): Promise<void> {
   const attemptWordStatsSql = readMigration('018_attempt_word_stats.sql');
   await pool.query(attemptWordStatsSql);
 
+  // Migration 019: Dọn hai cột di sản NOT NULL của 007
+  // (article_attempts.duration / mistake_count) — không code nào
+  // còn đọc/ghi, mà chính NOT NULL của chúng làm POST /attempts
+  // trả 500 trên DB hình 007 (idempotent: DROP COLUMN IF EXISTS)
+  const attemptLegacyColumnsSql = readMigration('019_attempt_legacy_columns.sql');
+  await pool.query(attemptLegacyColumnsSql);
+
   console.log('[DB] Migrations applied');
 }
