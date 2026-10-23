@@ -47,13 +47,13 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
         <span className="text-xs font-medium text-gray-400">
           {channel === 'global' ? 'Trò chuyện chung' : 'Trò chuyện trong phòng'}
         </span>
-        <span className="text-[10px] text-gray-600 ml-auto">{messages.length} tin nhắn</span>
+        <span className="text-xs text-gray-400 ml-auto">{messages.length} tin nhắn</span>
       </div>
 
       {/* Messages */}
       <div ref={scrollRef} className="flex-1 overflow-y-auto p-2 space-y-1 max-h-48 min-h-[100px]">
         {messages.length === 0 ? (
-          <p className="text-center text-xs text-gray-600 py-4">Chưa có tin nhắn</p>
+          <p className="text-center text-xs text-gray-400 py-4">Chưa có tin nhắn</p>
         ) : (
           messages.map((msg, i) => (
             <ChatBubble key={i} msg={msg} isMe={msg.from.id === userId} />
@@ -69,12 +69,12 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
           onChange={(e) => setInput(e.target.value)}
           placeholder="Nhập tin nhắn..."
           maxLength={200}
-          className="flex-1 px-3 py-1.5 bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+          className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
         />
         <button
           type="submit"
           disabled={!input.trim()}
-          className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-500 text-white text-sm rounded-lg transition-colors disabled:opacity-30"
+          className="px-3 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm rounded-lg transition-colors disabled:opacity-30"
         >
           Gửi
         </button>
@@ -88,7 +88,7 @@ function ChatBubble({ msg, isMe }: { msg: ChatMessage; isMe: boolean }) {
     <div className={`flex items-start gap-1.5 ${isMe ? 'flex-row-reverse' : ''}`}>
       <span className="text-sm flex-shrink-0">{msg.from.avatar}</span>
       <div className={`max-w-[80%] ${isMe ? 'text-right' : ''}`}>
-        <span className="text-[10px] text-gray-500">{msg.from.displayName}</span>
+        <span className="text-xs text-gray-400">{msg.from.displayName}</span>
         <p className={`text-xs px-2 py-1 rounded-lg ${isMe ? 'bg-emerald-600/20 text-emerald-300' : 'bg-white/5 text-gray-300'}`}>
           {msg.message}
         </p>

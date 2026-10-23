@@ -148,8 +148,12 @@ export default function TypingArea({
             })}
           </div>
 
-          {/* Translation */}
-          {showTranslation && segment.translation && (
+          {/* Translation — P1-6 (Đợt 3): ở chế độ Nghe chép, bản dịch là
+              đáp án nên chỉ hiện với câu ĐÃ hoàn thành; câu đang chép và
+              câu chưa tới phải ẩn. (Khi người dùng bấm Esc xem gợi ý, trang
+              tạm chuyển mode sang 'follow' nên bản dịch hiện cùng gợi ý —
+              đúng ý nghĩa "xem trộm" có chủ đích.) */}
+          {showTranslation && segment.translation && (mode !== 'dictation' || isSegmentCompleted(si)) && (
             <div
               className={`mt-1.5 text-[13px] leading-relaxed transition-all duration-500 ${
                 isSegmentActive(si)

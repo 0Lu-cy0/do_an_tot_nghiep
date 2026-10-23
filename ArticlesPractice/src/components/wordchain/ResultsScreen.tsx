@@ -81,15 +81,15 @@ export default function ResultsScreen() {
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-medium truncate ${isMe ? 'text-emerald-300' : 'text-gray-300'}`}>
                     {displayName}
-                    {r.isBot && <span className="text-gray-600 ml-1">🤖</span>}
+                    {r.isBot && <span className="text-gray-400 ml-1">🤖</span>}
                   </p>
-                  <p className="text-xs text-gray-500">
+                  <p className="text-xs text-gray-400">
                     {r.wordsCount} từ đúng
                   </p>
                 </div>
                 {isRanked && !r.isBot && (
                   <span className={`text-sm font-bold ${
-                    (r.rpDelta ?? 0) > 0 ? 'text-emerald-400' : (r.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-500'
+                    (r.rpDelta ?? 0) > 0 ? 'text-emerald-400' : (r.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-400'
                   }`}>
                     {(r.rpDelta ?? 0) > 0 ? '+' : ''}{r.rpDelta ?? 0} RP
                   </span>

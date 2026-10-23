@@ -6,7 +6,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useWordChainStore } from '../../stores/wordChainStore';
-import GameTimer from './GameTimer';
+import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
 import ChatPanel from './ChatPanel';
 
@@ -109,7 +109,7 @@ export default function GameScreen() {
             {gameMode === 'solo_rank' ? 'Đấu hạng đơn' : gameMode === 'vocab_practice' ? 'Học từ mới' : 'Phòng riêng'}
           </span>
         </div>
-        <span className="text-xs text-gray-500">
+        <span className="text-xs text-gray-400">
           Chuỗi: {wordChain.length} từ
         </span>
       </div>
@@ -138,21 +138,26 @@ export default function GameScreen() {
               <div className="min-w-0">
                 <p className={`text-xs font-medium truncate max-w-[80px] ${isMe ? 'text-sky-300' : 'text-gray-300'}`}>
                   {p.displayName}
-                  {p.isBot && <span className="text-gray-600 ml-1">🤖</span>}
+                  {p.isBot && <span className="text-gray-400 ml-1">🤖</span>}
                 </p>
-                <div className="flex gap-0.5">
+                <div className="flex gap-0.5" role="img" aria-label={`Còn ${p.lives} mạng`}>
                   {Array.from({ length: 3 }).map((_, i) => (
-                    <span key={i} className={`text-xs ${i < p.lives ? 'text-red-400' : 'text-gray-700'}`}>
+                    <span key={i} aria-hidden="true" className={`text-xs ${i < p.lives ? 'text-red-400' : 'text-gray-700'}`}>
                       ❤️
                     </span>
                   ))}
                 </div>
+                {/* P1-21: trạng thái bị loại có CHỮ đi kèm, không chỉ
+                    truyền bằng màu nền/độ mờ của thẻ như trước (E21) */}
+                {isDead && (
+                  <p className="text-xs text-red-400">Đã bị loại</p>
+                )}
                 {/* P1-11: trạng thái rời trận / mất kết nối từ 'player:left' */}
                 {presenceByPlayer[p.id] === 'disconnected' && (
-                  <p className="text-[10px] text-amber-400">Đang mất kết nối</p>
+                  <p className="text-xs text-amber-400">Đang mất kết nối</p>
                 )}
                 {presenceByPlayer[p.id] === 'left' && (
-                  <p className="text-[10px] text-gray-500">Đã rời trận</p>
+                  <p className="text-xs text-gray-400">Đã rời trận</p>
                 )}
               </div>
             </div>
@@ -162,7 +167,9 @@ export default function GameScreen() {
 
       {/* Timer + Current Turn */}
       <div className="text-center space-y-2">
-        <GameTimer deadline={turnDeadline} isMyTurn={isMyTurn} />
+        {/* P1-13: thanh thời gian chạy theo thời lượng lượt THẬT của
+            chế độ (15s ở Học từ mới) thay vì khoá cứng 10s */}
+        <GameTimer deadline={turnDeadline} isMyTurn={isMyTurn} totalMs={turnDurationForMode(gameMode)} />
         {currentPlayer && (
           <p className="text-sm text-gray-400">
             {isMyTurn ? (
@@ -177,7 +184,7 @@ export default function GameScreen() {
       {/* Required letter indicator */}
       {requiredLetter && (
         <div className="text-center">
-          <p className="text-xs text-gray-500 mb-1">Từ tiếp theo phải bắt đầu bằng</p>
+          <p className="text-xs text-gray-400 mb-1">Từ tiếp theo phải bắt đầu bằng</p>
           <span className="inline-block w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-2xl font-bold text-emerald-400 leading-[48px]">
             {requiredLetter}
           </span>
@@ -209,7 +216,7 @@ export default function GameScreen() {
           }}
           placeholder={isMyTurn ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
-          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
         />
         <button
@@ -238,14 +245,14 @@ export default function GameScreen() {
         <button
           onClick={requestHintAction}
           disabled={hintsUsed >= 3 || myLives <= 0}
-          className="px-4 py-1.5 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/20 text-amber-300 text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          className="px-4 min-h-[40px] inline-flex items-center bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/20 text-amber-300 text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed"
         >
           💡 Gợi ý ({3 - hintsUsed} lần còn)
         </button>
 
         {hintWords.length > 0 && (
           <div className="flex items-center gap-2">
-            <span className="text-xs text-gray-500">Gợi ý:</span>
+            <span className="text-xs text-gray-400">Gợi ý:</span>
             {hintWords.map((w) => (
               <span key={w} className="px-2 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded text-sm">
                 {w}
@@ -264,7 +271,7 @@ export default function GameScreen() {
 
       {/* Word Chain */}
       <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4">
-        <h4 className="text-xs font-medium text-gray-500 mb-2">Chuỗi từ đã nối</h4>
+        <h4 className="text-xs font-medium text-gray-400 mb-2">Chuỗi từ đã nối</h4>
         <WordChainDisplay chain={wordChain} />
       </div>
 
@@ -272,7 +279,7 @@ export default function GameScreen() {
       {myLives <= 0 && (
         <div className="text-center py-4 bg-red-950/20 border border-red-500/20 rounded-xl">
           <p className="text-red-400 font-medium">Bạn đã bị loại!</p>
-          <p className="text-sm text-gray-500 mt-1">Đợi ván kết thúc để xem kết quả...</p>
+          <p className="text-sm text-gray-400 mt-1">Đợi ván kết thúc để xem kết quả...</p>
         </div>
       )}
 

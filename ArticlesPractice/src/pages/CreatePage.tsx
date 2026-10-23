@@ -61,6 +61,79 @@ function toDisplayErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+/**
+ * P1-1: lỗi riêng cho trường hợp người dùng chủ động bấm Huỷ tải lên —
+ * catch của submit phải phân biệt được với lỗi thật để không bật màn
+ * hình lỗi (nút Huỷ đã tự đưa UI về trạng thái chỉnh sửa).
+ */
+class UploadAbortedError extends Error {
+  constructor() {
+    super('Tải lên đã bị huỷ');
+    this.name = 'UploadAbortedError';
+  }
+}
+
+/** Đọc message lỗi từ response XHR — cùng error shape { error: { code, message } } như readErrorMessage, nhưng nguồn là responseText. */
+function readXhrErrorMessage(xhr: XMLHttpRequest, fallback: string): string {
+  try {
+    const data = JSON.parse(xhr.responseText);
+    return data?.error?.message || data?.message || `${fallback} (${xhr.status})`;
+  } catch {
+    return `${fallback} (${xhr.status})`;
+  }
+}
+
+/**
+ * P1-1: tải tệp lên bằng XMLHttpRequest — fetch/FormData không phát sự
+ * kiện tiến độ tải lên, nên đây là cơ chế duy nhất lấy được % + abort.
+ * Hợp đồng API giữ nguyên tuyệt đối: POST /api/practice/upload,
+ * credentials include, body FormData (title + file), lỗi đọc theo cùng
+ * error shape. Resolve bằng jobId server trả về; sau đó luồng poll job
+ * chạy như cũ.
+ */
+function uploadFileWithProgress(
+  formData: FormData,
+  onProgress: (loaded: number, total: number) => void,
+  // source = XHR của lượt này: caller dùng để đối chiếu trước khi null
+  // hoá ref — tránh onabort đến muộn của lượt cũ xoá oan ref của lượt
+  // mới khi người dùng huỷ rồi gửi lại gần như tức thì.
+  onXhr: (xhr: XMLHttpRequest | null, source: XMLHttpRequest) => void,
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    onXhr(xhr, xhr);
+    xhr.open('POST', '/api/practice/upload');
+    xhr.withCredentials = true;
+    xhr.upload.onprogress = (e) => {
+      if (e.lengthComputable) onProgress(e.loaded, e.total);
+    };
+    xhr.onload = () => {
+      onXhr(null, xhr);
+      if (xhr.status >= 200 && xhr.status < 300) {
+        try {
+          resolve(JSON.parse(xhr.responseText).jobId as string);
+        } catch {
+          reject(new Error('Phản hồi từ máy chủ không hợp lệ'));
+        }
+      } else {
+        reject(new Error(readXhrErrorMessage(xhr, 'Tải lên thất bại')));
+      }
+    };
+    xhr.onerror = () => {
+      onXhr(null, xhr);
+      // Reject bằng TypeError để toDisplayErrorMessage chuẩn hoá thành
+      // "Mất kết nối tới máy chủ" như nhánh fetch trước đây — không để
+      // chữ kỹ thuật của trình duyệt lọt ra UI.
+      reject(new TypeError('Network request failed'));
+    };
+    xhr.onabort = () => {
+      onXhr(null, xhr);
+      reject(new UploadAbortedError());
+    };
+    xhr.send(formData);
+  });
+}
+
 // ─── Tiến độ tạo bài (job progress) ───
 // Hợp đồng với backend: GET /api/practice/job/:jobId khi đang xử lý trả thêm
 // { stage, stageIndex, stageTotal, subDone, subTotal }; khi failed trả thêm
@@ -187,6 +260,9 @@ export default function CreatePage() {
   const [elapsed, setElapsed] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploadLabel, setUploadLabel] = useState('Đang tải lên...');
+  // P1-1: tiến độ tải tệp lên do XHR báo (null = chưa có sự kiện progress
+  // đầu tiên / không ở trạng thái uploading của file mode).
+  const [uploadProgress, setUploadProgress] = useState<{ loaded: number; total: number } | null>(null);
 
   // URL mode state
   const [urlInput, setUrlInput] = useState('');
@@ -199,6 +275,8 @@ export default function CreatePage() {
   } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  // P1-1: XHR đang bay của lượt upload hiện tại — nút Huỷ abort qua ref này.
+  const xhrRef = useRef<XMLHttpRequest | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval>>();
   const pollingStartRef = useRef<number>(0);
   // FE-13 guards: which job the active poller belongs to, consecutive poll
@@ -216,6 +294,10 @@ export default function CreatePage() {
     return () => {
       if (pollingRef.current) clearInterval(pollingRef.current);
       pollingJobRef.current = '';
+      // Đang tải lên dở mà rời trang: huỷ hẳn request thay vì để nó chạy
+      // ngầm rồi resolve vào component đã unmount.
+      xhrRef.current?.abort();
+      xhrRef.current = null;
     };
   }, []);
 
@@ -292,6 +374,26 @@ export default function CreatePage() {
   const handleRemoveFile = useCallback(() => {
     setFile(null);
     if (fileInputRef.current) fileInputRef.current.value = '';
+  }, []);
+
+  // P1-2: dropzone là div gắn click — bổ sung đường bàn phím để nó vận
+  // hành như một nút bấm thật: Enter/Space mở hộp chọn tệp.
+  const handleDropzoneKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); // Space cuộn trang nếu không chặn
+      fileInputRef.current?.click();
+    }
+  }, []);
+
+  // P1-1: huỷ tải lên giữa chừng — abort XHR (promise phía submit tự bỏ
+  // qua nhờ UploadAbortedError, không bật màn hình lỗi) và đưa UI về
+  // trạng thái chỉnh sửa sạch, giữ nguyên tiêu đề + tệp đã chọn để người
+  // dùng thử lại ngay nếu muốn.
+  const handleCancelUpload = useCallback(() => {
+    xhrRef.current?.abort();
+    submittingRef.current = false;
+    setUploadProgress(null);
+    setPageState('form');
   }, []);
 
   // Validate form (file mode)
@@ -473,11 +575,12 @@ export default function CreatePage() {
     if (submittingRef.current) return;
 
     if (inputMode === 'file') {
-      // ── File upload (existing logic) ──
+      // ── File upload: XMLHttpRequest để có tiến độ % + huỷ (P1-1) ──
       if (!validate()) return;
 
       submittingRef.current = true;
       setUploadLabel('Đang tải lên...');
+      setUploadProgress(null);
       setPageState('uploading');
 
       try {
@@ -485,25 +588,30 @@ export default function CreatePage() {
         formData.append('title', title.trim());
         formData.append('file', file!);
 
-        const res = await fetch('/api/practice/upload', {
-          method: 'POST',
-          credentials: 'include',
-          body: formData,
-        });
-
-        if (!res.ok) {
-          throw new Error(await readErrorMessage(res, 'Tải lên thất bại'));
-        }
-
-        const { jobId: id } = await res.json();
+        const id = await uploadFileWithProgress(
+          formData,
+          (loaded, total) => setUploadProgress({ loaded, total }),
+          (xhr, source) => {
+            if (xhr) {
+              xhrRef.current = xhr;
+            } else if (xhrRef.current === source) {
+              // Chỉ lượt sở hữu ref hiện tại mới được null hoá nó.
+              xhrRef.current = null;
+            }
+          },
+        );
         setJobId(id);
         setPageState('processing');
         startPolling(id);
       } catch (err) {
+        // Người dùng bấm Huỷ: handleCancelUpload đã đưa UI về form — bỏ
+        // qua lặng lẽ, không bật màn hình lỗi chồng lên trạng thái sửa.
+        if (err instanceof UploadAbortedError) return;
         setErrorMessage(toDisplayErrorMessage(err, 'Tải lên thất bại'));
         setPageState('error');
       } finally {
         submittingRef.current = false;
+        setUploadProgress(null);
       }
     } else {
       // ── URL mode ──
@@ -566,6 +674,12 @@ export default function CreatePage() {
   // Giá trị suy ra cho block processing: % tổng + danh sách giai đoạn hiển
   // thị (chỉ tính khi đã có dữ liệu tiến độ thật từ server).
   const percent = progress ? computePercent(progress) : 0;
+  // P1-1: % tải lên từ sự kiện progress của XHR (total = dung lượng toàn
+  // bộ request; chưa có sự kiện đầu tiên thì 0%).
+  const uploadPercent =
+    uploadProgress && uploadProgress.total > 0
+      ? Math.min(100, Math.round((uploadProgress.loaded / uploadProgress.total) * 100))
+      : 0;
   const visibleStages =
     progress?.stageTotal != null ? stageListForTotal(progress.stageTotal) : [];
 
@@ -600,7 +714,8 @@ export default function CreatePage() {
               <div className="flex flex-wrap gap-1 p-1 bg-white/5 rounded-xl mb-6">
                 <button
                   onClick={() => handleModeSwitch('file')}
-                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
                     inputMode === 'file'
                       ? 'bg-violet-600 text-white'
                       : 'text-gray-400 hover:text-white'
@@ -610,7 +725,8 @@ export default function CreatePage() {
                 </button>
                 <button
                   onClick={() => handleModeSwitch('url')}
-                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200 ${
+                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
                     inputMode === 'url'
                       ? 'bg-violet-600 text-white'
                       : 'text-gray-400 hover:text-white'
@@ -656,12 +772,17 @@ export default function CreatePage() {
 
                       {!file ? (
                         <div
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Chọn tệp âm thanh hoặc video để tải lên. Định dạng được chấp nhận: ${ACCEPTED_EXTENSIONS.join(', ')}. Dung lượng tối đa 500 MB.`}
                           onDragOver={handleDragOver}
                           onDragLeave={handleDragLeave}
                           onDrop={handleDrop}
                           onClick={() => fileInputRef.current?.click()}
+                          onKeyDown={handleDropzoneKeyDown}
                           className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
                             cursor-pointer transition-all duration-200
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-violet-500
                             ${isDragOver
                               ? 'border-violet-500 bg-violet-500/10'
                               : errors.file
@@ -765,7 +886,8 @@ export default function CreatePage() {
                           disabled={isFetchingInfo}
                           className="px-4 py-3 bg-white/10 hover:bg-white/15 border border-white/10
                                      rounded-xl text-white text-sm font-medium transition-all duration-200
-                                     disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                                     disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap
+                                     focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
                         >
                           {isFetchingInfo ? (
                             <span className="flex items-center gap-2">
@@ -775,6 +897,14 @@ export default function CreatePage() {
                           ) : 'Lấy thông tin'}
                         </button>
                       </div>
+                      {/* P1-3: bước lấy thông tin có thể chờ 25–90 giây
+                          (timeout server) — đặt kỳ vọng ngay khi đang chờ
+                          thay vì để người dùng đoán với một spinner bé. */}
+                      {isFetchingInfo && (
+                        <p role="status" className="text-gray-400 text-xs mt-2">
+                          Đang đọc thông tin từ nền tảng nguồn — thường mất 10–40 giây
+                        </p>
+                      )}
                       {urlError && <p className="text-red-400 text-xs mt-1.5">{urlError}</p>}
                     </div>
 
@@ -834,7 +964,9 @@ export default function CreatePage() {
                       bg-gradient-to-r from-violet-600 to-indigo-600
                       hover:from-violet-500 hover:to-indigo-500
                       transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                      shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30"
+                      shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30
+                      focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300
+                      focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a]"
                   >
                     Tạo bài luyện tập
                   </button>
@@ -853,6 +985,43 @@ export default function CreatePage() {
               )}
               {inputMode === 'url' && (
                 <p className="text-gray-400 text-sm truncate max-w-sm mx-auto">{urlInput}</p>
+              )}
+              {/* P1-1: tiến độ tải tệp thật từ XHR — % + dung lượng đã
+                  tải/tổng + nút Huỷ. Chỉ file mode mới có giai đoạn tải
+                  lên phía client; URL mode giữ hiển thị như cũ. */}
+              {inputMode === 'file' && (
+                <div className="mt-6 max-w-sm mx-auto text-left">
+                  <div className="flex items-baseline justify-between mb-2">
+                    <span className="text-sm font-semibold text-white">{uploadPercent}%</span>
+                    <span className="text-xs text-gray-400 tabular-nums">
+                      {uploadProgress
+                        ? `${formatSize(uploadProgress.loaded)} / ${formatSize(uploadProgress.total)}`
+                        : 'Đang kết nối...'}
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 rounded-full bg-white/10 overflow-hidden"
+                    role="progressbar"
+                    aria-valuenow={uploadPercent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Tiến độ tải tệp lên"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-200"
+                      style={{ width: `${uploadPercent}%` }}
+                    />
+                  </div>
+                  <button
+                    onClick={handleCancelUpload}
+                    className="mt-5 w-full py-2.5 px-6 rounded-xl font-medium text-gray-200
+                      bg-white/5 hover:bg-red-500/20 hover:text-red-300 border border-white/10
+                      transition-all duration-200
+                      focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                  >
+                    Huỷ tải lên
+                  </button>
+                </div>
               )}
               {/* Khác trạng thái processing: job chưa tồn tại phía server
                   cho tới khi phần tải lên này hoàn tất, nên đóng tab lúc này
@@ -888,11 +1057,17 @@ export default function CreatePage() {
               </p>
 
               {progress ? (
-                <div className="mt-8 text-left max-w-sm mx-auto">
+                <div
+                  className="mt-8 text-left max-w-sm mx-auto"
+                  role="status"
+                  aria-live="polite"
+                >
                   {/* Thanh % tổng + thời gian đã chờ */}
                   <div className="flex items-baseline justify-between mb-2">
                     <span className="text-sm font-semibold text-white">{percent}%</span>
-                    <span className="text-xs text-gray-400 tabular-nums">
+                    {/* aria-hidden: đồng hồ tick mỗi giây — nếu để SR đọc
+                        sẽ thành thông báo liên tục, che mất thay đổi bước. */}
+                    <span className="text-xs text-gray-400 tabular-nums" aria-hidden="true">
                       Đã chờ {formatDuration(elapsed)}
                     </span>
                   </div>

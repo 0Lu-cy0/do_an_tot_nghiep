@@ -46,7 +46,7 @@ export default function ForgotPasswordPage() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
             Quên mật khẩu
           </h1>
-          <p className="text-sm text-white/40 mt-1">Nhập email để nhận liên kết đặt lại mật khẩu</p>
+          <p className="text-sm text-white/65 mt-1">Nhập email để nhận liên kết đặt lại mật khẩu</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#111122] p-6">
@@ -78,7 +78,7 @@ export default function ForgotPasswordPage() {
                   onChange={(e) => setEmail(e.target.value)}
                   required
                   autoComplete="email"
-                  className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
                   placeholder="ban@vidu.com"
                 />
               </div>
@@ -91,8 +91,10 @@ export default function ForgotPasswordPage() {
                 {loading ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}
               </button>
 
+              {/* A11y (P1-21): link phụ theo sàn --text-muted (white/65 → ≥4.5:1),
+                  cao tối thiểu 40px để đủ vùng chạm. */}
               <div className="text-center">
-                <Link to="/login" className="text-white/40 hover:text-white/60 text-sm transition-colors">
+                <Link to="/login" className="text-white/65 hover:text-white/85 text-sm transition-colors inline-flex min-h-[40px] items-center justify-center px-2">
                   ← Quay lại đăng nhập
                 </Link>
               </div>

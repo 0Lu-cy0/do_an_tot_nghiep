@@ -228,6 +228,14 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // lần, chống nhân đôi khi re-render/StrictMode gọi lại handleComplete.
   const attemptRecordedRef = useRef(false);
 
+  // P1-5 (Đợt 3): đồng bộ seek ↔ vị trí gõ. useAudio được khởi tạo TRƯỚC
+  // engine nên onSeek đi qua ref trung gian — handler thật được gán sau
+  // khi engine tồn tại (bên dưới, cạnh engineRef). seekSyncRef đánh dấu
+  // lần đổi câu do người dùng tua (không phải do gõ) để handleSegmentChange
+  // chỉ đồng bộ biên câu của player, giữ nguyên trạng thái phát/tạm dừng.
+  const seekSyncRef = useRef(false);
+  const seekSyncHandlerRef = useRef<(timeSeconds: number) => void>(() => {});
+
   const [audioMode, setAudioMode] = useState<'continuous' | 'segmented'>(
     settings.audioModeDefault ?? 'continuous'
   );
@@ -244,6 +252,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     initialVolume: settings.defaultVolume,
     mode: audioMode,
     onError: handleAudioError,
+    onSeek: (timeSeconds) => seekSyncHandlerRef.current(timeSeconds),
   });
 
   // Keyboard sounds
@@ -260,7 +269,14 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       // Chuyển câu mới = một lần thử audio mới: xoá banner lỗi cũ, nếu vẫn
       // lỗi thì onError sẽ hiện lại.
       setAudioError(null);
-      if (settings.autoPlayOnSegmentChange) {
+      if (seekSyncRef.current) {
+        // P1-5: đổi câu do người dùng TUA ở chế độ Liền mạch — vị trí phát
+        // đã nằm trong câu đích rồi; chỉ nạp lại biên câu cho player và
+        // giữ nguyên trạng thái đang phát/tạm dừng (loadSegment không tự
+        // play/pause), không áp quy tắc autoPlay của luồng gõ.
+        seekSyncRef.current = false;
+        audio.loadSegment(segment, data.audioUrl || '');
+      } else if (settings.autoPlayOnSegmentChange) {
         audio.playSegment(segment, data.audioUrl || '');
       } else {
         audio.loadSegment(segment, data.audioUrl || '');
@@ -329,6 +345,27 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   useEffect(() => {
     engineRef.current = engine;
   });
+
+  // P1-5: handler seek thật — suy ra câu chứa thời điểm vừa tua tới (câu
+  // đầu tiên kết thúc sau thời điểm đó; khoảng lặng giữa hai câu tính cho
+  // câu sắp tới; tua quá cuối bài thì về câu cuối) rồi nhờ engine nhảy vị
+  // trí gõ sang đó. Gán mỗi lần render để luôn đọc engine mới nhất qua
+  // engineRef; chỉ chạy khi người dùng thật sự tua (useAudio.onSeek).
+  seekSyncHandlerRef.current = (timeSeconds: number) => {
+    const segs = data.segments;
+    if (segs.length === 0) return;
+    let targetIdx = segs.findIndex(s => timeSeconds < s.endTime);
+    if (targetIdx === -1) targetIdx = segs.length - 1;
+    const eng = engineRef.current;
+    if (eng.isEnd || targetIdx === eng.segmentIndex) return;
+    seekSyncRef.current = true;
+    eng.jumpToSegment(targetIdx);
+    // jumpToSegment gọi onSegmentChange đồng bộ khi thật sự đổi câu và
+    // handleSegmentChange đã tự xoá cờ; nếu vị trí chuẩn hoá quay về câu
+    // cũ (không đổi câu) thì xoá cờ ở đây để lần đổi câu do gõ sau đó
+    // không bị hiểu nhầm là do tua.
+    seekSyncRef.current = false;
+  };
 
   const startElapsedTimer = useCallback(() => {
     if (elapsedTimerRef.current) clearInterval(elapsedTimerRef.current);
@@ -424,6 +461,21 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     return `${m}:${sec.toString().padStart(2, '0')}`;
   };
 
+  // P1-4 (Đợt 3): tiến độ tổng thể buổi học — dữ liệu đã có sẵn trong
+  // engine (câu hiện tại / tổng câu), không thêm request nào. % tính theo
+  // số câu ĐÃ hoàn thành (câu đang gõ chưa tính), khớp cách tính ở modal
+  // Học tiếp; hoàn thành buổi thì chốt 100%.
+  const totalSentences = engine.segments.length;
+  const completedSentences = engine.isEnd
+    ? totalSentences
+    : Math.min(engine.segmentIndex, totalSentences);
+  const sessionPercent = totalSentences > 0
+    ? Math.round((completedSentences / totalSentences) * 100)
+    : 0;
+  const currentSentence = engine.isEnd
+    ? totalSentences
+    : Math.min(engine.segmentIndex + 1, totalSentences);
+
   return (
     <div className={`app min-h-screen bg-[#0a0a1a] text-white font-size-${settings.fontSize}`}>
       {/* Gradient background */}
@@ -442,7 +494,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             <span className="hidden sm:inline text-sm text-white/40 font-mono">⏱ {formatElapsed(displayTime)}</span>
             <button
               onClick={() => setSettingsOpen(true)}
-              className="w-9 h-9 rounded-lg bg-white/5 hover:bg-violet-500/20 text-white/55 hover:text-violet-200 flex items-center justify-center transition-colors"
+              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-white/5 hover:bg-violet-500/20 text-white/55 hover:text-violet-200 flex items-center justify-center transition-colors"
               title="Cài đặt"
             >
               ⚙
@@ -459,7 +511,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
               <button
                 onClick={() => setMode('follow')}
-                className={`px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
                   mode === 'follow'
                     ? 'bg-violet-500/30 text-violet-300'
                     : 'text-white/40 hover:text-white/60'
@@ -469,7 +521,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               </button>
               <button
                 onClick={() => setMode('dictation')}
-                className={`px-3 py-1.5 text-xs font-semibold transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
                   mode === 'dictation'
                     ? 'bg-violet-500/30 text-violet-300'
                     : 'text-white/40 hover:text-white/60'
@@ -482,7 +534,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             {/* Translation toggle */}
             <button
               onClick={() => setShowTranslation(!showTranslation)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+              className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
                 showTranslation
                   ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
                   : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
@@ -494,7 +546,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             {/* Keyboard sound toggle */}
             <button
               onClick={() => keyboardSound.toggle()}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+              className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
                 keyboardSound.enabled
                   ? 'bg-amber-500/20 border-amber-500/30 text-amber-300'
                   : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
@@ -507,7 +559,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             {mode === 'dictation' && (
               <button
                 onClick={() => setAllowHoverTip(!allowHoverTip)}
-                className={`px-3 py-1.5 text-xs font-semibold rounded-lg border transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
                   allowHoverTip
                     ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
                     : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
@@ -519,7 +571,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
 
             <button
               onClick={() => setSettingsOpen(true)}
-              className="px-3 py-1.5 text-xs font-semibold rounded-lg border bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all sm:hidden"
+              className="px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all sm:hidden"
             >
               ⚙ Cài đặt
             </button>
@@ -536,6 +588,35 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           </div>
         </div>
       </div>
+
+      {/* Session progress (P1-4, Đợt 3) — thanh tiến độ tổng thể buổi học
+          dính ngay dưới toolbar: câu hiện tại/tổng câu + % đã hoàn thành. */}
+      {!stats && totalSentences > 0 && (
+        <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
+          <div className="max-w-4xl mx-auto px-6 pt-2.5 pb-2.5">
+            <div className="flex items-center justify-between text-[11px] text-white/40 mb-1.5">
+              <span>Tiến độ buổi học</span>
+              <span className="font-mono tabular-nums">
+                Câu {currentSentence}/{totalSentences} · {sessionPercent}%
+              </span>
+            </div>
+            <div
+              className="h-1 rounded-full bg-white/10 overflow-hidden"
+              role="progressbar"
+              aria-label="Tiến độ buổi học"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={sessionPercent}
+              aria-valuetext={`Câu ${currentSentence} trên ${totalSentences}, đã hoàn thành ${sessionPercent}%`}
+            >
+              <div
+                className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-[width] duration-300"
+                style={{ width: `${sessionPercent}%` }}
+              />
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Audio error banner — nối từ useAudio.onError (Impl-11) */}
       {audioError && !stats && (

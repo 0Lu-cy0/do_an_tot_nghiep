@@ -1,11 +1,9 @@
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react';
-import type { AppSettings, PracticeMode } from '../types';
+import { useEffect, useState, type FormEvent } from 'react';
 import { useSettings } from '../hooks/useSettings';
 import { useAuthStore } from '../stores/useAuthStore';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import AppHeader from '../components/AppHeader';
-
-const SPEEDS: AppSettings['defaultPlaybackSpeed'][] = [0.75, 1, 1.25, 1.5];
+import SettingsSections, { SettingsSection } from '../components/SettingsSections';
 
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings();
@@ -22,87 +20,22 @@ export default function SettingsPage() {
       <main className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
           <p className="text-sm text-white/60">Tùy chỉnh cấu hình luyện tập mặc định cho bài viết của bạn.</p>
+          {/* Quy ước C5/P1-8, công khai cho người dùng: thanh công cụ ở
+              trang luyện tập chỉnh cho buổi hiện tại; trang này (và panel
+              chỉnh nhanh) giữ giá trị mặc định cho mọi buổi mới. */}
+          <p className="text-xs text-white/40 mt-2">
+            Các điều khiển ngay trên trang luyện tập (tốc độ, âm lượng, chế độ…) chỉ áp dụng cho
+            buổi đang học. Giá trị tại đây là mặc định, được áp dụng mỗi khi bạn bắt đầu một buổi mới.
+          </p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-8">
-          <Section title="Tài khoản">
-            <AccountSection />
-          </Section>
+          {/* P1-8: khối luyện tập dùng chung với panel chỉnh nhanh qua
+              <SettingsSections/>; thứ tự khối theo tần suất dùng — mục
+              Tài khoản (ít khi đổi) nằm cuối cùng. */}
+          <SettingsSections settings={settings} onUpdate={updateSettings} />
 
-          <hr className="border-white/5" />
-
-          <Section title="Âm thanh">
-            <Field label="Tốc độ phát mặc định">
-              <Segmented
-                options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
-                value={settings.defaultPlaybackSpeed}
-                onChange={(value) => updateSettings({ defaultPlaybackSpeed: value })}
-              />
-            </Field>
-            <Field label={`Âm lượng mặc định ${settings.defaultVolume}%`}>
-              <input
-                type="range"
-                min="0"
-                max="100"
-                value={settings.defaultVolume}
-                onChange={(e) => updateSettings({ defaultVolume: Number(e.target.value) })}
-                className="w-full h-1 accent-violet-500 bg-white/10 rounded-full appearance-none cursor-pointer"
-              />
-            </Field>
-            <ToggleRow
-              label="Tự phát âm thanh khi chuyển câu"
-              checked={settings.autoPlayOnSegmentChange}
-              onChange={(checked) => updateSettings({ autoPlayOnSegmentChange: checked })}
-            />
-          </Section>
-
-          <hr className="border-white/5" />
-
-          <Section title="Chế độ luyện tập">
-            <Field label="Chế độ mặc định">
-              <Segmented
-                options={[
-                  { value: 'follow' as PracticeMode, label: 'Gõ theo' },
-                  { value: 'dictation' as PracticeMode, label: 'Nghe chép' },
-                ]}
-                value={settings.defaultMode}
-                onChange={(value) => updateSettings({ defaultMode: value })}
-              />
-            </Field>
-            <ToggleRow
-              label="Hiện bản dịch mặc định"
-              checked={settings.showTranslationDefault}
-              onChange={(checked) => updateSettings({ showTranslationDefault: checked })}
-            />
-            <ToggleRow
-              label="Kích hoạt âm thanh bàn phím"
-              checked={settings.keyboardSoundEnabled}
-              onChange={(checked) => updateSettings({ keyboardSoundEnabled: checked })}
-            />
-            <ToggleRow
-              label="Gợi ý khi di chuột (Nghe chép)"
-              checked={settings.allowHoverTipDefault}
-              onChange={(checked) => updateSettings({ allowHoverTipDefault: checked })}
-            />
-          </Section>
-
-          <hr className="border-white/5" />
-
-          <Section title="Hiển thị">
-            <Field label="Cỡ chữ văn bản">
-              <Segmented
-                options={[
-                  { value: 'sm' as const, label: 'Nhỏ' },
-                  { value: 'md' as const, label: 'Vừa' },
-                  { value: 'lg' as const, label: 'Lớn' },
-                ]}
-                value={settings.fontSize}
-                onChange={(value) => updateSettings({ fontSize: value })}
-              />
-            </Field>
-          </Section>
-
-          <div className="pt-4 flex justify-end">
+          <div className="flex justify-end">
             <button
               onClick={resetSettings}
               className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
@@ -110,6 +43,12 @@ export default function SettingsPage() {
               Khôi phục mặc định
             </button>
           </div>
+
+          <hr className="border-white/5" />
+
+          <SettingsSection title="Tài khoản">
+            <AccountSection />
+          </SettingsSection>
         </div>
       </main>
     </div>
@@ -425,78 +364,3 @@ function ChangePasswordForm() {
   );
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <section className="space-y-4">
-      <h3 className="text-xs font-bold uppercase tracking-wider text-violet-400">{title}</h3>
-      <div className="space-y-4">{children}</div>
-    </section>
-  );
-}
-
-function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <div className="text-sm text-white/70 mb-2">{label}</div>
-      {children}
-    </label>
-  );
-}
-
-function ToggleRow({
-  label,
-  checked,
-  onChange,
-}: {
-  label: string;
-  checked: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-4 min-h-[44px]">
-      <span className="text-sm text-white/70">{label}</span>
-      <button
-        type="button"
-        onClick={() => onChange(!checked)}
-        className={`relative inline-flex shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
-          ${checked ? 'bg-violet-500' : 'bg-white/10'}`}
-        aria-pressed={checked}
-        aria-label={label}
-      >
-        <span
-          className={`inline-block w-5 h-5 rounded-full bg-white shadow transition-transform duration-200
-            ${checked ? 'translate-x-5' : 'translate-x-0'}`}
-        />
-      </button>
-    </div>
-  );
-}
-
-function Segmented<T extends string | number>({
-  options,
-  value,
-  onChange,
-}: {
-  options: { value: T; label: string }[];
-  value: T;
-  onChange: (value: T) => void;
-}) {
-  return (
-    <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
-      {options.map((option) => (
-        <button
-          key={String(option.value)}
-          type="button"
-          onClick={() => onChange(option.value)}
-          className={`flex-1 px-3 py-2 min-h-[44px] text-xs font-semibold transition-colors ${
-            value === option.value
-              ? 'bg-violet-500/30 text-violet-200'
-              : 'text-white/60 hover:text-white/80 hover:bg-white/5'
-          }`}
-        >
-          {option.label}
-        </button>
-      ))}
-    </div>
-  );
-}

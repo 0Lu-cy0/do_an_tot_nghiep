@@ -4,6 +4,13 @@ interface UseAudioOptions {
   onSegmentEnd?: () => void;
   /** Called when audio cannot be loaded/played (empty URL, network/format error). */
   onError?: (message: string) => void;
+  /**
+   * P1-5: called after a user seek in CONTINUOUS mode with the absolute
+   * time (seconds) the playhead landed on — the page uses it to sync the
+   * typing position to the segment containing that time. Not fired in
+   * segmented mode, where seeks are clamped inside the current segment.
+   */
+  onSeek?: (timeSeconds: number) => void;
   initialSpeed?: number;
   initialVolume?: number;
   mode?: 'continuous' | 'segmented';
@@ -53,6 +60,8 @@ export function useAudio(options: UseAudioOptions = {}) {
   onSegmentEndRef.current = options.onSegmentEnd;
   const onErrorRef = useRef(options.onError);
   onErrorRef.current = options.onError;
+  const onSeekRef = useRef(options.onSeek);
+  onSeekRef.current = options.onSeek;
 
   // Use refs for volume/speed to stabilize useCallback deps
   const volumeRef = useRef(volume);
@@ -325,6 +334,15 @@ export function useAudio(options: UseAudioOptions = {}) {
     // playback when seeking backwards while paused).
     audio.currentTime = clampedTime;
     updateProgress();
+
+    // P1-5: in continuous mode the playhead may have landed in another
+    // segment — let the page sync the typing position to it. Segmented
+    // seeks stay inside the current segment by construction, so no sync
+    // is needed (and firing here would misread fraction=1 as "next
+    // segment", since clampedTime can equal the segment end exactly).
+    if (modeRef.current === 'continuous') {
+      onSeekRef.current?.(clampedTime);
+    }
   }, [updateProgress]);
 
   // Toggle play/pause — FE-18: the element itself (audio.paused) is the

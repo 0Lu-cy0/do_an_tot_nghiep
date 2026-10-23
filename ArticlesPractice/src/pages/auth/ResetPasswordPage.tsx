@@ -89,7 +89,7 @@ export default function ResetPasswordPage() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
             Đặt lại mật khẩu
           </h1>
-          <p className="text-sm text-white/40 mt-1">Nhập mật khẩu mới cho tài khoản của bạn</p>
+          <p className="text-sm text-white/65 mt-1">Nhập mật khẩu mới cho tài khoản của bạn</p>
         </div>
 
         <div className="rounded-2xl border border-white/10 bg-[#111122] p-6">
@@ -155,8 +155,10 @@ export default function ResetPasswordPage() {
                 {loading ? 'Đang xử lý...' : 'Đặt lại mật khẩu'}
               </button>
 
+              {/* A11y (P1-21): link phụ theo sàn --text-muted (white/65 → ≥4.5:1),
+                  cao tối thiểu 40px để đủ vùng chạm. */}
               <div className="text-center">
-                <Link to="/login" className="text-white/40 hover:text-white/60 text-sm transition-colors">
+                <Link to="/login" className="text-white/65 hover:text-white/85 text-sm transition-colors inline-flex min-h-[40px] items-center justify-center px-2">
                   ← Quay lại đăng nhập
                 </Link>
               </div>

@@ -213,7 +213,7 @@ export default function AudioPlayer({
             : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
           }`}
         title={audioMode === 'continuous' 
-          ? 'Chế độ: Liền mạch (Phát liên tục qua các câu, tự dừng chờ gõ xong mới phát tiếp, tua được toàn bộ bài)' 
+          ? 'Chế độ: Liền mạch (Phát liên tục qua các câu, tự dừng chờ gõ xong mới phát tiếp, tua được toàn bộ bài — vị trí gõ sẽ nhảy theo câu được tua tới)' 
           : 'Chế độ: Tách câu (Chỉ tua và phát trong phạm vi câu hiện tại)'}
         aria-label={`Chế độ phát hiện tại: ${audioMode === 'continuous' ? 'Liền mạch' : 'Tách câu'}. Nhấn để đổi.`}
       >

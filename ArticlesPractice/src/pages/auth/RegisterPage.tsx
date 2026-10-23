@@ -92,7 +92,7 @@ export default function RegisterPage() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
             Đăng ký tài khoản
           </h1>
-          <p className="text-sm text-white/40 mt-1">Tạo tài khoản để lưu tiến trình học tập</p>
+          <p className="text-sm text-white/65 mt-1">Tạo tài khoản để lưu tiến trình học tập</p>
         </div>
 
         <form onSubmit={handleSubmit} className="rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-5">
@@ -112,7 +112,7 @@ export default function RegisterPage() {
               required
               minLength={2}
               maxLength={20}
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               placeholder="Tên bạn muốn hiển thị"
             />
           </div>
@@ -126,7 +126,7 @@ export default function RegisterPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               placeholder="ban@vidu.com"
             />
           </div>
@@ -168,14 +168,16 @@ export default function RegisterPage() {
             {loading ? 'Đang tạo tài khoản...' : 'Đăng ký'}
           </button>
 
+          {/* A11y (P1-21): chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1);
+              link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm. */}
           <div className="text-center space-y-2 text-sm">
-            <p className="text-white/40">
+            <p className="text-white/65">
               Đã có tài khoản?{' '}
-              <Link to="/login" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors">
+              <Link to="/login" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors inline-flex min-h-[40px] items-center px-1">
                 Đăng nhập
               </Link>
             </p>
-            <Link to="/" className="text-white/30 hover:text-white/50 transition-colors block text-xs mt-2">
+            <Link to="/" className="text-white/65 hover:text-white/85 transition-colors flex min-h-[40px] items-center justify-center text-xs mt-2">
               ← Về trang chủ
             </Link>
           </div>

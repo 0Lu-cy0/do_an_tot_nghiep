@@ -98,7 +98,7 @@ export default function ProfileScreen() {
             <button
               type="button"
               onClick={startEdit}
-              className="shrink-0 px-3 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 transition-colors"
+              className="shrink-0 px-3 min-h-[40px] rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 transition-colors"
             >
               ✏️ Chỉnh sửa hồ sơ
             </button>
@@ -118,10 +118,10 @@ export default function ProfileScreen() {
                   onChange={(e) => setEditName(e.target.value)}
                   maxLength={20}
                   autoFocus
-                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 py-2 text-white placeholder-gray-500 focus:outline-none focus:border-emerald-400/60"
+                  className="w-full bg-white/5 border border-white/10 rounded-lg px-3 min-h-[40px] text-white placeholder-gray-400 focus:outline-none focus:border-emerald-400/60"
                   placeholder="Nhập tên hiển thị"
                 />
-                <p className="text-[11px] text-gray-500 mt-1">Từ 2 đến 20 ký tự.</p>
+                <p className="text-xs text-gray-400 mt-1">Từ 2 đến 20 ký tự.</p>
               </div>
             </div>
 
@@ -154,7 +154,7 @@ export default function ProfileScreen() {
                 type="button"
                 onClick={handleSave}
                 disabled={saving}
-                className="px-4 py-2 rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                className="px-4 min-h-[40px] rounded-lg bg-emerald-600 text-white text-sm font-medium hover:bg-emerald-500 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
               >
                 {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
               </button>
@@ -162,7 +162,7 @@ export default function ProfileScreen() {
                 type="button"
                 onClick={cancelEdit}
                 disabled={saving}
-                className="px-4 py-2 rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 disabled:opacity-50 transition-colors"
+                className="px-4 min-h-[40px] rounded-lg bg-white/5 border border-white/10 text-sm text-gray-200 hover:bg-white/10 disabled:opacity-50 transition-colors"
               >
                 Hủy
               </button>
@@ -177,7 +177,7 @@ export default function ProfileScreen() {
           <div key={stat.label} className="bg-white/[0.03] border border-white/5 rounded-xl p-4 text-center">
             <span className="text-xl mb-1 block">{stat.icon}</span>
             <p className="text-lg font-bold text-white">{stat.value}</p>
-            <p className="text-xs text-gray-500">{stat.label}</p>
+            <p className="text-xs text-gray-400">{stat.label}</p>
           </div>
         ))}
       </div>
@@ -192,20 +192,20 @@ export default function ProfileScreen() {
             const isMe = entry.id === user.id;
             return (
               <div key={entry.id} className={`flex items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-emerald-500/5' : ''}`}>
-                <span className="w-6 text-center font-bold text-sm text-gray-500">
+                <span className="w-6 text-center font-bold text-sm text-gray-400">
                   {entry.rank <= 3 ? ['🥇', '🥈', '🥉'][entry.rank - 1] : `#${entry.rank}`}
                 </span>
                 <span className="text-sm">{entry.avatar}</span>
                 <span className={`flex-1 text-sm truncate ${isMe ? 'text-emerald-300 font-semibold' : 'text-gray-300'}`}>
                   {entry.displayName} {isMe && '(bạn)'}
                 </span>
-                <span className="text-xs text-gray-500">{entry.rp} RP</span>
-                <span className="text-xs text-gray-600">{entry.wins} thắng</span>
+                <span className="text-xs text-gray-400">{entry.rp} RP</span>
+                <span className="text-xs text-gray-400">{entry.wins} thắng</span>
               </div>
             );
           })}
           {leaderboard.length === 0 && (
-            <p className="text-center text-xs text-gray-600 py-6">Chưa có dữ liệu</p>
+            <p className="text-center text-xs text-gray-400 py-6">Chưa có dữ liệu</p>
           )}
         </div>
         {myRank && (
@@ -227,7 +227,7 @@ export default function ProfileScreen() {
         </div>
         <div className="divide-y divide-white/5 max-h-[300px] overflow-y-auto">
           {matchHistory.length === 0 ? (
-            <p className="text-center text-xs text-gray-600 py-6">Chưa có lịch sử</p>
+            <p className="text-center text-xs text-gray-400 py-6">Chưa có lịch sử</p>
           ) : (
             matchHistory.map((match) => (
               <div key={match.matchId} className="flex items-center gap-3 px-4 py-2.5">
@@ -238,13 +238,13 @@ export default function ProfileScreen() {
                   <p className="text-xs text-gray-300">
                     {match.mode === 'solo_rank' ? '⚔️ Đấu hạng đơn' : match.mode === 'custom_room' ? '🏠 Phòng riêng' : '📚 Luyện tập'}
                   </p>
-                  <p className="text-[10px] text-gray-600">
+                  <p className="text-xs text-gray-400">
                     {new Date(match.endedAt).toLocaleDateString('vi-VN')} · {match.wordsCount} từ
                   </p>
                 </div>
                 {match.rpDelta !== null && (
                   <span className={`text-xs font-bold ${
-                    match.rpDelta > 0 ? 'text-emerald-400' : match.rpDelta < 0 ? 'text-red-400' : 'text-gray-500'
+                    match.rpDelta > 0 ? 'text-emerald-400' : match.rpDelta < 0 ? 'text-red-400' : 'text-gray-400'
                   }`}>
                     {match.rpDelta > 0 ? '+' : ''}{match.rpDelta} RP
                   </span>

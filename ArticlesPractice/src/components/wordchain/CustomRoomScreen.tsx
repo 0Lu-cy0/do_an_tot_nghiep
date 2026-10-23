@@ -26,7 +26,7 @@ export default function CustomRoomScreen() {
       {/* Back button */}
       <button
         onClick={() => setScreen('lobby')}
-        className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors"
+        className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors min-h-[40px] px-2 -ml-2"
       >
         ← Về sảnh chờ
       </button>
@@ -41,7 +41,7 @@ export default function CustomRoomScreen() {
       <div className="flex bg-white/5 rounded-xl p-1 gap-1">
         <button
           onClick={() => switchTab('create')}
-          className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`flex-1 min-h-[40px] rounded-lg text-sm font-medium transition-all ${
             tab === 'create' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:text-gray-300'
           }`}
         >
@@ -49,7 +49,7 @@ export default function CustomRoomScreen() {
         </button>
         <button
           onClick={() => switchTab('join')}
-          className={`flex-1 py-2 rounded-lg text-sm font-medium transition-all ${
+          className={`flex-1 min-h-[40px] rounded-lg text-sm font-medium transition-all ${
             tab === 'join' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:text-gray-300'
           }`}
         >
@@ -90,7 +90,7 @@ export default function CustomRoomScreen() {
             }}
             placeholder="ABCDEF"
             maxLength={6}
-            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-600 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
+            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
           />
           {/* P0-2: lỗi vào phòng từ server (sai mã, phòng đầy…) hiện ngay dưới ô mã */}
           {socketError && (

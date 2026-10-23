@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 
@@ -33,6 +33,53 @@ function formatDate(isoString: string): string {
   });
 }
 
+/**
+ * P1-9: trạng thái học của một bài. API danh sách chỉ trả id/title/
+ * created_at/segment_count/duration_seconds — KHÔNG có trường nguồn hay
+ * trạng thái — nên trạng thái học suy từ localStorage phía client (nơi
+ * trang luyện tập vẫn đang ghi tiến độ/hoàn thành). Lọc theo nguồn không
+ * làm được phía client; lọc theo trạng thái học thì được.
+ */
+type LearningStatus =
+  | { kind: 'in_progress'; segmentIndex: number; percent: number }
+  | { kind: 'completed' }
+  | { kind: 'not_started' };
+
+function getLearningStatus(article: ArticleListItem): LearningStatus {
+  const rawProgress = localStorage.getItem(`practice_progress_${article.id}`);
+  if (rawProgress) {
+    try {
+      const progress = JSON.parse(rawProgress);
+      const segmentIndex = typeof progress?.segmentIndex === 'number' ? progress.segmentIndex : 0;
+      // segment_count can be 0 — guard against NaN% (FE-15)
+      const percent =
+        article.segment_count > 0 ? Math.round((segmentIndex / article.segment_count) * 100) : 0;
+      return { kind: 'in_progress', segmentIndex, percent };
+    } catch {
+      // Tiến độ hỏng → coi như chưa có tiến độ, xét tiếp dấu hoàn thành.
+    }
+  }
+  if (localStorage.getItem(`practice_completed_${article.id}`)) {
+    return { kind: 'completed' };
+  }
+  return { kind: 'not_started' };
+}
+
+/** Bỏ dấu + thường hoá để tìm "bai giang" vẫn khớp "Bài giảng". */
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/đ/g, 'd');
+}
+
+type SortBy = 'newest' | 'oldest' | 'title';
+type StatusFilter = 'all' | LearningStatus['kind'];
+
+const selectClassName =
+  'w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all [&>option]:bg-[#1a1a2e]';
+
 export default function ListPage() {
   const navigate = useNavigate();
   const [articles, setArticles] = useState<ArticleListItem[]>([]);
@@ -42,6 +89,9 @@ export default function ListPage() {
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [fadingId, setFadingId] = useState<string | null>(null);
   const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  const [query, setQuery] = useState('');
+  const [sortBy, setSortBy] = useState<SortBy>('newest');
+  const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
 
   // Clear the pending fade-out timeout on unmount (FE-15)
   useEffect(() => {
@@ -107,10 +157,39 @@ export default function ListPage() {
     }
   }, []);
 
+  // Trạng thái học tính một lần cho cả danh sách (dùng cho cả lọc và thẻ bài).
+  const statusById = useMemo(() => {
+    const map = new Map<string, LearningStatus>();
+    for (const article of articles) map.set(article.id, getLearningStatus(article));
+    return map;
+  }, [articles]);
+
+  const visibleArticles = useMemo(() => {
+    const normalizedQuery = normalizeText(query.trim());
+    const filtered = articles.filter((article) => {
+      if (normalizedQuery && !normalizeText(article.title).includes(normalizedQuery)) {
+        return false;
+      }
+      if (statusFilter !== 'all' && statusById.get(article.id)?.kind !== statusFilter) {
+        return false;
+      }
+      return true;
+    });
+    const sorted = [...filtered];
+    if (sortBy === 'newest') {
+      sorted.sort((a, b) => b.created_at.localeCompare(a.created_at));
+    } else if (sortBy === 'oldest') {
+      sorted.sort((a, b) => a.created_at.localeCompare(b.created_at));
+    } else {
+      sorted.sort((a, b) => a.title.localeCompare(b.title, 'vi'));
+    }
+    return sorted;
+  }, [articles, query, sortBy, statusFilter, statusById]);
+
   const createButton = (
     <Link
       to="/create"
-      className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/20 transition-all"
+      className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/20 transition-all shrink-0"
     >
       <span>+</span>
       <span className="hidden sm:inline">Tạo bài mới</span>
@@ -128,8 +207,10 @@ export default function ListPage() {
       <AppHeader title="Danh sách bài" />
 
       <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8">
-        <div className="mb-6">
-          <p className="text-sm text-white/40">Chọn một bài đã tạo hoặc tạo bài mới từ audio/video.</p>
+        {/* P1-9: nút Tạo bài mới LUÔN hiện ở đầu trang, không chỉ khi thư viện rỗng. */}
+        <div className="mb-6 flex items-start justify-between gap-4">
+          <p className="text-sm text-white/40 pt-2.5">Chọn một bài đã tạo hoặc tạo bài mới từ audio/video.</p>
+          {createButton}
         </div>
 
         {error && (
@@ -154,96 +235,170 @@ export default function ListPage() {
             {createButton}
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {articles.map((article) => (
-              <article
-                key={article.id}
-                className={`rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all duration-200 hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 ${
-                  fadingId === article.id ? 'opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
-                }`}
-              >
-                {(() => {
-                  const progressKey = `practice_progress_${article.id}`;
-                  const rawProgress = localStorage.getItem(progressKey);
-                  let progress = null;
-                  try {
-                    progress = rawProgress ? JSON.parse(rawProgress) : null;
-                  } catch (e) {}
+          <>
+            {/* P1-9: tìm kiếm / sắp xếp / lọc hoàn toàn phía client trên
+                dữ liệu danh sách sẵn có (không đổi API). */}
+            <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex-1">
+                <label htmlFor="library-search" className="block text-xs text-white/50 mb-1.5">
+                  Tìm kiếm
+                </label>
+                <input
+                  id="library-search"
+                  type="search"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  placeholder="Tìm theo tiêu đề bài…"
+                  className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                />
+              </div>
+              <div className="sm:w-44">
+                <label htmlFor="library-status" className="block text-xs text-white/50 mb-1.5">
+                  Trạng thái học
+                </label>
+                <select
+                  id="library-status"
+                  value={statusFilter}
+                  onChange={(e) => setStatusFilter(e.target.value as StatusFilter)}
+                  className={selectClassName}
+                >
+                  <option value="all">Tất cả</option>
+                  <option value="in_progress">Đang học</option>
+                  <option value="completed">Đã hoàn thành</option>
+                  <option value="not_started">Chưa học</option>
+                </select>
+              </div>
+              <div className="sm:w-44">
+                <label htmlFor="library-sort" className="block text-xs text-white/50 mb-1.5">
+                  Sắp xếp
+                </label>
+                <select
+                  id="library-sort"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as SortBy)}
+                  className={selectClassName}
+                >
+                  <option value="newest">Mới nhất</option>
+                  <option value="oldest">Cũ nhất</option>
+                  <option value="title">Tên A–Z</option>
+                </select>
+              </div>
+            </div>
 
-                  const completedKey = `practice_completed_${article.id}`;
-                  const isCompleted = !!localStorage.getItem(completedKey);
+            <p className="text-xs text-white/40 mb-4" aria-live="polite">
+              Hiển thị {visibleArticles.length}/{articles.length} bài
+            </p>
 
+            {visibleArticles.length === 0 ? (
+              <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-12 text-center">
+                <h2 className="text-lg font-semibold text-white mb-2">Không tìm thấy bài nào phù hợp</h2>
+                <p className="text-white/45 text-sm mb-6 max-w-sm mx-auto">
+                  Thử đổi từ khoá tìm kiếm hoặc bỏ bớt điều kiện lọc.
+                </p>
+                <button
+                  onClick={() => {
+                    setQuery('');
+                    setStatusFilter('all');
+                  }}
+                  className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+                >
+                  Xoá bộ lọc
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {visibleArticles.map((article) => {
+                  const status = statusById.get(article.id) ?? { kind: 'not_started' as const };
                   return (
-                    <>
-                      <div className="flex justify-between items-start gap-3 mb-3 min-h-[3.25rem]">
+                    <article
+                      key={article.id}
+                      className={`rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all duration-200 hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 ${
+                        fadingId === article.id ? 'opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
+                      }`}
+                    >
+                      <div className="mb-3 min-h-[3.25rem]">
                         <h2 className="line-clamp-2 text-lg font-semibold text-white">
                           {article.title}
                         </h2>
-                        {progress && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded border text-amber-300 bg-amber-500/10 border-amber-500/20 whitespace-nowrap self-start mt-1 flex items-center gap-1">
-                            <span>🔖</span>
-                            {/* segment_count can be 0 — guard against NaN% (FE-15) */}
-                            <span>Đang học ({article.segment_count > 0 ? Math.round((progress.segmentIndex / article.segment_count) * 100) : 0}%)</span>
-                          </span>
-                        )}
-                        {isCompleted && !progress && (
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded border text-emerald-300 bg-emerald-500/10 border-emerald-500/20 whitespace-nowrap self-start mt-1 flex items-center gap-1">
-                            <span>✅</span>
-                            <span>Đã xong</span>
-                          </span>
-                        )}
                       </div>
 
-                      <div className="space-y-2 text-sm text-white/50 mb-5">
+                      <div className="space-y-2 text-sm text-white/50 mb-4">
                         <MetaRow icon="⏱" text={formatDuration(article.duration_seconds)} />
                         <MetaRow icon="▦" text={`${article.segment_count} câu`} />
-                        {progress && (
-                          <MetaRow icon="📊" text={`Đã học ${progress.segmentIndex}/${article.segment_count} câu`} />
-                        )}
                         <MetaRow icon="◷" text={formatDate(article.created_at)} />
                       </div>
-                    </>
+
+                      {/* P1-9/D7: MỘT chỉ số tiến độ duy nhất cho mỗi thẻ —
+                          trước đây cùng lúc có huy hiệu % cạnh tiêu đề,
+                          dòng "Đã học a/b câu" và huy hiệu "Đã xong". */}
+                      {status.kind === 'in_progress' && (
+                        <div className="mb-5">
+                          <div
+                            className="h-1.5 rounded-full bg-white/10 overflow-hidden mb-1.5"
+                            role="progressbar"
+                            aria-valuenow={status.percent}
+                            aria-valuemin={0}
+                            aria-valuemax={100}
+                            aria-label={`Tiến độ học: ${status.percent}%`}
+                          >
+                            <div
+                              className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                              style={{ width: `${status.percent}%` }}
+                            />
+                          </div>
+                          <div className="text-xs text-white/50">
+                            Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
+                          </div>
+                        </div>
+                      )}
+                      {status.kind === 'completed' && (
+                        <div className="mb-5 flex items-center gap-1.5 text-sm font-medium text-emerald-300">
+                          <span aria-hidden="true">✅</span>
+                          <span>Đã hoàn thành</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-center gap-2">
+                        <button
+                          onClick={() => navigate(`/practice/${article.id}`)}
+                          className="flex-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                        >
+                          Luyện tập
+                        </button>
+                        <button
+                          onClick={() => setConfirmDeleteId(article.id)}
+                          className="w-10 h-10 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                          title="Xóa bài"
+                          aria-label={`Xóa bài: ${article.title}`}
+                        >
+                          🗑
+                        </button>
+                      </div>
+
+                      {confirmDeleteId === article.id && (
+                        <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 flex items-center gap-2 text-sm">
+                          <span className="text-red-200 flex-1">Xóa bài này?</span>
+                          <button
+                            onClick={() => handleDelete(article.id)}
+                            disabled={deletingId === article.id}
+                            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                          >
+                            {deletingId === article.id ? 'Đang xóa...' : 'Xác nhận'}
+                          </button>
+                          <button
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                          >
+                            Hủy
+                          </button>
+                        </div>
+                      )}
+                    </article>
                   );
-                })()}
-
-                <div className="flex items-center gap-2">
-                  <button
-                    onClick={() => navigate(`/practice/${article.id}`)}
-                    className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                  >
-                    Luyện tập
-                  </button>
-                  <button
-                    onClick={() => setConfirmDeleteId(article.id)}
-                    className="w-10 h-10 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                    title="Xóa bài"
-                    aria-label={`Xóa bài: ${article.title}`}
-                  >
-                    🗑
-                  </button>
-                </div>
-
-                {confirmDeleteId === article.id && (
-                  <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 flex items-center gap-2 text-sm">
-                    <span className="text-red-200 flex-1">Xóa bài này?</span>
-                    <button
-                      onClick={() => handleDelete(article.id)}
-                      disabled={deletingId === article.id}
-                      className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                    >
-                      {deletingId === article.id ? 'Đang xóa...' : 'Xác nhận'}
-                    </button>
-                    <button
-                      onClick={() => setConfirmDeleteId(null)}
-                      className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                    >
-                      Hủy
-                    </button>
-                  </div>
-                )}
-              </article>
-            ))}
-          </div>
+                })}
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>

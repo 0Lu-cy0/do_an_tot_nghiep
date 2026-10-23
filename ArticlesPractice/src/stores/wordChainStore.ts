@@ -532,7 +532,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     const { socket, user } = get();
     if (!socket || !user) return;
     socket.emit('queue:join', { userId: user.id, mode: 'vocab_practice' });
-    set({ gameMode: 'vocab_practice' });
+    // P1-13 (E9): chuyển NGAY sang màn hình chờ như joinSoloQueue —
+    // trước đây chỉ emit mà không đổi màn hình nên nút "Học từ mới"
+    // bấm như không bấm, người chơi đứng yên ở sảnh tới khi
+    // 'match:start' về (hoặc kẹt hẳn nếu sự kiện đó lỗi).
+    set({ screen: 'queue', gameMode: 'vocab_practice' });
   },
 
   createCustomRoom: () => {

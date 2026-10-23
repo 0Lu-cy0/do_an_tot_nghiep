@@ -10,6 +10,7 @@ import { useNavigate } from 'react-router-dom';
 import { useWordChainStore } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import NavBar from '../components/wordchain/NavBar';
+import ConnectionStatusBar from '../components/wordchain/ConnectionStatusBar';
 import LoginScreen from '../components/wordchain/LoginScreen';
 import LobbyScreen from '../components/wordchain/LobbyScreen';
 import QueueScreen from '../components/wordchain/QueueScreen';
@@ -85,6 +86,10 @@ export default function WordChainPage() {
   return (
     <div className="min-h-screen">
       <NavBar />
+      {/* P1-12: dải trạng thái kết nối dùng chung cho mọi màn hình game
+          (sảnh, chờ ghép, phòng, trong trận, kết quả…). Màn 'login' dự
+          phòng không có vòng đời socket nên không hiện. */}
+      {screen !== 'login' && <ConnectionStatusBar />}
       {renderScreen()}
     </div>
   );

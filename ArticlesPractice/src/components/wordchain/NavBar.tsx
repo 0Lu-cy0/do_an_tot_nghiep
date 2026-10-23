@@ -36,7 +36,7 @@ export default function NavBar() {
               <button
                 key={item.screen}
                 onClick={() => setScreen(item.screen)}
-                className={`flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-medium whitespace-nowrap transition-all
+                className={`flex items-center gap-1.5 px-4 min-h-[40px] rounded-lg text-sm font-medium whitespace-nowrap transition-all
                   ${isActive
                     ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20'
                     : 'text-gray-400 hover:text-gray-300 hover:bg-white/5'

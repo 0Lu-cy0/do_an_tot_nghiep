@@ -616,6 +616,69 @@ export function useTypingEngine(options: TypingEngineOptions) {
     }
   }, [normalizePosition, onSegmentChange, saveCurrentProgress, commit, unfinalizeWord]);
 
+  // ─── Jump to segment (P1-5: đồng bộ seek của player với vị trí gõ) ───
+  //
+  // Nhảy vị trí gõ sang câu khác khi người dùng tua audio ở chế độ Liền
+  // mạch. Tôn trọng trạng thái đã hoàn thành/chưa của từng câu:
+  // - Nhảy TIẾN: phần đã gõ thật của câu hiện tại (các từ trước vị trí gõ,
+  //   cộng từ đang chờ Space nếu có) giữ nguyên điểm đã chốt; phần còn lại
+  //   của câu hiện tại và mọi câu bị bỏ qua được chốt như skipSentence —
+  //   huỷ chốt nếu có rồi đánh dấu 'skipped', không tính vào thống kê.
+  // - Nhảy LÙI: các câu từ câu đích trở đi bị xoá sạch (huỷ chốt + input
+  //   rỗng + 'pending') để gõ lại từ đầu câu đích; các câu TRƯỚC câu đích
+  //   giữ nguyên trạng thái đã hoàn thành và điểm số của chúng.
+  const jumpToSegment = useCallback((targetIdx: number) => {
+    const prev = stateRef.current;
+    if (prev.isEnd || prev.segments.length === 0) return;
+    if (targetIdx === prev.segmentIndex) return;
+    if (targetIdx < 0 || targetIdx >= prev.segments.length) return;
+
+    const newSegments = prev.segments.map(seg => ({
+      ...seg,
+      words: seg.words.map(w => ({ ...w })),
+    }));
+
+    if (targetIdx > prev.segmentIndex) {
+      // Từ đầu tiên bị bỏ qua trong câu hiện tại: từ đang gõ dở (hoặc từ
+      // ngay sau từ đang chờ Space — từ chờ Space đã gõ xong, giữ điểm).
+      const firstSkippedWord = prev.isSpace ? prev.wordIndex + 1 : prev.wordIndex;
+      for (let si = prev.segmentIndex; si < targetIdx; si++) {
+        const from = si === prev.segmentIndex ? firstSkippedWord : 0;
+        newSegments[si].words = newSegments[si].words.map((w, wi) => {
+          if (wi < from) return w;
+          unfinalizeWord(w);
+          return { ...w, input: w.word, status: 'skipped' as const };
+        });
+      }
+    } else {
+      for (let si = targetIdx; si < newSegments.length; si++) {
+        newSegments[si].words = newSegments[si].words.map(w => {
+          unfinalizeWord(w);
+          return { ...w, input: '', status: 'pending' as const };
+        });
+      }
+    }
+
+    const start = normalizePosition(newSegments, targetIdx, 0);
+
+    commit({
+      ...prev,
+      segments: newSegments,
+      segmentIndex: start.segmentIndex,
+      wordIndex: start.wordIndex,
+      charIndex: 0,
+      isSpace: false,
+      isEnd: start.isEnd,
+    });
+
+    if (start.isEnd) {
+      finishPracticeRef.current();
+    } else {
+      onSegmentChange?.(start.segmentIndex);
+      saveCurrentProgress();
+    }
+  }, [normalizePosition, onSegmentChange, saveCurrentProgress, commit, unfinalizeWord]);
+
   // ─── Finish / reset ───
 
   const finishPractice = useCallback(() => {
@@ -700,6 +763,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     wrongWordsSet: wrongWordsSet.current,
     getElapsedTime,
     skipSentence,
+    jumpToSegment,
     reset,
     handleKeyDown,
   };

@@ -21,7 +21,7 @@ export default function CustomLobbyScreen() {
           nút này chỉ đổi màn hình, để lại "phòng ma" chiếm slot. */}
       <button
         onClick={leaveCustomRoom}
-        className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors"
+        className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors min-h-[40px] px-2 -ml-2"
       >
         ← Rời phòng
       </button>
@@ -32,11 +32,11 @@ export default function CustomLobbyScreen() {
 
         {/* Room Code */}
         <div className="bg-white/[0.03] border border-violet-500/20 rounded-2xl p-6">
-          <p className="text-xs text-gray-500 mb-2">Mã phòng</p>
+          <p className="text-xs text-gray-400 mb-2">Mã phòng</p>
           <div className="text-3xl font-mono font-bold text-violet-300 tracking-[0.4em] select-all">
             {roomCode}
           </div>
-          <p className="text-xs text-gray-500 mt-2">Chia sẻ mã này cho bạn bè</p>
+          <p className="text-xs text-gray-400 mt-2">Chia sẻ mã này cho bạn bè</p>
         </div>
 
         {/* Players List */}
@@ -53,7 +53,7 @@ export default function CustomLobbyScreen() {
                     gán cho người đầu danh sách nên sai khi chủ phòng rời
                     và host được chuyển. */}
                 {roomHostId !== null && p.id === roomHostId && (
-                  <span className="text-[10px] px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded-full">
+                  <span className="text-xs px-2 py-1 bg-violet-500/20 text-violet-300 rounded-full">
                     Chủ phòng
                   </span>
                 )}
@@ -63,7 +63,7 @@ export default function CustomLobbyScreen() {
             {Array.from({ length: 5 - roomPlayers.length }).map((_, i) => (
               <div key={`empty-${i}`} className="flex items-center gap-3 px-3 py-2 bg-white/[0.01] rounded-lg border border-dashed border-white/5">
                 <span className="text-lg opacity-20">👤</span>
-                <span className="text-sm text-gray-600">Chờ người chơi...</span>
+                <span className="text-sm text-gray-400">Chờ người chơi...</span>
               </div>
             ))}
           </div>
@@ -78,10 +78,10 @@ export default function CustomLobbyScreen() {
             🚀 Bắt đầu ván đấu
           </button>
         ) : (
-          <p className="text-sm text-gray-500">Chờ chủ phòng bắt đầu ván...</p>
+          <p className="text-sm text-gray-400">Chờ chủ phòng bắt đầu ván...</p>
         )}
 
-        <p className="text-xs text-gray-600">
+        <p className="text-xs text-gray-400">
           Bot sẽ lấp chỗ trống khi bắt đầu · Không tính RP
         </p>
       </div>

@@ -49,7 +49,7 @@ export default function RankBadge({ tier, rankName, rp, progress, size = 'md', s
       </div>
       {showProgress && (
         <div className="w-full mt-1.5">
-          <div className="flex justify-between text-[10px] text-gray-400 mb-0.5">
+          <div className="flex justify-between text-xs text-gray-400 mb-0.5">
             <span>{rp} RP</span>
             <span>{Math.round(progress * 100)}%</span>
           </div>

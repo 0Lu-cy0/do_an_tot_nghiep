@@ -61,7 +61,7 @@ export default function LoginPage() {
           <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
             Đăng nhập
           </h1>
-          <p className="text-sm text-white/40 mt-1">Articles Practice</p>
+          <p className="text-sm text-white/65 mt-1">Articles Practice</p>
         </div>
 
         <form onSubmit={handleSubmit} className="rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-5">
@@ -80,7 +80,7 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
               placeholder="ban@vidu.com"
             />
           </div>
@@ -105,17 +105,19 @@ export default function LoginPage() {
             {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
           </button>
 
+          {/* A11y (P1-21): chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1);
+              link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm. */}
           <div className="text-center space-y-2 text-sm">
-            <Link to="/forgot-password" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors block">
+            <Link to="/forgot-password" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors flex min-h-[40px] items-center justify-center">
               Quên mật khẩu?
             </Link>
-            <p className="text-white/40">
+            <p className="text-white/65">
               Chưa có tài khoản?{' '}
-              <Link to="/register" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors">
+              <Link to="/register" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors inline-flex min-h-[40px] items-center px-1">
                 Đăng ký
               </Link>
             </p>
-            <Link to="/" className="text-white/30 hover:text-white/50 transition-colors block text-xs mt-2">
+            <Link to="/" className="text-white/65 hover:text-white/85 transition-colors flex min-h-[40px] items-center justify-center text-xs mt-2">
               ← Về trang chủ
             </Link>
           </div>

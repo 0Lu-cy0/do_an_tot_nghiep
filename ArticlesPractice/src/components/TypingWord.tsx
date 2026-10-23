@@ -78,32 +78,18 @@ export default function TypingWord({ word, isActive, isDictation, onClick }: Typ
   const isCompleted = word.input.length >= word.word.length;
   const canClick = word.type === 'word';
 
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLSpanElement>) => {
-    if (!canClick || !onClick) return;
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault();
-      // Simulate MouseEvent coordinates at bottom-left of the word
-      const rect = e.currentTarget.getBoundingClientRect();
-      const mockEvent = {
-        clientX: rect.left,
-        clientY: rect.bottom,
-        stopPropagation: () => {},
-        preventDefault: () => {},
-      } as unknown as React.MouseEvent;
-      onClick(word.word, mockEvent);
-    }
-  };
-
+  // P1-7 (Đợt 3): từ KHÔNG còn là tab-stop (đã gỡ role="button"/tabIndex
+  // và handler Enter/Space đi kèm). Lý do dứt điểm xung đột phím Tab:
+  // mỗi từ từng là một điểm dừng Tab (bài dài = hàng nghìn điểm) trong khi
+  // Tab bị chiếm làm phím phát lại, khiến cả hai đường đều tắc; thêm nữa
+  // Space trên từ đang focus vừa là phím gõ vừa kích hoạt tra từ. Tra từ
+  // vẫn nguyên bằng click chuột — không tính năng nào cần focus từng từ.
   return (
     <span
-      role={canClick ? 'button' : undefined}
-      tabIndex={canClick ? 0 : undefined}
-      aria-label={canClick ? `Tra từ: ${word.word}` : undefined}
-      className={`typing-word outline-none focus-visible:ring-1 focus-visible:ring-violet-500 rounded-sm ${isCompleted ? 'is-completed' : 'is-pending'} ${isActive ? 'is-active' : ''} ${
+      className={`typing-word rounded-sm ${isCompleted ? 'is-completed' : 'is-pending'} ${isActive ? 'is-active' : ''} ${
         canClick ? 'cursor-pointer hover:bg-white/10 rounded-sm transition-colors' : ''
       }`}
       onClick={(e) => canClick && onClick?.(word.word, e)}
-      onKeyDown={handleKeyDown}
     >
       {segments.map((seg, i) => {
         // Cursor element
