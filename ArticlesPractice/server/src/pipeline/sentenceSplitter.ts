@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import { WhisperWord } from '../types/pipeline';
+import { groqParallelLimit, mapWithConcurrency } from './concurrency';
 
 export interface SentenceSegment {
   text: string;
@@ -182,13 +183,13 @@ export async function splitIntoSentences(fullText: string, words: WhisperWord[])
     : fullText.split(/\s+/).filter(t => t.length > 0);
   const chunks = chunkTokens(sourceTokens);
 
-  const allSentences: string[] = [];
-  for (let i = 0; i < chunks.length; i++) {
-    const lines = await splitChunkResilient(groq, chunks[i], `Chunk ${i + 1}/${chunks.length}`, 0);
-    allSentences.push(...lines);
-  }
+  // Các đoạn độc lập nhau → xử lý song song có giới hạn (xem concurrency.ts);
+  // kết quả được ghép lại đúng thứ tự đoạn dù các đoạn xong không theo thứ tự.
+  const perChunk = await mapWithConcurrency(chunks, groqParallelLimit(), (chunk, i) =>
+    splitChunkResilient(groq, chunk, `Chunk ${i + 1}/${chunks.length}`, 0),
+  );
 
-  return allSentences;
+  return perChunk.flat();
 }
 
 // ─── PHẦN 2: Map câu → timestamp ──────────────────────────────────────────

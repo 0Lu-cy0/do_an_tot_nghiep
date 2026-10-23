@@ -1,5 +1,6 @@
 import Groq from 'groq-sdk';
 import 'dotenv/config';
+import { groqParallelLimit, mapWithConcurrency } from './concurrency';
 
 // B-19 (worker-07): khởi tạo Groq LAZY như transcriber.ts/sentenceSplitter.ts.
 // Trước đây client được tạo ở cấp module — groq-sdk ném lỗi ngay khi thiếu
@@ -31,26 +32,38 @@ const BATCH_SIZE = 40; // 40 sentences per batch to avoid context overflow and t
 export async function translateSegments(texts: string[]): Promise<string[]> {
   if (texts.length === 0) return [];
 
-  console.log(`[Translator] Translating ${texts.length} segments with Groq in batches of ${BATCH_SIZE}...`);
-
-  const allTranslations: string[] = [];
-
+  const batches: string[][] = [];
   for (let i = 0; i < texts.length; i += BATCH_SIZE) {
-    const batch = texts.slice(i, i + BATCH_SIZE);
-    console.log(`[Translator] Translating batch ${Math.floor(i / BATCH_SIZE) + 1}/${Math.ceil(texts.length / BATCH_SIZE)} (${batch.length} sentences)...`);
-
-    try {
-      const batchTranslations = await translateBatchOfTexts(batch);
-      allTranslations.push(...batchTranslations);
-    } catch (err: any) {
-      console.error(`[Translator] Batch translation failed:`, err);
-      // Fallback: use original English text for this batch so the pipeline doesn't crash completely
-      console.warn(`[Translator] Using fallback (original English texts) for this batch.`);
-      allTranslations.push(...batch);
-    }
+    batches.push(texts.slice(i, i + BATCH_SIZE));
   }
 
-  return allTranslations;
+  console.log(`[Translator] Translating ${texts.length} segments with Groq in batches of ${BATCH_SIZE}...`);
+
+  // Các batch độc lập nhau → dịch song song có giới hạn (xem concurrency.ts);
+  // kết quả ghép lại đúng thứ tự batch dù các batch xong không theo thứ tự.
+  const perBatch = await mapWithConcurrency(batches, groqParallelLimit(), async (batch, b) => {
+    console.log(`[Translator] Translating batch ${b + 1}/${batches.length} (${batch.length} sentences)...`);
+    try {
+      return await translateBatchOfTexts(batch);
+    } catch (err: any) {
+      // Lỗi văng ra (429/timeout sau khi SDK đã tự thử lại): thử lại batch
+      // này đúng 1 lần trước khi fallback — chạy song song làm xác suất
+      // dính 429 chớp nhoáng cao hơn chạy tuần tự.
+      console.warn(
+        `[Translator] Batch ${b + 1} threw (${(err?.message ?? String(err)).slice(0, 120)}). Retrying once...`,
+      );
+      try {
+        return await translateBatchOfTexts(batch);
+      } catch (retryErr: any) {
+        console.error(`[Translator] Batch ${b + 1} translation failed after retry:`, retryErr);
+        // Fallback: giữ nguyên tiếng Anh cho batch này để pipeline không sập.
+        console.warn(`[Translator] Using fallback (original English texts) for batch ${b + 1}.`);
+        return batch;
+      }
+    }
+  });
+
+  return perBatch.flat();
 }
 
 /**

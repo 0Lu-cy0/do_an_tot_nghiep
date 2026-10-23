@@ -150,7 +150,12 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
       // Args bổ sung từ env (--cookies/--js-runtimes) — xem pipeline/ytdlp.ts
       ...buildYtDlpBaseArgs(),
       '--no-playlist',
-      '-f', 'bestaudio/best',
+      // Chỉ cần audio cho pipeline: ưu tiên audio m4a (nhẹ, ffmpeg giải mã
+      // native) → audio-only bất kỳ → format gộp tốt nhất (site không có
+      // audio-only). Lưu ý thực tế: player_client=web của YouTube thường
+      // chỉ cấp format gộp (mp4) nên file tải về vẫn có thể chứa hình —
+      // dung lượng thật được log ở cuối hàm để đối chiếu.
+      '-f', 'bestaudio[ext=m4a]/bestaudio/best',
       '-o', outputTemplate,
       '--no-progress',
       // YouTube-specific: use web client which is more stable
@@ -175,6 +180,8 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
   if (candidates.length === 0) throw new Error('Tải xuống thất bại: không tìm thấy file kết quả');
 
   const downloadedPath = candidates[0].full;
-  console.log(`[Downloader] Downloaded: ${downloadedPath}`);
+  console.log(
+    `[Downloader] Downloaded: ${downloadedPath} (${(candidates[0].size / (1024 * 1024)).toFixed(1)} MB)`,
+  );
   return downloadedPath;
 }

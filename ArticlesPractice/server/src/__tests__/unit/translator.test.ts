@@ -48,6 +48,19 @@ describe('translator — translateSegments (mock Groq)', () => {
     expect(out).toEqual(['Xin chào', 'Tạm biệt']);
   });
 
+  it('lần gọi đầu tiên văng lỗi (429/timeout): batch thử lại 1 lần rồi dùng bản dịch', async () => {
+    let calls = 0;
+    createMock.mockImplementation(async () => {
+      calls++;
+      // Lần 1: lỗi văng ra thay vì trả kết quả (mô phỏng 429 sau khi SDK đã retry).
+      if (calls === 1) throw new Error('429 RateLimitError (mô phỏng)');
+      return completion('1. Xin chào\n2. Tạm biệt');
+    });
+    const out = await translateSegments(['Hello', 'Goodbye']);
+    expect(calls).toBe(2);
+    expect(out).toEqual(['Xin chào', 'Tạm biệt']);
+  });
+
   it('thử lại vẫn sai định dạng: fallback giữ nguyên tiếng Anh, không ném lỗi', async () => {
     createMock.mockImplementation(async () => completion('văn xuôi không đánh số'));
     const out = await translateSegments(['Hello', 'Goodbye']);

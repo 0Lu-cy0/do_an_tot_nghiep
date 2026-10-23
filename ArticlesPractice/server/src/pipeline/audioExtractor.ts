@@ -48,6 +48,39 @@ export function compressAudio(
 }
 
 /**
+ * Trích xuất WAV + nén MP3 trong MỘT lượt ffmpeg (hai output, giải mã
+ * nguồn một lần duy nhất) — thay cho hai lượt extractAudio/compressAudio
+ * riêng lẻ phải giải mã lại toàn bộ file ở lượt thứ hai. Thông số hai
+ * output giữ đúng như hai hàm gốc: WAV 16kHz mono PCM (để lưu trữ/phát)
+ * và MP3 16kHz mono 64kbps (để gửi Whisper).
+ */
+export function extractAndCompressAudio(
+  inputPath: string,
+  wavOutputPath: string,
+  mp3OutputPath: string,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ffmpeg(inputPath)
+      .output(wavOutputPath)
+      .noVideo()
+      .audioChannels(1)
+      .audioFrequency(16000)
+      .audioCodec('pcm_s16le')
+      .format('wav')
+      .output(mp3OutputPath)
+      .noVideo()
+      .audioChannels(1)
+      .audioFrequency(16000)
+      .audioCodec('libmp3lame')
+      .audioBitrate('64k')
+      .format('mp3')
+      .on('end', () => resolve())
+      .on('error', (err) => reject(new Error(`FFmpeg extractAndCompressAudio: ${err.message}`)))
+      .run();
+  });
+}
+
+/**
  * Split audio into chunks of specified duration (seconds).
  * Returns array of chunk file paths.
  */

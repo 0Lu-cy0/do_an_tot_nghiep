@@ -1,6 +1,6 @@
 import path from 'path';
 import fs from 'fs';
-import { extractAudio, compressAudio } from './audioExtractor';
+import { extractAndCompressAudio } from './audioExtractor';
 import { ensureBucket, uploadFile } from './uploader';
 import { transcribe } from './transcriber';
 import { translateBatch } from './translator';
@@ -10,8 +10,8 @@ import type { JobContext, PracticeData, Segment } from '../types/pipeline';
 /**
  * Pipeline chính — chạy tuần tự các bước và trả về PracticeData JSON.
  *
- * Bước 1: FFmpeg extract audio → 16kHz mono WAV
- * Bước 1.5: FFmpeg compress WAV → MP3 (for Groq upload, avoids 413)
+ * Bước 1+1.5: MỘT lượt FFmpeg cho cả hai đầu ra — WAV 16kHz mono (lưu trữ)
+ * và MP3 64kbps (gửi Groq Whisper, tránh 413)
  * Bước 2: Upload full audio lên MinIO
  * Bước 3: Groq Whisper transcribe (word-level timestamps)
  * Bước 3.5: Llama split sentences
@@ -52,30 +52,20 @@ async function _runPipeline(
 
   try {
     // ───────────────────────────────────────────────
-    // Bước 1: Extract audio (WAV — for quality)
+    // Bước 1 + 1.5: Một lượt FFmpeg, hai đầu ra (WAV lưu trữ + MP3 cho
+    // Groq) — giải mã nguồn một lần thay vì hai lượt riêng lẻ.
     // ───────────────────────────────────────────────
     const fullAudioPath = path.join(tempDir, 'full_audio.wav');
-    try {
-      console.log('\n[Step 1] Extracting audio...');
-      await extractAudio(originalFilePath, fullAudioPath);
-      console.log('[Step 1] Done →', fullAudioPath);
-    } catch (err: any) {
-      console.error('[Step 1] Audio extraction FAILED:', err);
-      throw new Error('Không trích xuất được âm thanh từ file');
-    }
-
-    // ───────────────────────────────────────────────
-    // Bước 1.5: Compress WAV → MP3 for Groq API
-    // ───────────────────────────────────────────────
     const compressedAudioPath = path.join(tempDir, 'full_audio_compressed.mp3');
     try {
-      console.log('\n[Step 1.5] Compressing audio for transcription...');
-      await compressAudio(fullAudioPath, compressedAudioPath);
+      console.log('\n[Step 1] Extracting + compressing audio (single FFmpeg pass)...');
+      await extractAndCompressAudio(originalFilePath, fullAudioPath, compressedAudioPath);
       const compressedSize = fs.statSync(compressedAudioPath).size;
-      console.log(`[Step 1.5] Done → ${compressedAudioPath} (${(compressedSize / (1024 * 1024)).toFixed(1)} MB)`);
+      console.log(`[Step 1] Done → ${fullAudioPath}`);
+      console.log(`[Step 1] Done → ${compressedAudioPath} (${(compressedSize / (1024 * 1024)).toFixed(1)} MB)`);
     } catch (err: any) {
-      console.error('[Step 1.5] Audio compression FAILED:', err);
-      throw new Error('Nén âm thanh thất bại');
+      console.error('[Step 1] Audio extraction/compression FAILED:', err);
+      throw new Error('Không trích xuất được âm thanh từ file');
     }
 
     // ───────────────────────────────────────────────
