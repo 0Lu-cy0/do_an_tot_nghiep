@@ -169,12 +169,16 @@ def _gemini_call(numbered: str, n_items: int, stats: dict) -> dict[int, str] | N
 
 
 def _strip_echo_prefix(gloss: str, word: str) -> str:
-    """Model đôi khi lặp lại thẻ ngữ cảnh '[word (pos)]' ở đầu gloss —
-    cắt bỏ khi thẻ chứa đúng từ của item."""
-    m = re.match(r"^\[\s*([^\]]*)\]\s*", gloss)
+    """Hai lỗi định dạng của model cần cắt bỏ:
+    (1) lặp lại thẻ ngữ cảnh '[word (pos)]' ở đầu gloss;
+    (2) bọc TOÀN BỘ gloss trong cặp ngoặc vuông '[...]'."""
+    g = gloss.strip()
+    m = re.match(r"^\[\s*([^\]]*)\]\s*", g)
     if m and word.lower() in m.group(1).lower():
-        return gloss[m.end():].strip()
-    return gloss
+        g = g[m.end():].strip()
+    if g.startswith("[") and g.endswith("]") and g.count("[") == 1:
+        g = g[1:-1].strip()
+    return g
 
 
 def fill_batch(items: list[dict], stats: dict) -> list[str | None]:
