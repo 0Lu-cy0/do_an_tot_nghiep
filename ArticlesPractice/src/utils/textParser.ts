@@ -16,14 +16,60 @@ import type { Word, WordType } from '../types';
  * (optionally prefixed per segment) instead of a module-global counter that
  * changed on every re-parse and churned React keys.
  */
-export function parseText(sentence: string, idPrefix = 'text'): Word[] {
+export interface ParseTextOptions {
+  /**
+   * PM-01 (công tắc "Gõ cả dấu câu"): khi bật, dấu câu câu cú ở cuối từ
+   * được gộp vào token của từ đứng trước để người học phải gõ đủ.
+   * Mặc định tắt = hành vi cũ (dấu câu là token symbol bị auto-skip).
+   */
+  punctuationMode?: boolean;
+}
+
+/**
+ * Dấu câu câu cú được gộp khi bật chế độ gõ dấu câu: , . ? ! : ; và
+ * ngoặc kép đóng. Ngoặc kép chỉ gộp khi dính liền cuối từ (đúng vị trí
+ * của ngoặc đóng); ngoặc mở đứng sau khoảng trắng vẫn là symbol riêng
+ * và tiếp tục được auto-skip ở cả hai chế độ — quyết định PM-01.
+ */
+const SENTENCE_PUNCTUATION = new Set([',', '.', '?', '!', ':', ';', '"']);
+
+type RawToken = { word: string; start: number; end: number; type: WordType };
+
+/**
+ * Gộp các token symbol thuộc SENTENCE_PUNCTUATION vào token `word` đứng
+ * ngay trước khi chúng dính liền (start === end của từ trước, tức không
+ * có khoảng trắng ở giữa). Nhiều dấu liên tiếp ("...", '."') gộp lần
+ * lượt vì end của từ được kéo dài sau mỗi lần gộp. Token number và các
+ * symbol còn lại ($, %, ngoặc đơn...) không bao giờ bị gộp.
+ */
+function mergeSentencePunctuation(tokens: RawToken[]): RawToken[] {
+  const merged: RawToken[] = [];
+  for (const t of tokens) {
+    const prev = merged[merged.length - 1];
+    if (
+      t.type === 'symbol'
+      && SENTENCE_PUNCTUATION.has(t.word)
+      && prev
+      && prev.type === 'word'
+      && t.start === prev.end
+    ) {
+      prev.word += t.word;
+      prev.end = t.end;
+    } else {
+      merged.push({ ...t });
+    }
+  }
+  return merged;
+}
+
+export function parseText(sentence: string, idPrefix = 'text', options: ParseTextOptions = {}): Word[] {
   // Normalize smart quotes to straight quotes
   sentence = sentence
     .replace(/[‘’‚‛]/g, "'")
     .replace(/[“”„‟]/g, '"');
 
   const len = sentence.length;
-  const tokens: Array<{ word: string; start: number; end: number; type: WordType }> = [];
+  const tokens: RawToken[] = [];
   let i = 0;
 
   while (i < len) {
@@ -86,9 +132,14 @@ export function parseText(sentence: string, idPrefix = 'text'): Word[] {
     i += fullChar.length;
   }
 
+  // PM-01: gộp dấu câu câu cú vào từ đứng trước TRƯỚC khi tính
+  // nextSpace, để khoảng trắng sau cụm "từ + dấu câu" thuộc về token đã
+  // gộp (từ "exits," có nextSpace = true như một từ bình thường).
+  const finalTokens = options.punctuationMode ? mergeSentencePunctuation(tokens) : tokens;
+
   // Calculate nextSpace: check if there's whitespace between current token's end and next token's start
-  const result: Word[] = tokens.map((t, idx) => {
-    const next = tokens[idx + 1];
+  const result: Word[] = finalTokens.map((t, idx) => {
+    const next = finalTokens[idx + 1];
     const between = next ? sentence.slice(t.end, next.start) : sentence.slice(t.end);
     const nextSpace = /\s/.test(between);
 

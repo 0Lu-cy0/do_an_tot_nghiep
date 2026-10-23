@@ -89,6 +89,7 @@ function installFakeDb(fake: FakeDb): void {
             total_words: params[6],
             correct_words: params[7],
             wrong_words: params[8],
+            punctuation_mode: params[9],
             created_at: new Date(),
           },
         ],
@@ -341,7 +342,7 @@ describe('GET /url-info — mã lỗi phân loại (P1-10)', () => {
 // ════════════════════════════════════════════════════════════
 
 describe('POST /:articleId/attempts — số liệu từ vựng/tốc độ (P0-1)', () => {
-  it('gửi đủ 4 trường mới → INSERT 9 tham số, trả 201 kèm số liệu', async () => {
+  it('gửi đủ 4 trường mới → INSERT 10 tham số, trả 201 kèm số liệu', async () => {
     const fake = freshFake();
     installFakeDb(fake);
     const handler = await attemptsHandler();
@@ -362,6 +363,7 @@ describe('POST /:articleId/attempts — số liệu từ vựng/tốc độ (P0-
     expect(statusOf(res)).toBe(201);
     const insert = fake.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
     expect(insert).toBeDefined();
+    // 10 tham số từ PM-01: thêm punctuation_mode ở cuối (không gửi → false)
     expect(insert!.params).toEqual([
       expect.any(String),
       PROFILE_ID,
@@ -372,6 +374,7 @@ describe('POST /:articleId/attempts — số liệu từ vựng/tốc độ (P0-
       120,
       110,
       10,
+      false,
     ]);
     expect(bodyOf(res)).toEqual(
       expect.objectContaining({ words_per_minute: 45.5, total_words: 120, correct_words: 110, wrong_words: 10 }),
@@ -398,6 +401,7 @@ describe('POST /:articleId/attempts — số liệu từ vựng/tốc độ (P0-
       null,
       null,
       null,
+      false,
     ]);
   });
 
@@ -420,6 +424,71 @@ describe('POST /:articleId/attempts — số liệu từ vựng/tốc độ (P0-
     expect(statusOf(res)).toBe(422);
     expect(bodyOf(res).error.code).toBe('VALIDATION_ERROR');
     expect(fake.calls.some((c) => /INSERT INTO article_attempts/i.test(c.sql))).toBe(false);
+  });
+});
+
+// ════════════════════════════════════════════════════════════
+// 3b. POST /attempts — cờ chế độ "Gõ cả dấu câu" (PM-01, migration 021)
+// ════════════════════════════════════════════════════════════
+
+describe('POST /:articleId/attempts — cờ punctuationMode (PM-01)', () => {
+  it('gửi punctuationMode: true → INSERT tham số cuối true, response echo true', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const handler = await attemptsHandler();
+    const res = makeRes();
+
+    await handler(attemptReq({ accuracy: 88, durationSeconds: 200, punctuationMode: true }), res);
+
+    expect(statusOf(res)).toBe(201);
+    const insert = fake.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
+    expect(insert).toBeDefined();
+    expect(insert!.params[9]).toBe(true);
+    expect(bodyOf(res)).toEqual(expect.objectContaining({ punctuation_mode: true }));
+  });
+
+  it('gửi punctuationMode: false → lưu false', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const handler = await attemptsHandler();
+    const res = makeRes();
+
+    await handler(attemptReq({ accuracy: 88, durationSeconds: 200, punctuationMode: false }), res);
+
+    expect(statusOf(res)).toBe(201);
+    const insert = fake.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
+    expect(insert!.params[9]).toBe(false);
+    expect(bodyOf(res)).toEqual(expect.objectContaining({ punctuation_mode: false }));
+  });
+
+  it('không gửi cờ (client cũ) → lưu false, vẫn 201', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const handler = await attemptsHandler();
+    const res = makeRes();
+
+    await handler(attemptReq({ accuracy: 88, durationSeconds: 200 }), res);
+
+    expect(statusOf(res)).toBe(201);
+    const insert = fake.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
+    expect(insert!.params[9]).toBe(false);
+  });
+
+  it.each([
+    ['chuỗi "true"', 'true'],
+    ['số 1', 1],
+    ['null', null],
+  ])('gửi cờ không phải boolean (%s) → hiểu là false, không lỗi', async (_name, value) => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const handler = await attemptsHandler();
+    const res = makeRes();
+
+    await handler(attemptReq({ accuracy: 88, durationSeconds: 200, punctuationMode: value }), res);
+
+    expect(statusOf(res)).toBe(201);
+    const insert = fake.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
+    expect(insert!.params[9]).toBe(false);
   });
 });
 

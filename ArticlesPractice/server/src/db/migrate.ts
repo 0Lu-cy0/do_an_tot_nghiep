@@ -137,5 +137,13 @@ export async function runMigrations(): Promise<void> {
   const jobIdempotencyKeysSql = readMigration('020_job_idempotency_keys.sql');
   await pool.query(jobIdempotencyKeysSql);
 
+  // Migration 021: Cờ chế độ "Gõ cả dấu câu" (PM-01) —
+  // article_attempts.punctuation_mode để POST /attempts ghi kèm chế
+  // độ của buổi (hai thước đo khắt khe khác nhau, thống kê về sau
+  // cần phân biệt); idempotent: ADD COLUMN IF NOT EXISTS, NOT NULL
+  // DEFAULT false nên dòng cũ/client cũ đều mang nghĩa "tắt"
+  const attemptPunctuationModeSql = readMigration('021_attempt_punctuation_mode.sql');
+  await pool.query(attemptPunctuationModeSql);
+
   console.log('[DB] Migrations applied');
 }

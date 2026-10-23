@@ -314,7 +314,7 @@ describe('IDOR Security Boundary Tests', () => {
     // không gửi — client cũ vẫn ghi được như trước Đợt 2.
     const insert = state.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
     expect(insert).toBeDefined();
-    expect(insert!.params).toEqual([expect.any(String), PROFILE_A, 'article_abc', 95.5, 120, null, null, null, null]);
+    expect(insert!.params).toEqual([expect.any(String), PROFILE_A, 'article_abc', 95.5, 120, null, null, null, null, false]);
 
     expect(statusOf(res)).toBe(201);
     expect(bodyOf(res)).toEqual(expect.objectContaining({ profile_id: PROFILE_A }));

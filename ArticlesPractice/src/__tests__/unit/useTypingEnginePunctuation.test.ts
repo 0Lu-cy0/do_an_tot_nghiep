@@ -1,0 +1,294 @@
+// @vitest-environment jsdom
+/**
+ * Test cho PM-01 — công tắc "Gõ cả dấu câu" ở tầng engine:
+ *
+ *  1. BẬT: từ gộp dấu câu ("exits,") phải gõ đủ dấu mới chốt đúng;
+ *     thiếu dấu phẩy thì từ chưa hoàn thành, và ký tự gõ vào vị trí
+ *     dấu câu bị tính là ký tự sai theo đúng cơ chế hiện hữu (từ chốt
+ *     sai khi đủ độ dài token).
+ *  2. TẮT: hành vi cũ nguyên vẹn — gõ hết phần chữ là engine tự bỏ
+ *     qua dấu câu (token 'skipped') và từ tính đúng trọn vẹn (kết
+ *     luận Đội 24), hoàn thành cả câu không cần gõ dấu câu nào.
+ *  3. Hệ quả phụ (cả hai chế độ): Space và dấu "," ở đầu từ mới tinh
+ *     (input rỗng) là no-op vô hại — không ghi ký tự sai, không gọi
+ *     onWrongKey; nhưng Space GIỮA từ vẫn ghi như ký tự thường, và
+ *     FE-08 (phím lạ khi đang chờ Space vẫn lật từ vừa gõ thành sai)
+ *     giữ nguyên.
+ *  4. Tiến độ đã lưu ở chế độ này không khôi phục được ở chế độ kia
+ *     (hai cách parse cho dãy token khác nhau) — engine bắt đầu lại
+ *     từ đầu thay vì khôi phục sai vị trí; cùng chế độ vẫn khôi phục.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { useTypingEngine } from '../../hooks/useTypingEngine';
+import type { Segment, Stats } from '../../types';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+type Engine = ReturnType<typeof useTypingEngine>;
+
+const SENTENCE = 'He exits, then returns home.';
+
+let container: HTMLDivElement;
+let root: Root;
+let engine: Engine;
+let completedStats: Stats | null;
+let onWrongKey: ReturnType<typeof vi.fn>;
+let onCorrectKey: ReturnType<typeof vi.fn>;
+let articleSeq = 0;
+
+function makeSegments(texts: string[]): Segment[] {
+  return texts.map((text, i) => ({
+    id: `seg-${i}`,
+    startTime: i * 10,
+    endTime: i * 10 + 8,
+    text,
+    translation: '',
+    words: [],
+  }));
+}
+
+function mountEngine(texts: string[], opts: { punctuationMode?: boolean; articleId?: string } = {}) {
+  completedStats = null;
+  onWrongKey = vi.fn();
+  onCorrectKey = vi.fn();
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  const segments = makeSegments(texts);
+  const articleId = opts.articleId ?? `pm01-test-${++articleSeq}`;
+  function Harness() {
+    engine = useTypingEngine({
+      segments,
+      articleId,
+      punctuationMode: opts.punctuationMode ?? false,
+      onComplete: (s: Stats) => { completedStats = s; },
+      onSegmentChange: vi.fn(),
+      onCorrectKey,
+      onWrongKey,
+    });
+    return null;
+  }
+  act(() => {
+    root.render(createElement(Harness));
+  });
+}
+
+function unmountEngine() {
+  act(() => {
+    root.unmount();
+  });
+  container.remove();
+}
+
+function press(key: string) {
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+  });
+}
+
+function typeText(text: string) {
+  for (const ch of text) press(ch);
+}
+
+function wordAt(si: number, wi: number) {
+  return engine.segments[si].words[wi];
+}
+
+beforeEach(() => {
+  localStorage.clear();
+});
+
+afterEach(() => {
+  unmountEngine();
+  localStorage.clear();
+});
+
+describe('PM-01 BẬT — phải gõ đủ dấu câu', () => {
+  it('gõ đủ "exits," và cả câu → mọi từ đúng, accuracy 100', () => {
+    mountEngine([SENTENCE], { punctuationMode: true });
+
+    typeText('He');
+    press(' ');
+    typeText('exits,');
+    press(' ');
+    typeText('then');
+    press(' ');
+    typeText('returns');
+    press(' ');
+    typeText('home.');
+
+    expect(engine.isEnd).toBe(true);
+    expect(completedStats).not.toBeNull();
+    // Chế độ bật: 5 token từ (He / exits, / then / returns / home.)
+    expect(completedStats!.totalWords).toBe(5);
+    expect(completedStats!.correctWords).toBe(5);
+    expect(completedStats!.wrongWords).toBe(0);
+    expect(completedStats!.accuracy).toBe(100);
+  });
+
+  it('thiếu dấu phẩy: từ chưa hoàn thành sau phần chữ; ký tự lạ vào vị trí dấu câu → từ chốt SAI', () => {
+    mountEngine([SENTENCE], { punctuationMode: true });
+
+    typeText('He');
+    press(' ');
+    typeText('exits');
+
+    // Chưa gõ dấu phẩy: vẫn đứng ở từ "exits,", chưa chốt điểm
+    expect(engine.currentWord?.word).toBe('exits,');
+    expect(engine.charIndex).toBe(5);
+    expect(wordAt(0, 1).status).toBe('pending');
+
+    // Gõ ký tự đầu của từ tiếp theo ('t') vào vị trí dấu phẩy: nó trở
+    // thành ký tự sai của CHÍNH từ này và từ chốt sai khi đủ độ dài.
+    press('t');
+    expect(wordAt(0, 1).status).toBe('wrong');
+    expect(wordAt(0, 1).input).toBe('exitst');
+    expect(engine.isSpace).toBe(true);
+
+    press(' ');
+    typeText('then');
+    press(' ');
+    typeText('returns');
+    press(' ');
+    typeText('home.');
+
+    expect(completedStats!.wrongWords).toBe(1);
+    expect(completedStats!.correctWords).toBe(4);
+  });
+
+  it('gõ sai ký tự ngay tại vị trí dấu câu → từ chốt sai ngay', () => {
+    mountEngine([SENTENCE], { punctuationMode: true });
+
+    typeText('He');
+    press(' ');
+    typeText('exits');
+    press('x');
+
+    expect(wordAt(0, 1).status).toBe('wrong');
+    expect(wordAt(0, 1).input).toBe('exitsx');
+  });
+});
+
+describe('PM-01 TẮT — hành vi auto-skip cũ nguyên vẹn', () => {
+  it('gõ hết phần chữ là tự sang từ tiếp, dấu phẩy thành skipped, từ tính đúng', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    press(' ');
+    typeText('exits');
+
+    expect(engine.currentWord?.word).toBe('then');
+    expect(wordAt(0, 1).status).toBe('correct'); // exits
+    expect(wordAt(0, 2).status).toBe('skipped'); // ,
+  });
+
+  it('hoàn thành cả câu không gõ dấu câu nào → accuracy 100', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    press(' ');
+    typeText('exits');
+    typeText('then');
+    press(' ');
+    typeText('returns');
+    press(' ');
+    typeText('home');
+
+    expect(engine.isEnd).toBe(true);
+    // 5 từ loại word (He / exits / then / returns / home); dấu câu là
+    // token symbol bị skip nên không vào totalWords.
+    expect(completedStats!.totalWords).toBe(5);
+    expect(completedStats!.correctWords).toBe(5);
+    expect(completedStats!.accuracy).toBe(100);
+  });
+});
+
+describe('PM-01 hệ quả phụ — Space/dấu phẩy ở đầu từ mới là no-op (cả hai chế độ)', () => {
+  it.each([false, true])('punctuationMode=%s: ở từ đầu tiên, Space và "," không ghi gì, gõ chữ sau đó ăn ngay', (punctuationMode) => {
+    mountEngine([SENTENCE], { punctuationMode });
+
+    press(' ');
+    press(',');
+    expect(engine.charIndex).toBe(0);
+    expect(engine.currentWord?.input).toBe('');
+    expect(onWrongKey).not.toHaveBeenCalled();
+
+    press('H');
+    expect(engine.charIndex).toBe(1);
+    expect(engine.currentWord?.input).toBe('H');
+  });
+
+  it.each([false, true])('punctuationMode=%s: ở đầu từ giữa câu (sau Space chuyển từ), Space và "," vẫn no-op', (punctuationMode) => {
+    mountEngine([SENTENCE], { punctuationMode });
+
+    typeText('He');
+    press(' ');
+    expect(engine.currentWord?.input).toBe('');
+
+    press(' ');
+    press(',');
+    expect(engine.charIndex).toBe(0);
+    expect(engine.currentWord?.input).toBe('');
+    expect(onWrongKey).not.toHaveBeenCalled();
+
+    press('e');
+    expect(engine.currentWord?.input).toBe('e');
+  });
+
+  it('Space GIỮA từ vẫn là ký tự thường (chỉ input rỗng mới được miễn)', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    press(' ');
+    typeText('ex');
+    press(' ');
+
+    expect(engine.currentWord?.input).toBe('ex ');
+    expect(engine.charIndex).toBe(3);
+    expect(onWrongKey).toHaveBeenCalled();
+  });
+
+  it('FE-08 giữ nguyên: phím lạ khi đang chờ Space vẫn lật từ vừa gõ thành sai', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    expect(engine.isSpace).toBe(true);
+
+    press('x');
+    expect(wordAt(0, 0).status).toBe('wrong');
+    expect(onWrongKey).toHaveBeenCalled();
+    // Vẫn phải bấm Space mới đi tiếp được
+    expect(engine.isSpace).toBe(true);
+  });
+});
+
+describe('PM-01 tiến độ lưu theo chế độ', () => {
+  const ARTICLE_ID = 'pm01-progress-fixed';
+
+  it('tiến độ lưu ở chế độ TẮT không khôi phục khi mở lại ở chế độ BẬT (bắt đầu lại từ đầu)', () => {
+    mountEngine([SENTENCE], { punctuationMode: false, articleId: ARTICLE_ID });
+    typeText('He');
+    press(' ');
+    expect(engine.wordIndex).toBe(1);
+    unmountEngine(); // unmount = lưu tiến độ ngay
+
+    mountEngine([SENTENCE], { punctuationMode: true, articleId: ARTICLE_ID });
+    expect(engine.wordIndex).toBe(0);
+    expect(engine.charIndex).toBe(0);
+    expect(wordAt(0, 0).status).toBe('pending');
+  });
+
+  it('cùng chế độ BẬT: tiến độ vẫn khôi phục bình thường', () => {
+    mountEngine([SENTENCE], { punctuationMode: true, articleId: ARTICLE_ID });
+    typeText('He');
+    press(' ');
+    expect(engine.wordIndex).toBe(1);
+    unmountEngine();
+
+    mountEngine([SENTENCE], { punctuationMode: true, articleId: ARTICLE_ID });
+    expect(engine.wordIndex).toBe(1);
+    expect(wordAt(0, 0).status).toBe('correct');
+  });
+});

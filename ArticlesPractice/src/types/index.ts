@@ -73,6 +73,9 @@ export interface Progress {
   segmentIndex: number;
   wordIndex: number;
   charIndex: number;
+  /** PM-01: chế độ gõ dấu câu của buổi đã lưu — khôi phục chỉ hợp lệ khi
+   * khớp chế độ hiện tại (cách parse khác nhau làm vị trí từ lệch hẳn). */
+  punctuationMode?: boolean;
   stats: {
     correct: number;
     wrong: number;
@@ -201,4 +204,6 @@ export interface AppSettings {
   allowHoverTipDefault: boolean;
   fontSize: 'sm' | 'md' | 'lg';
   audioModeDefault: 'continuous' | 'segmented';
+  /** PM-01: công tắc "Gõ cả dấu câu" — bật thì dấu câu cuối từ phải gõ đủ. */
+  punctuationMode: boolean;
 }

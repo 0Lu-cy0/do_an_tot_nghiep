@@ -6,6 +6,8 @@ import { useProgress } from './useProgress';
 interface TypingEngineOptions {
   segments: Segment[];
   articleId: string;
+  /** PM-01: chế độ "Gõ cả dấu câu" đã chốt tại thời điểm mở bài. */
+  punctuationMode?: boolean;
   onSegmentChange?: (segmentIndex: number) => void;
   onComplete?: (stats: Stats) => void;
   onCorrectKey?: () => void;
@@ -34,7 +36,8 @@ function wordHadError(word: Word): boolean {
 }
 
 export function useTypingEngine(options: TypingEngineOptions) {
-  const { segments: rawSegments, articleId, onSegmentChange, onComplete, onCorrectKey, onWrongKey } = options;
+  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey } = options;
+  const punctuationOn = punctuationMode ?? false;
 
   const [state, setState] = useState<TypingState>({
     segmentIndex: 0,
@@ -175,6 +178,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       segmentIndex,
       wordIndex,
       charIndex,
+      punctuationMode: punctuationOn,
       stats: {
         correct: correctCount.current,
         wrong: wrongCount.current,
@@ -183,7 +187,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       timeSpent: getElapsedSeconds(),
       savedAt: new Date().toISOString(),
     };
-  }, [getElapsedSeconds, moveToNextWord]);
+  }, [getElapsedSeconds, moveToNextWord, punctuationOn]);
 
   const saveCurrentProgress = useCallback(() => {
     const progress = buildProgress();
@@ -222,7 +226,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       ...seg,
       // Deterministic word ids per segment (FE-17) so stats bookkeeping by
       // id stays valid across re-parses.
-      words: parseText(seg.text, seg.id),
+      words: parseText(seg.text, seg.id, { punctuationMode: punctuationOn }),
     }));
 
     countedRef.current = new Map();
@@ -231,9 +235,15 @@ export function useTypingEngine(options: TypingEngineOptions) {
     // Try to load saved progress — FE-02/FE-03: validate it strictly,
     // discard anything malformed instead of restoring a broken position.
     const saved = loadProgress();
+    // PM-01: tiến độ lưu ở chế độ dấu câu KHÁC với chế độ hiện tại là
+    // không dùng được — hai cách parse cho ra dãy token khác nhau nên
+    // wordIndex đã lưu trỏ sang từ khác hẳn. Coi như không hợp lệ (bắt
+    // đầu lại từ đầu) thay vì khôi phục sai vị trí. Tiến độ cũ chưa có
+    // trường này được hiểu là chế độ tắt, khớp mặc định.
     const savedIsValid = !!saved
       && Number.isInteger(saved.segmentIndex)
       && Number.isInteger(saved.wordIndex)
+      && (saved.punctuationMode ?? false) === punctuationOn
       && saved.segmentIndex >= 0
       && saved.segmentIndex < parsed.length
       && saved.wordIndex >= 0
@@ -297,7 +307,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (start.isEnd && parsed.length > 0) {
       setTimeout(() => finishPracticeRef.current(), 0);
     }
-  }, [rawSegments, loadProgress, clearProgress, normalizePosition, commit]);
+  }, [rawSegments, loadProgress, clearProgress, normalizePosition, commit, punctuationOn]);
 
   // ─── Key handling ───
 
@@ -314,6 +324,19 @@ export function useTypingEngine(options: TypingEngineOptions) {
 
     const currentWord = currentSeg.words[s.wordIndex];
     if (!currentWord) return;
+
+    // PM-01: Space và dấu "," ấn khi từ hiện tại chưa có ký tự nào
+    // (đầu từ mới tinh) là phím thừa VÔ HẠI — không ghi ký tự sai.
+    // Trước đây hai phím này rơi vào nhánh gõ thường và thành ký tự
+    // sai đầu tiên của từ mới (người học ấn Space/dấu phẩy theo thói
+    // quen sau một từ dính dấu câu bị auto-skip là trúng ngay). Chốt
+    // này chỉ kích hoạt khi input RỖNG nên không giao nhau với FE-08
+    // (đang chờ Space — input của từ vừa gõ luôn đầy) hay nhánh BS-01
+    // của Đội 19 (từ đã đầy nhưng chưa chốt — input cũng đầy): cả hai
+    // trạng thái đó giữ nguyên hành vi cũ.
+    if ((key === ' ' || key === ',') && currentWord.input.length === 0) {
+      return;
+    }
 
     // If waiting for space
     if (s.isSpace) {

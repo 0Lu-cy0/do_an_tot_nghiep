@@ -53,6 +53,33 @@ export default function SettingsSections({ settings, onUpdate }: SettingsSection
           checked={settings.keyboardSoundEnabled}
           onChange={(checked) => onUpdate({ keyboardSoundEnabled: checked })}
         />
+        {/* PM-01: công tắc "Gõ cả dấu câu" — user yêu cầu BẮT BUỘC có
+            mô tả chi tiết ngay dưới công tắc (khối chữ ngay sau đây),
+            vì tên công tắc trơ không nói được hệ quả lên điểm số. */}
+        <SettingsToggleRow
+          label="Gõ cả dấu câu"
+          checked={settings.punctuationMode}
+          onChange={(checked) => onUpdate({ punctuationMode: checked })}
+        />
+        <div className="rounded-xl bg-white/[0.03] border border-white/5 px-4 py-3 text-[13px] leading-relaxed text-white/55 space-y-2">
+          <p>
+            <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
+            dấu câu và số được tự động điền sẵn — bạn chỉ cần gõ chữ cái và dấu cách.
+            Điểm chính xác chỉ tính trên phần chữ, không tính dấu câu.
+          </p>
+          <p>
+            <span className="font-semibold text-white/85">Bật:</span>{' '}
+            bạn phải tự gõ cả dấu câu ở cuối từ — dấu phẩy (,), dấu chấm (.),
+            dấu chấm hỏi (?), dấu chấm than (!), dấu hai chấm (:), dấu chấm phẩy
+            (;) và dấu ngoặc kép đóng (&quot;). Từ chỉ được tính đúng khi gõ đủ
+            cả dấu câu, nên điểm chính xác và tốc độ sẽ khắt khe hơn.
+          </p>
+          <p>
+            Số và ký hiệu như $, % vẫn được tự động điền ở cả hai chế độ.
+            Thay đổi áp dụng từ bài luyện tiếp theo — bài đang gõ dở vẫn giữ
+            chế độ cũ cho tới khi hoàn thành.
+          </p>
+        </div>
       </SettingsSection>
 
       <SettingsSection title="Âm thanh">

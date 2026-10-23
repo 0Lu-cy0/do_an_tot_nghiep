@@ -553,7 +553,7 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
   try {
     const articleId = req.params.articleId as string;
     const profileId = req.profileId!;
-    const { accuracy, durationSeconds, wordsPerMinute, totalWords, correctWords, wrongWords } = req.body;
+    const { accuracy, durationSeconds, wordsPerMinute, totalWords, correctWords, wrongWords, punctuationMode } = req.body;
 
     // Validate article existence + ownership (B-04: trước đây ghi được
     // thống kê vào bài của người khác). Bài của người khác → 404.
@@ -574,6 +574,11 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
     const parsedTotalWords = totalWords !== undefined ? parseInt(totalWords, 10) : null;
     const parsedCorrectWords = correctWords !== undefined ? parseInt(correctWords, 10) : null;
     const parsedWrongWords = wrongWords !== undefined ? parseInt(wrongWords, 10) : null;
+
+    // PM-01: cờ chế độ "Gõ cả dấu câu" của buổi (migration 021). Chỉ
+    // giá trị boolean true mới tính là bật; thiếu/không phải boolean
+    // (client cũ) → false, khớp DEFAULT của cột và hành vi trước đây.
+    const parsedPunctuationMode = punctuationMode === true;
 
     if (parsedAccuracy !== null && (isNaN(parsedAccuracy) || parsedAccuracy < 0 || parsedAccuracy > 100)) {
       res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Độ chính xác (accuracy) phải nằm trong khoảng từ 0 đến 100' } });
@@ -607,10 +612,10 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
 
     const attemptId = uuidv4();
     const result = await pool.query(
-      `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
-       RETURNING id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, created_at`,
-      [attemptId, profileId, articleId, parsedAccuracy, parsedDuration, parsedWpm, parsedTotalWords, parsedCorrectWords, parsedWrongWords]
+      `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+       RETURNING id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at`,
+      [attemptId, profileId, articleId, parsedAccuracy, parsedDuration, parsedWpm, parsedTotalWords, parsedCorrectWords, parsedWrongWords, parsedPunctuationMode]
     );
 
     res.status(201).json(result.rows[0]);

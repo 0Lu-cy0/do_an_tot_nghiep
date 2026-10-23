@@ -13,6 +13,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   allowHoverTipDefault: false,
   fontSize: 'md',
   audioModeDefault: 'continuous',
+  // PM-01: mặc định TẮT — giữ nguyên hành vi auto-skip dấu câu hiện hành.
+  punctuationMode: false,
 };
 
 function loadInitialSettings(): AppSettings {

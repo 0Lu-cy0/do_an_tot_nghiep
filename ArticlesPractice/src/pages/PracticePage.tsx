@@ -300,6 +300,17 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     updateSettings({ audioModeDefault: nextMode });
   }, [audioMode, updateSettings]);
 
+  // PM-01: chế độ "Gõ cả dấu câu" được CHỐT tại thời điểm mở bài (theo
+  // đúng data.id đang hiển thị). Người dùng đổi công tắc giữa buổi —
+  // ở trang này hay ở Cài đặt — thì buổi hiện tại vẫn gõ theo chế độ đã
+  // chốt (engine không parse lại giữa chừng, attempt ghi đúng chế độ
+  // đã thật sự dùng); giá trị mới áp dụng từ bài tiếp theo mở ra.
+  const punctSnapshotRef = useRef<{ articleId: string; enabled: boolean } | null>(null);
+  if (punctSnapshotRef.current === null || punctSnapshotRef.current.articleId !== data.id) {
+    punctSnapshotRef.current = { articleId: data.id, enabled: settings.punctuationMode };
+  }
+  const sessionPunctuationMode = punctSnapshotRef.current.enabled;
+
   // Audio
   const audio = useAudio({
     initialSpeed: settings.defaultPlaybackSpeed,
@@ -373,17 +384,22 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           totalWords: s.totalWords,
           correctWords: s.correctWords,
           wrongWords: s.wrongWords,
+          // PM-01: ghi kèm chế độ gõ dấu câu ĐÃ CHỐT của buổi này để
+          // thống kê về sau phân biệt được hai thước đo khắt khe khác
+          // nhau (trang Thống kê chưa đổi đợt này — chỉ lưu dữ liệu).
+          punctuationMode: sessionPunctuationMode,
         }),
       }).catch(() => {
         // Bỏ qua: mất một attempt không được ảnh hưởng buổi luyện.
       });
     }
-  }, [data.id]);
+  }, [data.id, sessionPunctuationMode]);
 
   // Typing engine
   const engine = useTypingEngine({
     segments: data.segments as unknown as import('../types').Segment[],
     articleId: data.id,
+    punctuationMode: sessionPunctuationMode,
     onSegmentChange: handleSegmentChange,
     onComplete: handleComplete,
     onCorrectKey: () => keyboardSound.playKeySound(),
@@ -640,6 +656,29 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             >
               {keyboardSound.enabled ? '🔊' : '🔇'} Phím
             </button>
+
+            {/* PM-01: gạt nhanh "Gõ cả dấu câu". Nút gạt đổi giá trị
+                CÀI ĐẶT (đồng bộ với trang Cài đặt qua store chung);
+                buổi đang gõ giữ chế độ đã chốt lúc mở bài nên chú
+                thích dưới nút nói rõ hệ quả + khi nào áp dụng, tránh
+                người dùng tưởng bật là bài hiện tại đổi ngay. */}
+            <div className="flex flex-col gap-1 shrink-0">
+              <button
+                onClick={() => updateSettings({ punctuationMode: !settings.punctuationMode })}
+                aria-pressed={settings.punctuationMode}
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
+                  settings.punctuationMode
+                    ? 'bg-rose-500/20 border-rose-500/30 text-rose-300'
+                    : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
+                }`}
+              >
+                ✏️ Dấu câu: {settings.punctuationMode ? 'Bật' : 'Tắt'}
+              </button>
+              <span className="text-[11px] leading-tight text-white/35 max-w-[200px]">
+                Bật: phải gõ cả dấu câu cuối từ — điểm khắt khe hơn.
+                {settings.punctuationMode !== sessionPunctuationMode && ' Áp dụng từ bài tiếp theo.'}
+              </span>
+            </div>
 
             {/* Hover tip toggle */}
             {mode === 'dictation' && (

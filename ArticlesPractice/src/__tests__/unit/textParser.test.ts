@@ -81,3 +81,75 @@ describe('textParser', () => {
     expect(withPrefix[1].id).toBe('w-seg-1-1');
   });
 });
+
+// PM-01: chế độ "Gõ cả dấu câu" (punctuationMode) — dấu câu câu cú ở
+// cuối từ được gộp vào token của từ đứng trước; mặc định tắt giữ
+// nguyên hành vi auto-skip cũ.
+describe('textParser — punctuationMode (PM-01)', () => {
+  const SENTENCE = 'He exits, then returns home.';
+
+  it('mặc định (không truyền options): dấu phẩy vẫn là token symbol riêng, bị auto-skip', () => {
+    const words = parseText(SENTENCE);
+    expect(words.map(w => w.word)).toEqual(['He', 'exits', ',', 'then', 'returns', 'home', '.']);
+    const comma = words.find(w => w.word === ',')!;
+    expect(comma.type).toBe('symbol');
+    expect(shouldAutoSkip(comma)).toBe(true);
+  });
+
+  it('bật: dấu phẩy và dấu chấm cuối câu gộp vào từ đứng trước', () => {
+    const words = parseText(SENTENCE, 'text', { punctuationMode: true });
+    expect(words.map(w => w.word)).toEqual(['He', 'exits,', 'then', 'returns', 'home.']);
+    expect(words.every(w => w.type === 'word')).toBe(true);
+    expect(words.some(w => shouldAutoSkip(w))).toBe(false);
+    // nextSpace tính trên token đã gộp: "exits," vẫn chờ Space như từ thường
+    expect(words[1].nextSpace).toBe(true);
+    expect(words[4].nextSpace).toBe(false);
+  });
+
+  it('bật: gộp đủ bộ dấu câu câu cú , . ? ! : ;', () => {
+    const words = parseText('Note: bring pens; really? Yes! Done.', 'text', { punctuationMode: true });
+    expect(words.map(w => w.word)).toEqual(['Note:', 'bring', 'pens;', 'really?', 'Yes!', 'Done.']);
+  });
+
+  it('bật: ngoặc kép ĐÓNG gộp vào từ, ngoặc kép MỞ vẫn là symbol auto-skip', () => {
+    const words = parseText('He said "hi" loudly.', 'text', { punctuationMode: true });
+    expect(words.map(w => w.word)).toEqual(['He', 'said', '"', 'hi"', 'loudly.']);
+    const openQuote = words.find(w => w.word === '"')!;
+    expect(openQuote.type).toBe('symbol');
+    expect(shouldAutoSkip(openQuote)).toBe(true);
+    expect(words.find(w => w.word === 'hi"')!.type).toBe('word');
+  });
+
+  it('bật: nhiều dấu liên tiếp gộp hết ("..." và \'."\')', () => {
+    const dots = parseText('Wait...', 'text', { punctuationMode: true });
+    expect(dots.map(w => w.word)).toEqual(['Wait...']);
+
+    const quoted = parseText('He left."', 'text', { punctuationMode: true });
+    expect(quoted.map(w => w.word)).toEqual(['He', 'left."']);
+  });
+
+  it('cả hai chế độ: số và ký hiệu thuần KHÔNG bị gộp, giữ auto-skip', () => {
+    for (const punctuationMode of [false, true]) {
+      const words = parseText('He has 1,000 points and $5 today.', 'text', { punctuationMode });
+      const thousand = words.find(w => w.word === '1,000')!;
+      expect(thousand.type).toBe('number');
+      expect(shouldAutoSkip(thousand)).toBe(true);
+      const money = words.find(w => w.word === '$5')!;
+      expect(money.type).toBe('number');
+      expect(shouldAutoSkip(money)).toBe(true);
+    }
+  });
+
+  it('bật: viết tắt có dấu chấm bên trong (U.S.) vẫn là một token như cũ', () => {
+    const words = parseText('I live in the U.S.', 'text', { punctuationMode: true });
+    const usa = words.find(w => w.word === 'U.S.');
+    expect(usa).toBeDefined();
+    expect(usa!.type).toBe('word');
+  });
+
+  it('bật: dấu câu không dính liền từ (đứng sau khoảng trắng) không bị gộp', () => {
+    const words = parseText('Hello , world', 'text', { punctuationMode: true });
+    expect(words.map(w => w.word)).toEqual(['Hello', ',', 'world']);
+    expect(words[1].type).toBe('symbol');
+  });
+});
