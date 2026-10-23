@@ -37,6 +37,14 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates \
   && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default]" \
   && rm -rf /var/lib/apt/lists/*
+# Deno: JS runtime cho yt-dlp — Node 20 trong image KHÔNG đạt yêu cầu của
+# bộ giải JS challenge yt-dlp-ejs (cần Deno ≥2.3 hoặc Node ≥22; kiểm chứng
+# live 2026-10-23: --js-runtimes node báo "n challenge solving failed",
+# yt-dlp chỉ lấy được ảnh, không có format media). Deno là runtime yt-dlp
+# khuyến nghị mặc định. Ghim phiên bản qua image bin-* chính thức và chạy
+# thử ngay tại build để log build chứng minh binary hoạt động.
+COPY --from=denoland/deno:bin-2.9.8 /deno /usr/local/bin/deno
+RUN deno --version
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/package.json ./package.json
