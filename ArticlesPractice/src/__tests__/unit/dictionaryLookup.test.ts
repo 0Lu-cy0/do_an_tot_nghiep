@@ -49,6 +49,38 @@ describe('normalizeLookupResponse — hợp đồng tối thiểu', () => {
     expect(result!.form_of).toBeNull();
   });
 
+  it('P1-16: gloss của thành viên họ + forms string[] đi qua nguyên vẹn (shape BE thật)', () => {
+    const result = normalizeLookupResponse(
+      {
+        word: 'decide',
+        phonetic: '/dɪˈsaɪd/',
+        audioUrl: 'https://example.org/decide.mp3',
+        definitions: baseDefinitions,
+        cefr_level: 'A2',
+        family_root: null,
+        family: [
+          { word: 'decide', cefr_level: 'A2', gloss_vi: 'quyết định', gloss_en: 'To make a choice.' },
+          { word: 'decision', cefr_level: 'B1', gloss_vi: 'sự quyết định', gloss_en: 'The act of deciding.' },
+          { word: 'decisive', cefr_level: 'B2', gloss_vi: null, gloss_en: 'Having the power to determine an outcome.' },
+        ],
+        form_of: null,
+        forms: ['decides', 'decided', 'deciding'],
+      },
+      'decide',
+    );
+
+    expect(result).not.toBeNull();
+    // Gloss của từ gốc lấy từ chính hàng thành viên là gốc.
+    expect(result!.family!.root_gloss_vi).toBe('quyết định');
+    expect(result!.family!.root_gloss_en).toBe('To make a choice.');
+    const byWord = new Map(result!.family!.members.map((m) => [m.word, m]));
+    expect(byWord.get('decision')!.gloss_vi).toBe('sự quyết định');
+    // gloss_vi null vẫn giữ gloss_en để UI fallback nghĩa Anh.
+    expect(byWord.get('decisive')!.gloss_vi).toBeNull();
+    expect(byWord.get('decisive')!.gloss_en).toBe('Having the power to determine an outcome.');
+    expect(result!.forms).toEqual(['decides', 'decided', 'deciding']);
+  });
+
   it('form_of {lemma, form_class} → banner biến hình, input_form là từ đã tra', () => {
     const result = normalizeLookupResponse(
       {

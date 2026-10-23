@@ -17,8 +17,11 @@ export default function NavBar() {
   const screen = useWordChainStore((s) => s.screen);
   const setScreen = useWordChainStore((s) => s.setScreen);
 
-  // FR-16: hide nav during game, queue, results, and login
-  const hiddenScreens: Screen[] = ['game', 'queue', 'results', 'login'];
+  // FR-16: hide nav during game, queue, results, and login.
+  // P1-14: ẩn thêm ở phòng chờ riêng (custom-lobby) như các màn hình
+  // trong luồng trận — tránh nhảy về sảnh giữa chừng mà vẫn "ngồi" trong
+  // phòng phía server (muốn rời phải qua nút Rời phòng có emit thật).
+  const hiddenScreens: Screen[] = ['game', 'queue', 'results', 'login', 'custom-lobby'];
   if (hiddenScreens.includes(screen)) return null;
 
   return (

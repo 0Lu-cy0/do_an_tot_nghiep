@@ -115,6 +115,67 @@ export function removeRoom(code: string): void {
   }
 }
 
+// ─── Leave Room (P1-14) ─────────────────────────────────────
+
+export interface LeaveRoomResult {
+  room?: RoomInfo;
+  error?: string;
+  /** Phòng đã giải tán vì không còn người chơi nào. */
+  dissolved?: boolean;
+  /** Có giá trị khi người rời là chủ phòng và host đã chuyển cho người khác. */
+  newHostId?: string;
+}
+
+/**
+ * Rời phòng riêng: gỡ tư cách thành viên của user khỏi phòng.
+ * - Phòng chờ (ván chưa bắt đầu): gỡ khỏi danh sách người chơi; chủ phòng
+ *   rời thì chuyển host cho người còn lại đầu tiên trong danh sách; phòng
+ *   trống → giải tán (xoá khỏi store).
+ * - Ván đang chạy: chỉ gỡ ánh xạ socket — người chơi VẪN nằm trong roster
+ *   của trận (việc loại khỏi trận thuộc tầng socket, qua eliminatePlayer),
+ *   để kết quả/xếp hạng cuối ván không mất người.
+ */
+export function leaveRoom(code: string, userId: string): LeaveRoomResult {
+  const room = rooms.get(code);
+  if (!room) return { error: 'ROOM_NOT_FOUND' };
+
+  const isMember = room.playerSockets.has(userId) || room.game.players.some(p => p.id === userId);
+  if (!isMember) return { error: 'NOT_IN_ROOM' };
+
+  room.playerSockets.delete(userId);
+
+  if (room.game.started) {
+    return { room };
+  }
+
+  room.game.players = room.game.players.filter(p => p.id !== userId);
+
+  if (room.game.players.length === 0) {
+    rooms.delete(code);
+    return { dissolved: true };
+  }
+
+  let newHostId: string | undefined;
+  if (room.hostId === userId) {
+    room.hostId = room.game.players[0].id;
+    newHostId = room.hostId;
+  }
+  return { room, newHostId };
+}
+
+/**
+ * Tìm phòng riêng mà user đang là thành viên (phục vụ dọn ghế khi mất
+ * kết nối ở phòng chờ — chống "phòng ma" chiếm slot, P1-14).
+ */
+export function findRoomByUserId(userId: string): RoomInfo | undefined {
+  for (const room of rooms.values()) {
+    if (room.playerSockets.has(userId) || room.game.players.some(p => p.id === userId)) {
+      return room;
+    }
+  }
+  return undefined;
+}
+
 /**
  * Get room by code
  */

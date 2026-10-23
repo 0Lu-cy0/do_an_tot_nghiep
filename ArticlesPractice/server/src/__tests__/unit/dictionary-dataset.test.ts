@@ -26,10 +26,20 @@ vi.mock('../../db', () => {
 
 // ─── Fixtures: hàng như pg trả về (JSONB/json_agg đã parse thành JS) ────
 
+// P1-16: family_members nay kèm gloss_vi/gloss_en (SQL trích nghĩa đầu tiên
+// có giá trị từ definitions của chính thành viên — giá trị dưới đây khớp
+// definitions của từng fixture bên dưới).
 const DECIDE_FAMILY = [
-  { word: 'decision', cefr_level: 'B1' },
-  { word: 'decide', cefr_level: 'A2' },
-  { word: 'decisive', cefr_level: 'B2' },
+  { word: 'decision', cefr_level: 'B1', gloss_vi: 'sự quyết định', gloss_en: 'The act of deciding.' },
+  { word: 'decide', cefr_level: 'A2', gloss_vi: 'quyết định', gloss_en: 'To make a choice.' },
+  { word: 'decisive', cefr_level: 'B2', gloss_vi: 'quyết định, dứt khoát', gloss_en: 'Having the power to determine an outcome.' },
+];
+
+// Kỳ vọng family sau khi service sắp mốc tăng dần (dùng cho DICT-06/09, DICT-15)
+const DECIDE_FAMILY_SORTED = [
+  { word: 'decide', cefr_level: 'A2', gloss_vi: 'quyết định', gloss_en: 'To make a choice.' },
+  { word: 'decision', cefr_level: 'B1', gloss_vi: 'sự quyết định', gloss_en: 'The act of deciding.' },
+  { word: 'decisive', cefr_level: 'B2', gloss_vi: 'quyết định, dứt khoát', gloss_en: 'Having the power to determine an outcome.' },
 ];
 
 const CACHE: Record<string, any> = {
@@ -46,6 +56,9 @@ const CACHE: Record<string, any> = {
     cefr_level: 'A2', family_root: null, level_inherited: false,
     family_members: DECIDE_FAMILY,
     form_candidates: [],
+    // P1-16: forms_list như subquery lemma = 'decide' trả về (đã khử trùng
+    // theo form — 'decided' có 2 form_class nhưng chỉ xuất hiện 1 lần).
+    forms_list: ['decides', 'decided', 'deciding'],
   },
   decision: {
     word: 'decision', phonetic: '/dɪˈsɪʒn̩/', audio_url: 'https://upload.wikimedia.org/decision.ogg',
@@ -184,12 +197,8 @@ describe('DICT — bộ dữ liệu nạp sẵn (cache hit + metadata)', () => {
     expect(result.familyRoot).toBe('decide');
     expect(result.levelInherited).toBe(false);
     expect(result.definitions.map(d => d.pos)).toEqual(['noun', 'verb']);
-    // family: gốc + mọi thành viên, sắp theo mốc tăng dần
-    expect(result.family).toEqual([
-      { word: 'decide', cefr_level: 'A2' },
-      { word: 'decision', cefr_level: 'B1' },
-      { word: 'decisive', cefr_level: 'B2' },
-    ]);
+    // family: gốc + mọi thành viên, sắp theo mốc tăng dần, kèm gloss (P1-16)
+    expect(result.family).toEqual(DECIDE_FAMILY_SORTED);
   });
 
   it('DICT-10: decisive — family_root=decide, cefr B2', async () => {
@@ -203,11 +212,19 @@ describe('DICT — bộ dữ liệu nạp sẵn (cache hit + metadata)', () => {
   it('DICT-15 (tầng API): tra từ gốc decide — family chứa đủ thành viên kèm mốc', async () => {
     const result = await lookupWord('decide', 'key-dict15');
     expect(result.familyRoot).toBeNull();
-    expect(result.family).toEqual([
-      { word: 'decide', cefr_level: 'A2' },
-      { word: 'decision', cefr_level: 'B1' },
-      { word: 'decisive', cefr_level: 'B2' },
-    ]);
+    expect(result.family).toEqual(DECIDE_FAMILY_SORTED);
+  });
+
+  it('P1-16: forms của từ đang xem — decide có biến hình, từ ngoài bộ thì rỗng', async () => {
+    const decide = await lookupWord('decide', 'key-forms-decide');
+    expect(decide.forms).toEqual(['decides', 'decided', 'deciding']);
+    // Đường resolve biến hình kế thừa forms của lemma (chips hiện theo từ gốc)
+    const decided = await lookupWord('decided', 'key-forms-decided');
+    expect(decided.word).toBe('decide');
+    expect(decided.forms).toEqual(['decides', 'decided', 'deciding']);
+    // Fixture không có forms_list (dòng runtime) -> mảng rỗng an toàn
+    const gadget = await lookupWord('gadget', 'key-forms-gadget');
+    expect(gadget.forms).toEqual([]);
   });
 
   it('Dòng runtime (ngoài bộ dữ liệu): cefr/family đều null, nội dung giữ nguyên', async () => {
@@ -316,6 +333,7 @@ describe('DICT — DB chưa chạy migration 014 (suy giảm mềm của lookupC
     expect(result.formOf).toBeNull();
     expect(result.formAlternatives).toEqual([]);
     expect(result.resolvedFrom).toBeNull();
+    expect(result.forms).toEqual([]);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 

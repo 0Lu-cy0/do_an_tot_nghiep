@@ -7,14 +7,14 @@
 import { Router } from 'express';
 import usersRoute from './users.route';
 import leaderboardRoute from './leaderboard.route';
-import matchesRoute from './matches.route';
 import wordsRoute from './words.route';
 
 const router = Router();
 
 router.use('/users', usersRoute);
 router.use('/leaderboard', leaderboardRoute);
-router.use('/matches', matchesRoute);
+// P1-17: lịch sử đấu chỉ còn MỘT nguồn — bản nhúng trong GET /users/me và
+// GET /users/:id. Endpoint GET /matches/history đã gỡ (không còn nơi gọi).
 router.use('/words', wordsRoute);
 
 export default router;

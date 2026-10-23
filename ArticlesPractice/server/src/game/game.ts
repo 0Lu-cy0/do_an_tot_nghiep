@@ -67,11 +67,29 @@ const STARTING_WORDS = [
 export interface GameCallbacks {
   onTurnStart: (game: GameState, playerId: string, deadline: number) => void;
   onWordAccepted: (game: GameState, playerId: string, word: string) => void;
-  onLifeLost: (game: GameState, playerId: string, livesRemaining: number) => void;
+  onLifeLost: (game: GameState, playerId: string, livesRemaining: number, reason: LifeLostReason) => void;
   onPlayerEliminated: (game: GameState, playerId: string, placement: number) => void;
   onHintReveal: (game: GameState, playerId: string, words: [string, string]) => void;
   onGameEnd: (game: GameState, results: MatchResult[]) => void;
 }
+
+/** Lý do mất mạng — kèm theo sự kiện life:lost để FE hiện feed sự kiện (P1-11). */
+export type LifeLostReason = 'timeout' | 'invalid_word';
+
+/**
+ * Mã từ chối từ (P1-11/word:rejected): submitWord trả kèm để tầng socket
+ * phát sự kiện 'word:rejected' { code, message } cho đúng người nộp.
+ * Ba mã đầu KHÔNG trừ mạng (ván kết thúc / chưa tới lượt / quá hạn lượt —
+ * WC-13); bốn mã sau đều qua loseLife nên trừ 1 mạng.
+ */
+export type WordRejectionCode =
+  | 'GAME_ENDED'
+  | 'NOT_YOUR_TURN'
+  | 'TURN_EXPIRED'
+  | 'INVALID_LENGTH'
+  | 'NOT_IN_DICTIONARY'
+  | 'WRONG_START_LETTER'
+  | 'ALREADY_USED';
 
 export interface MatchResult {
   participantId: string;
@@ -260,18 +278,18 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
 /**
  * Handle a word submission from a player
  */
-export function submitWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): { valid: boolean; error?: string } {
-  if (game.ended) return { valid: false, error: 'Ván đã kết thúc' };
+export function submitWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): { valid: boolean; error?: string; code?: WordRejectionCode } {
+  if (game.ended) return { valid: false, error: 'Ván đã kết thúc', code: 'GAME_ENDED' };
 
   const player = getCurrentPlayer(game);
   if (!player || player.id !== playerId) {
-    return { valid: false, error: 'Không phải lượt của bạn' };
+    return { valid: false, error: 'Không phải lượt của bạn', code: 'NOT_YOUR_TURN' };
   }
 
   // WC-13: quá deadline (+250ms ân hạn trễ mạng) thì từ bị bỏ qua, KHÔNG trừ mạng —
   // việc trừ mạng khi hết giờ thuộc về turn timer của đúng lượt đó.
   if (game.turnDeadline > 0 && Date.now() > game.turnDeadline + TURN_GRACE_MS) {
-    return { valid: false, error: 'Đã hết thời gian của lượt này' };
+    return { valid: false, error: 'Đã hết thời gian của lượt này', code: 'TURN_EXPIRED' };
   }
 
   // Sanitize input (SR-04)
@@ -280,26 +298,26 @@ export function submitWord(game: GameState, playerId: string, word: string, call
   if (sanitized.length < 2 || sanitized.length > 24) {
     // Invalid format → lose a life
     loseLife(game, player, callbacks);
-    return { valid: false, error: 'Từ phải từ 2-24 ký tự' };
+    return { valid: false, error: 'Từ phải từ 2-24 ký tự', code: 'INVALID_LENGTH' };
   }
 
   // Check word exists in wordlist
   if (!isValidWord(sanitized)) {
     loseLife(game, player, callbacks);
-    return { valid: false, error: 'Từ không có trong từ điển' };
+    return { valid: false, error: 'Từ không có trong từ điển', code: 'NOT_IN_DICTIONARY' };
   }
 
   // Check word chains correctly (starts with last letter)
   const lastLetter = getLastLetter(game);
   if (lastLetter && !sanitized.startsWith(lastLetter)) {
     loseLife(game, player, callbacks);
-    return { valid: false, error: `Từ phải bắt đầu bằng chữ "${lastLetter}"` };
+    return { valid: false, error: `Từ phải bắt đầu bằng chữ "${lastLetter}"`, code: 'WRONG_START_LETTER' };
   }
 
   // Check word not already used
   if (game.usedWords.has(sanitized)) {
     loseLife(game, player, callbacks);
-    return { valid: false, error: 'Từ đã được sử dụng' };
+    return { valid: false, error: 'Từ đã được sử dụng', code: 'ALREADY_USED' };
   }
 
   // ✅ Word is valid!
@@ -366,14 +384,14 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
 
 // ─── Internal Helpers ───────────────────────────────────────
 
-function loseLife(game: GameState, player: Player, callbacks: GameCallbacks): void {
+function loseLife(game: GameState, player: Player, callbacks: GameCallbacks, reason: LifeLostReason = 'invalid_word'): void {
   if (game.turnTimer) clearTimeout(game.turnTimer);
   if (game.botTimer) clearTimeout(game.botTimer);
 
   player.lives--;
   player.streak = 0; // reset streak on failure
 
-  callbacks.onLifeLost(game, player.id, player.lives);
+  callbacks.onLifeLost(game, player.id, player.lives, reason);
 
   if (player.lives <= 0) {
     // Player eliminated
@@ -399,8 +417,9 @@ function loseLife(game: GameState, player: Player, callbacks: GameCallbacks): vo
 }
 
 function handleTimeout(game: GameState, player: Player, callbacks: GameCallbacks): void {
-  // Timeout = lose a life (same as invalid word)
-  loseLife(game, player, callbacks);
+  // Timeout = lose a life (same as invalid word) — reason 'timeout' để FE
+  // phân biệt với nộp từ sai khi hiện feed sự kiện (P1-11).
+  loseLife(game, player, callbacks, 'timeout');
 }
 
 function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): void {
@@ -483,38 +502,49 @@ function endGame(game: GameState, callbacks: GameCallbacks): void {
 }
 
 /**
+ * Loại một người chơi khỏi trận NGAY LẬP TỨC (cưỡng bức về 0 mạng): dùng
+ * chung cho rời trận chủ động (sự kiện room:leave giữa ván — P1-14) và hết
+ * ân hạn reconnect (handleDisconnect bên dưới). Trả về true nếu thật sự
+ * loại được (người chơi tồn tại, chưa bị loại, ván chưa kết thúc).
+ */
+export function eliminatePlayer(game: GameState, playerId: string, callbacks: GameCallbacks): boolean {
+  const player = game.players.find(p => p.id === playerId);
+  if (!player || player.eliminated || game.ended) return false;
+
+  // WC-10: xác định người giữ lượt TRƯỚC khi đổi cờ eliminated
+  const wasCurrentPlayer = game.currentPlayerId === playerId;
+
+  // Force eliminate
+  player.lives = 0;
+  player.eliminated = true;
+  player.placement = game.eliminationOrder;
+  game.eliminationOrder--;
+
+  callbacks.onPlayerEliminated(game, player.id, player.placement);
+
+  const active = getActivePlayers(game);
+  if (active.length <= 1) {
+    endGame(game, callbacks);
+    return true;
+  }
+
+  if (wasCurrentPlayer) {
+    // Người bị loại đang giữ lượt: huỷ timer của lượt cũ rồi chuyển lượt
+    // (advanceTurn tự cấp turnId mới + timer mới trong startNextTurn).
+    if (game.turnTimer) { clearTimeout(game.turnTimer); game.turnTimer = null; }
+    if (game.botTimer) { clearTimeout(game.botTimer); game.botTimer = null; }
+    advanceTurn(game, callbacks);
+  }
+  // Không giữ lượt: giữ nguyên người giữ lượt và deadline/timer hiện tại.
+  return true;
+}
+
+/**
  * Handle player disconnect mid-game
  * EH-04: keep slot 15s, then eliminate
  */
 export function handleDisconnect(game: GameState, playerId: string, callbacks: GameCallbacks): ReturnType<typeof setTimeout> {
   return setTimeout(() => {
-    const player = game.players.find(p => p.id === playerId);
-    if (!player || player.eliminated || game.ended) return;
-
-    // WC-10: xác định người giữ lượt TRƯỚC khi đổi cờ eliminated
-    const wasCurrentPlayer = game.currentPlayerId === playerId;
-
-    // Force eliminate after 15s
-    player.lives = 0;
-    player.eliminated = true;
-    player.placement = game.eliminationOrder;
-    game.eliminationOrder--;
-
-    callbacks.onPlayerEliminated(game, player.id, player.placement);
-
-    const active = getActivePlayers(game);
-    if (active.length <= 1) {
-      endGame(game, callbacks);
-      return;
-    }
-
-    if (wasCurrentPlayer) {
-      // Người bị loại đang giữ lượt: huỷ timer của lượt cũ rồi chuyển lượt
-      // (advanceTurn tự cấp turnId mới + timer mới trong startNextTurn).
-      if (game.turnTimer) { clearTimeout(game.turnTimer); game.turnTimer = null; }
-      if (game.botTimer) { clearTimeout(game.botTimer); game.botTimer = null; }
-      advanceTurn(game, callbacks);
-    }
-    // Không giữ lượt: giữ nguyên người giữ lượt và deadline/timer hiện tại.
+    eliminatePlayer(game, playerId, callbacks);
   }, 15_000);
 }

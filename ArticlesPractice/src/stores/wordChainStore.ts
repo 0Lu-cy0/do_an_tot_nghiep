@@ -130,13 +130,26 @@ interface WordChainState {
   hintsUsed: number;
   hintWords: string[];
 
-  // Nộp từ (P0-2): từ đang chờ server phán quyết và từ vừa bị từ chối.
-  // Server KHÔNG phát 'error' cho word:submit bị từ chối (handler bỏ qua
-  // kết quả submitWord) — tín hiệu duy nhất là 'word:accepted' (chấp nhận)
-  // hoặc 'life:lost' của chính mình (từ chối, vì mọi từ sai đều mất 1 mạng).
+  // Nộp từ: từ đang chờ server phán quyết và từ vừa bị từ chối.
+  // Đợt 2: server phát 'word:rejected' { code, message } riêng cho người
+  // nộp (handler word:submit dùng kết quả thật của submitWord) — đó là
+  // nguồn lý do CHÍNH. Cơ chế suy luận Đợt 1 (life:lost của chính mình
+  // trong lúc còn pendingWord) chỉ còn là fallback khi sự kiện thật
+  // không tới; khi fallback chạy, rejectionReason giữ null để GameScreen
+  // tự suy lý do như trước.
   pendingWord: string | null;
   rejectedWord: string | null;
+  rejectedCode: string | null;
+  rejectionReason: string | null;
   clearRejectedWord: () => void;
+
+  // Hiện diện trong trận (P1-11): trạng thái rời/mất kết nối của từng
+  // người chơi từ sự kiện 'player:left' { reason: 'leave' | 'disconnect' };
+  // 'player:rejoined' và hoạt động trong trận (tới lượt/nộp từ) sẽ gỡ.
+  presenceByPlayer: Record<string, 'left' | 'disconnected'>;
+  // Feed sự kiện trong trận (P1-11): dòng text sự kiện gần nhất, hiện
+  // ngay trên ô nhập ở GameScreen với aria-live="polite".
+  eventFeed: string | null;
 
   // Results
   results: MatchResult[];
@@ -145,12 +158,15 @@ interface WordChainState {
   // Chat
   globalMessages: ChatMessage[];
   roomMessages: ChatMessage[];
-  sendChat: (channel: 'global' | 'room', message: string, roomCode?: string) => void;
+  sendChat: (channel: 'global' | 'room', message: string, roomCode?: string, matchId?: string) => void;
 
   // Custom room
   roomCode: string | null;
   roomPlayers: GamePlayer[];
   isHost: boolean;
+  // P1-14: id chủ phòng THẬT từ server (room:state/room:created) — huy
+  // hiệu "Chủ phòng" bám theo giá trị này thay vì vị trí trong danh sách.
+  roomHostId: string | null;
 
   // Leaderboard
   leaderboard: LeaderboardEntry[];
@@ -166,6 +182,7 @@ interface WordChainState {
   joinVocabPractice: () => void;
   createCustomRoom: () => void;
   joinCustomRoom: (code: string) => void;
+  leaveCustomRoom: () => void;
   startCustomRoom: () => void;
   submitWord: (word: string) => void;
   requestHint: () => void;
@@ -173,7 +190,8 @@ interface WordChainState {
 
   // Internal
   _setupSocketListeners: () => void;
-  _fetchProfile: (profileId: string) => Promise<boolean>;
+  _fetchMyProfile: () => Promise<'ok' | 'not_found' | 'error'>;
+  _applyProfile: (data: any, opts: { goToLobby: boolean; manageSocket: boolean }) => void;
   _loadAccountUser: (account: Account) => Promise<boolean>;
 }
 
@@ -198,11 +216,14 @@ function cancelDisconnectGrace() {
 // ─── Hồ sơ game gắn tài khoản ───────────────────────────────
 // Chính sách mức chặt: Word Chain chỉ dành cho tài khoản. Hồ sơ game là
 // hồ sơ LIÊN KẾT với tài khoản — server tự resolve qua cookie auth_token
-// khi POST /users và đối chiếu token version; không còn danh tính khách.
-// Id hồ sơ tài khoản lưu ở khóa riêng kèm id tài khoản sở hữu — tránh
-// nạp nhầm hồ sơ khi đăng nhập tài khoản khác trên cùng một trình duyệt.
-export const ACCOUNT_PROFILE_ID_KEY = 'app:accountProfileId';
-export const ACCOUNT_PROFILE_FOR_KEY = 'app:accountProfileFor';
+// và đối chiếu token version; không còn danh tính khách.
+// P1-17: việc nạp hồ sơ nay đi qua GET /users/me THUẦN ĐỌC (không ghi),
+// nên cơ chế cache id hồ sơ trong localStorage của bản cũ (vốn tồn tại
+// chỉ để tránh POST /users ghi đè tên/avatar đã sửa trong game) đã bỏ —
+// hai khoá dưới đây chỉ còn để DỌN các giá trị cũ còn sót trên trình
+// duyệt của người dùng.
+const LEGACY_ACCOUNT_PROFILE_ID_KEY = 'app:accountProfileId';
+const LEGACY_ACCOUNT_PROFILE_FOR_KEY = 'app:accountProfileFor';
 
 async function apiGet(path: string) {
   return fetch(`${API_BASE}${path}`, { credentials: 'include' });
@@ -300,67 +321,72 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     return get()._loadAccountUser(account);
   },
 
-  _fetchProfile: async (profileId) => {
+  _applyProfile: (data, opts) => {
+    const user: UserProfile = {
+      id: data.id,
+      displayName: data.displayName,
+      avatar: data.avatar,
+      rp: data.rp,
+      tier: data.tier,
+      level: data.level,
+      rankName: data.rankName,
+      progress: data.progress,
+      wins: data.wins,
+      bestStreak: data.bestStreak,
+      totalWords: data.totalWords,
+    };
+
+    const previousId = get().user?.id;
+    set({
+      user,
+      matchHistory: data.matchHistory || [],
+      ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
+    });
+
+    if (!opts.manageSocket) return;
+
+    // Vừa đổi tài khoản: socket hiện tại đang đăng ký theo hồ sơ cũ —
+    // ngắt để connectSocket tạo phiên mới và user:register chạy lại
+    // với hồ sơ vừa nạp.
+    if (previousId && previousId !== user.id && get().socket) {
+      get().disconnectSocket();
+    }
+
+    // Connect socket after user loaded
+    get().connectSocket();
+  },
+
+  _fetchMyProfile: async () => {
+    // GET /users/me — resolve thuần đọc từ phiên (P1-17). Phân biệt ba
+    // kết cục: có hồ sơ ('ok'), chưa có hồ sơ liên kết ('not_found' —
+    // caller sẽ tạo qua POST rồi đọc lại), còn lại là lỗi ('error').
     try {
-      const res = await apiGet(`/users/${profileId}`);
-      if (!res.ok) return false;
+      const res = await apiGet('/users/me');
+      if (res.status === 404) return 'not_found';
+      if (!res.ok) return 'error';
 
       const data = await res.json();
-      const user: UserProfile = {
-        id: data.id,
-        displayName: data.displayName,
-        avatar: data.avatar,
-        rp: data.rp,
-        tier: data.tier,
-        level: data.level,
-        rankName: data.rankName,
-        progress: data.progress,
-        wins: data.wins,
-        bestStreak: data.bestStreak,
-        totalWords: data.totalWords,
-      };
-
-      const previousId = get().user?.id;
-      set({
-        user,
-        matchHistory: data.matchHistory || [],
-        screen: 'lobby',
-      });
-
-      // Vừa đổi tài khoản: socket hiện tại đang đăng ký theo hồ sơ cũ —
-      // ngắt để connectSocket tạo phiên mới và user:register chạy lại
-      // với hồ sơ vừa nạp.
-      if (previousId && previousId !== user.id && get().socket) {
-        get().disconnectSocket();
-      }
-
-      // Connect socket after user loaded
-      get().connectSocket();
-      return true;
+      get()._applyProfile(data, { goToLobby: true, manageSocket: true });
+      return 'ok';
     } catch {
-      return false;
+      return 'error';
     }
   },
 
   _loadAccountUser: async (account) => {
-    // Các lần nạp sau khi đã biết id hồ sơ của ĐÚNG tài khoản này: nạp
-    // thẳng bằng GET, KHÔNG POST lại giá trị tài khoản — nếu không, tên/
-    // avatar người dùng vừa sửa ngay trong game (ProfileScreen) sẽ bị
-    // ghi đè ngược về giá trị phía tài khoản ở lần vào Word Chain sau.
-    const storedProfileId = localStorage.getItem(ACCOUNT_PROFILE_ID_KEY);
-    const storedFor = localStorage.getItem(ACCOUNT_PROFILE_FOR_KEY);
-    if (storedProfileId && storedFor === account.id) {
-      if (await get()._fetchProfile(storedProfileId)) return true;
-      // Hồ sơ không còn nạp được — rơi xuống resolve lại qua POST.
-    }
+    // Dọn khoá cache hồ sơ của cơ chế cũ còn sót trong localStorage.
+    localStorage.removeItem(LEGACY_ACCOUNT_PROFILE_ID_KEY);
+    localStorage.removeItem(LEGACY_ACCOUNT_PROFILE_FOR_KEY);
 
-    // Resolve lần đầu sau đăng nhập: POST /users KHÔNG kèm id khách.
-    // Server tự nhận diện tài khoản từ cookie auth_token
-    // (credentials: 'include') và trả hồ sơ game liên kết (WC-17).
-    // displayName/avatar gửi lên là giá trị HIỆN TẠI của tài khoản lấy
-    // từ state auth (đồng bộ từ GET /api/auth/me / login / register) —
-    // tuyệt đối không gửi tên "Khách_xxxx" hay dữ liệu khách lên, vì
-    // handler sẽ UPDATE hồ sơ tài khoản theo đúng các giá trị này.
+    const first = await get()._fetchMyProfile();
+    if (first === 'ok') return true;
+    if (first === 'error') return false;
+
+    // 'not_found': tài khoản chưa có hồ sơ game liên kết (tài khoản tạo
+    // trước khi register tự tạo profile, hoặc profile liên kết đã bị
+    // xoá) → tạo qua POST /users bằng tên/avatar HIỆN TẠI của tài khoản
+    // rồi đọc lại bằng GET /users/me. POST tuyệt đối không gửi tên
+    // "Khách_xxxx" hay dữ liệu khách lên.
     try {
       const res = await fetch(`${API_BASE}/users`, {
         method: 'POST',
@@ -378,9 +404,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // tài khoản (hết hạn / tài khoản chưa có hồ sơ liên kết) — không
       // nhận id đó làm hồ sơ tài khoản.
       if (!data?.id || data.token) return false;
-      localStorage.setItem(ACCOUNT_PROFILE_ID_KEY, data.id);
-      localStorage.setItem(ACCOUNT_PROFILE_FOR_KEY, account.id);
-      return get()._fetchProfile(data.id);
+      return (await get()._fetchMyProfile()) === 'ok';
     } catch {
       return false;
     }
@@ -391,7 +415,6 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // hồ sơ liên kết theo cookie phiên tài khoản (auth_token) và UPDATE
     // display_name + avatar của chính hồ sơ đó.
     try {
-      const account = useAuthStore.getState().account;
       const res = await fetch(`${API_BASE}/users`, {
         method: 'POST',
         credentials: 'include',
@@ -409,31 +432,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         };
       }
 
-      // Phản hồi POST chỉ có core fields (không có wins/bestStreak/
-      // totalWords) — hợp nhất lên user hiện tại để không mất thống kê
-      // đang hiển thị trên ProfileScreen.
-      set((state) => ({
-        user: state.user
-          ? {
-              ...state.user,
-              id: data.id,
-              displayName: data.displayName,
-              avatar: data.avatar,
-              rp: data.rp,
-              tier: data.tier,
-              level: data.level,
-              rankName: data.rankName,
-              progress: data.progress,
-            }
-          : state.user,
-      }));
-
-      // Đồng bộ khóa hồ sơ tài khoản để các lần nạp sau không quay về
-      // tên cũ / hồ sơ cũ.
-      if (account) {
-        localStorage.setItem(ACCOUNT_PROFILE_ID_KEY, data.id);
-        localStorage.setItem(ACCOUNT_PROFILE_FOR_KEY, account.id);
-      }
+      // P1-17: POST /users nay trả CÙNG shape đầy đủ như GET /users/me
+      // (kèm wins/bestStreak/totalWords/matchHistory) — áp thẳng vào
+      // state, không còn hợp nhất hai shape như trước. Không chuyển màn
+      // hình, không đụng vòng đời socket ở đây.
+      get()._applyProfile(data, { goToLobby: false, manageSocket: false });
 
       // Đang kết nối game: đăng ký lại danh tính để người chơi khác thấy
       // tên/avatar mới ngay trong phiên, không phải chờ reconnect.
@@ -464,7 +467,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   hintWords: [],
   pendingWord: null,
   rejectedWord: null,
-  clearRejectedWord: () => set({ rejectedWord: null }),
+  rejectedCode: null,
+  rejectionReason: null,
+  clearRejectedWord: () => set({ rejectedWord: null, rejectedCode: null, rejectionReason: null }),
+  presenceByPlayer: {},
+  eventFeed: null,
 
   // Results
   results: [],
@@ -473,16 +480,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   // Chat
   globalMessages: [],
   roomMessages: [],
-  sendChat: (channel, message, roomCode) => {
+  sendChat: (channel, message, roomCode, matchId) => {
     const socket = get().socket;
     if (!socket) return;
-    socket.emit('chat:send', { channel, roomCode, message });
+    socket.emit('chat:send', { channel, roomCode, matchId, message });
   },
 
   // Custom room
   roomCode: null,
   roomPlayers: [],
   isHost: false,
+  roomHostId: null,
 
   // Leaderboard
   leaderboard: [],
@@ -542,6 +550,23 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     socket.emit('room:join', { userId: user.id, roomCode: code.toUpperCase() });
   },
 
+  leaveCustomRoom: () => {
+    const { socket, roomCode } = get();
+    // P1-14: rời phòng THẬT — báo server gỡ ghế (và chuyển host/giải tán
+    // nếu cần) thay vì chỉ đổi màn hình như trước, tránh "phòng ma".
+    if (socket && roomCode) {
+      socket.emit('room:leave', { roomCode });
+    }
+    set({
+      screen: 'lobby',
+      roomCode: null,
+      roomPlayers: [],
+      isHost: false,
+      roomHostId: null,
+      socketError: null,
+    });
+  },
+
   startCustomRoom: () => {
     const { socket, roomCode } = get();
     if (!socket || !roomCode) return;
@@ -551,9 +576,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   submitWord: (word) => {
     const { socket, matchId } = get();
     if (!socket || !matchId) return;
-    // Giữ từ ở trạng thái chờ phán quyết (P0-2): GameScreen chỉ xoá ô nhập
-    // khi 'word:accepted' xác nhận, và giữ nguyên từ để sửa khi bị từ chối.
-    set({ pendingWord: word, rejectedWord: null, socketError: null });
+    // Giữ từ ở trạng thái chờ phán quyết: GameScreen chỉ xoá ô nhập khi
+    // 'word:accepted' xác nhận, và giữ nguyên từ để sửa khi bị từ chối
+    // ('word:rejected' từ server, hoặc fallback suy luận ở life:lost).
+    set({ pendingWord: word, rejectedWord: null, rejectedCode: null, rejectionReason: null, socketError: null });
     socket.emit('word:submit', { matchId, word });
   },
 
@@ -580,10 +606,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       roomCode: null,
       roomPlayers: [],
       isHost: false,
+      roomHostId: null,
       hintsUsed: 0,
       hintWords: [],
       pendingWord: null,
       rejectedWord: null,
+      rejectedCode: null,
+      rejectionReason: null,
+      presenceByPlayer: {},
+      eventFeed: null,
       socketError: null,
     });
     // Refresh user profile
@@ -609,6 +640,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomMessages: [],
         pendingWord: null,
         rejectedWord: null,
+        rejectedCode: null,
+        rejectionReason: null,
+        presenceByPlayer: {},
+        eventFeed: null,
         socketError: null,
       });
     });
@@ -637,51 +672,138 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('turn:start', (data: any) => {
-      set({
-        currentTurnUserId: data.userId,
-        turnDeadline: data.deadline,
+      set((state) => {
+        // Người tới lượt chắc chắn đang hiện diện — gỡ trạng thái rời/mất
+        // kết nối nếu còn sót.
+        const presenceByPlayer = { ...state.presenceByPlayer };
+        delete presenceByPlayer[data.userId];
+        return {
+          currentTurnUserId: data.userId,
+          turnDeadline: data.deadline,
+          presenceByPlayer,
+          // Ghi nhận của Đội Kiểm chứng Đợt 1: lượt đã sang NGƯỜI KHÁC thì
+          // từ đang chờ của mình không còn được phán quyết nữa — xoá
+          // pendingWord để một life:lost muộn (hết giờ ở lượt sau) không
+          // bị gán nhầm cho từ đang chờ cũ.
+          ...(data.userId !== state.user?.id && state.pendingWord
+            ? { pendingWord: null }
+            : {}),
+        };
       });
     });
 
     socket.on('word:accepted', (data: any) => {
+      set((state) => {
+        const presenceByPlayer = { ...state.presenceByPlayer };
+        delete presenceByPlayer[data.userId];
+        return {
+          wordChain: data.chain,
+          presenceByPlayer,
+          // Từ của mình được chấp nhận → hết trạng thái chờ, GameScreen
+          // theo đó mới xoá ô nhập.
+          ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
+            ? { pendingWord: null }
+            : {}),
+        };
+      });
+    });
+
+    // Đợt 2: sự kiện từ chối từ CHÍNH THỨC từ server — chỉ socket vừa nộp
+    // mới nhận được. Đây là nguồn lý do chính (message nguyên văn của
+    // submitWord phía server); nó tới SAU life:lost của cùng lần nộp nên
+    // luôn thắng cơ chế suy luận fallback bên dưới.
+    socket.on('word:rejected', (data: any) => {
       set((state) => ({
-        wordChain: data.chain,
-        // P0-2: từ của mình được chấp nhận → hết trạng thái chờ, GameScreen
-        // theo đó mới xoá ô nhập.
-        ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
-          ? { pendingWord: null }
-          : {}),
+        rejectedWord:
+          typeof data?.word === 'string' && data.word ? data.word : state.pendingWord,
+        rejectedCode: typeof data?.code === 'string' ? data.code : null,
+        rejectionReason:
+          typeof data?.message === 'string' && data.message ? data.message : state.rejectionReason,
+        pendingWord: null,
       }));
     });
 
     socket.on('life:lost', (data: any) => {
-      const user = get().user;
-      if (user && data.userId === user.id) {
-        set((state) => ({
-          myLives: data.livesRemaining,
-          // P0-2: mình vừa nộp một từ đang chờ mà lại mất mạng → từ đó bị
-          // từ chối (mọi nhánh sai của submitWord phía server đều trừ mạng;
-          // server không phát sự kiện lỗi riêng cho word:submit). Giữ lại
-          // từ để GameScreen hiện lý do và cho người chơi sửa.
-          ...(state.pendingWord
-            ? { rejectedWord: state.pendingWord, pendingWord: null }
+      set((state) => {
+        const isMe = !!state.user && data.userId === state.user.id;
+        const loser = state.players.find(p => p.id === data.userId);
+        const loserName = isMe ? 'Bạn' : (loser?.displayName ?? 'Một người chơi');
+        // P1-11: feed sự kiện phân biệt hết giờ vs nộp từ sai nhờ trường
+        // reason server kèm theo ('timeout' | 'invalid_word').
+        const eventFeed = data.reason === 'timeout'
+          ? (isMe ? '⏰ Hết giờ — bạn mất 1 mạng' : `⏰ ${loserName} hết giờ — mất 1 mạng`)
+          : (isMe ? '❌ Từ không hợp lệ — bạn mất 1 mạng' : `❌ ${loserName} nộp từ không hợp lệ — mất 1 mạng`);
+        // Người chơi vừa có hoạt động trong trận — gỡ trạng thái hiện diện cũ.
+        const presenceByPlayer = { ...state.presenceByPlayer };
+        delete presenceByPlayer[data.userId];
+        return {
+          ...(isMe ? { myLives: data.livesRemaining } : {}),
+          // Fallback Đợt 1: mình vừa nộp một từ đang chờ mà lại mất mạng
+          // → từ đó bị từ chối. Chỉ chạy khi 'word:rejected' chưa tới
+          // (pendingWord còn nguyên); rejectionReason GIỮ null để
+          // GameScreen tự suy lý do như trước. Sự kiện thật tới sau sẽ
+          // ghi đè cả ba trường bằng code + message của server.
+          ...(isMe && state.pendingWord
+            ? { rejectedWord: state.pendingWord, rejectedCode: null, rejectionReason: null, pendingWord: null }
             : {}),
-        }));
-      }
-      // Update player lives
-      set((state) => ({
-        players: state.players.map(p =>
-          p.id === data.userId ? { ...p, lives: data.livesRemaining } : p
-        ),
-      }));
+          players: state.players.map(p =>
+            p.id === data.userId ? { ...p, lives: data.livesRemaining } : p
+          ),
+          presenceByPlayer,
+          eventFeed,
+        };
+      });
     });
 
     socket.on('player:eliminated', (data: any) => {
-      set((state) => ({
-        players: state.players.map(p =>
-          p.id === data.userId ? { ...p, lives: 0 } : p
-        ),
-      }));
+      set((state) => {
+        const isMe = data.userId === state.user?.id;
+        const player = state.players.find(p => p.id === data.userId);
+        const name = isMe ? 'Bạn' : (player?.displayName ?? 'Một người chơi');
+        const presenceByPlayer = { ...state.presenceByPlayer };
+        // Bị loại sau một thời gian mất kết nối = đã rời trận hẳn.
+        if (presenceByPlayer[data.userId] === 'disconnected') {
+          presenceByPlayer[data.userId] = 'left';
+        }
+        return {
+          players: state.players.map(p =>
+            p.id === data.userId ? { ...p, lives: 0 } : p
+          ),
+          presenceByPlayer,
+          eventFeed: isMe ? '💀 Bạn đã bị loại khỏi ván' : `💀 ${name} đã bị loại`,
+        };
+      });
+    });
+
+    // P1-11: người chơi rời trận chủ động ('leave') hoặc mất kết nối
+    // ('disconnect') — thẻ người chơi hiện trạng thái tương ứng.
+    socket.on('player:left', (data: any) => {
+      set((state) => {
+        const isMe = data.userId === state.user?.id;
+        const player = state.players.find(p => p.id === data.userId);
+        const name = isMe ? 'Bạn' : (player?.displayName ?? 'Một người chơi');
+        return {
+          presenceByPlayer: {
+            ...state.presenceByPlayer,
+            [data.userId]: data.reason === 'leave' ? 'left' : 'disconnected',
+          },
+          eventFeed: data.reason === 'leave'
+            ? `🚪 ${name} đã rời trận`
+            : `🔌 ${name} đang mất kết nối`,
+        };
+      });
+    });
+
+    socket.on('player:rejoined', (data: any) => {
+      set((state) => {
+        const presenceByPlayer = { ...state.presenceByPlayer };
+        delete presenceByPlayer[data.userId];
+        const player = state.players.find(p => p.id === data.userId);
+        return {
+          presenceByPlayer,
+          eventFeed: `🔌 ${player?.displayName ?? 'Một người chơi'} đã kết nối lại`,
+        };
+      });
     });
 
     socket.on('hint:reveal', (data: any) => {
@@ -705,11 +827,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('room:created', (data: any) => {
+      const user = get().user;
       set({
         screen: 'custom-lobby',
         roomCode: data.roomCode,
         roomPlayers: data.players,
         isHost: true,
+        roomHostId: data.hostId ?? user?.id ?? null,
         socketError: null,
       });
     });
@@ -721,6 +845,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomCode: data.roomCode,
         roomPlayers: data.players,
         isHost: data.hostId === user?.id,
+        roomHostId: data.hostId ?? null,
         socketError: null,
       });
     });

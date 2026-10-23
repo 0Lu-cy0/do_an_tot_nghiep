@@ -24,6 +24,31 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 }
 
 /**
+ * P1-10 (phần FE): riêng bước lấy thông tin URL — backend phân loại lỗi
+ * url-info bằng `code` trong cùng error shape. Với các code đã biết, FE
+ * đổi sang hướng dẫn cụ thể để người dùng tự xử lý được thay vì một câu
+ * chung cho mọi nguyên nhân. Code lạ/thiếu code thì giữ message server.
+ * Các bước khác vẫn dùng readErrorMessage như cũ.
+ */
+const URL_INFO_ERROR_GUIDES: Record<string, string> = {
+  URL_NEEDS_COOKIES:
+    'Nền tảng này yêu cầu đăng nhập mới lấy được nội dung. Hãy thử một video hoặc audio công khai khác.',
+  URL_PRIVATE:
+    'Nội dung đang ở chế độ riêng tư nên hệ thống không truy cập được. Hãy kiểm tra lại quyền truy cập của liên kết.',
+  URL_UNSUPPORTED:
+    'Liên kết này chưa được hỗ trợ. Hãy thử video từ YouTube, TikTok, Facebook, Instagram, SoundCloud hoặc một URL âm thanh trực tiếp.',
+  URL_UNAVAILABLE:
+    'Video không còn tồn tại hoặc đã bị xoá. Hãy kiểm tra lại liên kết.',
+};
+
+async function readUrlInfoErrorMessage(res: Response, fallback: string): Promise<string> {
+  const data = await res.json().catch(() => null);
+  const code = data?.error?.code as string | undefined;
+  if (code && URL_INFO_ERROR_GUIDES[code]) return URL_INFO_ERROR_GUIDES[code];
+  return data?.error?.message || data?.message || `${fallback} (${res.status})`;
+}
+
+/**
  * Chuẩn hoá lỗi trước khi hiển thị: lỗi mạng của fetch là TypeError với
  * message kỹ thuật tiếng Anh ("Failed to fetch") — phải đổi thành thông
  * điệp tiếng Việt, không để nguyên văn lọt ra UI. Các Error khác (đã mang
@@ -424,7 +449,7 @@ export default function CreatePage() {
       });
       if (!isCurrent()) return; // stale response — a newer URL/request owns the UI now
       if (!res.ok) {
-        setUrlError(await readErrorMessage(res, 'Không lấy được thông tin từ URL'));
+        setUrlError(await readUrlInfoErrorMessage(res, 'Không lấy được thông tin từ URL'));
         return;
       }
       const data = await res.json();

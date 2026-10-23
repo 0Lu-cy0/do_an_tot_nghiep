@@ -51,6 +51,13 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
       form_of: result.formOf,
       form_alternatives: result.formAlternatives,
       resolved_from: result.resolvedFrom,
+      // P1-16 (Đợt 2): biến hình của từ đang xem — trước đợt này route
+      // không trả trường này nên chips "Các dạng khác:" phía FE (vốn đọc
+      // `forms` dạng string[]) chết lặng. Cộng thêm thuần tuý, client cũ
+      // bỏ qua vẫn chạy. resolved_from/form_alternatives giữ nguyên dù
+      // FE hiện chưa đọc (đã đối chiếu src/ — giữ để không phá hợp đồng,
+      // dọn ở đợt hợp đồng riêng nếu cần).
+      forms: result.forms,
     });
   } catch (err: any) {
     if (err.message === 'RATE_LIMITED') {

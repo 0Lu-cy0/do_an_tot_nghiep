@@ -1,6 +1,94 @@
+import { useCallback, useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 
+// Hợp đồng với backend (Đợt 2, P0-1): GET /api/practice/stats/summary
+// trả tổng hợp mọi lượt luyện đã ghi của profile hiện tại.
+interface StatsSummary {
+  totalAttempts: number;
+  articlesPracticed: number;
+  averageAccuracy: number;
+  averageWpm: number;
+  totalDurationSeconds: number;
+  totalWords: number;
+  correctWords: number;
+  wrongWords: number;
+  lastPracticedAt: string | null;
+}
+
+type LoadState = 'loading' | 'error' | 'success';
+
+function formatNumber(n: number): string {
+  return n.toLocaleString('vi-VN');
+}
+
+/** Độ chính xác trung bình có thể là số thập phân — hiện tối đa 1 chữ số lẻ. */
+function formatPercent(v: number): string {
+  return `${Number.isInteger(v) ? v : v.toFixed(1)}%`;
+}
+
+/** Tổng thời gian luyện: "45 giây" / "12 phút" / "1 giờ 20 phút". */
+function formatTotalDuration(totalSeconds: number): string {
+  const seconds = Math.max(0, Math.round(totalSeconds));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  if (hours > 0) return minutes > 0 ? `${hours} giờ ${minutes} phút` : `${hours} giờ`;
+  if (minutes > 0) return `${minutes} phút`;
+  return `${seconds} giây`;
+}
+
+function formatLastPracticed(iso: string): string | null {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleString('vi-VN', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
+}
+
 export default function StatsPage() {
+  const navigate = useNavigate();
+  const [loadState, setLoadState] = useState<LoadState>('loading');
+  const [summary, setSummary] = useState<StatsSummary | null>(null);
+  const [reloadKey, setReloadKey] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoadState('loading');
+    (async () => {
+      try {
+        const res = await fetch('/api/practice/stats/summary', { credentials: 'include' });
+        if (!res.ok) throw new Error(`stats summary ${res.status}`);
+        const data = (await res.json()) as StatsSummary;
+        if (cancelled) return;
+        setSummary(data);
+        setLoadState('success');
+      } catch {
+        if (!cancelled) setLoadState('error');
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadKey]);
+
+  const handleRetry = useCallback(() => {
+    setReloadKey((k) => k + 1);
+  }, []);
+
+  const isEmpty = loadState === 'success' && summary !== null && summary.totalAttempts === 0;
+  const lastPracticed =
+    summary?.lastPracticedAt ? formatLastPracticed(summary.lastPracticedAt) : null;
+  const accuracyColor =
+    summary && summary.averageAccuracy >= 90
+      ? 'text-emerald-400'
+      : summary && summary.averageAccuracy >= 70
+        ? 'text-amber-400'
+        : 'text-red-400';
+
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
       <div className="fixed inset-0 pointer-events-none">
@@ -10,19 +98,143 @@ export default function StatsPage() {
 
       <AppHeader title="Thống kê" />
 
-      <main className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8">
+      <main className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
           <p className="text-sm text-white/40">Theo dõi tiến độ luyện tập của bạn.</p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center">
-          <div className="text-5xl mb-4 opacity-60">📊</div>
-          <h2 className="text-xl font-semibold text-white mb-2">Tính năng đang phát triển</h2>
-          <p className="text-white/45 text-sm max-w-sm mx-auto">
-            Hệ thống thống kê chi tiết số bài luyện, độ chính xác, tốc độ gõ (WPM — số từ mỗi phút) trung bình sẽ sớm được ra mắt trong phiên bản tiếp theo.
-          </p>
-        </div>
+        {loadState === 'loading' && (
+          <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
+            <div className="p-6 rounded-2xl bg-white/5 border border-white/10 mb-6">
+              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-32 mx-auto mb-3" />
+              <div className="skeleton-shimmer h-12 rounded bg-white/10 w-24 mx-auto" />
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              {Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="p-4 rounded-xl bg-white/5 border border-white/10">
+                  <div className="skeleton-shimmer h-6 rounded bg-white/10 w-8 mx-auto mb-2" />
+                  <div className="skeleton-shimmer h-7 rounded bg-white/10 w-16 mx-auto mb-2" />
+                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mx-auto" />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {loadState === 'error' && (
+          <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center">
+            <div className="text-5xl mb-4 opacity-60">⚠️</div>
+            <h2 className="text-xl font-semibold text-white mb-2">Không tải được thống kê</h2>
+            <p className="text-white/45 text-sm max-w-sm mx-auto mb-6">
+              Đã có lỗi khi tải số liệu luyện tập của bạn. Hãy kiểm tra kết nối và thử lại.
+            </p>
+            <button
+              onClick={handleRetry}
+              className="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            >
+              Thử lại
+            </button>
+          </div>
+        )}
+
+        {loadState === 'success' && summary && isEmpty && (
+          <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center">
+            <div className="text-5xl mb-4 opacity-60">📊</div>
+            <h2 className="text-xl font-semibold text-white mb-2">Chưa có buổi luyện nào</h2>
+            <p className="text-white/45 text-sm max-w-sm mx-auto mb-6">
+              Hoàn thành buổi luyện đầu tiên và quay lại đây — số buổi luyện, độ chính xác và
+              tốc độ gõ (WPM) của bạn sẽ được tổng hợp tại trang này.
+            </p>
+            <button
+              onClick={() => navigate('/')}
+              className="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            >
+              Tới danh sách bài
+            </button>
+          </div>
+        )}
+
+        {loadState === 'success' && summary && !isEmpty && (
+          <>
+            {/* Độ chính xác trung bình — điểm nhấn chính, trình bày như StatsPanel */}
+            <div className="text-center mb-6 p-6 rounded-2xl bg-white/5 border border-white/10">
+              <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">
+                Độ chính xác trung bình
+              </div>
+              <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
+                {formatPercent(summary.averageAccuracy)}
+              </div>
+              {lastPracticed && (
+                <div className="text-xs text-white/40 mt-2">
+                  Lần luyện gần nhất: {lastPracticed}
+                </div>
+              )}
+            </div>
+
+            {/* Tổng số từ đã gõ kèm đúng/sai */}
+            <div className="grid grid-cols-3 gap-3 mb-3">
+              <StatCard label="Tổng từ đã gõ" value={formatNumber(summary.totalWords)} icon="📝" />
+              <StatCard
+                label="Từ đúng"
+                value={formatNumber(summary.correctWords)}
+                icon="✅"
+                valueClass="text-emerald-400"
+              />
+              <StatCard
+                label="Từ sai"
+                value={formatNumber(summary.wrongWords)}
+                icon="❌"
+                valueClass={summary.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
+              />
+            </div>
+
+            {/* Tổng quan luyện tập */}
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <StatCard label="Buổi đã luyện" value={formatNumber(summary.totalAttempts)} icon="🎯" />
+              <StatCard label="Bài đã luyện" value={formatNumber(summary.articlesPracticed)} icon="📚" />
+              <StatCard
+                label="Tốc độ trung bình"
+                value={`${formatNumber(Math.round(summary.averageWpm))}`}
+                unit="WPM"
+                icon="⚡"
+              />
+              <StatCard
+                label="Tổng thời gian luyện"
+                value={formatTotalDuration(summary.totalDurationSeconds)}
+                icon="⏱"
+                smallValue
+              />
+            </div>
+          </>
+        )}
       </main>
+    </div>
+  );
+}
+
+function StatCard({
+  label,
+  value,
+  unit,
+  icon,
+  valueClass = 'text-white',
+  smallValue = false,
+}: {
+  label: string;
+  value: string;
+  unit?: string;
+  icon: string;
+  valueClass?: string;
+  smallValue?: boolean;
+}) {
+  return (
+    <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center hover:bg-white/8 transition-colors">
+      <div className="text-xl mb-1">{icon}</div>
+      <div className={`${smallValue ? 'text-lg' : 'text-2xl'} font-bold font-mono ${valueClass}`}>
+        {value}
+        {unit && <span className="text-sm text-white/40 font-sans"> {unit}</span>}
+      </div>
+      <div className="text-xs text-white/50 mt-1">{label}</div>
     </div>
   );
 }

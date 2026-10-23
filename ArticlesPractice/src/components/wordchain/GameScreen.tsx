@@ -23,10 +23,15 @@ export default function GameScreen() {
   const submitWordAction = useWordChainStore((s) => s.submitWord);
   const requestHintAction = useWordChainStore((s) => s.requestHint);
   const roomCode = useWordChainStore((s) => s.roomCode);
+  const matchId = useWordChainStore((s) => s.matchId);
   const pendingWord = useWordChainStore((s) => s.pendingWord);
   const rejectedWord = useWordChainStore((s) => s.rejectedWord);
+  const rejectedCode = useWordChainStore((s) => s.rejectedCode);
+  const serverRejectionReason = useWordChainStore((s) => s.rejectionReason);
   const clearRejectedWord = useWordChainStore((s) => s.clearRejectedWord);
   const socketError = useWordChainStore((s) => s.socketError);
+  const presenceByPlayer = useWordChainStore((s) => s.presenceByPlayer);
+  const eventFeed = useWordChainStore((s) => s.eventFeed);
 
   const [inputWord, setInputWord] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
@@ -61,11 +66,12 @@ export default function GameScreen() {
     prevPendingRef.current = pendingWord;
   }, [pendingWord, rejectedWord]);
 
-  // Lý do từ chối suy từ dữ kiện client đã có chắc chắn (chuỗi hiện tại, chữ
-  // cái yêu cầu, độ dài) — dùng nguyên văn các thông điệp của submitWord
-  // phía server (server/src/game/game.ts). Trường hợp còn lại duy nhất sau
-  // khi loại trừ ba lý do trên là từ không có trong từ điển của server.
-  const rejectionReason = (() => {
+  // Lý do từ chối: ƯU TIÊN message nguyên văn từ server qua sự kiện
+  // 'word:rejected' (Đợt 2). Chỉ khi sự kiện thật không tới (store giữ
+  // rejectionReason = null qua fallback suy luận life:lost của Đợt 1) mới
+  // tự suy từ dữ kiện client: độ dài → chữ cái yêu cầu → đã dùng → còn
+  // lại là không có trong từ điển (đúng các thông điệp của submitWord).
+  const inferredReason = (() => {
     if (!rejectedWord) return null;
     if (rejectedWord.length < 2 || rejectedWord.length > 24) {
       return 'Từ phải từ 2-24 ký tự';
@@ -78,6 +84,15 @@ export default function GameScreen() {
     }
     return 'Từ không có trong từ điển';
   })();
+  const rejectionReason = serverRejectionReason ?? inferredReason;
+  // Bốn mã này phía server đều qua loseLife nên trừ 1 mạng; các mã còn
+  // lại (chưa tới lượt / quá hạn lượt / ván kết thúc) thì không. Với
+  // fallback suy luận (không có code) thì chắc chắn đã mất mạng qua
+  // life:lost nên coi như có trừ.
+  const LIFE_LOSS_REJECTION_CODES = new Set([
+    'INVALID_LENGTH', 'NOT_IN_DICTIONARY', 'WRONG_START_LETTER', 'ALREADY_USED',
+  ]);
+  const rejectionCostLife = rejectedCode === null || LIFE_LOSS_REJECTION_CODES.has(rejectedCode);
 
   // Get current turn player info
   const currentPlayer = players.find((p) => p.id === currentTurnUserId);
@@ -132,6 +147,13 @@ export default function GameScreen() {
                     </span>
                   ))}
                 </div>
+                {/* P1-11: trạng thái rời trận / mất kết nối từ 'player:left' */}
+                {presenceByPlayer[p.id] === 'disconnected' && (
+                  <p className="text-[10px] text-amber-400">Đang mất kết nối</p>
+                )}
+                {presenceByPlayer[p.id] === 'left' && (
+                  <p className="text-[10px] text-gray-500">Đã rời trận</p>
+                )}
               </div>
             </div>
           );
@@ -162,6 +184,18 @@ export default function GameScreen() {
         </div>
       )}
 
+      {/* P1-11: feed sự kiện trong trận — sự kiện gần nhất (mất mạng kèm
+          lý do, bị loại, rời trận/mất kết nối), đọc được bằng trình đọc
+          màn hình qua aria-live */}
+      {eventFeed && (
+        <p
+          aria-live="polite"
+          className="text-sm text-gray-300 bg-white/[0.02] border border-white/5 rounded-lg px-3 py-2"
+        >
+          {eventFeed}
+        </p>
+      )}
+
       {/* Word Input */}
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
@@ -187,10 +221,15 @@ export default function GameScreen() {
         </button>
       </form>
 
-      {/* P0-2: lý do từ bị từ chối, hiện ngay dưới ô nhập */}
+      {/* Lý do từ bị từ chối, hiện ngay dưới ô nhập (message từ server
+          qua 'word:rejected'; fallback là suy luận client khi sự kiện
+          thật không tới) */}
       {rejectedWord && rejectionReason && (
         <p role="alert" className="text-sm text-red-400 -mt-2">
-          ❌ Từ “{rejectedWord}” bị từ chối: {rejectionReason}. Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.
+          ❌ Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
+          {rejectionCostLife
+            ? ' Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.'
+            : ' Từ vẫn được giữ trong ô để bạn dùng lại.'}
         </p>
       )}
 
@@ -237,8 +276,9 @@ export default function GameScreen() {
         </div>
       )}
 
-      {/* Chat (room channel during game) */}
-      <ChatPanel channel="room" roomCode={roomCode || undefined} className="h-[180px]" />
+      {/* Chat trong trận (P1-15): kênh 'room' — phòng riêng định tuyến
+          theo roomCode, đấu hạng/học từ mới theo matchId */}
+      <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px]" />
     </div>
   );
 }

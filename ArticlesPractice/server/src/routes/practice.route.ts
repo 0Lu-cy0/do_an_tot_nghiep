@@ -6,7 +6,7 @@ import { randomUUID as uuidv4 } from 'node:crypto';
 import { createJob, getJob } from '../db/jobs';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
-import { fetchUrlMetadata } from '../pipeline/downloader';
+import { fetchUrlMetadata, classifyUrlError, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
 import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, checkOwnership } from '../middleware/auth';
@@ -264,8 +264,18 @@ router.get('/url-info', authenticateProfile, async (req: Request, res: Response)
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Unknown error';
     console.error('[url-info] error:', message);
+    // P1-10: phân loại lỗi yt-dlp thành code riêng thay vì một mã
+    // URL_FETCH_FAILED cho mọi nguyên nhân. Văn bản phân loại gồm cả
+    // message và stderr — lỗi execFile mang output thật của yt-dlp ở
+    // thuộc tính stderr ("ERROR: This video is private", "Sign in to
+    // confirm ...", "Unsupported URL" ...), còn message chỉ chứa dòng
+    // lệnh đã chạy. FE map theo code là chính, message là phương án
+    // hiển thị dự phòng tử tế cho người dùng.
+    const stderr = (err as { stderr?: unknown })?.stderr;
+    const errorText = [message, typeof stderr === 'string' ? stderr : ''].join('\n');
+    const code = classifyUrlError(errorText);
     res.status(422).json({
-      error: { code: 'URL_FETCH_FAILED', message: 'Không thể lấy thông tin từ URL. Hãy đảm bảo URL ở chế độ công khai và được hỗ trợ.' },
+      error: { code, message: URL_FETCH_ERROR_MESSAGES[code] },
     });
   }
 });
@@ -311,6 +321,77 @@ router.post('/upload-url', authenticateProfile, async (req: Request, res: Respon
   } catch (err: unknown) {
     console.error('[Practice Route] Upload URL error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Tải lên từ URL thất bại' } });
+  }
+});
+
+/**
+ * GET /api/practice/stats/summary
+ * Response: tổng hợp toàn bộ lượt luyện của tài khoản hiện tại:
+ * { totalAttempts, articlesPracticed, averageAccuracy, averageWpm,
+ *   totalDurationSeconds, totalWords, correctWords, wrongWords,
+ *   lastPracticedAt }
+ *
+ * Phạm vi tổng hợp: mọi article_attempts thuộc các profile gắn với
+ * tài khoản (một tài khoản có thể có nhiều profile lịch sử) — resolve
+ * qua profiles.account_id thay vì chỉ profile hiện tại. Chưa có lượt
+ * nào → mọi số 0 và lastPracticedAt = null.
+ *
+ * VỊ TRÍ ROUTE: phải khai báo TRƯỚC GET /:articleId bên dưới để
+ * Express không nuốt đoạn 'stats' thành articleId.
+ *
+ * Ghi chú tổng hợp SQL: AVG của PostgreSQL tự bỏ qua dòng NULL nên
+ * averageWpm chỉ tính trên các lượt CÓ words_per_minute (lượt cũ
+ * trước migration 018 không bị kéo trung bình xuống 0); SUM trên
+ * tập rỗng/tất cả NULL cho NULL → COALESCE/ánh xạ về 0 ở phía dưới.
+ */
+router.get('/stats/summary', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    // authenticateProfile luôn resolve kèm accountId trên đường thành
+    // công; nhánh fallback theo profileId chỉ là phòng thủ nếu
+    // middleware thay đổi trong tương lai.
+    const accountId = req.accountId;
+    const scopeSql = accountId
+      ? 'profile_id IN (SELECT id FROM profiles WHERE account_id = $1)'
+      : 'profile_id = $1';
+    const scopeParam = accountId ?? req.profileId!;
+
+    const result = await pool.query(
+      `SELECT
+         COUNT(*) AS total_attempts,
+         COUNT(DISTINCT article_id) AS articles_practiced,
+         AVG(accuracy) AS average_accuracy,
+         AVG(words_per_minute) AS average_wpm,
+         SUM(duration_seconds) AS total_duration_seconds,
+         SUM(total_words) AS total_words,
+         SUM(correct_words) AS correct_words,
+         SUM(wrong_words) AS wrong_words,
+         MAX(created_at) AS last_practiced_at
+       FROM article_attempts
+       WHERE ${scopeSql}`,
+      [scopeParam]
+    );
+
+    const row = result.rows[0] ?? {};
+    // node-pg trả COUNT/SUM (bigint) dạng string và AVG (float8) dạng
+    // number — chuẩn hoá hết về number cho đúng hợp đồng JSON.
+    const toCount = (v: unknown): number => (v === null || v === undefined ? 0 : Number(v));
+    const toAverage = (v: unknown): number =>
+      v === null || v === undefined ? 0 : Math.round(Number(v) * 100) / 100;
+
+    res.json({
+      totalAttempts: toCount(row.total_attempts),
+      articlesPracticed: toCount(row.articles_practiced),
+      averageAccuracy: toAverage(row.average_accuracy),
+      averageWpm: toAverage(row.average_wpm),
+      totalDurationSeconds: toCount(row.total_duration_seconds),
+      totalWords: toCount(row.total_words),
+      correctWords: toCount(row.correct_words),
+      wrongWords: toCount(row.wrong_words),
+      lastPracticedAt: row.last_practiced_at ?? null,
+    });
+  } catch (err: unknown) {
+    console.error('[Practice Route] GET /stats/summary error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy thống kê luyện tập' } });
   }
 });
 
@@ -389,7 +470,7 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
   try {
     const articleId = req.params.articleId as string;
     const profileId = req.profileId!;
-    const { accuracy, durationSeconds } = req.body;
+    const { accuracy, durationSeconds, wordsPerMinute, totalWords, correctWords, wrongWords } = req.body;
 
     // Validate article existence + ownership (B-04: trước đây ghi được
     // thống kê vào bài của người khác). Bài của người khác → 404.
@@ -402,6 +483,14 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
     // Validate parameters
     const parsedAccuracy = accuracy !== undefined ? parseFloat(accuracy) : null;
     const parsedDuration = durationSeconds !== undefined ? parseInt(durationSeconds, 10) : null;
+    // Đợt 2 (P0-1): 4 số liệu chi tiết của lượt luyện (migration 018).
+    // Tất cả đều optional — client cũ không gửi thì lưu NULL, giữ đúng
+    // hành vi như trước 018. Validate cùng khuôn với hai trường cũ:
+    // số không âm, sai → 422 VALIDATION_ERROR.
+    const parsedWpm = wordsPerMinute !== undefined ? parseFloat(wordsPerMinute) : null;
+    const parsedTotalWords = totalWords !== undefined ? parseInt(totalWords, 10) : null;
+    const parsedCorrectWords = correctWords !== undefined ? parseInt(correctWords, 10) : null;
+    const parsedWrongWords = wrongWords !== undefined ? parseInt(wrongWords, 10) : null;
 
     if (parsedAccuracy !== null && (isNaN(parsedAccuracy) || parsedAccuracy < 0 || parsedAccuracy > 100)) {
       res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Độ chính xác (accuracy) phải nằm trong khoảng từ 0 đến 100' } });
@@ -413,12 +502,32 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
       return;
     }
 
+    if (parsedWpm !== null && (isNaN(parsedWpm) || parsedWpm < 0)) {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tốc độ gõ (wordsPerMinute) không hợp lệ' } });
+      return;
+    }
+
+    if (parsedTotalWords !== null && (isNaN(parsedTotalWords) || parsedTotalWords < 0)) {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tổng số từ (totalWords) không hợp lệ' } });
+      return;
+    }
+
+    if (parsedCorrectWords !== null && (isNaN(parsedCorrectWords) || parsedCorrectWords < 0)) {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Số từ đúng (correctWords) không hợp lệ' } });
+      return;
+    }
+
+    if (parsedWrongWords !== null && (isNaN(parsedWrongWords) || parsedWrongWords < 0)) {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Số từ sai (wrongWords) không hợp lệ' } });
+      return;
+    }
+
     const attemptId = uuidv4();
     const result = await pool.query(
-      `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, created_at)
-       VALUES ($1, $2, $3, $4, $5, now())
-       RETURNING id, profile_id, article_id, accuracy, duration_seconds, created_at`,
-      [attemptId, profileId, articleId, parsedAccuracy, parsedDuration]
+      `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())
+       RETURNING id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, created_at`,
+      [attemptId, profileId, articleId, parsedAccuracy, parsedDuration, parsedWpm, parsedTotalWords, parsedCorrectWords, parsedWrongWords]
     );
 
     res.status(201).json(result.rows[0]);

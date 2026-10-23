@@ -104,6 +104,10 @@ function installFakeDb(state: FakeState): void {
             article_id: params[2],
             accuracy: params[3],
             duration_seconds: params[4],
+            words_per_minute: params[5],
+            total_words: params[6],
+            correct_words: params[7],
+            wrong_words: params[8],
             created_at: new Date(),
           },
         ],
@@ -305,10 +309,12 @@ describe('IDOR Security Boundary Tests', () => {
 
     await attemptsHandler(req, res);
 
-    // Verify DB insert received ProfileA, not ProfileB
+    // Verify DB insert received ProfileA, not ProfileB. 4 tham số cuối
+    // (migration 018: wpm/total/correct/wrong words) là null vì body
+    // không gửi — client cũ vẫn ghi được như trước Đợt 2.
     const insert = state.calls.find((c) => /INSERT INTO article_attempts/i.test(c.sql));
     expect(insert).toBeDefined();
-    expect(insert!.params).toEqual([expect.any(String), PROFILE_A, 'article_abc', 95.5, 120]);
+    expect(insert!.params).toEqual([expect.any(String), PROFILE_A, 'article_abc', 95.5, 120, null, null, null, null]);
 
     expect(statusOf(res)).toBe(201);
     expect(bodyOf(res)).toEqual(expect.objectContaining({ profile_id: PROFILE_A }));

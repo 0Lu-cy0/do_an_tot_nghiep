@@ -9,18 +9,21 @@ import { useWordChainStore } from '../../stores/wordChainStore';
 export default function CustomLobbyScreen() {
   const roomCode = useWordChainStore((s) => s.roomCode);
   const roomPlayers = useWordChainStore((s) => s.roomPlayers);
+  const roomHostId = useWordChainStore((s) => s.roomHostId);
   const isHost = useWordChainStore((s) => s.isHost);
   const startCustomRoom = useWordChainStore((s) => s.startCustomRoom);
-  const setScreen = useWordChainStore((s) => s.setScreen);
+  const leaveCustomRoom = useWordChainStore((s) => s.leaveCustomRoom);
 
   return (
     <div className="max-w-md mx-auto p-4 space-y-6">
-      {/* Back */}
+      {/* P1-14: rời phòng THẬT — emit 'room:leave' để server gỡ ghế (và
+          chuyển chủ phòng/giải tán nếu cần) rồi mới về sảnh; trước đây
+          nút này chỉ đổi màn hình, để lại "phòng ma" chiếm slot. */}
       <button
-        onClick={() => setScreen('custom-room')}
+        onClick={leaveCustomRoom}
         className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors"
       >
-        ← Quay lại
+        ← Rời phòng
       </button>
 
       <div className="text-center space-y-4">
@@ -42,11 +45,14 @@ export default function CustomLobbyScreen() {
             Người chơi ({roomPlayers.length}/5)
           </h3>
           <div className="space-y-2">
-            {roomPlayers.map((p, i) => (
+            {roomPlayers.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2 bg-white/[0.02] rounded-lg">
                 <span className="text-lg">{p.avatar}</span>
                 <span className="text-sm text-gray-300 flex-1">{p.displayName}</span>
-                {i === 0 && (
+                {/* P1-14: huy hiệu theo hostId THẬT từ server — trước đây
+                    gán cho người đầu danh sách nên sai khi chủ phòng rời
+                    và host được chuyển. */}
+                {roomHostId !== null && p.id === roomHostId && (
                   <span className="text-[10px] px-2 py-0.5 bg-violet-500/20 text-violet-300 rounded-full">
                     Chủ phòng
                   </span>

@@ -9,10 +9,13 @@ import { useWordChainStore, type ChatMessage } from '../../stores/wordChainStore
 interface ChatPanelProps {
   channel: 'global' | 'room';
   roomCode?: string;
+  /** P1-15: kênh 'room' trong các trận không có roomCode (đấu hạng, học
+   *  từ mới) định tuyến theo phòng của trận phía server. */
+  matchId?: string;
   className?: string;
 }
 
-export default function ChatPanel({ channel, roomCode, className = '' }: ChatPanelProps) {
+export default function ChatPanel({ channel, roomCode, matchId, className = '' }: ChatPanelProps) {
   const messages = useWordChainStore((s) =>
     channel === 'global' ? s.globalMessages : s.roomMessages
   );
@@ -32,7 +35,7 @@ export default function ChatPanel({ channel, roomCode, className = '' }: ChatPan
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
-    sendChat(channel, trimmed, roomCode);
+    sendChat(channel, trimmed, roomCode, matchId);
     setInput('');
   };
 

@@ -224,6 +224,9 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   }, []);
   const elapsedTimerRef = useRef<ReturnType<typeof setInterval>>();
   const [displayTime, setDisplayTime] = useState(0);
+  // Đợt 2 (P0-1): khoá ghi attempt — mỗi lần hoàn thành chỉ POST đúng một
+  // lần, chống nhân đôi khi re-render/StrictMode gọi lại handleComplete.
+  const attemptRecordedRef = useRef(false);
 
   const [audioMode, setAudioMode] = useState<'continuous' | 'segmented'>(
     settings.audioModeDefault ?? 'continuous'
@@ -283,7 +286,29 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   const handleComplete = useCallback((s: Stats) => {
     setStats(s);
     clearInterval(elapsedTimerRef.current);
-  }, []);
+    // Đợt 2 (P0-1): ghi lượt luyện lên server để trang Thống kê có dữ liệu
+    // thật. Fire-and-forget: lỗi mạng nuốt im lặng (không toast, không
+    // chặn luồng luyện) — thống kê chỉ là ghi nhận phụ. durationSeconds
+    // lấy từ Stats.timeSpent (thời gian buổi, giây) do engine tính.
+    if (!attemptRecordedRef.current) {
+      attemptRecordedRef.current = true;
+      void fetch(`/api/practice/${encodeURIComponent(data.id)}/attempts`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          accuracy: s.accuracy,
+          durationSeconds: s.timeSpent,
+          wordsPerMinute: s.wordsPerMinute,
+          totalWords: s.totalWords,
+          correctWords: s.correctWords,
+          wrongWords: s.wrongWords,
+        }),
+      }).catch(() => {
+        // Bỏ qua: mất một attempt không được ảnh hưởng buổi luyện.
+      });
+    }
+  }, [data.id]);
 
   // Typing engine
   const engine = useTypingEngine({
@@ -381,6 +406,8 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // second interval here (FE-06).
   const handleRestart = useCallback(() => {
     setStats(null);
+    // Buổi luyện mới: lần hoàn thành tiếp theo là một attempt mới.
+    attemptRecordedRef.current = false;
     engine.reset();
     setDisplayTime(0);
     startElapsedTimer();

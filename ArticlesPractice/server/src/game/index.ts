@@ -11,9 +11,9 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, eliminatePlayer, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
-import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount } from './room';
+import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
 import { filterChatMessage, validateChatName } from './chat';
 import { verifyGameToken, extractHandshakeToken } from './auth';
 import { saveMatchResult } from '../services/wordchainMatches';
@@ -134,11 +134,14 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           chain: game.wordChain,
         });
       },
-      onLifeLost: (game, playerId, livesRemaining) => {
+      onLifeLost: (game, playerId, livesRemaining, reason) => {
         io.to(matchSocketRoom).emit('life:lost', {
           matchId: game.matchId,
           userId: playerId,
           livesRemaining,
+          // P1-11: lý do mất mạng ('timeout' | 'invalid_word') để FE hiện
+          // feed sự kiện thay vì bắt người chơi đoán từ con số tim.
+          reason,
         });
       },
       onPlayerEliminated: (game, playerId, placement) => {
@@ -178,6 +181,51 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         }
       },
     };
+  }
+
+  // ─── Rời phòng riêng (P1-14) ──────────────────────────────
+  // Dùng chung cho sự kiện 'room:leave' (người chơi chủ động) và dọn ghế
+  // khi mất kết nối ở phòng chờ. Hai pha xử lý khác nhau:
+  // - Ván đang chạy: phát 'player:left' cho cả phòng trận rồi loại người
+  //   chơi khỏi trận NGAY qua eliminatePlayer (cùng cơ chế loại khi hết
+  //   ân hạn reconnect) — roster của trận giữ nguyên cho kết quả cuối ván.
+  // - Phòng chờ: leaveRoom gỡ thành viên + chuyển host/giải tán, rồi phát
+  //   'room:state' mới cho những người còn lại.
+  function performRoomLeave(userId: string, roomCode: string): void {
+    const room = getRoom(roomCode);
+    if (!room) return;
+    const game = room.game;
+
+    if (game.started && !game.ended) {
+      const callbacks = ensureMatchCallbacks(game);
+      io.to(matchRoomOf(game)).emit('player:left', {
+        matchId: game.matchId,
+        userId,
+        reason: 'leave',
+      });
+      leaveRoom(roomCode, userId);
+      eliminatePlayer(game, userId, callbacks);
+      return;
+    }
+
+    if (game.ended) {
+      // Ván đã xong, phòng sắp bị dọn ở onGameEnd — chỉ cần gỡ thành viên.
+      leaveRoom(roomCode, userId);
+      return;
+    }
+
+    const result = leaveRoom(roomCode, userId);
+    if (result.dissolved || !result.room) return;
+    io.to(`room:${roomCode}`).emit('room:state', {
+      roomCode,
+      hostId: result.room.hostId,
+      players: result.room.game.players.map(p => ({
+        id: p.id,
+        displayName: p.displayName,
+        avatar: p.avatar,
+        isBot: p.isBot,
+      })),
+    });
   }
 
   // ─── Save Match Results ─────────────────────────────────────
@@ -295,6 +343,12 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
           deadline: activeGame.turnDeadline,
         });
+        // P1-11: người chơi vừa quay lại sau mất kết nối — báo cho cả trận
+        // để FE gỡ trạng thái "đang mất kết nối" trên thẻ người chơi.
+        io.to(matchRoomOf(activeGame)).emit('player:rejoined', {
+          matchId: activeGame.matchId,
+          userId,
+        });
       }
     });
 
@@ -356,6 +410,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       socket.join(`room:${room.code}`);
       socket.emit('room:created', {
         roomCode: room.code,
+        hostId: room.hostId,
         players: room.game.players.map(p => ({
           id: p.id,
           displayName: p.displayName,
@@ -440,18 +495,45 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       startGame(game, callbacks);
     });
 
+    socket.on('room:leave', (data: { roomCode?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo || !data?.roomCode) return;
+
+      const room = getRoom(data.roomCode);
+      const matchRoom = room ? matchRoomOf(room.game) : null;
+
+      performRoomLeave(userInfo.userId, data.roomCode);
+
+      socket.leave(`room:${data.roomCode}`);
+      if (matchRoom) socket.leave(matchRoom);
+    });
+
     // ── Game Actions ──
     socket.on('word:submit', (data: { matchId: string; word: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
       const game = getGameByMatchId(data.matchId);
-      if (!game || game.ended) return;
+      if (!game) return;
 
       // WC-03: dùng đúng bộ callbacks đã đăng ký cho trận — không tạo lại
       const callbacks = ensureMatchCallbacks(game);
 
-      submitWord(game, userInfo.userId, data.word, callbacks);
+      const word = typeof data.word === 'string' ? data.word : '';
+      const result = submitWord(game, userInfo.userId, word, callbacks);
+      if (!result.valid) {
+        // Đợt 2 (khép kín việc Đợt 1 ghi nhận): trước đây giá trị trả về
+        // của submitWord bị bỏ qua nên từ bị từ chối chỉ lộ gián tiếp qua
+        // life:lost. Nay phát 'word:rejected' kèm code + message nguyên
+        // văn của submitWord, CHỈ tới socket vừa nộp — FE dùng làm nguồn
+        // lý do chính thay cho cơ chế suy luận life:lost + pendingWord.
+        socket.emit('word:rejected', {
+          matchId: game.matchId,
+          word,
+          code: result.code ?? 'UNKNOWN',
+          message: result.error ?? 'Từ bị từ chối',
+        });
+      }
     });
 
     socket.on('hint:request', (data: { matchId: string }) => {
@@ -470,7 +552,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     });
 
     // ── Chat ──
-    socket.on('chat:send', (data: { channel: 'global' | 'room'; roomCode?: string; message: string }) => {
+    socket.on('chat:send', (data: { channel: 'global' | 'room'; roomCode?: string; matchId?: string; message: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
@@ -488,10 +570,22 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
       if (data.channel === 'global') {
         io.to('global').emit('chat:message', chatPayload);
-      } else if (data.channel === 'room' && data.roomCode) {
+      } else if (data.channel === 'room') {
+        // P1-15 — chốt hành vi chat trong trận: kênh 'room' định tuyến theo
+        // phòng sự kiện mà socket ĐANG là thành viên:
+        // - Phòng riêng: room:${roomCode} (socket join từ lúc tạo/vào phòng).
+        // - Đấu hạng / Học từ mới: KHÔNG có roomCode — dùng phòng của trận
+        //   match:${matchId}; mọi người chơi đều đã được join vào đây ở cả
+        //   ba đường tạo trận (matchmaking, vocab, room:start) nên chat
+        //   hoạt động ở mọi chế độ với cùng một kênh hiển thị 'room'.
+        const targetRoom = data.roomCode
+          ? `room:${data.roomCode}`
+          : data.matchId
+            ? `match:${data.matchId}`
+            : null;
         // WC-08 (một phần): chỉ thành viên đang ở trong phòng mới được gửi vào phòng đó
-        if (!socket.rooms.has(`room:${data.roomCode}`)) return;
-        io.to(`room:${data.roomCode}`).emit('chat:message', chatPayload);
+        if (!targetRoom || !socket.rooms.has(targetRoom)) return;
+        io.to(targetRoom).emit('chat:message', chatPayload);
       }
     });
 
@@ -501,6 +595,13 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       if (!userInfo) return;
 
       console.log(`[Socket] Disconnected: ${socket.id} (user: ${userInfo.userId})`);
+
+      // Socket vừa ngắt đã bị một socket MỚI thay thế chưa (reconnect
+      // thắng cuộc đua — user:register đá socket cũ)? Nếu rồi, user vẫn
+      // hiện diện qua socket mới: không phát player:left, không dọn ghế
+      // phòng chờ — chỉ cập nhật lại ánh xạ socket trong phòng chờ.
+      const newerSocketId = userSockets.get(userInfo.userId);
+      const replacedByNewerSocket = !!newerSocketId && newerSocketId !== socket.id;
 
       // Remove from queue
       leaveQueueBySocket(socket.id);
@@ -517,6 +618,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       // Nếu register lại trong 15s, timer này bị clear ở user:register.
       const activeGame = findActiveGameByUserId(userInfo.userId);
       if (activeGame) {
+        // P1-11: báo ngay cho cả trận là người chơi đang mất kết nối để FE
+        // hiện trạng thái trên thẻ người chơi (loại hẳn sau 15s vẫn qua
+        // player:eliminated như cũ; quay lại kịp thì có player:rejoined).
+        if (!replacedByNewerSocket) {
+          io.to(matchRoomOf(activeGame)).emit('player:left', {
+            matchId: activeGame.matchId,
+            userId: userInfo.userId,
+            reason: 'disconnect',
+          });
+        }
         const callbacks = ensureMatchCallbacks(activeGame);
         const existing = disconnectTimers.get(userInfo.userId);
         if (existing) clearTimeout(existing);
@@ -524,6 +635,20 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           userInfo.userId,
           handleDisconnect(activeGame, userInfo.userId, callbacks)
         );
+      } else {
+        // Không trong trận: nếu đang ngồi ở PHÒNG CHỜ riêng chưa bắt đầu
+        // thì dọn ghế ngay (chống "phòng ma" chiếm slot — P1-14); nếu đã
+        // bị socket mới thay thế thì chỉ trỏ lại ánh xạ socket cho đúng.
+        const waitingRoom = findRoomByUserId(userInfo.userId);
+        if (waitingRoom && !waitingRoom.game.started) {
+          if (replacedByNewerSocket && newerSocketId) {
+            waitingRoom.playerSockets.set(userInfo.userId, newerSocketId);
+            const player = waitingRoom.game.players.find(p => p.id === userInfo.userId);
+            if (player) player.socketId = newerSocketId;
+          } else {
+            performRoomLeave(userInfo.userId, waitingRoom.code);
+          }
+        }
       }
     });
   });

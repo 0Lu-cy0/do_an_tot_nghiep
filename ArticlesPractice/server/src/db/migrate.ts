@@ -115,5 +115,12 @@ export async function runMigrations(): Promise<void> {
   const jobProgressSql = readMigration('017_job_progress.sql');
   await pool.query(jobProgressSql);
 
+  // Migration 018: Số liệu từ vựng/tốc độ của lượt luyện —
+  // article_attempts.words_per_minute/total_words/correct_words/
+  // wrong_words cho POST /attempts ghi và GET /stats/summary tổng hợp
+  // (idempotent: ADD COLUMN IF NOT EXISTS, mọi cột nullable)
+  const attemptWordStatsSql = readMigration('018_attempt_word_stats.sql');
+  await pool.query(attemptWordStatsSql);
+
   console.log('[DB] Migrations applied');
 }

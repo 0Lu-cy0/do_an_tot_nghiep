@@ -59,6 +59,11 @@ export interface WordDefinition {
 export interface FamilyMember {
   word: string;
   cefr_level: string | null;
+  // P1-16 (Đợt 2 rà soát UI/UX): gloss ngắn trích từ definitions của chính
+  // thành viên đó (nghĩa đầu tiên có giá trị) để hàng gia đình từ hiện được
+  // nghĩa thay vì chỉ từ + mốc CEFR. FE đã có type/chỗ render sẵn.
+  gloss_vi: string | null;
+  gloss_en: string | null;
 }
 
 /** Thông tin biến hình: từ đã tra là dạng biến hình của lemma này */
@@ -84,6 +89,10 @@ export interface LookupResult {
   formOf: FormOf | null;
   formAlternatives: FormOf[];
   resolvedFrom: string | null;
+  // P1-16: các biến hình chính của từ đang xem (word_forms với lemma = từ
+  // này), dạng chuỗi thuần để FE render chips "Các dạng khác:". Trước đợt
+  // này route không trả trường này nên khối chips chết lặng dù FE đã có sẵn.
+  forms: string[];
 }
 
 const CEFR_RANK: Record<string, number> = { A1: 1, A2: 2, B1: 3, B2: 4, C1: 5, C2: 6 };
@@ -100,24 +109,46 @@ function toFormOf(c: any): FormOf {
 // ─── Cache Lookup ───────────────────────────────────────────
 
 // Một truy vấn duy nhất cho đường cache-hit: kèm metadata CEFR/gia đình từ
-// (cột của migration 014) + 2 subquery tương quan:
+// (cột của migration 014) + 3 subquery tương quan:
 //  - family_members: mọi dòng cùng họ — loader đã làm phẳng family_root về
 //    gốc cuối khi nạp (điều kiện C5 của QC) nên họ của một từ = {gốc} ∪
 //    {mọi dòng có family_root = gốc}; từ là gốc thì gốc chính là nó.
+//    Mỗi thành viên kèm gloss_vi/gloss_en trích ngay trong SQL từ
+//    definitions của chính thành viên (nghĩa đầu tiên có giá trị) — P1-16.
 //  - form_candidates: các ứng viên biến hình của CHÍNH từ này trong
 //    word_forms (lemma khác nó) — chỉ đóng vai gợi ý phụ khi từ đã có mục
 //    headword riêng (bất biến headword-thắng, WORD-FORMS-DESIGN mục 4.2).
+//  - forms_list: các biến hình CỦA từ này (lemma = từ này) cho chips
+//    "Các dạng khác:" — khử trùng theo form (một form có thể có nhiều
+//    form_class), sắp theo priority nhỏ nhất của form đó — P1-16.
+// Giữ đúng MỘT truy vấn cho đường headword-hit: test DICT khoá bất biến
+// "headword-hit chỉ tốn 1 query" nên không tách query riêng cho forms/gloss.
 async function lookupCacheFull(word: string): Promise<LookupResult | null> {
   const result = await pool.query(
     `SELECT wd.word, wd.phonetic, wd.audio_url, wd.definitions,
             wd.cefr_level, wd.family_root, wd.level_inherited,
-            (SELECT COALESCE(json_agg(json_build_object('word', m.word, 'cefr_level', m.cefr_level)), '[]'::json)
+            (SELECT COALESCE(json_agg(json_build_object(
+                      'word', m.word,
+                      'cefr_level', m.cefr_level,
+                      'gloss_vi', (SELECT d ->> 'meaning_vi'
+                                     FROM jsonb_array_elements(m.definitions) AS d
+                                    WHERE NULLIF(d ->> 'meaning_vi', '') IS NOT NULL
+                                    LIMIT 1),
+                      'gloss_en', (SELECT d ->> 'meaning_en'
+                                     FROM jsonb_array_elements(m.definitions) AS d
+                                    WHERE NULLIF(d ->> 'meaning_en', '') IS NOT NULL
+                                    LIMIT 1))), '[]'::json)
                FROM word_definitions m
               WHERE m.word = COALESCE(wd.family_root, wd.word)
                  OR m.family_root = COALESCE(wd.family_root, wd.word)) AS family_members,
             (SELECT COALESCE(json_agg(json_build_object('lemma', wf.lemma, 'form_class', wf.form_class, 'label_vi', wf.label_vi) ORDER BY wf.priority), '[]'::json)
                FROM word_forms wf
-              WHERE wf.form = wd.word AND wf.lemma <> wd.word) AS form_candidates
+              WHERE wf.form = wd.word AND wf.lemma <> wd.word) AS form_candidates,
+            (SELECT COALESCE(json_agg(s.form ORDER BY s.priority, s.form), '[]'::json)
+               FROM (SELECT DISTINCT ON (wf.form) wf.form, wf.priority
+                       FROM word_forms wf
+                      WHERE wf.lemma = wd.word AND wf.form <> wd.word
+                      ORDER BY wf.form, wf.priority) AS s) AS forms_list
        FROM word_definitions wd
       WHERE wd.word = $1`,
     [word]
@@ -129,7 +160,17 @@ async function lookupCacheFull(word: string): Promise<LookupResult | null> {
   const rawMembers: any[] = Array.isArray(row.family_members) ? row.family_members : [];
   const members: FamilyMember[] = rawMembers
     .filter(m => m && typeof m.word === 'string')
-    .map(m => ({ word: m.word, cefr_level: m.cefr_level ?? null }));
+    .map(m => ({
+      word: m.word,
+      cefr_level: m.cefr_level ?? null,
+      gloss_vi: typeof m.gloss_vi === 'string' && m.gloss_vi !== '' ? m.gloss_vi : null,
+      gloss_en: typeof m.gloss_en === 'string' && m.gloss_en !== '' ? m.gloss_en : null,
+    }));
+
+  const rawFormsList: any[] = Array.isArray(row.forms_list) ? row.forms_list : [];
+  const forms: string[] = rawFormsList.filter(
+    (f): f is string => typeof f === 'string' && f !== '' && f !== row.word
+  );
   // Họ chỉ có ý nghĩa hiển thị khi có từ 2 thành viên trở lên (gốc + >= 1 họ hàng).
   const family = members.length >= 2 ? sortFamilyMembers(members) : null;
 
@@ -151,6 +192,7 @@ async function lookupCacheFull(word: string): Promise<LookupResult | null> {
     formOf: formCandidates.length > 0 ? formCandidates[0] : null,
     formAlternatives: formCandidates.slice(1),
     resolvedFrom: null,
+    forms,
   };
 }
 
@@ -200,6 +242,7 @@ async function lookupCache(word: string): Promise<LookupResult | null> {
     formOf: null,
     formAlternatives: [],
     resolvedFrom: null,
+    forms: [],
   };
 }
 
@@ -447,5 +490,6 @@ export async function lookupWord(word: string, rateLimitKey: string): Promise<Lo
     formOf: null,
     formAlternatives: [],
     resolvedFrom: null,
+    forms: [],
   };
 }

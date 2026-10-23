@@ -96,6 +96,68 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
   return u;
 }
 
+// ─── Phân loại lỗi yt-dlp cho url-info (P1-10) ─────────────
+// Trước đây route url-info ép MỌI lỗi yt-dlp thành một code duy nhất
+// URL_FETCH_FAILED — video riêng tư, nền tảng đòi cookies, khoá vùng
+// hay link chết trông giống hệt nhau, người dùng không tự xử lý được.
+// classifyUrlError là hàm THUẦN (chuỗi lỗi → code) để test độc lập;
+// route dùng code này (FE map code → hướng dẫn cụ thể) kèm message
+// tiếng Việt dựng sẵn trong URL_FETCH_ERROR_MESSAGES.
+//
+// Thứ tự kiểm tra có chủ đích:
+//   1. "Unsupported URL" — câu chữ đặc hiệu của yt-dlp, không lẫn.
+//   2. Riêng tư TRƯỚC nhóm đăng nhập: thông điệp video riêng tư của
+//      YouTube ("This video is private. If you are the owner ... please
+//      sign in") chứa cả "sign in" — nếu xét đăng nhập trước sẽ phân
+//      loại nhầm video riêng tư thành lỗi cookies.
+//   3. Nhóm đăng nhập/cookies: "Sign in to confirm ..." (bot/age
+//      gate), "Fresh cookies ... are needed" (Douyin), "login
+//      required", nội dung members-only (cần tài khoản có quyền).
+//   4. Không khả dụng: "Video unavailable", "has been removed",
+//      chặn vùng ("available in your country"), HTTP 404.
+//   5. Còn lại → URL_FETCH_FAILED (lỗi mạng/timeout/429/không rõ).
+
+export type UrlFetchErrorCode =
+  | 'URL_NEEDS_COOKIES'
+  | 'URL_PRIVATE'
+  | 'URL_UNSUPPORTED'
+  | 'URL_UNAVAILABLE'
+  | 'URL_FETCH_FAILED';
+
+export const URL_FETCH_ERROR_MESSAGES: Record<UrlFetchErrorCode, string> = {
+  URL_NEEDS_COOKIES:
+    'Video này yêu cầu đăng nhập hoặc cookies mới lấy được thông tin (nội dung giới hạn độ tuổi, cần tài khoản, hoặc nền tảng chặn truy cập tự động). Hãy thử một video công khai khác.',
+  URL_PRIVATE:
+    'Video đang ở chế độ riêng tư nên hệ thống không truy cập được. Hãy chọn video ở chế độ công khai.',
+  URL_UNSUPPORTED:
+    'Liên kết này chưa được hỗ trợ. Hãy thử liên kết video từ YouTube, TikTok, Facebook, Instagram hoặc SoundCloud.',
+  URL_UNAVAILABLE:
+    'Video không còn tồn tại hoặc hiện không khả dụng (có thể đã bị xoá, bị tắt hoặc bị giới hạn theo khu vực).',
+  URL_FETCH_FAILED:
+    'Không thể lấy thông tin từ URL. Hãy đảm bảo URL ở chế độ công khai và được hỗ trợ.',
+};
+
+export function classifyUrlError(errorText: string): UrlFetchErrorCode {
+  const text = (errorText || '').toLowerCase();
+  if (!text) return 'URL_FETCH_FAILED';
+
+  if (/unsupported url/.test(text)) return 'URL_UNSUPPORTED';
+
+  if (/video is private|private video|account is private/.test(text)) return 'URL_PRIVATE';
+
+  if (/sign in|log ?in|cookies|members.only/.test(text)) return 'URL_NEEDS_COOKIES';
+
+  if (
+    /video unavailable|not available|no longer available|has been removed|been deleted|available in your country|\b404\b/.test(
+      text,
+    )
+  ) {
+    return 'URL_UNAVAILABLE';
+  }
+
+  return 'URL_FETCH_FAILED';
+}
+
 /**
  * Fetch metadata only — no download.
  * Throws if URL is unsupported or unreachable.
