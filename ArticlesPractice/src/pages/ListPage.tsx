@@ -243,7 +243,7 @@ export default function ListPage() {
 
       <AppHeader title="Danh sách bài" />
 
-      <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8">
+      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
         {/* P1-9: nút Tạo bài mới LUÔN hiện ở đầu trang, không chỉ khi thư viện rỗng. */}
         <div className="mb-6 flex items-start justify-between gap-4">
           <p className="text-sm text-white/40 pt-2.5">Chọn một bài đã tạo hoặc tạo bài mới từ audio/video.</p>
@@ -257,7 +257,7 @@ export default function ListPage() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
             {Array.from({ length: 4 }).map((_, index) => (
               <SkeletonCard key={index} />
             ))}
@@ -343,7 +343,7 @@ export default function ListPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                 {visibleArticles.map((article) => {
                   const status = statusById.get(article.id) ?? { kind: 'not_started' as const };
                   return (

@@ -25,7 +25,7 @@
 
   /* Thang container 3 mức (P2-1) */
   --container-narrow: 42rem; /* 672px — form, khối đọc hẹp */
-  --container-content: 64rem; /* 1024px — nội dung chính, header */
+  --container-content: 72rem; /* 1152px — nội dung chính, header (nới ngang 2026-10-24: từ 64rem lên ngang mức wide để hết lãng phí hai bên ở màn rộng) */
   --container-wide: 72rem; /* 1152px — trang giới thiệu, lưới rộng */
 
   /* Kích thước khung app (P2-15) — thay các số khớp tay 220px/60px/69px */

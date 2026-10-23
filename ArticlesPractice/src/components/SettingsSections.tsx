@@ -22,12 +22,21 @@ const SPEEDS: AppSettings['defaultPlaybackSpeed'][] = [0.75, 1, 1.25, 1.5];
 interface SettingsSectionsProps {
   settings: AppSettings;
   onUpdate: (partial: Partial<AppSettings>) => void;
+  /**
+   * Cách trình bày (đợt nới ngang 2026-10-24):
+   * - 'panel' (mặc định): xếp dọc một cột, mục trần không card — ngăn kéo
+   *   chỉnh nhanh 320px ở trang Practice dùng bản này, hiển thị giữ y hệt cũ.
+   * - 'page': mỗi nhóm thành card độc lập dàn lưới 2 cột ở lg cho trang
+   *   Cài đặt (cột trái: Chế độ luyện tập; cột phải: Âm thanh trên Hiển thị).
+   */
+  variant?: 'panel' | 'page';
 }
 
-export default function SettingsSections({ settings, onUpdate }: SettingsSectionsProps) {
-  return (
-    <div className="space-y-8">
-      <SettingsSection title="Chế độ luyện tập">
+export default function SettingsSections({ settings, onUpdate, variant = 'panel' }: SettingsSectionsProps) {
+  const sectionVariant = variant === 'page' ? 'card' : 'plain';
+
+  const practiceSection = (
+    <SettingsSection title="Chế độ luyện tập" variant={sectionVariant}>
         <SettingsField label="Chế độ mặc định">
           <SettingsSegmented
             options={[
@@ -80,9 +89,11 @@ export default function SettingsSections({ settings, onUpdate }: SettingsSection
             chế độ cũ cho tới khi hoàn thành.
           </p>
         </div>
-      </SettingsSection>
+    </SettingsSection>
+  );
 
-      <SettingsSection title="Âm thanh">
+  const audioSection = (
+    <SettingsSection title="Âm thanh" variant={sectionVariant}>
         <SettingsField label="Tốc độ phát mặc định">
           <SettingsSegmented
             options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
@@ -115,9 +126,11 @@ export default function SettingsSections({ settings, onUpdate }: SettingsSection
           checked={settings.autoPlayOnSegmentChange}
           onChange={(checked) => onUpdate({ autoPlayOnSegmentChange: checked })}
         />
-      </SettingsSection>
+    </SettingsSection>
+  );
 
-      <SettingsSection title="Hiển thị">
+  const displaySection = (
+    <SettingsSection title="Hiển thị" variant={sectionVariant}>
         <SettingsField label="Cỡ chữ văn bản">
           <SettingsSegmented
             options={[
@@ -129,14 +142,50 @@ export default function SettingsSections({ settings, onUpdate }: SettingsSection
             onChange={(value) => onUpdate({ fontSize: value })}
           />
         </SettingsField>
-      </SettingsSection>
+    </SettingsSection>
+  );
+
+  if (variant === 'page') {
+    return (
+      <div className="grid items-start gap-6 lg:grid-cols-2">
+        {practiceSection}
+        <div className="space-y-6">
+          {audioSection}
+          {displaySection}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-8">
+      {practiceSection}
+      {audioSection}
+      {displaySection}
     </div>
   );
 }
 
-export function SettingsSection({ title, children }: { title: string; children: ReactNode }) {
+export function SettingsSection({
+  title,
+  children,
+  variant = 'plain',
+}: {
+  title: string;
+  children: ReactNode;
+  /** 'plain' (mặc định): mục trần trong cột dọc. 'card': bọc thành thẻ
+   *  độc lập (nền --surface, cùng kiểu thẻ lớn cũ của trang Cài đặt)
+   *  cho lưới trang Cài đặt. */
+  variant?: 'plain' | 'card';
+}) {
   return (
-    <section className="space-y-4">
+    <section
+      className={
+        variant === 'card'
+          ? 'rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-4'
+          : 'space-y-4'
+      }
+    >
       <h3 className="text-xs font-bold uppercase tracking-wider text-violet-400">{title}</h3>
       <div className="space-y-4">{children}</div>
     </section>

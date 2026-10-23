@@ -98,7 +98,7 @@ export default function StatsPage() {
 
       <AppHeader title="Thống kê" />
 
-      <main className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 py-8">
+      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
           <p className="text-sm text-white/40">Theo dõi tiến độ luyện tập của bạn.</p>
         </div>

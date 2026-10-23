@@ -17,8 +17,8 @@ export default function SettingsPage() {
 
       <AppHeader title="Cài đặt" />
 
-      <main className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8">
-        <div className="mb-6">
+      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
+        <div className="mb-6 max-w-3xl">
           <p className="text-sm text-white/60">Tùy chỉnh cấu hình luyện tập mặc định cho bài viết của bạn.</p>
           {/* Quy ước C5/P1-8, công khai cho người dùng: thanh công cụ ở
               trang luyện tập chỉnh cho buổi hiện tại; trang này (và panel
@@ -29,24 +29,25 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-8">
-          {/* P1-8: khối luyện tập dùng chung với panel chỉnh nhanh qua
-              <SettingsSections/>; thứ tự khối theo tần suất dùng — mục
-              Tài khoản (ít khi đổi) nằm cuối cùng. */}
-          <SettingsSections settings={settings} onUpdate={updateSettings} />
+        {/* Đợt nới ngang 2026-10-24: bỏ mô hình MỘT card to chứa tất cả.
+            Mỗi nhóm thành card độc lập dàn lưới 2 cột ở lg qua variant
+            'page' của <SettingsSections/> (panel chỉnh nhanh ở trang
+            Practice vẫn dùng variant mặc định nên không đổi hiển thị);
+            nút khôi phục giữ nguyên vị trí sau khối luyện tập; mục Tài
+            khoản (ít khi đổi) full-width ở cuối, bên trong tự chia 2 cột. */}
+        <SettingsSections settings={settings} onUpdate={updateSettings} variant="page" />
 
-          <div className="flex justify-end">
-            <button
-              onClick={resetSettings}
-              className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
-            >
-              Khôi phục mặc định
-            </button>
-          </div>
+        <div className="mt-6 flex justify-end">
+          <button
+            onClick={resetSettings}
+            className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+          >
+            Khôi phục mặc định
+          </button>
+        </div>
 
-          <hr className="border-white/5" />
-
-          <SettingsSection title="Tài khoản">
+        <div className="mt-6">
+          <SettingsSection title="Tài khoản" variant="card">
             <AccountSection />
           </SettingsSection>
         </div>
@@ -117,7 +118,10 @@ function AccountSection() {
   };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 lg:grid lg:grid-cols-2 lg:gap-10 lg:space-y-0">
+      {/* Cột trái ở lg: thông tin hiện tại + form hồ sơ/avatar.
+          Dưới lg mọi khối xếp dọc một cột như cũ. */}
+      <div className="space-y-6">
       {/* Thông tin hiện tại */}
       <div className="flex items-center gap-4">
         <div
@@ -187,7 +191,11 @@ function AccountSection() {
           <div className="text-sm text-white/70 mb-2" id="account-avatar-label">
             Avatar
           </div>
-          <div className="grid grid-cols-6 sm:grid-cols-10 gap-2" role="group" aria-labelledby="account-avatar-label">
+          {/* Số cột avatar phải co theo bề rộng cột hồ sơ sau khi mục
+              Tài khoản chia 2 cột ở lg: nút cố định 44px, cột ở lg chỉ
+              ~330–390px nên quay về 6 cột, nới dần 8 (xl) rồi 10 (2xl,
+              khi cột đạt ~508px như bề rộng đầy đủ trước đây). */}
+          <div className="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-2" role="group" aria-labelledby="account-avatar-label">
             {AVATAR_OPTIONS.map((option) => {
               const selected = avatar === option;
               return (
@@ -235,10 +243,11 @@ function AccountSection() {
           </div>
         </div>
       </form>
+      </div>
 
-      <hr className="border-white/5" />
+      <hr className="border-white/5 lg:hidden" />
 
-      {/* Đổi mật khẩu */}
+      {/* Cột phải ở lg: Đổi mật khẩu */}
       <div className="space-y-4">
         <h4 className="text-sm font-semibold text-white/85">Đổi mật khẩu</h4>
         <ChangePasswordForm />
