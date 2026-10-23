@@ -55,7 +55,7 @@ export default function ProfileScreen() {
   // dòng của chính mình trong bảng xếp hạng bên dưới).
   const stats = [
     { label: 'Tổng thắng', value: user.wins, icon: IconTrophy },
-    { label: 'Chuỗi thắng', value: user.bestStreak, icon: IconFlame },
+    { label: 'Chuỗi từ đúng dài nhất', value: user.bestStreak, icon: IconFlame },
     { label: 'Tổng từ đúng', value: user.totalWords, icon: IconPenLine },
   ];
 

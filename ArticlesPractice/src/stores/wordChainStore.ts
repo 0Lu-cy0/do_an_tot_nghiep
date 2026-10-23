@@ -879,6 +879,20 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
             ? { pendingWord: null }
             : {}),
+          // Tự khép lượt của CHÍNH mình ngay tại đây: server phát
+          // 'word:accepted' TRƯỚC 'turn:start' của lượt kế, nên nếu giữ
+          // currentTurnUserId/turnDeadline cũ thì trong nhịp giữa hai
+          // sự kiện, GameScreen vẫn hiện khung "Lượt của bạn!" với số
+          // giây của lượt đã qua trong khi chữ cái yêu cầu đã là chữ
+          // mới (chớp lẫn trạng thái). Về trung tính (null/0 — trạng
+          // thái đã có từ 16c35890: GameTimer xám, banner ẩn,
+          // placeholder "Đang chuẩn bị ván...", ô nhập khoá tạm) cho
+          // tới khi 'turn:start' thật ghi đè. Nếu từ này kết thúc ván
+          // thì 'match:end' tới thay 'turn:start' và đặt kết quả như
+          // thường — không kẹt ở trung tính.
+          ...(data.userId === state.user?.id
+            ? { currentTurnUserId: null, turnDeadline: 0 }
+            : {}),
         };
       });
     });

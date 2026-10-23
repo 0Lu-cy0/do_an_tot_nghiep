@@ -312,3 +312,139 @@ describe('wordChainStore — sendChat theo trạng thái kết nối (H-6)', () 
     expect(useWordChainStore.getState().socketError).toBeNull();
   });
 });
+
+// ─── Tự khép lượt khi 'word:accepted' là từ của chính mình ────
+// Server phát 'word:accepted' TRƯỚC 'turn:start' của lượt kế. Trước
+// đây handler chỉ cập nhật chuỗi/chữ cái mà không khép lượt → một
+// khung hình lẫn trạng thái (currentTurnUserId vẫn là mình +
+// turnDeadline CŨ + chữ cái đã MỚI) làm khung "Lượt của bạn!" chớp
+// với số giây của lượt đã qua sau mỗi lần nộp từ. Nay: từ của mình
+// được chấp nhận → currentTurnUserId=null, turnDeadline=0 (trung
+// tính) ngay, chờ 'turn:start'/'match:end'/'match:state' ghi đè.
+
+describe("wordChainStore — 'word:accepted' của mình tự khép lượt (chớp 'Lượt của bạn!')", () => {
+  let handlers: Map<string, Handler>;
+
+  beforeEach(() => {
+    const fake = makeFakeSocket();
+    handlers = fake.handlers;
+    useWordChainStore.setState({
+      socket: fake.socket,
+      user: { id: 'u1' } as any,
+      screen: 'game',
+      matchId: 'm1',
+      wordChain: ['river', 'ran'],
+      players: [
+        { id: 'u1', displayName: 'Mình', avatar: '😀', isBot: false, lives: 3, eliminated: false, wordsCount: 1 },
+        { id: 'u2', displayName: 'Bot', avatar: '🤖', isBot: true, lives: 3, eliminated: false, wordsCount: 1 },
+      ] as any,
+      currentTurnUserId: 'u1',
+      turnDeadline: 2_000_000,
+      requiredLetter: 'N',
+      pendingWord: null,
+      hintWords: [],
+      presenceByPlayer: {},
+      results: [],
+      resultWordChain: [],
+    });
+    useWordChainStore.getState()._setupSocketListeners();
+  });
+
+  it("ca chính: từ của mình được chấp nhận → hết lượt ngay (null/0) dù 'turn:start' chưa tới; 'turn:start' sau đó ghi đè bình thường", () => {
+    useWordChainStore.setState({ pendingWord: 'nut' });
+    fire(handlers, 'word:accepted', {
+      matchId: 'm1',
+      userId: 'u1',
+      word: 'nut',
+      chain: ['river', 'ran', 'nut'],
+    });
+    const s = useWordChainStore.getState();
+    // Đã khép lượt: GameScreen suy isMyTurn=false, GameTimer về trung
+    // tính — nhưng chuỗi + chữ cái mới phải cập nhật như cũ.
+    expect(s.currentTurnUserId).toBeNull();
+    expect(s.turnDeadline).toBe(0);
+    expect(s.wordChain).toEqual(['river', 'ran', 'nut']);
+    expect(s.requiredLetter).toBe('T');
+    expect(s.pendingWord).toBeNull();
+
+    fire(handlers, 'turn:start', {
+      matchId: 'm1',
+      userId: 'u2',
+      deadline: 3_000_000,
+      requiredLetter: 't',
+    });
+    const s2 = useWordChainStore.getState();
+    expect(s2.currentTurnUserId).toBe('u2');
+    expect(s2.turnDeadline).toBe(3_000_000);
+    expect(s2.requiredLetter).toBe('T');
+  });
+
+  it("từ của NGƯỜI KHÁC được chấp nhận → KHÔNG khép lượt hiện tại (giữ nguyên hành vi cũ)", () => {
+    useWordChainStore.setState({ currentTurnUserId: 'u2', turnDeadline: 2_500_000 });
+    fire(handlers, 'word:accepted', {
+      matchId: 'm1',
+      userId: 'u2',
+      word: 'nut',
+      chain: ['river', 'ran', 'nut'],
+    });
+    const s = useWordChainStore.getState();
+    expect(s.currentTurnUserId).toBe('u2');
+    expect(s.turnDeadline).toBe(2_500_000);
+    expect(s.wordChain).toEqual(['river', 'ran', 'nut']);
+  });
+
+  it("ca biên (a): từ chấp nhận là từ kết thúc ván → 'match:end' tới thay 'turn:start', store về màn kết quả đúng, không kẹt trung tính", () => {
+    useWordChainStore.setState({ pendingWord: 'nut' });
+    fire(handlers, 'word:accepted', {
+      matchId: 'm1',
+      userId: 'u1',
+      word: 'nut',
+      chain: ['river', 'ran', 'nut'],
+    });
+    expect(useWordChainStore.getState().currentTurnUserId).toBeNull();
+
+    fire(handlers, 'match:end', {
+      results: [
+        { userId: 'u1', isBot: false, placement: 1, wordsCount: 2 },
+        { userId: 'u2', isBot: true, placement: 2, wordsCount: 1 },
+      ],
+      wordChain: ['river', 'ran', 'nut'],
+    });
+    const s = useWordChainStore.getState();
+    expect(s.screen).toBe('results');
+    expect(s.results).toHaveLength(2);
+    expect(s.results[0].placement).toBe(1);
+    expect(s.resultWordChain).toEqual(['river', 'ran', 'nut']);
+    expect(s.pendingWord).toBeNull();
+  });
+
+  it("ca biên (b): resync 'match:state' sau nhịp trung tính → ghi đè lượt/deadline theo snapshot, không giữ null/0", () => {
+    fire(handlers, 'word:accepted', {
+      matchId: 'm1',
+      userId: 'u1',
+      word: 'nut',
+      chain: ['river', 'ran', 'nut'],
+    });
+    expect(useWordChainStore.getState().currentTurnUserId).toBeNull();
+    expect(useWordChainStore.getState().turnDeadline).toBe(0);
+
+    fire(handlers, 'match:state', {
+      matchId: 'm1',
+      mode: 'solo_rank',
+      roomCode: null,
+      wordChain: ['river', 'ran', 'nut'],
+      players: [
+        { id: 'u1', displayName: 'Mình', avatar: '😀', isBot: false, lives: 3, eliminated: false, wordsCount: 2 },
+        { id: 'u2', displayName: 'Bot', avatar: '🤖', isBot: true, lives: 3, eliminated: false, wordsCount: 1 },
+      ],
+      currentPlayerId: 'u2',
+      deadline: 4_000_000,
+      requiredLetter: 't',
+    });
+    const s = useWordChainStore.getState();
+    expect(s.screen).toBe('game');
+    expect(s.currentTurnUserId).toBe('u2');
+    expect(s.turnDeadline).toBe(4_000_000);
+    expect(s.requiredLetter).toBe('T');
+  });
+});
