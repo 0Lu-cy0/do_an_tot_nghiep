@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
 // Mock groq-sdk: splitIntoSentences tạo `new Groq(...)` rồi gọi
 // groq.chat.completions.create — thay bằng mock để điều khiển đầu ra
@@ -61,9 +61,18 @@ describe('sentenceSplitter — chunkTokens / wordCoverage', () => {
   });
 });
 
+const ORIGINAL_GROQ_KEY = process.env.GROQ_API_KEY;
+
 describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
   beforeEach(() => {
     createMock.mockReset();
+    // createChatClient (pipeline/llm.ts) yêu cầu có key dù client là mock.
+    process.env.GROQ_API_KEY = 'test-key-khong-that';
+  });
+
+  afterEach(() => {
+    if (ORIGINAL_GROQ_KEY === undefined) delete process.env.GROQ_API_KEY;
+    else process.env.GROQ_API_KEY = ORIGINAL_GROQ_KEY;
   });
 
   it('bản chép ngắn: gọi model đúng 1 lần, giữ đủ mọi từ', async () => {

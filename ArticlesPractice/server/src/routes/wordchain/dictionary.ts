@@ -6,6 +6,7 @@
 
 import { pool } from '../../db';
 import Groq from 'groq-sdk';
+import { chatModel, createChatClient, withProviderParams } from '../../pipeline/llm';
 
 // ─── Rate Limiter (in-memory, per IP/userId) ───────────────
 
@@ -317,8 +318,9 @@ let groqClient: Groq | null = null;
 
 function getGroqClient(): Groq {
   if (!groqClient) {
-    // WC-07: giới hạn thời gian chờ + số lần retry của Groq
-    groqClient = new Groq({ apiKey: process.env.GROQ_API_KEY, timeout: 10_000, maxRetries: 1 });
+    // WC-07: giới hạn thời gian chờ + số lần retry.
+    // Client theo provider đang chọn (LLM_PROVIDER) — xem pipeline/llm.ts.
+    groqClient = createChatClient({ timeout: 10_000, maxRetries: 1 });
   }
   return groqClient;
 }
@@ -329,10 +331,9 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
   try {
     const prompt = meanings.map((m, i) => `${i + 1}. [${m.pos}] ${m.meaningEn}`).join('\n');
     const groq = getGroqClient();
-    const completion = await groq.chat.completions.create({
-      // GROQ_CHAT_MODEL — xem ghi chú ở pipeline/sentenceSplitter.ts
-      // (llama-3.3-70b-versatile đã bị Groq chuyển sang gói Enterprise).
-      model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+    const completion = await groq.chat.completions.create(withProviderParams({
+      // Provider + model chọn qua env — xem pipeline/llm.ts.
+      model: chatModel(),
       messages: [
         {
           role: 'system',
@@ -342,7 +343,7 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
       ],
       temperature: 0.1,
       max_tokens: 1000,
-    });
+    }));
 
     const responseText = completion.choices[0]?.message?.content ?? '';
     const lines = responseText.split('\n').filter(l => l.trim());

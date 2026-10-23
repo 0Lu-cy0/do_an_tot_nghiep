@@ -1,6 +1,7 @@
 import Groq from 'groq-sdk';
 import 'dotenv/config';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
+import { chatModel, createChatClient, withProviderParams } from './llm';
 
 // B-19 (worker-07): khởi tạo Groq LAZY như transcriber.ts/sentenceSplitter.ts.
 // Trước đây client được tạo ở cấp module — groq-sdk ném lỗi ngay khi thiếu
@@ -10,10 +11,9 @@ let _groq: Groq | null = null;
 
 function getGroq(): Groq {
   if (_groq) return _groq;
-  const apiKey = process.env.GROQ_API_KEY;
-  if (!apiKey) throw new Error('GROQ_API_KEY không được để trống trong .env');
-  _groq = new Groq({
-    apiKey,
+  // Client theo provider đang chọn (LLM_PROVIDER) — xem pipeline/llm.ts;
+  // lỗi thiếu key tương ứng cũng do createChatClient ném với thông điệp rõ.
+  _groq = createChatClient({
     timeout: 2 * 60 * 1000, // 2 minutes timeout for translations
     maxRetries: 3,           // Auto retry on connection failure
   });
@@ -89,17 +89,16 @@ Rules:
 
   const userPrompt = `Translate these sentences:\n${numbered}`;
 
-  const response = await getGroq().chat.completions.create({
-    // GROQ_CHAT_MODEL — xem ghi chú ở pipeline/sentenceSplitter.ts
-    // (llama-3.3-70b-versatile đã bị Groq chuyển sang gói Enterprise).
-    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+  const response = await getGroq().chat.completions.create(withProviderParams({
+    // Provider + model chọn qua env — xem pipeline/llm.ts.
+    model: chatModel(),
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
     temperature: 0.2,
     max_tokens: 8192,
-  });
+  }));
 
   const raw = response.choices[0]?.message?.content || '';
 

@@ -1,6 +1,7 @@
 import Groq from 'groq-sdk';
 import { WhisperWord } from '../types/pipeline';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
+import { chatModel, createChatClient, withProviderParams } from './llm';
 
 export interface SentenceSegment {
   text: string;
@@ -77,12 +78,10 @@ async function splitChunkOnce(
   chunkText: string,
   strict: boolean,
 ): Promise<string[]> {
-  const response = await groq.chat.completions.create({
-    // Model chat của Groq đổi qua env GROQ_CHAT_MODEL (xem .env.example).
-    // Mặc định openai/gpt-oss-20b: llama-3.3-70b-versatile đã bị Groq
-    // chuyển sang gói Enterprise — key thường nhận 404 model_not_found
-    // (kiểm chứng live 2026-10-23 ở đúng bước này).
-    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+  const response = await groq.chat.completions.create(withProviderParams({
+    // Provider + model chọn qua env — xem pipeline/llm.ts (LLM_PROVIDER,
+    // GROQ_CHAT_MODEL / GEMINI_MODEL).
+    model: chatModel(),
     max_tokens: 4096,
     messages: [
       { role: 'system', content: SPLIT_SYSTEM_PROMPT },
@@ -93,7 +92,7 @@ async function splitChunkOnce(
           : chunkText,
       },
     ],
-  });
+  }));
 
   const raw = response.choices[0]?.message?.content ?? '';
   return raw
@@ -170,11 +169,7 @@ async function splitChunkResilient(
 }
 
 export async function splitIntoSentences(fullText: string, words: WhisperWord[]): Promise<string[]> {
-  const groq = new Groq({
-    apiKey: process.env.GROQ_API_KEY,
-    timeout: 60_000,
-    maxRetries: 2,
-  });
+  const groq = createChatClient({ timeout: 60_000, maxRetries: 2 });
 
   // Token nguồn cho việc chia đoạn: ưu tiên từ có timestamp của Whisper
   // (ranh giới tin cậy); thiếu thì tách fullText theo khoảng trắng.
