@@ -115,4 +115,38 @@ export function calculateNewRp(currentRp: number, placement: number): { rpDelta:
   return { rpDelta: rpAfter - currentRp, rpAfter };
 }
 
+// ─── N-2: RP preview cho payload 'match:end' ────────────────
+// Màn kết quả (ResultsScreen) đọc rpBefore/rpDelta/rpAfter từ kết quả
+// từng người trong 'match:end', nhưng trước đây payload không hề mang
+// các trường này → luôn hiện "RP: ?", "+0". Hàm này gắn ba trường đó
+// cho kết quả trận Đấu hạng đơn (solo_rank): tính bằng ĐÚNG công thức
+// calculateNewRp + RP hiện tại đọc từ DB ngay trước khi phát sự kiện —
+// cùng công thức và cùng giá trị RP mà saveMatchResult dùng khi lưu
+// trận ngay sau đó, nên số hiển thị khớp số được ghi xuống DB.
+// - Chế độ không tính RP (custom_room / vocab_practice) hoặc bot:
+//   cả ba trường = null (khớp rp_before/rp_delta/rp_after = NULL mà
+//   saveMatchResult ghi cho các trường hợp đó); FE ẩn khối RP.
+// - Người thật không đọc được RP (hồ sơ đã bị xoá giữa trận): null.
+
+export interface RpPreviewFields {
+  rpBefore: number | null;
+  rpDelta: number | null;
+  rpAfter: number | null;
+}
+
+export function withRpPreview<T extends { userId: string; isBot: boolean; placement: number }>(
+  results: T[],
+  mode: string,
+  rpByUserId: Map<string, number>
+): Array<T & RpPreviewFields> {
+  return results.map(r => {
+    const rpBefore = mode === 'solo_rank' && !r.isBot ? rpByUserId.get(r.userId) : undefined;
+    if (rpBefore === undefined) {
+      return { ...r, rpBefore: null, rpDelta: null, rpAfter: null };
+    }
+    const { rpDelta, rpAfter } = calculateNewRp(rpBefore, r.placement);
+    return { ...r, rpBefore, rpDelta, rpAfter };
+  });
+}
+
 export { TIERS, LEVEL_NAMES, RP_PER_LEVEL, RP_PER_TIER };

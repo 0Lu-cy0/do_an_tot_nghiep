@@ -51,6 +51,27 @@ export interface MatchStateSnapshot {
   players: Array<GamePlayer & { eliminated: boolean; wordsCount: number }>;
   currentPlayerId: string | null;
   deadline: number;
+  /** T-5: số gợi ý người chơi (chính chủ socket nhận snapshot) đã dùng —
+   *  cộng thêm phía server; server cũ không gửi thì giữ nguyên số hiện tại. */
+  hintsUsed?: number;
+  /** Trường cộng thêm phía server (bản cũ không có): chữ cái bắt buộc,
+   *  thời lượng thật của lượt và mốc giờ server tại lúc phát snapshot. */
+  requiredLetter?: string | null;
+  turnDurationMs?: number;
+  serverNow?: number;
+}
+
+/**
+ * Chữ cái bắt đầu bắt buộc suy từ một chuỗi từ (chữ cuối của từ cuối,
+ * viết hoa) — '' khi chuỗi rỗng. CHỈ dùng làm fallback khi sự kiện
+ * server không kèm trường 'requiredLetter' (server cũ); nguồn chính
+ * luôn là trường server gửi (xem các handler sự kiện bên dưới).
+ */
+export function lastLetterOfChain(chain: string[]): string {
+  if (chain.length === 0) return '';
+  const lastWord = chain[chain.length - 1];
+  if (!lastWord) return '';
+  return lastWord.charAt(lastWord.length - 1).toUpperCase();
 }
 
 export interface MatchResult {
@@ -105,6 +126,16 @@ interface WordChainState {
   connected: boolean;
   connectSocket: () => void;
   disconnectSocket: () => void;
+  /**
+   * T-6: phiên game của tài khoản này đã bị một tab/phiên khác thay thế
+   * (server phát 'session:replaced' cho socket cũ trước khi ngắt). Khi
+   * cờ này bật: socket tại đây đã ngắt hẳn và KHÔNG tự reconnect tranh
+   * lại; connectSocket cũng bị chặn để các đường refresh (về sảnh, nạp
+   * lại hồ sơ) không vô tình cướp phiên. Người dùng giành lại phiên
+   * một cách chủ động bằng reclaimSession (nút "Mở game tại tab này").
+   */
+  sessionReplaced: boolean;
+  reclaimSession: () => void;
 
   // Socket error surface (P0-2): sự kiện 'error' {code, message} từ server
   // được hứng vào state này để hiển thị tại chỗ thay vì chỉ console.error.
@@ -115,7 +146,6 @@ interface WordChainState {
   user: UserProfile | null;
   setUser: (user: UserProfile) => void;
   loadUser: () => Promise<boolean>;
-  updateUser: (displayName: string, avatar: string) => Promise<{ ok: boolean; error?: string }>;
 
   // Game state
   matchId: string | null;
@@ -125,6 +155,25 @@ interface WordChainState {
   wordChain: string[];
   currentTurnUserId: string | null;
   turnDeadline: number;
+  /**
+   * Chữ cái bắt đầu bắt buộc của từ tiếp theo (viết hoa, '' khi chưa rõ).
+   * NGUỒN DUY NHẤT cho mọi bề mặt hiển thị (ô chữ cái lớn, placeholder ô
+   * nhập, lý do suy luận) — luôn lấy từ dữ liệu server: trường
+   * 'requiredLetter' của 'turn:start'/'match:state', hoặc chuỗi đầy đủ
+   * của 'word:accepted'. KHÔNG tự suy từ wordChain ở tầng component:
+   * wordChain nhận qua 'match:start' luôn rỗng ở lượt đầu (sự kiện phát
+   * trước khi server chèn từ mở đầu) nên suy ở component từng gây lỗi
+   * placeholder `bắt đầu bằng ""`.
+   */
+  requiredLetter: string;
+  /** Thời lượng thật của lượt hiện tại do server gửi kèm ('turn:start'/
+   *  'match:state'); 0 = server cũ chưa gửi → FE map theo mode. */
+  turnDurationMs: number;
+  /** Lệch đồng hồ máy khách so với server (serverNow − Date.now() tại
+   *  lúc nhận sự kiện lượt gần nhất) — GameTimer cộng vào giờ địa phương
+   *  trước khi trừ deadline, tránh máy khách chậm giờ thổi phồng số giây
+   *  hiển thị (từng thấy 96s cho lượt 10s). */
+  serverClockOffsetMs: number;
   myLives: number;
   gameMode: string | null;
   hintsUsed: number;
@@ -246,10 +295,25 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   // Socket
   socket: null,
   connected: false,
+  sessionReplaced: false,
+  reclaimSession: () => {
+    // Giành lại phiên game về tab này một cách CHỦ ĐỘNG: xoá cờ bị thay
+    // thế, ngắt socket tàn dư (nếu còn) rồi nối mới — register của
+    // socket mới sẽ thay thế phiên ở tab bên kia theo đúng cơ chế
+    // "socket mới nhất thắng" phía server.
+    set({ sessionReplaced: false });
+    get().disconnectSocket();
+    get().connectSocket();
+  },
   socketError: null,
   clearSocketError: () => set({ socketError: null }),
 
   connectSocket: () => {
+    // T-6: phiên tại đây đã bị tab khác thay thế — không tự nối lại
+    // (mọi đường gọi connectSocket gián tiếp đều phải tôn trọng), chỉ
+    // reclaimSession chủ động mới mở lại được.
+    if (get().sessionReplaced) return;
+
     const existing = get().socket;
     if (existing?.connected) return;
 
@@ -352,6 +416,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
 
     if (!opts.manageSocket) return;
 
+    // T-6: đổi sang hồ sơ KHÁC (đăng nhập tài khoản khác ngay tại tab
+    // này) là thay đổi chủ sở hữu chủ động — cờ "bị tab khác thay thế"
+    // của hồ sơ cũ không được chặn phiên của hồ sơ mới.
+    if (previousId && previousId !== user.id) {
+      set({ sessionReplaced: false });
+    }
+
     // Vừa đổi tài khoản: socket hiện tại đang đăng ký theo hồ sơ cũ —
     // ngắt để connectSocket tạo phiên mới và user:register chạy lại
     // với hồ sơ vừa nạp.
@@ -417,72 +488,6 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     }
   },
 
-  updateUser: async (displayName, avatar) => {
-    // Cập nhật hồ sơ game đang hiển thị qua POST /users — server resolve
-    // hồ sơ liên kết theo cookie phiên tài khoản (auth_token) và UPDATE
-    // display_name + avatar của chính hồ sơ đó.
-    try {
-      const res = await fetch(`${API_BASE}/users`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ displayName, avatar }),
-      });
-      const data = await res.json().catch(() => null);
-      if (!res.ok) {
-        const message = (data as { error?: { message?: unknown } } | null)?.error?.message;
-        return {
-          ok: false,
-          error: typeof message === 'string' && message
-            ? message
-            : 'Cập nhật hồ sơ thất bại. Vui lòng thử lại.',
-        };
-      }
-
-      // P1-17: POST /users nay trả CÙNG shape đầy đủ như GET /users/me
-      // (kèm wins/bestStreak/totalWords/matchHistory) — áp thẳng vào
-      // state, không còn hợp nhất hai shape như trước. Không chuyển màn
-      // hình, không đụng vòng đời socket ở đây.
-      get()._applyProfile(data, { goToLobby: false, manageSocket: false });
-
-      // Server đã ghi xuyên tên/avatar sang accounts: đồng bộ luôn
-      // store tài khoản toàn cục để Sidebar/Cài đặt không giữ bản cũ
-      // trong cùng phiên SPA, và cập nhật dòng của chính mình trong
-      // bảng xếp hạng đang hiển thị ở màn Hồ sơ.
-      const account = useAuthStore.getState().account;
-      if (account) {
-        useAuthStore.setState({
-          account: {
-            ...account,
-            displayName: data.displayName,
-            avatar: data.avatar,
-          },
-        });
-      }
-      set((state) => ({
-        leaderboard: state.leaderboard.map((entry) =>
-          entry.id === data.id
-            ? { ...entry, displayName: data.displayName, avatar: data.avatar }
-            : entry
-        ),
-      }));
-
-      // Đang kết nối game: đăng ký lại danh tính để người chơi khác thấy
-      // tên/avatar mới ngay trong phiên, không phải chờ reconnect.
-      const socket = get().socket;
-      if (socket?.connected) {
-        socket.emit('user:register', {
-          userId: data.id,
-          displayName: data.displayName,
-          avatar: data.avatar,
-        });
-      }
-      return { ok: true };
-    } catch {
-      return { ok: false, error: 'Lỗi kết nối máy chủ. Vui lòng thử lại.' };
-    }
-  },
-
   // Game state
   matchId: null,
   lastMatchState: null,
@@ -490,6 +495,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   wordChain: [],
   currentTurnUserId: null,
   turnDeadline: 0,
+  requiredLetter: '',
+  turnDurationMs: 0,
+  serverClockOffsetMs: 0,
   myLives: 3,
   gameMode: null,
   hintsUsed: 0,
@@ -663,6 +671,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       wordChain: [],
       currentTurnUserId: null,
       turnDeadline: 0,
+      requiredLetter: '',
+      turnDurationMs: 0,
       myLives: 3,
       gameMode: null,
       results: [],
@@ -690,6 +700,20 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     const socket = get().socket;
     if (!socket) return;
 
+    // T-6: server báo socket này đã bị một tab/phiên khác thay thế
+    // (socket mới nhất thắng). Hành vi đúng KHÔNG phải reconnect tranh
+    // lại (trước đây hai tab đá nhau vô hạn, mỗi vòng còn kích hoạt
+    // timer loại của N-1): ngắt hẳn phía client — disconnect() thủ công
+    // khiến socket.io-client không tự reconnect sau đó — hạ trạng thái
+    // kết nối ngay (không qua ân hạn 2,5s, vì đây không phải rớt mạng)
+    // và bật cờ sessionReplaced để ConnectionStatusBar hiện trạng thái
+    // riêng "đang mở ở tab khác" kèm nút giành lại phiên.
+    socket.on('session:replaced', () => {
+      cancelDisconnectGrace();
+      set({ sessionReplaced: true, connected: false });
+      get().socket?.disconnect();
+    });
+
     socket.on('match:start', (data: any) => {
       set({
         screen: 'game',
@@ -697,6 +721,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         lastMatchState: null,
         players: data.players,
         wordChain: data.wordChain || [],
+        // Lượt/chữ cái thuộc về trận TRƯỚC không được rò sang trận mới:
+        // chữ cái đúng của lượt đầu sẽ tới ngay qua 'turn:start' kèm
+        // trường requiredLetter của server (wordChain ở sự kiện này
+        // luôn rỗng — server phát trước khi chèn từ mở đầu).
+        currentTurnUserId: null,
+        turnDeadline: 0,
+        requiredLetter: '',
+        turnDurationMs: 0,
         myLives: 3,
         gameMode: data.mode,
         hintsUsed: 0,
@@ -731,6 +763,25 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         players: data.players,
         currentTurnUserId: data.currentPlayerId,
         turnDeadline: data.deadline,
+        // Resync: chữ cái lấy từ trường server kèm snapshot; server cũ
+        // không gửi thì suy từ chính snapshot chain (đầy đủ, khác hẳn
+        // chain rỗng của 'match:start').
+        requiredLetter:
+          typeof data.requiredLetter === 'string' && data.requiredLetter
+            ? data.requiredLetter.toUpperCase()
+            : lastLetterOfChain(data.wordChain || []),
+        ...(typeof data.turnDurationMs === 'number'
+          ? { turnDurationMs: data.turnDurationMs }
+          : {}),
+        ...(typeof data.serverNow === 'number'
+          ? { serverClockOffsetMs: data.serverNow - Date.now() }
+          : {}),
+        // T-5: khôi phục số gợi ý đã dùng từ snapshot — thiếu trường
+        // này, F5 giữa trận đặt hintsUsed về 0 và nút Gợi ý hiện lại
+        // "(3 lần còn)" trong khi server vẫn tính đã dùng.
+        ...(typeof data.hintsUsed === 'number'
+          ? { hintsUsed: data.hintsUsed }
+          : {}),
         ...(me ? { myLives: me.lives } : {}),
       });
     });
@@ -744,6 +795,20 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         return {
           currentTurnUserId: data.userId,
           turnDeadline: data.deadline,
+          // Chữ cái bắt buộc: ƯU TIÊN trường server gửi kèm sự kiện —
+          // nguồn duy nhất đúng ở MỌI lượt, kể cả lượt đầu (khi
+          // wordChain phía client còn rỗng). Server cũ không gửi thì
+          // fallback suy từ chain hiện có (đúng từ lượt thứ hai trở đi).
+          requiredLetter:
+            typeof data.requiredLetter === 'string' && data.requiredLetter
+              ? data.requiredLetter.toUpperCase()
+              : lastLetterOfChain(state.wordChain),
+          ...(typeof data.turnDurationMs === 'number'
+            ? { turnDurationMs: data.turnDurationMs }
+            : {}),
+          ...(typeof data.serverNow === 'number'
+            ? { serverClockOffsetMs: data.serverNow - Date.now() }
+            : {}),
           presenceByPlayer,
           // P2-13 (E10): gợi ý thuộc về lượt trước — đổi lượt là xoá,
           // tránh gợi ý cũ (theo chữ cái cuối cũ) nằm lại gây hiểu nhầm.
@@ -765,6 +830,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         delete presenceByPlayer[data.userId];
         return {
           wordChain: data.chain,
+          // Chuỗi đầy đủ do server gửi → chữ cái bắt buộc mới suy từ
+          // chính dữ liệu server này (không phải chain tự dựng ở client).
+          requiredLetter: lastLetterOfChain(data.chain || []),
           presenceByPlayer,
           // Chuỗi vừa đổi → chữ cái yêu cầu đổi → gợi ý đang hiện (nếu
           // có) không còn đúng nữa, xoá ngay thay vì chờ đổi lượt (P2-13).

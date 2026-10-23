@@ -26,6 +26,9 @@ export default function GameScreen() {
   const wordChain = useWordChainStore((s) => s.wordChain);
   const currentTurnUserId = useWordChainStore((s) => s.currentTurnUserId);
   const turnDeadline = useWordChainStore((s) => s.turnDeadline);
+  const turnDurationMs = useWordChainStore((s) => s.turnDurationMs);
+  const serverClockOffsetMs = useWordChainStore((s) => s.serverClockOffsetMs);
+  const requiredLetter = useWordChainStore((s) => s.requiredLetter);
   const myLives = useWordChainStore((s) => s.myLives);
   const gameMode = useWordChainStore((s) => s.gameMode);
   const hintsUsed = useWordChainStore((s) => s.hintsUsed);
@@ -53,8 +56,11 @@ export default function GameScreen() {
   const prevPendingRef = useRef<string | null>(null);
 
   const isMyTurn = currentTurnUserId === user?.id;
-  const lastWord = wordChain.length > 0 ? wordChain[wordChain.length - 1] : '';
-  const requiredLetter = lastWord ? lastWord.charAt(lastWord.length - 1).toUpperCase() : '';
+  // requiredLetter đọc từ store — NGUỒN DUY NHẤT lấy từ dữ liệu server
+  // (trường 'requiredLetter' của 'turn:start'/'match:state', chuỗi của
+  // 'word:accepted'). Trước đây component tự suy từ wordChain nên ở
+  // lượt đầu (wordChain qua 'match:start' còn rỗng) placeholder hiện
+  // `bắt đầu bằng ""` trong khi các lượt sau lại đúng.
 
   // Auto-focus input when it's my turn
   useEffect(() => {
@@ -113,7 +119,17 @@ export default function GameScreen() {
   const currentPlayer = players.find((p) => p.id === currentTurnUserId);
 
   return (
-    <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-4">
+    <div className="max-w-[var(--container-wide)] mx-auto p-4">
+      {/* Bố cục trận (theo yêu cầu + bản vẽ của user, 2026-10-23): từ
+          lg trở lên CHIA HAI CỘT — trái là phần chơi, phải là khung
+          chat bề rộng cố định 340px, cao theo vùng chơi, để vừa chơi
+          vừa trò chuyện mà không phải cuộn xuống chat; dưới lg xếp
+          chồng như cũ (chơi trên, chat dưới). Khung màn trận nới lên
+          bậc --container-wide (72rem) trong thang container của app
+          để cột chơi không bị bóp khi thêm cột chat; các màn game
+          khác vẫn giữ --wc-container-wide (64rem). */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
+      <div className="flex-1 min-w-0 space-y-4">
       {/* Game Header — P2-3: icon chế độ dùng SVG theo bảng ký hiệu
           chung của module (kiếm = Đấu hạng, sách = Học từ mới, nhóm
           người = Phòng riêng) thay cho emoji; P2-13: thêm nút "Bỏ ván"
@@ -214,7 +230,12 @@ export default function GameScreen() {
       <div className="text-center space-y-2">
         {/* P1-13: thanh thời gian chạy theo thời lượng lượt THẬT của
             chế độ (15s ở Học từ mới) thay vì khoá cứng 10s */}
-        <GameTimer deadline={turnDeadline} isMyTurn={isMyTurn} totalMs={turnDurationForMode(gameMode)} />
+        <GameTimer
+          deadline={turnDeadline}
+          isMyTurn={isMyTurn}
+          totalMs={turnDurationMs > 0 ? turnDurationMs : turnDurationForMode(gameMode)}
+          clockOffsetMs={serverClockOffsetMs}
+        />
         {currentPlayer && (
           <p className="text-sm text-gray-400">
             {isMyTurn ? (
@@ -259,7 +280,9 @@ export default function GameScreen() {
             // Người chơi bắt đầu sửa từ → ẩn lý do từ chối của lần nộp trước.
             if (rejectedWord) clearRejectedWord();
           }}
-          placeholder={isMyTurn ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Chờ lượt của bạn...'}
+          placeholder={isMyTurn
+            ? (requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
+            : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
           className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
@@ -351,9 +374,21 @@ export default function GameScreen() {
         </div>
       )}
 
+      </div>
+
       {/* Chat trong trận (P1-15): kênh 'room' — phòng riêng định tuyến
-          theo roomCode, đấu hạng/học từ mới theo matchId */}
-      <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px]" />
+          theo roomCode, đấu hạng/học từ mới theo matchId. Đặt ở CỘT
+          PHẢI trên desktop: aside stretch theo chiều cao của hàng
+          flex nên cột chat cao bằng vùng chơi, tin nhắn cuộn nội bộ
+          trong cột và ô nhập chat ghim ở đáy cột (ChatPanel là flex
+          column, vùng tin nhắn flex-1 min-h-0). Dưới lg cột chat xếp
+          chồng dưới phần chơi với chiều cao cố định 180px như trước.
+          Chat dùng được cho cả người đang chơi lẫn khán giả đã bị
+          loại (banner bị loại + nút về sảnh nằm ở cột chơi). */}
+      <aside className="w-full shrink-0 lg:w-[340px]" aria-label="Trò chuyện trong trận">
+        <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-full" />
+      </aside>
+      </div>
 
       {/* P2-13: hộp xác nhận Bỏ ván — rời giữa chừng không hoàn tác
           được nên bắt buộc hai chạm; bấm ra ngoài hoặc "Ở lại ván" để

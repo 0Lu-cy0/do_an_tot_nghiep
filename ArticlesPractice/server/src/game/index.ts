@@ -11,12 +11,13 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, eliminatePlayer, leaveMatch, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
-import { filterChatMessage, validateChatName } from './chat';
+import { filterChatMessage, validateChatName, checkChatRateLimit } from './chat';
 import { verifyGameToken, extractHandshakeToken } from './auth';
 import { saveMatchResult } from '../services/wordchainMatches';
+import { withRpPreview } from '../routes/wordchain/rank-system';
 import { pool } from '../db';
 import { getTokenVersion } from '../auth/tokenVersion';
 
@@ -124,7 +125,19 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   function createCallbacks(matchSocketRoom: string): GameCallbacks {
     return {
       onTurnStart: (game, playerId, deadline) => {
-        io.to(matchSocketRoom).emit('turn:start', { matchId: game.matchId, userId: playerId, deadline });
+        io.to(matchSocketRoom).emit('turn:start', {
+          matchId: game.matchId,
+          userId: playerId,
+          deadline,
+          // Trường CỘNG THÊM (client cũ bỏ qua): thời lượng thật của lượt,
+          // mốc giờ server tại lúc phát và chữ cái bắt buộc — để FE kẹp
+          // đồng hồ đúng bất kể đồng hồ máy khách lệch, và không phải tự
+          // suy chữ cái từ wordChain (rỗng ở lượt đầu vì 'match:start'
+          // phát trước khi từ mở đầu được chèn).
+          turnDurationMs: getTurnTime(game.mode),
+          serverNow: Date.now(),
+          requiredLetter: getRequiredLetter(game),
+        });
       },
       onWordAccepted: (game, playerId, word) => {
         io.to(matchSocketRoom).emit('word:accepted', {
@@ -159,14 +172,34 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         }
       },
       onGameEnd: async (game, results) => {
-        io.to(matchSocketRoom).emit('match:end', {
-          matchId: game.matchId,
-          results: results.map(r => ({
+        // N-2: gắn rpBefore/rpDelta/rpAfter cho kết quả Đấu hạng đơn —
+        // đọc RP hiện tại của người chơi thật từ DB rồi tính bằng cùng
+        // công thức calculateNewRp mà saveMatchResult dùng ngay sau đó
+        // (xem withRpPreview). Đọc RP lỗi thì vẫn phát 'match:end' như
+        // cũ (thiếu trường RP) thay vì chặn cả kết quả trận.
+        let endResults: Array<{ userId: string; isBot: boolean; placement: number; wordsCount: number; rpBefore?: number | null; rpDelta?: number | null; rpAfter?: number | null }> =
+          results.map(r => ({
             userId: r.userId,
             isBot: r.isBot,
             placement: r.placement,
             wordsCount: r.wordsCount,
-          })),
+          }));
+        if (game.mode === 'solo_rank') {
+          try {
+            const realIds = results.filter(r => !r.isBot).map(r => r.userId);
+            if (realIds.length > 0) {
+              const { rows } = await pool.query('SELECT id, rp FROM profiles WHERE id = ANY($1)', [realIds]);
+              const rpByUserId = new Map<string, number>(rows.map((row: { id: string; rp: number }) => [row.id, row.rp]));
+              endResults = withRpPreview(endResults, game.mode, rpByUserId);
+            }
+          } catch (err) {
+            console.error('[Game] Đọc RP cho match:end thất bại:', (err as Error).message);
+          }
+        }
+
+        io.to(matchSocketRoom).emit('match:end', {
+          matchId: game.matchId,
+          results: endResults,
           wordChain: game.wordChain,
         });
 
@@ -299,12 +332,21 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const displayName = data.displayName.trim();
       const avatar = typeof data.avatar === 'string' && data.avatar.length <= 8 ? data.avatar : '😀';
 
-      // Một profile chỉ có 1 socket active: socket mới đá socket cũ (phục vụ reconnect)
       const previousSocketId = userSockets.get(userId);
-      if (previousSocketId && previousSocketId !== socket.id) {
-        io.sockets.sockets.get(previousSocketId)?.disconnect(true);
-      }
+      const previousSocket =
+        previousSocketId && previousSocketId !== socket.id
+          ? io.sockets.sockets.get(previousSocketId)
+          : undefined;
 
+      // THỨ TỰ QUAN TRỌNG (N-1/T-3): trỏ ánh xạ sang socket MỚI trước,
+      // đá socket cũ sau. Handler 'disconnect' của socket cũ có thể chạy
+      // ngay giữa chừng register này (disconnect(true) đóng transport
+      // gần như đồng bộ); nếu lúc đó userSockets vẫn trỏ socket cũ, nó
+      // kết luận "chưa bị thay thế" → đặt timer loại 15s (N-1) hoặc gỡ
+      // ghế phòng chờ ngay bằng performRoomLeave (T-3) — và register
+      // chạy tiếp sau đó không còn gì để resync. Trỏ trước thì mọi
+      // thời điểm xử lý disconnect của socket cũ đều thấy trạng thái
+      // "đã bị thay thế" và đi đúng nhánh giữ chỗ/giữ ghế.
       socketUsers.set(socket.id, { userId, displayName, avatar });
       userSockets.set(userId, socket.id);
 
@@ -313,6 +355,20 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       if (timer) {
         clearTimeout(timer);
         disconnectTimers.delete(userId);
+      }
+
+      // Một profile chỉ có 1 socket active: socket mới đá socket cũ (phục vụ reconnect)
+      // T-6: báo TRƯỚC cho socket cũ bằng sự kiện riêng 'session:replaced'
+      // để phía client phân biệt "bị tab/phiên khác thay thế" với rớt mạng
+      // thường — client nhận sự kiện này sẽ ngắt hẳn và KHÔNG tự reconnect
+      // tranh lại (trước đây hai tab cùng tài khoản đá nhau vô hạn). Thứ tự
+      // emit-trước-disconnect trên cùng một kết nối đảm bảo client xử lý
+      // kịp sự kiện trước khi transport đóng.
+      if (previousSocket) {
+        previousSocket.emit('session:replaced', {
+          message: 'Game đã được mở ở tab/phiên khác. Kết nối tại đây đã dừng.',
+        });
+        previousSocket.disconnect(true);
       }
 
       // Join global chat room
@@ -343,6 +399,17 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           })),
           currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
           deadline: activeGame.turnDeadline,
+          // T-5: số gợi ý CHÍNH NGƯỜI CHƠI NÀY đã dùng trong trận —
+          // snapshot chỉ phát cho socket vừa register nên mang số liệu
+          // cá nhân là đúng chỗ; thiếu trường này FE đặt lại hintsUsed
+          // về 0 sau F5 và hiện "(3 lần còn)" sai thực tế.
+          hintsUsed: player?.hintsUsed ?? 0,
+          // Trường CỘNG THÊM như ở 'turn:start': resync cũng phải cho FE
+          // đủ dữ kiện để kẹp đồng hồ + biết chữ cái bắt buộc ngay, không
+          // phải chờ sự kiện lượt tiếp theo.
+          turnDurationMs: getTurnTime(activeGame.mode),
+          serverNow: Date.now(),
+          requiredLetter: getRequiredLetter(activeGame),
         });
         // P1-11: người chơi vừa quay lại sau mất kết nối — báo cho cả trận
         // để FE gỡ trạng thái "đang mất kết nối" trên thẻ người chơi.
@@ -350,6 +417,32 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           matchId: activeGame.matchId,
           userId,
         });
+      } else {
+        // T-3: không có trận đang chạy, nhưng user có thể đang ngồi ở
+        // PHÒNG CHỜ phòng riêng chưa bắt đầu. Phòng chờ không đăng ký
+        // vào gamesByMatchId (chỉ đăng ký khi startRoom) nên nhánh trên
+        // không thấy; socket mới vì thế trước đây không hề join lại
+        // kênh room:${code} cũng không nhận snapshot — danh sách phòng
+        // trên màn họ đóng băng tới khi ván bắt đầu. Nay: nối lại ánh
+        // xạ socket, join lại kênh phòng và phát 'room:state' hiện tại
+        // cho riêng socket này.
+        const waitingRoom = findRoomByUserId(userId);
+        if (waitingRoom && !waitingRoom.game.started) {
+          waitingRoom.playerSockets.set(userId, socket.id);
+          const roomPlayer = waitingRoom.game.players.find(p => p.id === userId);
+          if (roomPlayer) roomPlayer.socketId = socket.id;
+          socket.join(`room:${waitingRoom.code}`);
+          socket.emit('room:state', {
+            roomCode: waitingRoom.code,
+            hostId: waitingRoom.hostId,
+            players: waitingRoom.game.players.map(p => ({
+              id: p.id,
+              displayName: p.displayName,
+              avatar: p.avatar,
+              isBot: p.isBot,
+            })),
+          });
+        }
       }
     });
 
@@ -396,7 +489,25 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
     socket.on('queue:leave', () => {
       const userInfo = socketUsers.get(socket.id);
-      if (userInfo) leaveQueueBySocket(socket.id);
+      if (!userInfo) return;
+      leaveQueueBySocket(socket.id);
+
+      // T-2: Học từ mới không hề nằm trong hàng đợi — ván được tạo VÀ
+      // bắt đầu ngay ở 'queue:join', nên leaveQueueBySocket không chạm
+      // được tới nó; trước đây ván cứ chạy tiếp, register sau đó resync
+      // kéo người chơi lại và ván vẫn lưu vào lịch sử. Nay: người chơi
+      // có ván vocab đang chạy thì HUỶ HẲN ván (abortGame: không phát
+      // 'match:end', không lưu kết quả), gỡ đăng ký để resync không
+      // kéo lại, và rút socket khỏi phòng sự kiện của trận. Ván vocab
+      // chỉ có 1 người thật + bot nên huỷ là huỷ cả ván; Đấu hạng đơn
+      // đang chạy không đi đường này (rời giữa trận dùng 'match:leave').
+      const vocabGame = findActiveGameByUserId(userInfo.userId);
+      if (vocabGame && vocabGame.mode === 'vocab_practice' && !vocabGame.ended) {
+        abortGame(vocabGame);
+        matchCallbacks.delete(vocabGame.matchId);
+        unregisterGame(vocabGame.matchId);
+        socket.leave(matchRoomOf(vocabGame));
+      }
     });
 
     // ── Custom Room ──
@@ -605,6 +716,18 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
+      // T-4: giới hạn tần suất theo userId (trượt 5 tin / 5 giây — xem
+      // chat.ts). Vượt ngưỡng: bỏ qua tin; chỉ thỉnh thoảng mới báo lỗi
+      // nhẹ theo mẫu sự kiện 'error' hiện hữu để không tạo bão lỗi
+      // ngược về client đang flood.
+      const rate = checkChatRateLimit(userInfo.userId);
+      if (rate !== 'ok') {
+        if (rate === 'limited-notify') {
+          socket.emit('error', { code: 'CHAT_RATE_LIMITED', message: 'Bạn đang gửi tin quá nhanh. Vui lòng chờ một chút rồi gửi tiếp.' });
+        }
+        return;
+      }
+
       if (!validateChatName(userInfo.displayName)) return;
 
       const filtered = filterChatMessage(data.message);
@@ -676,14 +799,23 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             userId: userInfo.userId,
             reason: 'disconnect',
           });
+
+          // N-1: CHỈ đặt timer loại khi socket vừa ngắt vẫn là socket
+          // hiện hành. Trường hợp bị thay thế (reconnect thắng cuộc
+          // đua): register của socket mới đã chạy TRƯỚC và đã gắn user
+          // vào trận trở lại; sự kiện disconnect của socket cũ tới sau
+          // — trước đây vẫn đặt timer vô điều kiện và không còn ai xoá
+          // (register đã qua), nên 15s sau người đang chơi bình thường
+          // bị loại oan. Kèm guard tại thời điểm timer cháy làm lớp
+          // phòng thủ thứ hai: còn socket hiện hành thì không loại.
+          const callbacks = ensureMatchCallbacks(activeGame);
+          const existing = disconnectTimers.get(userInfo.userId);
+          if (existing) clearTimeout(existing);
+          disconnectTimers.set(
+            userInfo.userId,
+            handleDisconnect(activeGame, userInfo.userId, callbacks, () => !userSockets.has(userInfo.userId))
+          );
         }
-        const callbacks = ensureMatchCallbacks(activeGame);
-        const existing = disconnectTimers.get(userInfo.userId);
-        if (existing) clearTimeout(existing);
-        disconnectTimers.set(
-          userInfo.userId,
-          handleDisconnect(activeGame, userInfo.userId, callbacks)
-        );
       } else {
         // Không trong trận: nếu đang ngồi ở PHÒNG CHỜ riêng chưa bắt đầu
         // thì dọn ghế ngay (chống "phòng ma" chiếm slot — P1-14); nếu đã

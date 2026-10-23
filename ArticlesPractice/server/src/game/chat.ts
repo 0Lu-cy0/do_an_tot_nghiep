@@ -51,3 +51,58 @@ export function validateChatName(name: string): boolean {
 
   return true;
 }
+
+// ─── T-4: Giới hạn tần suất gửi chat theo user ──────────────
+// Trước đây handler 'chat:send' không có bộ đếm nào: một client có thể
+// gửi liên tục, cuốn trôi khung chat chung (FE chỉ giữ 100 tin gần
+// nhất) và ngập chat trong trận. Giới hạn trượt (sliding window):
+// tối đa CHAT_RATE_MAX tin trong CHAT_RATE_WINDOW_MS cho mỗi userId —
+// đủ rộng cho trò chuyện thường (gõ tay không chạm được ngưỡng này),
+// nhưng chặn đứng flood/script.
+//
+// checkChatRateLimit trả về một trong ba kết cục:
+// - 'ok': được gửi, đã ghi nhận mốc thời gian này.
+// - 'limited-notify': bị chặn VÀ nên báo lỗi nhẹ cho người gửi — chỉ
+//   trả kết cục này tối đa 1 lần mỗi cửa sổ cho mỗi user, để một
+//   client đang flood không bị (và không gây) bão sự kiện lỗi ngược.
+// - 'limited-silent': bị chặn, bỏ qua lặng.
+
+export const CHAT_RATE_MAX = 5;
+export const CHAT_RATE_WINDOW_MS = 5_000;
+
+export type ChatRateResult = 'ok' | 'limited-notify' | 'limited-silent';
+
+interface ChatRateState {
+  stamps: number[];
+  lastNotifyAt: number;
+}
+
+const chatRateByUser = new Map<string, ChatRateState>();
+
+export function checkChatRateLimit(userId: string, now: number = Date.now()): ChatRateResult {
+  let state = chatRateByUser.get(userId);
+  if (!state) {
+    state = { stamps: [], lastNotifyAt: 0 };
+    chatRateByUser.set(userId, state);
+  }
+
+  const cutoff = now - CHAT_RATE_WINDOW_MS;
+  state.stamps = state.stamps.filter(t => t > cutoff);
+
+  if (state.stamps.length >= CHAT_RATE_MAX) {
+    if (now - state.lastNotifyAt >= CHAT_RATE_WINDOW_MS) {
+      state.lastNotifyAt = now;
+      return 'limited-notify';
+    }
+    return 'limited-silent';
+  }
+
+  state.stamps.push(now);
+  return 'ok';
+}
+
+/** Xoá trạng thái giới hạn (phục vụ test; runtime không cần gọi). */
+export function resetChatRateLimit(userId?: string): void {
+  if (userId) chatRateByUser.delete(userId);
+  else chatRateByUser.clear();
+}

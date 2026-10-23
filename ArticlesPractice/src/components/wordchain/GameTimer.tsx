@@ -6,35 +6,61 @@ import { useState, useEffect, useCallback } from 'react';
 
 /**
  * Thời lượng một lượt theo chế độ (P1-13/E15).
- * Nguồn: sự kiện 'turn:start' phía server CHỈ gửi { matchId, userId,
- * deadline } — không kèm thời lượng — nên FE map theo chế độ đang chơi,
- * khớp cấu hình thật phía server (server/src/game/game.ts):
- * SOLO_TURN_TIME = 10_000 (Đấu hạng đơn + Phòng riêng),
- * VOCAB_TURN_TIME = 15_000 (Học từ mới).
- * Nếu sau này server bổ sung trường thời lượng vào 'turn:start' thì ưu
- * tiên dùng giá trị đó thay cho bảng map này.
+ * Nay server ĐÃ gửi kèm 'turnDurationMs' + 'serverNow' trong
+ * 'turn:start'/'match:state': store giữ thời lượng thật và độ lệch
+ * đồng hồ, GameScreen truyền xuống qua props (totalMs/clockOffsetMs).
+ * Bảng map theo mode dưới đây chỉ còn là FALLBACK khi server cũ chưa
+ * gửi các trường đó, khớp cấu hình thật phía server
+ * (server/src/game/game.ts): SOLO_TURN_TIME = 10_000 (Đấu hạng đơn +
+ * Phòng riêng), VOCAB_TURN_TIME = 15_000 (Học từ mới).
  */
 export function turnDurationForMode(mode: string | null): number {
   return mode === 'vocab_practice' ? 15_000 : 10_000;
 }
 
+/**
+ * Phần thời gian còn lại của lượt (ms) — hàm thuần để test.
+ *
+ * - `clockOffsetMs` = serverNow − giờ máy khách, đo tại lúc nhận sự kiện
+ *   lượt: cộng vào giờ địa phương trước khi trừ deadline để triệt tiêu
+ *   lệch đồng hồ giữa máy khách và server. Thiếu hiệu chỉnh này, máy
+ *   khách chậm giờ hơn server sẽ hiển thị số giây bị thổi phồng
+ *   (đã gặp: lượt 10s hiện 96s trên máy lệch ~86s).
+ * - Kết quả LUÔN kẹp trong [0, durationMs]: số hiển thị không bao giờ
+ *   vượt thời lượng thật của lượt và không âm, kể cả khi hiệu chỉnh
+ *   chưa có (server cũ) hoặc đồng hồ khách nhảy bất thường.
+ * - durationMs <= 0 (chưa rõ thời lượng) → chỉ kẹp dưới tại 0.
+ */
+export function computeRemainingMs(
+  deadline: number,
+  nowMs: number,
+  clockOffsetMs: number,
+  durationMs: number,
+): number {
+  if (!deadline || deadline <= 0) return 0;
+  const raw = deadline - (nowMs + clockOffsetMs);
+  const clampedLow = Math.max(0, raw);
+  return durationMs > 0 ? Math.min(clampedLow, durationMs) : clampedLow;
+}
+
 interface GameTimerProps {
-  deadline: number;    // timestamp in ms
+  deadline: number;    // timestamp in ms (theo đồng hồ server)
   isMyTurn: boolean;
   /** Tổng thời lượng của lượt (ms) — mẫu số cho thanh tiến độ.
    *  Trước đây khoá cứng 10s nên ở Học từ mới (15s/lượt) thanh chạy
    *  sai: đầy 100% khi mới hết 2/3 lượt (E15). */
   totalMs?: number;
+  /** Lệch đồng hồ máy khách so với server (ms) từ store — xem
+   *  computeRemainingMs. Mặc định 0 (server cũ không gửi serverNow). */
+  clockOffsetMs?: number;
 }
 
-export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000 }: GameTimerProps) {
+export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockOffsetMs = 0 }: GameTimerProps) {
   const [remaining, setRemaining] = useState(0);
 
   const updateTimer = useCallback(() => {
-    const now = Date.now();
-    const diff = Math.max(0, deadline - now);
-    setRemaining(diff);
-  }, [deadline]);
+    setRemaining(computeRemainingMs(deadline, Date.now(), clockOffsetMs, totalMs));
+  }, [deadline, clockOffsetMs, totalMs]);
 
   useEffect(() => {
     updateTimer();

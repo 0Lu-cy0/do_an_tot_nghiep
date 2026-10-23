@@ -51,8 +51,12 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
         <span className="text-xs text-gray-400 ml-auto">{messages.length} tin nhắn</span>
       </div>
 
-      {/* Messages */}
-      <div ref={scrollRef} className="flex-1 overflow-y-auto p-2 space-y-1 max-h-48 min-h-[100px]">
+      {/* Messages — co giãn theo chiều cao panel do className của
+          nơi dùng quyết định (cột chat phải trong trận stretch theo
+          vùng chơi, sảnh 250px, mobile trong trận 180px): flex-1 +
+          min-h-0 để vùng này nhận phần cao còn lại và cuộn nội bộ,
+          ô nhập luôn ghim ở đáy panel */}
+      <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
         {messages.length === 0 ? (
           <p className="text-center text-xs text-gray-400 py-4">Chưa có tin nhắn</p>
         ) : (

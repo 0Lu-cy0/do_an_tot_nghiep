@@ -160,9 +160,22 @@ export function fillWithBots(game: GameState, bots: BotPlayer[]): void {
 
 /**
  * Get turn time based on game mode
+ * Export để tầng socket gửi kèm 'turnDurationMs' trong sự kiện lượt —
+ * FE dùng làm mẫu số/kẹp trên cho đồng hồ thay vì tự map theo mode.
  */
-function getTurnTime(mode: GameMode): number {
+export function getTurnTime(mode: GameMode): number {
   return mode === 'vocab_practice' ? VOCAB_TURN_TIME : SOLO_TURN_TIME;
+}
+
+/**
+ * Chữ cái bắt đầu bắt buộc của từ tiếp theo (chữ cuối của từ cuối chuỗi),
+ * hoặc null khi chuỗi rỗng. Export để tầng socket gửi kèm 'requiredLetter'
+ * trong 'turn:start'/'match:state' — nguồn sự thật DUY NHẤT phía server,
+ * thay cho việc FE tự suy từ wordChain (chuỗi trong 'match:start' luôn
+ * rỗng vì sự kiện đó phát TRƯỚC startGame chèn từ mở đầu).
+ */
+export function getRequiredLetter(game: GameState): string | null {
+  return getLastLetter(game);
 }
 
 /**
@@ -578,9 +591,39 @@ export function leaveMatch(game: GameState, playerId: string, callbacks: GameCal
 /**
  * Handle player disconnect mid-game
  * EH-04: keep slot 15s, then eliminate
+ *
+ * N-1: tham số guard tuỳ chọn `shouldEliminate` — được kiểm tra NGAY TẠI
+ * thời điểm timer cháy (không phải lúc đặt timer). Tầng socket truyền vào
+ * một hàm trả lời "người chơi hiện có còn socket đang nối hay không":
+ * nếu trong 15s ân hạn đã có socket MỚI register thay thế (cuộc đua
+ * reconnect mà register thắng, còn sự kiện disconnect của socket cũ tới
+ * sau và đặt timer này) thì timer tự vô hiệu, không loại oan người đang
+ * chơi bình thường qua socket mới. Không truyền guard → hành vi cũ.
  */
-export function handleDisconnect(game: GameState, playerId: string, callbacks: GameCallbacks): ReturnType<typeof setTimeout> {
+export function handleDisconnect(
+  game: GameState,
+  playerId: string,
+  callbacks: GameCallbacks,
+  shouldEliminate?: () => boolean
+): ReturnType<typeof setTimeout> {
   return setTimeout(() => {
+    if (shouldEliminate && !shouldEliminate()) return;
     eliminatePlayer(game, playerId, callbacks);
   }, 15_000);
+}
+
+/**
+ * Huỷ ván NGAY mà không kết thúc theo đường onGameEnd: đặt cờ ended +
+ * dọn cả hai timer (lượt + bot). Dùng cho Học từ mới khi người chơi bấm
+ * Huỷ ở màn chờ (T-2): ván vocab chỉ có 1 người thật + bot, huỷ là huỷ
+ * hẳn — không phát 'match:end', không lưu lịch sử như một ván hoàn
+ * thành, và vì caller đồng thời unregisterGame nên resync không kéo
+ * người chơi lại. Trả về false nếu ván đã kết thúc rồi.
+ */
+export function abortGame(game: GameState): boolean {
+  if (game.ended) return false;
+  game.ended = true;
+  if (game.turnTimer) { clearTimeout(game.turnTimer); game.turnTimer = null; }
+  if (game.botTimer) { clearTimeout(game.botTimer); game.botTimer = null; }
+  return true;
 }
