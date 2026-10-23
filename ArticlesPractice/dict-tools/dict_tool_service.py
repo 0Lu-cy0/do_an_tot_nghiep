@@ -253,7 +253,8 @@ def run_qc() -> dict:
         out["q2_by_level"] = [[r[0], r[1], r[2]] for r in cur.fetchall()]
         cur.execute(
             "SELECT COUNT(*), "
-            "AVG((phonetic IS NULL)::int), AVG((audio_url IS NULL)::int) "
+            "AVG((phonetic IS NULL)::int)::float, "
+            "AVG((audio_url IS NULL)::int)::float "
             "FROM word_definitions "
             "WHERE source IN ('kaikki+fvdp','kaikki+ai','kaikki')")
         total, no_ipa, no_audio = cur.fetchone()
@@ -378,7 +379,11 @@ class Handler(BaseHTTPRequestHandler):
 
     # -- helpers ------------------------------------------------------------
     def _send(self, code: int, obj) -> None:
-        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        import decimal
+        body = json.dumps(
+            obj, ensure_ascii=False,
+            default=lambda o: float(o) if isinstance(o, decimal.Decimal)
+            else str(o)).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
