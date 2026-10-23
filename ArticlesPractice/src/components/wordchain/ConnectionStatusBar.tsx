@@ -39,11 +39,11 @@ export default function ConnectionStatusBar() {
       aria-live="polite"
       className="border-b border-white/5 bg-[#0d0d1a]/60"
     >
-      <div className="max-w-5xl mx-auto px-4 py-1.5 flex items-center justify-end gap-2">
+      <div className="max-w-[var(--wc-container-wide)] mx-auto px-4 py-1.5 flex items-center justify-end gap-2">
         <span
           aria-hidden="true"
           className={`w-2 h-2 rounded-full ${
-            connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'
+            connected ? 'bg-[var(--wc-accent-text)]' : 'bg-amber-400 animate-pulse'
           }`}
         />
         <span className={`text-xs ${connected ? 'text-gray-400' : 'text-amber-400'}`}>

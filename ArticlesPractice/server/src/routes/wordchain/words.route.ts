@@ -5,7 +5,7 @@
 
 import { Router, Request, Response } from 'express';
 import { validateWord, sanitizeWord } from './validation';
-import { lookupWord } from './dictionary';
+import { lookupWord, getRateLimitRetryAfterSeconds } from './dictionary';
 import { authenticateProfile } from '../../middleware/auth';
 
 const router = Router();
@@ -15,6 +15,11 @@ const router = Router();
 // authenticateProfile để rate limit gắn với danh tính thật — khách và
 // X-Guest-Id không còn hiệu lực, không tin ?userId= tự khai.
 router.get('/lookup', authenticateProfile, async (req: Request, res: Response) => {
+  // WC-07: rate limit key = profile đã xác thực + IP.
+  // TUYỆT ĐỐI không dùng req.query.userId — client đổi giá trị là có "xô" mới.
+  // Khai báo ngoài try để nhánh catch (429) dùng lại khi tính Retry-After.
+  const rateLimitKey = `profile:${req.profileId}:ip:${req.ip || 'unknown'}`;
+
   try {
     const rawWord = req.query.word as string;
 
@@ -27,10 +32,6 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
 
     // Sanitize: lowercase, no lemmatization (FR-10)
     const word = sanitizeWord(rawWord);
-
-    // WC-07: rate limit key = profile đã xác thực + IP.
-    // TUYỆT ĐỐI không dùng req.query.userId — client đổi giá trị là có "xô" mới.
-    const rateLimitKey = `profile:${req.profileId}:ip:${req.ip || 'unknown'}`;
 
     // Lookup (cache-first)
     const result = await lookupWord(word, rateLimitKey);
@@ -61,6 +62,10 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
     });
   } catch (err: any) {
     if (err.message === 'RATE_LIMITED') {
+      // P2-14 (G9): 429 phải kèm Retry-After (giây tới khi cửa
+      // sổ giới hạn của chính key này reset) để client backoff
+      // có căn cứ thay vì thử lại mù.
+      res.setHeader('Retry-After', String(getRateLimitRetryAfterSeconds(rateLimitKey)));
       res.status(429).json({ error: { code: 'RATE_LIMITED', message: 'Vui lòng thử lại sau' } });
       return;
     }

@@ -14,6 +14,11 @@ interface AudioPlayerProps {
   onSeek: (fraction: number) => void;
   audioMode: 'continuous' | 'segmented';
   onAudioModeChange: () => void;
+  /** P2-7: vị trí câu hiện tại để nhãn cạnh đồng hồ nói rõ thời gian đang
+   * hiển thị thuộc phạm vi nào ("Câu 12/657" ở Tách câu, "Toàn bài" ở
+   * Liền mạch) — trước đây hai chế độ dùng chung một hiển thị hai nghĩa. */
+  segmentIndex?: number;
+  totalSegments?: number;
 }
 
 const SPEEDS = [0.75, 1, 1.25, 1.5];
@@ -39,6 +44,8 @@ export default function AudioPlayer({
   onSeek,
   audioMode,
   onAudioModeChange,
+  segmentIndex,
+  totalSegments,
 }: AudioPlayerProps) {
   const progressBarRef = useRef<HTMLDivElement>(null);
   const [prevVolume, setPrevVolume] = useState(volume);
@@ -90,8 +97,12 @@ export default function AudioPlayer({
 
   const isMuted = volume === 0;
 
+  // P2-7 (Đợt 4): player luôn nằm trong thanh cố định ở chân trang — thanh
+  // đó đã có nền/border/backdrop riêng, nên bỏ lớp khung lồng bên trong
+  // này (nền + border + bo góc + đổ bóng) để chỉ còn MỘT lớp khung duy
+  // nhất; giữ nguyên padding để chiều cao thanh không đổi.
   return (
-    <div className="audio-player flex items-center gap-3 px-4 py-3 bg-[#111122]/90 backdrop-blur-md border border-white/10 rounded-xl shadow-lg shadow-black/25">
+    <div className="audio-player flex items-center gap-3 px-4 py-3">
       {/* Play/Pause Button */}
       <button
         onClick={onPlayPause}
@@ -137,7 +148,7 @@ export default function AudioPlayer({
         aria-valuemin={0}
         aria-valuemax={100}
         aria-valuenow={Math.round(progress * 100)}
-        aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}`}
+        aria-valuetext={`${formatTime(currentTime)} / ${formatTime(duration)}${audioMode === 'segmented' ? ' (trong câu hiện tại)' : ' (toàn bài)'}`}
         className="flex-1 relative h-11 min-h-[44px] flex items-center group cursor-pointer focus:outline-none"
         title="Nhấn hoặc dùng các phím Mũi Tên để tua"
       >
@@ -154,6 +165,20 @@ export default function AudioPlayer({
           style={{ left: `calc(${progress * 100}% - 6px)` }}
         />
       </div>
+
+      {/* P2-7: nhãn phạm vi của đồng hồ — ở chế độ Tách câu, thời gian là
+          của CÂU hiện tại; ở Liền mạch là của TOÀN BÀI. Không có nhãn này
+          thì cùng một con số mang hai nghĩa tuỳ chế độ (C10). */}
+      <span
+        className="hidden sm:inline-flex px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[11px] font-semibold text-white/50 whitespace-nowrap flex-shrink-0"
+        title={audioMode === 'segmented'
+          ? 'Thời gian hiển thị là của câu hiện tại (chế độ Tách câu)'
+          : 'Thời gian hiển thị là của toàn bộ bài (chế độ Liền mạch)'}
+      >
+        {audioMode === 'segmented'
+          ? `Câu ${segmentIndex !== undefined ? segmentIndex + 1 : '—'}${totalSegments ? `/${totalSegments}` : ''}`
+          : 'Toàn bài'}
+      </span>
 
       {/* Time Display */}
       <span className="text-xs font-mono tabular-nums text-gray-400 whitespace-nowrap flex-shrink-0" aria-live="off">

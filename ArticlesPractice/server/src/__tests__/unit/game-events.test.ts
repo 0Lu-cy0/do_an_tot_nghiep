@@ -8,6 +8,8 @@
  *   loại người chơi sau ân hạn 15s.
  * - leaveRoom: rời phòng chờ gỡ ghế thật, chuyển host, giải tán phòng
  *   trống; phòng không tồn tại / không phải thành viên → mã lỗi rõ ràng.
+ * - leaveMatch (P2-13 bổ sung): rời ván hàng đợi chủ động → loại ngay +
+ *   hasLeft; resync (findActiveGameByUserId) không kéo người đã rời lại.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
@@ -18,12 +20,14 @@ import {
   getCurrentPlayer,
   eliminatePlayer,
   handleDisconnect,
+  leaveMatch,
+  hasPlayerLeft,
   type GameCallbacks,
   type GameState,
   type LifeLostReason,
 } from '../../game/game';
 import { findWordsStartingWith, isValidWord } from '../../game/words';
-import { createRoom, joinRoom, leaveRoom, getRoom } from '../../game/room';
+import { createRoom, joinRoom, leaveRoom, getRoom, findActiveGameByUserId, registerGame, unregisterGame } from '../../game/room';
 
 interface Captured {
   lifeLost: { playerId: string; lives: number; reason: LifeLostReason }[];
@@ -190,6 +194,79 @@ describe('eliminatePlayer + handleDisconnect', () => {
     handleDisconnect(game, notCurrent.id, callbacks);
     vi.advanceTimersByTime(15_000);
     expect(calls.eliminated).toContain(notCurrent.id);
+  });
+});
+
+describe('leaveMatch — rời ván hàng đợi chủ động (P2-13 bổ sung server)', () => {
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  it('rời khi đang giữ lượt → loại ngay, đánh dấu hasLeft, lượt chuyển cho người kế', () => {
+    const { game, calls, callbacks } = makeGame(3);
+    const current = currentId(game);
+    expect(leaveMatch(game, current, callbacks)).toBe(true);
+    expect(calls.eliminated).toEqual([current]);
+    const leaver = game.players.find(p => p.id === current)!;
+    expect(leaver.eliminated).toBe(true);
+    expect(leaver.lives).toBe(0);
+    expect(hasPlayerLeft(game, current)).toBe(true);
+    expect(currentId(game)).not.toBe(current);
+    expect(game.ended).toBe(false);
+  });
+
+  it('rời khi KHÔNG giữ lượt → loại ngay, người giữ lượt và ván không đổi', () => {
+    const { game, calls, callbacks } = makeGame(3);
+    const currentBefore = currentId(game);
+    const notCurrent = game.players.find(p => p.id !== currentBefore)!;
+    expect(leaveMatch(game, notCurrent.id, callbacks)).toBe(true);
+    expect(calls.eliminated).toEqual([notCurrent.id]);
+    expect(hasPlayerLeft(game, notCurrent.id)).toBe(true);
+    expect(currentId(game)).toBe(currentBefore);
+    expect(game.ended).toBe(false);
+  });
+
+  it('rời làm chỉ còn 1 người đang chơi → ván kết thúc, người còn lại hạng 1', () => {
+    const { game, calls, callbacks } = makeGame(2);
+    const leaver = game.players[0];
+    const winner = game.players[1];
+    expect(leaveMatch(game, leaver.id, callbacks)).toBe(true);
+    expect(game.ended).toBe(true);
+    expect(calls.ended).toBe(true);
+    expect(leaver.placement).toBe(2);
+    expect(winner.placement).toBe(1);
+  });
+
+  it('người đã bị loại từ trước rời sớm → vẫn đánh dấu hasLeft, KHÔNG phát eliminated lần hai', () => {
+    const { game, calls, callbacks } = makeGame(3);
+    const notCurrent = game.players.find(p => p.id !== currentId(game))!;
+    expect(eliminatePlayer(game, notCurrent.id, callbacks)).toBe(true);
+    expect(calls.eliminated).toEqual([notCurrent.id]);
+    expect(leaveMatch(game, notCurrent.id, callbacks)).toBe(true);
+    expect(hasPlayerLeft(game, notCurrent.id)).toBe(true);
+    expect(calls.eliminated).toEqual([notCurrent.id]); // vẫn đúng 1 lần
+  });
+
+  it('rời lần hai → false (idempotent); người ngoài ván → false', () => {
+    const { game, callbacks } = makeGame(3);
+    const me = game.players[0].id;
+    expect(leaveMatch(game, me, callbacks)).toBe(true);
+    expect(leaveMatch(game, me, callbacks)).toBe(false);
+    expect(leaveMatch(game, 'outsider', callbacks)).toBe(false);
+  });
+
+  it('resync: findActiveGameByUserId KHÔNG trả ván cho người đã rời, vẫn trả cho người ở lại', () => {
+    const { game, callbacks } = makeGame(3);
+    const leaver = game.players[0];
+    const stayer = game.players[1];
+    registerGame(game);
+    try {
+      expect(findActiveGameByUserId(leaver.id)).toBe(game);
+      expect(leaveMatch(game, leaver.id, callbacks)).toBe(true);
+      expect(findActiveGameByUserId(leaver.id)).toBeUndefined();
+      expect(findActiveGameByUserId(stayer.id)).toBe(game);
+    } finally {
+      unregisterGame(game.matchId);
+    }
   });
 });
 

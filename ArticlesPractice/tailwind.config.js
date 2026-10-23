@@ -12,10 +12,10 @@ export default {
         serif: ['Georgia', 'Times New Roman', 'serif'],
       },
       colors: {
-        surface: {
-          DEFAULT: '#0a0a1a',
-          secondary: '#12122a',
-        },
+        // Màu bề mặt KHÔNG khai tại đây (P2-1): bảng design token chính
+        // thức là các biến CSS trong src/index.css (--bg, --surface,
+        // --surface-raised, --overlay). Bản `surface` cũ ở đây không có
+        // class nào sử dụng nên đã gỡ để tránh hai nguồn token.
       },
       // Thang z-index thống nhất toàn app (UI-03, worker-05):
       // dropdown < sticky < sidebar < modal-backdrop < modal < popup < toast
@@ -28,25 +28,10 @@ export default {
         popup: '70',
         toast: '80',
       },
-      animation: {
-        'blink': 'blink 1s ease-in-out infinite',
-        'in': 'fadeIn 0.3s ease-out',
-        'slide-up': 'slideUp 0.5s ease-out',
-      },
-      keyframes: {
-        blink: {
-          '0%, 100%': { opacity: '1' },
-          '50%': { opacity: '0' },
-        },
-        fadeIn: {
-          from: { opacity: '0', transform: 'translateY(8px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-        slideUp: {
-          from: { opacity: '0', transform: 'translateY(20px)' },
-          to: { opacity: '1', transform: 'translateY(0)' },
-        },
-      },
+      // Animation/keyframes KHÔNG khai tại đây (P2-1): nguồn duy nhất là
+      // src/index.css (@keyframes + các class .animate-* viết tay ở đó,
+      // gồm cả pulse-glow/shake/shimmer mà config không có). Khai ở cả
+      // hai nơi từng tạo hai bản trùng cho blink/fadeIn/slideUp.
     },
   },
   plugins: [],

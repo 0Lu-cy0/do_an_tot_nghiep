@@ -13,6 +13,8 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import Sidebar from './components/Sidebar';
 import RequireAuth from './components/RequireAuth';
+import ScrollToTop from './components/ScrollToTop';
+import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useAuthStore } from './stores/useAuthStore';
 
@@ -24,23 +26,10 @@ const LEGACY_GUEST_STORAGE_KEYS = [
   'app:guestRegisteredFor',
 ] as const;
 
-function AuthLoadingScreen() {
-  return (
-    <div
-      className="flex min-h-screen items-center justify-center bg-[#0a0a1a] px-4 text-white"
-      role="status"
-      aria-label="Đang kiểm tra phiên đăng nhập"
-    >
-      <div className="flex flex-col items-center gap-4 text-center">
-        <div
-          className="h-11 w-11 animate-spin rounded-full border-2 border-white/15 border-t-violet-400"
-          aria-hidden="true"
-        />
-        <p className="text-sm text-white/60">Đang kiểm tra phiên đăng nhập…</p>
-      </div>
-    </div>
-  );
-}
+// Nhóm route xác thực dùng layout tối giản không sidebar (P1-20/F6):
+// trước đây các trang này bị bọc trong khung app kèm lề 220px của
+// sidebar dù sidebar không phục vụ gì cho luồng đăng nhập/đăng ký.
+const AUTH_ROUTES = new Set(['/login', '/register', '/forgot-password', '/reset-password']);
 
 function HomeRoute() {
   const account = useAuthStore((state) => state.account);
@@ -78,9 +67,78 @@ function AppLayout() {
     }
   }, []);
 
+  const isAuthRoute = AUTH_ROUTES.has(location.pathname);
+
+  // Bảng route dùng chung cho cả hai biến thể layout bên dưới.
+  // Chính sách truy cập hiện tại: khách chỉ vào trang chủ giới thiệu;
+  // mọi route học tập và game đều được RequireAuth bảo vệ.
+  const routes = (
+    <Routes>
+      <Route path="/" element={<HomeRoute />} />
+      <Route
+        path="/create"
+        element={
+          <RequireAuth>
+            <CreatePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/practice/:articleId"
+        element={
+          <RequireAuth>
+            <PracticePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/stats"
+        element={
+          <RequireAuth>
+            <StatsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings"
+        element={
+          <RequireAuth>
+            <SettingsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/word-chain"
+        element={
+          <RequireAuth>
+            <WordChainPage />
+          </RequireAuth>
+        }
+      />
+      {/* Auth routes */}
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/register" element={<RegisterPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  );
+
+  // Layout tối giản cho nhóm route xác thực: không sidebar, không lề
+  // khung app — trang auth tự chiếm toàn màn hình (P1-20/F6).
+  if (isAuthRoute) {
+    return (
+      <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
+        <ScrollToTop />
+        <div className="min-h-screen bg-[var(--bg)]">{routes}</div>
+      </SidebarContext.Provider>
+    );
+  }
+
   return (
     <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
-      <div className="flex min-h-screen bg-[#0a0a1a]">
+      <ScrollToTop />
+      <div className="flex min-h-screen bg-[var(--bg)]">
         {/* Sidebar Navigation */}
         <Sidebar
           collapsed={isPracticePage}
@@ -88,65 +146,13 @@ function AppLayout() {
           onMobileClose={() => setMobileOpen(false)}
         />
 
-        {/* Main Content Area */}
+        {/* Main Content Area — lề theo biến khung (P2-15), không số khớp tay */}
         <main
           className={`flex-1 min-h-screen transition-all duration-300
-            ${isPracticePage ? 'ml-0 md:ml-[60px]' : 'ml-0 md:ml-[220px]'}
+            ${isPracticePage ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]'}
           `}
         >
-          {/*
-            Chính sách truy cập hiện tại: khách chỉ vào trang chủ giới thiệu;
-            mọi route học tập và game đều được RequireAuth bảo vệ.
-          */}
-          <Routes>
-            <Route path="/" element={<HomeRoute />} />
-            <Route
-              path="/create"
-              element={
-                <RequireAuth>
-                  <CreatePage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/practice/:articleId"
-              element={
-                <RequireAuth>
-                  <PracticePage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/stats"
-              element={
-                <RequireAuth>
-                  <StatsPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/settings"
-              element={
-                <RequireAuth>
-                  <SettingsPage />
-                </RequireAuth>
-              }
-            />
-            <Route
-              path="/word-chain"
-              element={
-                <RequireAuth>
-                  <WordChainPage />
-                </RequireAuth>
-              }
-            />
-            {/* Auth routes */}
-            <Route path="/login" element={<LoginPage />} />
-            <Route path="/register" element={<RegisterPage />} />
-            <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-            <Route path="/reset-password" element={<ResetPasswordPage />} />
-            <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+          {routes}
         </main>
       </div>
     </SidebarContext.Provider>

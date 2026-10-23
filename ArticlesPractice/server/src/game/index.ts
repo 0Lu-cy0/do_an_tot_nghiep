@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, eliminatePlayer, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, eliminatePlayer, leaveMatch, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
 import { filterChatMessage, validateChatName } from './chat';
@@ -338,6 +338,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             isBot: p.isBot,
             lives: p.lives,
             eliminated: p.eliminated,
+            hasLeft: p.hasLeft,
             wordsCount: p.wordsCount,
           })),
           currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
@@ -506,6 +507,54 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
       socket.leave(`room:${data.roomCode}`);
       if (matchRoom) socket.leave(matchRoom);
+    });
+
+    // ── Rời ván ghép hàng đợi (P2-13 bổ sung phía server) ────
+    // Hợp đồng: client emit 'match:leave' { matchId } — cùng quy ước
+    // payload mang matchId như 'word:submit'/'hint:request'. (FE hiện
+    // mới dọn trạng thái client khi rời ván hàng đợi; sự kiện này là đầu
+    // server để FE nối vào.) Người rời chủ động bị loại NGAY qua
+    // leaveMatch (game.ts) — không chờ ân hạn reconnect 15s — và được
+    // đánh dấu hasLeft để resync 'match:state' không kéo họ lại ván.
+    // Ván Phòng riêng đi đường 'room:leave' ở trên; nếu 'match:leave'
+    // tới cho ván có roomCode thì uỷ quyền đúng đường đó, tránh hai
+    // đường cùng phát 'player:left'.
+    socket.on('match:leave', (data: { matchId?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo) return;
+
+      const game = data?.matchId
+        ? getGameByMatchId(data.matchId)
+        : findActiveGameByUserId(userInfo.userId);
+      if (!game || game.ended) return;
+
+      const player = game.players.find(p => p.id === userInfo.userId);
+      if (!player || player.hasLeft) return;
+
+      if (game.roomCode) {
+        const roomCode = game.roomCode;
+        performRoomLeave(userInfo.userId, roomCode);
+        socket.leave(`room:${roomCode}`);
+        socket.leave(matchRoomOf(game));
+        return;
+      }
+
+      const matchRoom = matchRoomOf(game);
+      const callbacks = ensureMatchCallbacks(game);
+
+      // Báo cho những người còn lại TRƯỚC khi loại (như performRoomLeave):
+      // FE hiện thẻ "đã rời trận" từ sự kiện này với reason 'leave'.
+      io.to(matchRoom).emit('player:left', {
+        matchId: game.matchId,
+        userId: userInfo.userId,
+        reason: 'leave',
+      });
+
+      leaveMatch(game, userInfo.userId, callbacks);
+
+      // Người rời không nhận thêm sự kiện nào của ván này nữa (kể cả
+      // 'match:end' muộn) — kết quả ván vẫn xem lại được qua lịch sử.
+      socket.leave(matchRoom);
     });
 
     // ── Game Actions ──

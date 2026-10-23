@@ -69,7 +69,13 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     }
     const passwordCheck = validatePassword(password);
     if (!passwordCheck.valid) {
-      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: passwordCheck.error } });
+      // P2-14 (G8): lỗi mật khẩu không đạt chính sách thống nhất
+      // 422 + WEAK_PASSWORD ở MỌI endpoint (register trước đây
+      // trả VALIDATION_ERROR trong khi reset/change trả
+      // WEAK_PASSWORD cho cùng một kiểm tra validatePassword).
+      // FE map cả hai code như nhau (giữ message của server) nên
+      // đổi code ở đây không đổi trải nghiệm hiển thị.
+      res.status(422).json({ error: { code: 'WEAK_PASSWORD', message: passwordCheck.error } });
       return;
     }
     const nameCheck = validateDisplayName(displayName);

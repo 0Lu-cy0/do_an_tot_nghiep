@@ -19,6 +19,7 @@ export interface Player {
   lives: number;
   wordsCount: number;
   eliminated: boolean;
+  hasLeft: boolean;     // rời ván CHỦ ĐỘNG (match:leave / room:leave) — khác bị loại do hết mạng/mất kết nối: resync không kéo người này lại vào ván
   placement: number;    // 0 = still playing
   hintsUsed: number;
   streak: number;       // current consecutive correct words
@@ -137,6 +138,7 @@ export function addPlayer(game: GameState, id: string, displayName: string, avat
     lives: INITIAL_LIVES,
     wordsCount: 0,
     eliminated: false,
+    hasLeft: false,
     placement: 0,
     hintsUsed: 0,
     streak: 0,
@@ -537,6 +539,40 @@ export function eliminatePlayer(game: GameState, playerId: string, callbacks: Ga
   }
   // Không giữ lượt: giữ nguyên người giữ lượt và deadline/timer hiện tại.
   return true;
+}
+
+/**
+ * Người chơi có đã rời ván chủ động hay chưa (phục vụ tầng socket quyết
+ * định resync: người đã rời KHÔNG nhận 'match:state' nữa).
+ */
+export function hasPlayerLeft(game: GameState, playerId: string): boolean {
+  return game.players.find(p => p.id === playerId)?.hasLeft ?? false;
+}
+
+/**
+ * Rời ván CHỦ ĐỘNG (sự kiện 'match:leave' cho ván ghép hàng đợi — P2-13
+ * bổ sung phía server): đánh dấu hasLeft RỒI loại ngay qua eliminatePlayer
+ * — không chờ ân hạn reconnect như handleDisconnect, vì đây là ý định rõ
+ * ràng của người chơi. Hệ quả đầy đủ do eliminatePlayer lo: phát
+ * onPlayerEliminated, chuyển lượt + timer mới nếu người rời đang giữ lượt,
+ * kết ván + trao thắng khi chỉ còn 1 người đang chơi.
+ *
+ * Trường hợp đặc biệt: người chơi ĐÃ bị loại trước đó (hết mạng) nay mới
+ * bấm rời về sảnh sớm — vẫn đánh dấu hasLeft (để resync không kéo họ lại
+ * màn hình trận) nhưng KHÔNG phát onPlayerEliminated lần hai.
+ *
+ * Idempotent: rời lần hai / người không có trong ván / ván đã kết thúc
+ * → false, không đổi trạng thái.
+ */
+export function leaveMatch(game: GameState, playerId: string, callbacks: GameCallbacks): boolean {
+  const player = game.players.find(p => p.id === playerId);
+  if (!player || player.hasLeft || game.ended) return false;
+
+  player.hasLeft = true;
+
+  if (player.eliminated) return true;
+
+  return eliminatePlayer(game, playerId, callbacks);
 }
 
 /**

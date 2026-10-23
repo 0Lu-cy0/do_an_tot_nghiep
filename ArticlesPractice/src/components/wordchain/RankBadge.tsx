@@ -1,6 +1,12 @@
 /**
  * RankBadge — displays tier/rank icon with name
+ * P2-3: mọi tier dùng CHUNG một ký hiệu IconGem trong viên thuốc nhuộm
+ * gradient theo tier — trước đây mỗi tier một emoji khác nhau
+ * (🥉🥈🥇💎💠👑🏆) vừa lệch hệ icon của module vừa trùng ký hiệu với
+ * nơi khác (🏆 cũng là tiêu đề bảng xếp hạng).
  */
+
+import { IconGem } from './icons';
 
 const TIER_COLORS: Record<string, string> = {
   'Đồng': 'from-amber-700 to-amber-900',
@@ -10,16 +16,6 @@ const TIER_COLORS: Record<string, string> = {
   'Kim Cương': 'from-sky-300 to-blue-500',
   'Cao Thủ': 'from-purple-400 to-violet-600',
   'Thách Đấu': 'from-red-400 to-rose-600',
-};
-
-const TIER_ICONS: Record<string, string> = {
-  'Đồng': '🥉',
-  'Bạc': '🥈',
-  'Vàng': '🥇',
-  'Bạch Kim': '💎',
-  'Kim Cương': '💠',
-  'Cao Thủ': '👑',
-  'Thách Đấu': '🏆',
 };
 
 interface RankBadgeProps {
@@ -33,7 +29,6 @@ interface RankBadgeProps {
 
 export default function RankBadge({ tier, rankName, rp, progress, size = 'md', showProgress = false }: RankBadgeProps) {
   const gradient = TIER_COLORS[tier] || 'from-gray-500 to-gray-700';
-  const icon = TIER_ICONS[tier] || '⭐';
 
   const sizeClasses = {
     sm: 'text-xs px-2 py-1 gap-1',
@@ -44,7 +39,7 @@ export default function RankBadge({ tier, rankName, rp, progress, size = 'md', s
   return (
     <div className="inline-flex flex-col items-center">
       <div className={`inline-flex items-center bg-gradient-to-r ${gradient} rounded-full text-white font-semibold shadow-lg ${sizeClasses[size]}`}>
-        <span>{icon}</span>
+        <IconGem className={size === 'sm' ? 'w-3.5 h-3.5' : 'w-4 h-4'} />
         <span>{rankName}</span>
       </div>
       {showProgress && (
@@ -65,4 +60,4 @@ export default function RankBadge({ tier, rankName, rp, progress, size = 'md', s
   );
 }
 
-export { TIER_COLORS, TIER_ICONS };
+export { TIER_COLORS };

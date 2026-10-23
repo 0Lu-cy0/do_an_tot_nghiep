@@ -36,6 +36,21 @@ function checkRateLimit(key: string): boolean {
   return true; // allowed
 }
 
+/**
+ * Số giây client nên chờ trước khi tra tiếp với cùng key (cho
+ * header Retry-After khi route trả 429 — P2-14/G9: trước đây
+ * 429 của route tra từ không kèm Retry-After nên client không
+ * có căn cứ để backoff). Key chưa có cửa sổ đang mở → trả trọn
+ * một cửa sổ (mặc định an toàn).
+ */
+export function getRateLimitRetryAfterSeconds(key: string): number {
+  const entry = rateLimitMap.get(key);
+  if (!entry) return Math.ceil(RATE_LIMIT_WINDOW_MS / 1000);
+  const remainingMs = entry.resetAt - Date.now();
+  if (remainingMs <= 0) return Math.ceil(RATE_LIMIT_WINDOW_MS / 1000);
+  return Math.max(1, Math.ceil(remainingMs / 1000));
+}
+
 // Cleanup old entries periodically
 setInterval(() => {
   const now = Date.now();

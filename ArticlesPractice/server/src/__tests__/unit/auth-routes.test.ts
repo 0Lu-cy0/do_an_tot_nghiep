@@ -340,7 +340,11 @@ describe('Route: POST /api/auth/register', () => {
     expect(bodyOf(res).error.code).toBe('EMAIL_ALREADY_EXISTS');
   });
 
-  it('mật khẩu yếu (dưới 8 ký tự) → 422 VALIDATION_ERROR, không chạm DB', async () => {
+  it('mật khẩu yếu (dưới 8 ký tự) → 422 WEAK_PASSWORD, không chạm DB', async () => {
+    // P2-14 (G8): lỗi mật khẩu thống nhất WEAK_PASSWORD ở mọi
+    // endpoint — ca này trước đây khoá VALIDATION_ERROR (chính
+    // là điểm lệch quy ước mà P2-14 chốt lại); các ca
+    // reset/change-password trong file này đã khoá WEAK_PASSWORD.
     const res = makeRes();
     await registerHandler(
       makeReq({
@@ -350,7 +354,7 @@ describe('Route: POST /api/auth/register', () => {
     );
 
     expect(statusOf(res)).toBe(422);
-    expect(bodyOf(res).error.code).toBe('VALIDATION_ERROR');
+    expect(bodyOf(res).error.code).toBe('WEAK_PASSWORD');
     expect(pool.connect).not.toHaveBeenCalled();
   });
 

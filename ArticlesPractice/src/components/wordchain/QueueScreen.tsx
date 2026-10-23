@@ -10,6 +10,7 @@
 
 import { useEffect, useState } from 'react';
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { IconBookOpen, IconSwords } from './icons';
 
 function formatElapsed(totalSeconds: number): string {
   const m = Math.floor(totalSeconds / 60);
@@ -39,10 +40,10 @@ export default function QueueScreen() {
         {/* Hiệu ứng chờ duy nhất: vòng xoay (P1-12 — bỏ hàng chấm pulse
             chồng lên như trước) */}
         <div className="relative w-24 h-24 mx-auto">
-          <div className="absolute inset-0 rounded-full border-4 border-emerald-500/20" />
-          <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-emerald-500 animate-spin" />
-          <div className="absolute inset-0 flex items-center justify-center">
-            <span className="text-2xl">{isVocab ? '📚' : '⚔️'}</span>
+          <div className="absolute inset-0 rounded-full border-4 border-[rgb(var(--wc-accent-rgb)/0.2)]" />
+          <div className="absolute inset-0 rounded-full border-4 border-transparent border-t-[var(--wc-accent)] animate-spin" />
+          <div className="absolute inset-0 flex items-center justify-center text-[var(--wc-accent-text)]">
+            {isVocab ? <IconBookOpen className="w-7 h-7" /> : <IconSwords className="w-7 h-7" />}
           </div>
         </div>
 

@@ -3,13 +3,16 @@ import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'node:crypto';
-import { createJob, getJob } from '../db/jobs';
+import { createJob, getJob, deleteJob } from '../db/jobs';
+import { claimIdempotentJob } from '../db/idempotency';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
 import { fetchUrlMetadata, classifyUrlError, extractUrlErrorText, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
 import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, checkOwnership } from '../middleware/auth';
+import { idempotentReplay } from '../middleware/idempotency';
+import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { pool } from '../db';
 
 const router = Router();
@@ -112,6 +115,10 @@ async function resolveArticleAccess(
  * Response: ArticleListItem[]
  * B-04: bắt buộc authenticateProfile và CHỈ trả bài của profile hiện tại
  * (trước đây list toàn bộ bài của mọi người dùng, không auth).
+ * P2-14: mỗi trường snake_case có thêm alias camelCase tương ứng
+ * (createdAt, segmentCount, durationSeconds) trong cùng dòng —
+ * cộng thêm thuần tuý, trường cũ giữ nguyên để client cũ không
+ * gãy; FE mới đọc camelCase (chốt drift tên trường G11).
  * Lưu ý: db/articles.ts ngoài phạm vi sửa của đợt này nên truy vấn lọc
  * theo profile được thực hiện tại route với cùng shape kết quả như
  * listArticles(); khi articles.ts được sửa, nên chuyển thành
@@ -124,8 +131,11 @@ router.get('/', authenticateProfile, async (req: Request, res: Response): Promis
          pa.id,
          pa.title,
          pa.created_at,
+         pa.created_at AS "createdAt",
          COUNT(s.id)::int AS segment_count,
-         MAX(s.end_time) AS duration_seconds
+         COUNT(s.id)::int AS "segmentCount",
+         MAX(s.end_time) AS duration_seconds,
+         MAX(s.end_time) AS "durationSeconds"
        FROM practice_articles pa
        LEFT JOIN segments s ON s.article_id = pa.id
        WHERE pa.profile_id = $1
@@ -141,11 +151,47 @@ router.get('/', authenticateProfile, async (req: Request, res: Response): Promis
 });
 
 /**
+ * Claim khoá idempotency cho job vừa tạo (P2-14). Chỉ chạy khi
+ * middleware idempotentReplay đã gắn req.idempotencyKey (request
+ * có gửi Idempotency-Key và chưa trúng replay). Trả:
+ *  - proceed=true: job của request này là job gốc — chạy
+ *    pipeline và trả responseJobId (= jobId vừa tạo).
+ *  - proceed=false: một request đồng thời cùng khoá đã claim
+ *    trước — job thừa của request này đã bị xoá, KHÔNG chạy
+ *    pipeline, trả responseJobId là job gốc của bên thắng.
+ * Lỗi ở tầng claim (sau khi đã suy giảm mềm trong db layer) vẫn
+ * ném ra để rơi vào 500 của handler như lỗi createJob.
+ */
+async function claimJobIdempotency(
+  req: Request,
+  jobId: string,
+): Promise<{ proceed: boolean; responseJobId: string }> {
+  const key = req.idempotencyKey;
+  const accountId = req.accountId;
+  if (!key || !accountId) return { proceed: true, responseJobId: jobId };
+
+  const claim = await claimIdempotentJob(accountId, key, jobId);
+  if (claim.claimed) return { proceed: true, responseJobId: jobId };
+
+  try {
+    await deleteJob(jobId);
+  } catch (err) {
+    console.error(`[Practice Route] Không dọn được job thừa ${jobId} sau khi thua claim idempotency:`, err);
+  }
+  return { proceed: false, responseJobId: claim.existingJobId };
+}
+
+/**
  * POST /api/practice/upload
  * Body: multipart/form-data { title: string, file: audio/video }
  * Response: 202 { jobId: string }
+ * P2-14: chuỗi middleware sau authenticateProfile gồm
+ * idempotentReplay (trả jobId gốc khi retry cùng Idempotency-Key)
+ * rồi jobCreationLimiter (30 lần/giờ/tài khoản) rồi mới tới
+ * multer — retry trúng khoá không tốn quota, spam tạo job bị
+ * chặn trước khi file chạm đĩa.
  */
-router.post('/upload', authenticateProfile, uploadSingle, async (req: Request, res: Response): Promise<void> => {
+router.post('/upload', authenticateProfile, idempotentReplay, jobCreationLimiter, uploadSingle, async (req: Request, res: Response): Promise<void> => {
   try {
     if (!req.file) {
       res.status(400).json({ error: { code: 'NO_FILE_UPLOADED', message: 'Chưa có file nào được tải lên. Tên trường file phải là "file".' } });
@@ -156,7 +202,10 @@ router.post('/upload', authenticateProfile, uploadSingle, async (req: Request, r
     if (!title || title.length < 3) {
       // File đã nằm trên đĩa temp — phải dọn trước khi trả lỗi (B-12).
       await cleanupUploadedFile(req);
-      res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
+      // P2-14: lỗi validation trường dữ liệu thống nhất 422 +
+      // VALIDATION_ERROR toàn API (trước đây route này trả 400
+      // trong khi auth/attempts trả 422 cho cùng một code — G8).
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
       return;
     }
 
@@ -165,6 +214,15 @@ router.post('/upload', authenticateProfile, uploadSingle, async (req: Request, r
 
     // Insert job into DB (gắn profile để GET /job chỉ chủ job xem được — B-04)
     await createJob(jobId, profileId);
+
+    // P2-14: claim khoá idempotency TRƯỚC khi bắn pipeline — bên
+    // thua đua phải dừng ở đây, dọn file tạm và trả jobId gốc.
+    const claim = await claimJobIdempotency(req, jobId);
+    if (!claim.proceed) {
+      await cleanupUploadedFile(req);
+      res.status(202).json({ jobId: claim.responseJobId });
+      return;
+    }
 
     // Fire and forget — do NOT await
     runPipelineAsync(req.file, title, jobId, profileId).catch((err) => {
@@ -245,8 +303,10 @@ router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Respons
 router.get('/url-info', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
   const { url } = req.query;
 
+  // P2-14: validation thống nhất 422 + VALIDATION_ERROR (xem ghi
+  // chú ở POST /upload) — nhánh lỗi yt-dlp bên dưới vốn đã 422.
   if (!url || typeof url !== 'string') {
-    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Thiếu tham số url' } });
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Thiếu tham số url' } });
     return;
   }
 
@@ -254,7 +314,7 @@ router.get('/url-info', authenticateProfile, async (req: Request, res: Response)
   try {
     new URL(url);
   } catch {
-    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Định dạng URL không hợp lệ' } });
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Định dạng URL không hợp lệ' } });
     return;
   }
 
@@ -285,24 +345,26 @@ router.get('/url-info', authenticateProfile, async (req: Request, res: Response)
  * POST /api/practice/upload-url
  * Body: { url: string, title: string }
  * Response: 202 { jobId: string }
+ * P2-14: cùng chuỗi idempotentReplay + jobCreationLimiter như
+ * POST /upload.
  */
-router.post('/upload-url', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.post('/upload-url', authenticateProfile, idempotentReplay, jobCreationLimiter, async (req: Request, res: Response): Promise<void> => {
   const { url, title } = req.body;
 
-  // Validation
+  // Validation — P2-14: thống nhất 422 + VALIDATION_ERROR (G8).
   if (!url || typeof url !== 'string') {
-    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Thiếu URL' } });
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Thiếu URL' } });
     return;
   }
   if (!title || typeof title !== 'string' || title.trim().length < 3) {
-    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
     return;
   }
 
   try {
     new URL(url);
   } catch {
-    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Định dạng URL không hợp lệ' } });
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Định dạng URL không hợp lệ' } });
     return;
   }
 
@@ -312,6 +374,13 @@ router.post('/upload-url', authenticateProfile, async (req: Request, res: Respon
 
     // Create job immediately (gắn profile — B-04)
     await createJob(jobId, profileId);
+
+    // P2-14: claim khoá idempotency trước khi bắn pipeline (như /upload)
+    const claim = await claimJobIdempotency(req, jobId);
+    if (!claim.proceed) {
+      res.status(202).json({ jobId: claim.responseJobId });
+      return;
+    }
 
     // Fire and forget
     runUrlPipeline(url, title.trim(), jobId, profileId).catch((err) => {
@@ -430,6 +499,19 @@ router.delete('/:articleId', authenticateProfile, async (req: Request, res: Resp
   try {
     const articleId = req.params.articleId as string;
     const profileId = req.profileId!;
+
+    // P2-14 — chốt chính sách 403/404: bài KHÔNG tồn tại trả 404
+    // như mọi route practice khác. Trước đây checkOwnership gộp
+    // cả "không tồn tại" lẫn "của người khác" thành false → cả
+    // hai ca đều 403, lệch với GET /:articleId và POST /attempts
+    // (không tồn tại → 404). Phân biệt tồn tại ở đây bằng chính
+    // truy vấn của resolveArticleAccess; quyền sở hữu vẫn do
+    // checkOwnership chốt như cũ (bài của người khác → 403).
+    const access = await resolveArticleAccess(articleId, profileId);
+    if (access === 'not_found') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
 
     // Check ownership
     const isOwner = await checkOwnership('practice_articles', articleId, profileId);

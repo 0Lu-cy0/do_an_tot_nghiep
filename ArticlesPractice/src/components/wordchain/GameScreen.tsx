@@ -9,6 +9,16 @@ import { useWordChainStore } from '../../stores/wordChainStore';
 import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
 import ChatPanel from './ChatPanel';
+import {
+  IconBookOpen,
+  IconBot,
+  IconFlag,
+  IconHeart,
+  IconLightbulb,
+  IconLogOut,
+  IconSwords,
+  IconUsers,
+} from './icons';
 
 export default function GameScreen() {
   const user = useWordChainStore((s) => s.user);
@@ -22,6 +32,7 @@ export default function GameScreen() {
   const hintWords = useWordChainStore((s) => s.hintWords);
   const submitWordAction = useWordChainStore((s) => s.submitWord);
   const requestHintAction = useWordChainStore((s) => s.requestHint);
+  const leaveMatchAction = useWordChainStore((s) => s.leaveMatch);
   const roomCode = useWordChainStore((s) => s.roomCode);
   const matchId = useWordChainStore((s) => s.matchId);
   const pendingWord = useWordChainStore((s) => s.pendingWord);
@@ -34,6 +45,10 @@ export default function GameScreen() {
   const eventFeed = useWordChainStore((s) => s.eventFeed);
 
   const [inputWord, setInputWord] = useState('');
+  // P2-13: hộp xác nhận cho nút "Bỏ ván" — rời giữa chừng là hành động
+  // không quay lại được nên không bấm một chạm như trước (trước đây
+  // trong trận còn không có lối thoát nào — E12).
+  const [confirmForfeit, setConfirmForfeit] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
   const prevPendingRef = useRef<string | null>(null);
 
@@ -98,20 +113,40 @@ export default function GameScreen() {
   const currentPlayer = players.find((p) => p.id === currentTurnUserId);
 
   return (
-    <div className="max-w-4xl mx-auto p-4 space-y-4">
-      {/* Game Header */}
-      <div className="flex items-center justify-between">
+    <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-4">
+      {/* Game Header — P2-3: icon chế độ dùng SVG theo bảng ký hiệu
+          chung của module (kiếm = Đấu hạng, sách = Học từ mới, nhóm
+          người = Phòng riêng) thay cho emoji; P2-13: thêm nút "Bỏ ván"
+          ở góc phải cho người còn sống (người đã bị loại dùng nút về
+          sảnh ở banner bị loại, không cần xác nhận) */}
+      <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <span className="text-lg">
-            {gameMode === 'solo_rank' ? '⚔️' : gameMode === 'vocab_practice' ? '📚' : '🏠'}
+          <span className="text-[var(--wc-accent-text)]">
+            {gameMode === 'solo_rank'
+              ? <IconSwords className="w-5 h-5" />
+              : gameMode === 'vocab_practice'
+                ? <IconBookOpen className="w-5 h-5" />
+                : <IconUsers className="w-5 h-5" />}
           </span>
           <span className="text-sm font-medium text-gray-300">
             {gameMode === 'solo_rank' ? 'Đấu hạng đơn' : gameMode === 'vocab_practice' ? 'Học từ mới' : 'Phòng riêng'}
           </span>
         </div>
-        <span className="text-xs text-gray-400">
-          Chuỗi: {wordChain.length} từ
-        </span>
+        <div className="flex items-center gap-3">
+          <span className="text-xs text-gray-400">
+            Chuỗi: {wordChain.length} từ
+          </span>
+          {myLives > 0 && (
+            <button
+              type="button"
+              onClick={() => setConfirmForfeit(true)}
+              className="inline-flex items-center gap-1.5 px-3 min-h-[40px] rounded-lg bg-white/5 hover:bg-red-500/10 border border-white/10 hover:border-red-500/30 text-xs text-gray-300 hover:text-red-300 transition-colors"
+            >
+              <IconFlag className="w-4 h-4" />
+              Bỏ ván
+            </button>
+          )}
+        </div>
       </div>
 
       {/* Players Bar */}
@@ -128,7 +163,7 @@ export default function GameScreen() {
                 ${isDead
                   ? 'bg-red-950/20 border-red-500/10 opacity-50'
                   : isCurrentTurn
-                    ? 'bg-emerald-500/10 border-emerald-500/30 ring-1 ring-emerald-500/20'
+                    ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
                     : 'bg-white/[0.02] border-white/5'
                 }
                 ${isMe ? 'ring-1 ring-sky-500/30' : ''}
@@ -138,13 +173,19 @@ export default function GameScreen() {
               <div className="min-w-0">
                 <p className={`text-xs font-medium truncate max-w-[80px] ${isMe ? 'text-sky-300' : 'text-gray-300'}`}>
                   {p.displayName}
-                  {p.isBot && <span className="text-gray-400 ml-1">🤖</span>}
+                  {p.isBot && (
+                    <span className="ml-1 inline-flex items-center gap-0.5 align-middle text-[10px] font-semibold text-gray-400 bg-white/5 border border-white/10 rounded px-1 py-px">
+                      <IconBot className="w-3 h-3" />
+                      Bot
+                    </span>
+                  )}
                 </p>
                 <div className="flex gap-0.5" role="img" aria-label={`Còn ${p.lives} mạng`}>
                   {Array.from({ length: 3 }).map((_, i) => (
-                    <span key={i} aria-hidden="true" className={`text-xs ${i < p.lives ? 'text-red-400' : 'text-gray-700'}`}>
-                      ❤️
-                    </span>
+                    <IconHeart
+                      key={i}
+                      className={`w-3.5 h-3.5 ${i < p.lives ? 'text-red-400' : 'text-gray-700'}`}
+                    />
                   ))}
                 </div>
                 {/* P1-21: trạng thái bị loại có CHỮ đi kèm, không chỉ
@@ -165,6 +206,10 @@ export default function GameScreen() {
         })}
       </div>
 
+      {/* P2-13 (E16): trên mobile cụm timer + ô nhập được GHIM ở đáy
+          màn hình (sticky bottom) để người chơi không phải cuộn qua
+          lại giữa chuỗi từ và ô nhập; từ sm trở lên giữ bố cục thường */}
+      <div className="sticky bottom-0 z-20 -mx-4 px-4 py-3 space-y-3 bg-[#0a0a1a]/95 backdrop-blur-md border-t border-white/5 sm:static sm:mx-0 sm:px-0 sm:py-0 sm:space-y-4 sm:bg-transparent sm:backdrop-blur-none sm:border-t-0">
       {/* Timer + Current Turn */}
       <div className="text-center space-y-2">
         {/* P1-13: thanh thời gian chạy theo thời lượng lượt THẬT của
@@ -173,7 +218,7 @@ export default function GameScreen() {
         {currentPlayer && (
           <p className="text-sm text-gray-400">
             {isMyTurn ? (
-              <span className="text-emerald-400 font-semibold">Lượt của bạn!</span>
+              <span className="text-[var(--wc-accent-text)] font-semibold">Lượt của bạn!</span>
             ) : (
               <span>Lượt của <strong className="text-white">{currentPlayer.displayName}</strong></span>
             )}
@@ -185,7 +230,7 @@ export default function GameScreen() {
       {requiredLetter && (
         <div className="text-center">
           <p className="text-xs text-gray-400 mb-1">Từ tiếp theo phải bắt đầu bằng</p>
-          <span className="inline-block w-12 h-12 rounded-xl bg-gradient-to-br from-emerald-500/20 to-teal-500/20 border border-emerald-500/30 text-2xl font-bold text-emerald-400 leading-[48px]">
+          <span className="inline-block w-12 h-12 rounded-xl bg-gradient-to-br from-[rgb(var(--wc-accent-rgb)/0.2)] to-[rgb(var(--wc-accent2-rgb)/0.2)] border border-[rgb(var(--wc-accent-rgb)/0.3)] text-2xl font-bold text-[var(--wc-accent-text)] leading-[48px]">
             {requiredLetter}
           </span>
         </div>
@@ -216,38 +261,47 @@ export default function GameScreen() {
           }}
           placeholder={isMyTurn ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
-          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
         />
         <button
           type="submit"
           disabled={!isMyTurn || !inputWord.trim() || myLives <= 0}
-          className="px-6 py-3 bg-emerald-600 hover:bg-emerald-500 text-white font-semibold rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          className="px-6 py-3 bg-[var(--wc-accent-strong)] hover:bg-[var(--wc-accent)] text-white font-semibold rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
         >
           Gửi
         </button>
       </form>
 
+      {/* P2-13 (E19): ô nhập lặng lẽ loại mọi ký tự ngoài a–z khi gõ —
+          nói rõ ngay dưới ô thay vì để người chơi tưởng bàn phím lỗi */}
+      <p className="text-xs text-gray-400">
+        Chỉ dùng chữ cái tiếng Anh, không dấu — ký tự khác sẽ bị bỏ qua khi nhập.
+      </p>
+
       {/* Lý do từ bị từ chối, hiện ngay dưới ô nhập (message từ server
           qua 'word:rejected'; fallback là suy luận client khi sự kiện
           thật không tới) */}
       {rejectedWord && rejectionReason && (
-        <p role="alert" className="text-sm text-red-400 -mt-2">
-          ❌ Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
+        <p role="alert" className="text-sm text-red-400">
+          Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
           {rejectionCostLife
             ? ' Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.'
             : ' Từ vẫn được giữ trong ô để bạn dùng lại.'}
         </p>
       )}
 
-      {/* Hints */}
+      {/* Hints — P2-13 (E10): nút gợi ý KHOÁ khi không phải lượt mình
+          (trước đây bấm được ngoài lượt và gợi ý tồn đọng qua lượt;
+          gợi ý cũ nay đã bị xoá ở store mỗi khi đổi lượt/đổi chuỗi) */}
       <div className="flex items-center gap-3 flex-wrap">
         <button
           onClick={requestHintAction}
-          disabled={hintsUsed >= 3 || myLives <= 0}
-          className="px-4 min-h-[40px] inline-flex items-center bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/20 text-amber-300 text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed"
+          disabled={!isMyTurn || hintsUsed >= 3 || myLives <= 0}
+          className="px-4 min-h-[40px] inline-flex items-center gap-1.5 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/20 text-amber-300 text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed"
         >
-          💡 Gợi ý ({3 - hintsUsed} lần còn)
+          <IconLightbulb className="w-4 h-4" />
+          Gợi ý ({3 - hintsUsed} lần còn)
         </button>
 
         {hintWords.length > 0 && (
@@ -264,28 +318,87 @@ export default function GameScreen() {
         {/* P0-2: lỗi xin gợi ý từ server (code HINT_FAILED) hiện tại chỗ */}
         {socketError?.code === 'HINT_FAILED' && (
           <p role="alert" className="w-full text-sm text-red-400">
-            ❌ {socketError.message}
+            {socketError.message}
           </p>
         )}
       </div>
-
-      {/* Word Chain */}
-      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4">
-        <h4 className="text-xs font-medium text-gray-400 mb-2">Chuỗi từ đã nối</h4>
-        <WordChainDisplay chain={wordChain} />
       </div>
 
-      {/* Lives indicator for current user */}
+      {/* Word Chain — P2-13 (E16): vùng chuỗi cuộn NỘI BỘ, không đẩy
+          cả trang dài ra theo số từ đã nối */}
+      <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4">
+        <h4 className="text-xs font-medium text-gray-400 mb-2">Chuỗi từ đã nối</h4>
+        <div className="max-h-52 sm:max-h-64 overflow-y-auto pr-1">
+          <WordChainDisplay chain={wordChain} />
+        </div>
+      </div>
+
+      {/* P2-13: người đã bị loại KHÔNG còn kẹt xem tới hết ván — về
+          sảnh ngay khi muốn (không cần xác nhận: họ không còn gì để
+          mất trong ván). Kết quả ván vẫn xem lại được ở Lịch sử. */}
       {myLives <= 0 && (
         <div className="text-center py-4 bg-red-950/20 border border-red-500/20 rounded-xl">
           <p className="text-red-400 font-medium">Bạn đã bị loại!</p>
-          <p className="text-sm text-gray-400 mt-1">Đợi ván kết thúc để xem kết quả...</p>
+          <p className="text-sm text-gray-400 mt-1">Bạn có thể ở lại xem tiếp hoặc về sảnh ngay.</p>
+          <button
+            type="button"
+            onClick={leaveMatchAction}
+            className="mt-3 inline-flex items-center gap-1.5 px-5 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm text-gray-200 transition-colors"
+          >
+            <IconLogOut className="w-4 h-4" />
+            Về sảnh ngay
+          </button>
         </div>
       )}
 
       {/* Chat trong trận (P1-15): kênh 'room' — phòng riêng định tuyến
           theo roomCode, đấu hạng/học từ mới theo matchId */}
       <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px]" />
+
+      {/* P2-13: hộp xác nhận Bỏ ván — rời giữa chừng không hoàn tác
+          được nên bắt buộc hai chạm; bấm ra ngoài hoặc "Ở lại ván" để
+          huỷ */}
+      {confirmForfeit && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="forfeit-dialog-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setConfirmForfeit(false);
+          }}
+        >
+          <div className="w-full max-w-sm bg-[#151528] border border-white/10 rounded-2xl p-5 space-y-4">
+            <h3 id="forfeit-dialog-title" className="text-base font-semibold text-white flex items-center gap-2">
+              <IconFlag className="w-5 h-5 text-red-400" />
+              Bỏ ván này?
+            </h3>
+            <p className="text-sm text-gray-400">
+              Bạn sẽ rời ván ngay và bị tính là bị loại khỏi ván này.
+              Hành động này không thể hoàn tác.
+            </p>
+            <div className="flex gap-2 justify-end">
+              <button
+                type="button"
+                onClick={() => setConfirmForfeit(false)}
+                className="px-4 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm text-gray-200 transition-colors"
+              >
+                Ở lại ván
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setConfirmForfeit(false);
+                  leaveMatchAction();
+                }}
+                className="px-4 min-h-[40px] rounded-lg bg-red-600 hover:bg-red-500 text-sm font-semibold text-white transition-colors"
+              >
+                Bỏ ván
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -11,6 +11,7 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { IconLink } from './icons';
 
 export default function LoginScreen() {
   const navigate = useNavigate();
@@ -28,11 +29,15 @@ export default function LoginScreen() {
 
   return (
     <div className="flex items-center justify-center min-h-[80vh] p-4">
-      <div className="w-full max-w-md">
+      <div className="w-full max-w-[var(--wc-container-narrow)]">
         {/* Header */}
         <div className="text-center mb-8">
-          <div className="text-5xl mb-4">🔗</div>
-          <h1 className="text-3xl font-bold bg-gradient-to-r from-emerald-400 to-teal-400 bg-clip-text text-transparent">
+          <div className="mb-4 flex justify-center">
+            <span className="w-16 h-16 rounded-2xl bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)] flex items-center justify-center text-[var(--wc-accent-text)]">
+              <IconLink className="w-8 h-8" />
+            </span>
+          </div>
+          <h1 className="text-3xl font-bold bg-gradient-to-r from-[var(--wc-accent-text)] to-[var(--wc-accent2-text)] bg-clip-text text-transparent">
             Nối Từ cần có tài khoản
           </h1>
           <p className="text-gray-400 mt-2 text-sm">
@@ -45,7 +50,7 @@ export default function LoginScreen() {
           <button
             type="button"
             onClick={goLogin}
-            className="w-full py-3 px-6 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-emerald-500/25"
+            className="w-full py-3 px-6 bg-gradient-to-r from-[var(--wc-accent-strong)] to-[var(--wc-accent2-strong)] hover:from-[var(--wc-accent)] hover:to-[var(--wc-accent2)] text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-[rgb(var(--wc-accent-rgb)/0.25)]"
           >
             Đăng nhập
           </button>

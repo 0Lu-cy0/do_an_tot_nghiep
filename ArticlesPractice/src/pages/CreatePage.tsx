@@ -73,6 +73,24 @@ class UploadAbortedError extends Error {
   }
 }
 
+/**
+ * P2-14 (phần FE): sinh khoá idempotency cho một lần tạo bài. Backend
+ * dùng header Idempotency-Key để nhận diện lần tạo bị gửi lại (response
+ * 202 mất giữa đường, người dùng bấm thử lại) và trả về job gốc thay vì
+ * tạo bài đôi. Ưu tiên crypto.randomUUID; fallback tự sinh cho trình
+ * duyệt rất cũ.
+ */
+function newIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (ch) => {
+    const r = (Math.random() * 16) | 0;
+    const v = ch === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 /** Đọc message lỗi từ response XHR — cùng error shape { error: { code, message } } như readErrorMessage, nhưng nguồn là responseText. */
 function readXhrErrorMessage(xhr: XMLHttpRequest, fallback: string): string {
   try {
@@ -93,6 +111,9 @@ function readXhrErrorMessage(xhr: XMLHttpRequest, fallback: string): string {
  */
 function uploadFileWithProgress(
   formData: FormData,
+  // P2-14 (FE): khoá idempotency của lần tạo này — gửi kèm header để
+  // lần gửi lại cùng nội dung không tạo job đôi phía server.
+  idempotencyKey: string,
   onProgress: (loaded: number, total: number) => void,
   // source = XHR của lượt này: caller dùng để đối chiếu trước khi null
   // hoá ref — tránh onabort đến muộn của lượt cũ xoá oan ref của lượt
@@ -103,6 +124,7 @@ function uploadFileWithProgress(
     const xhr = new XMLHttpRequest();
     onXhr(xhr, xhr);
     xhr.open('POST', '/api/practice/upload');
+    xhr.setRequestHeader('Idempotency-Key', idempotencyKey);
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => {
       if (e.lengthComputable) onProgress(e.loaded, e.total);
@@ -211,20 +233,21 @@ function stageListForTotal(stageTotal: number): JobStage[] {
 }
 
 /**
- * % tổng ước lượng từ tiến độ server báo:
+ * Trọng lượng thời gian ĐÃ QUA và TỔNG trọng lượng theo tiến độ server
+ * báo — dùng chung cho thanh % (computePercent) và ước lượng còn lại
+ * (P2-10):
  * - Cộng trọng số của mọi giai đoạn đã xong (đứng trước vị trí hiện tại).
  * - Ở splitting/translating: nội suy tuyến tính theo subDone/subTotal
  *   trong khoảng trọng số của giai đoạn đó.
  * - Các giai đoạn khác: đứng ở đầu khoảng của chúng (không bịa tiến độ con).
  * - Mode file: downloading bị loại khỏi danh sách nên tổng trọng số tự
  *   chuẩn hoá lại (98 thay vì 131).
- * Trần 99%: chỉ rời trang khi job thật sự completed, không hiện 100% sớm.
  */
-function computePercent(p: JobProgress): number {
-  if (p.stageIndex == null || p.stageTotal == null) return 0;
+function weightedProgress(p: JobProgress): { elapsedWeight: number; totalWeight: number } | null {
+  if (p.stageIndex == null || p.stageTotal == null) return null;
   const stages = stageListForTotal(p.stageTotal);
   const totalWeight = stages.reduce((sum, s) => sum + STAGE_WEIGHTS[s], 0);
-  if (totalWeight <= 0 || stages.length === 0) return 0;
+  if (totalWeight <= 0 || stages.length === 0) return null;
   const currentPos = Math.min(Math.max(p.stageIndex - 1, 0), stages.length - 1);
   let acc = 0;
   for (let i = 0; i < currentPos; i++) acc += STAGE_WEIGHTS[stages[i]];
@@ -237,7 +260,103 @@ function computePercent(p: JobProgress): number {
   ) {
     acc += STAGE_WEIGHTS[current] * Math.min(p.subDone / p.subTotal, 1);
   }
-  return Math.min(99, Math.round((acc / totalWeight) * 100));
+  return { elapsedWeight: acc, totalWeight };
+}
+
+/**
+ * % tổng ước lượng từ tiến độ server báo. Trần 99%: chỉ rời trang khi
+ * job thật sự completed, không hiện 100% sớm.
+ */
+function computePercent(p: JobProgress): number {
+  const w = weightedProgress(p);
+  if (!w) return 0;
+  return Math.min(99, Math.round((w.elapsedWeight / w.totalWeight) * 100));
+}
+
+/**
+ * P2-10: ước lượng giây còn lại, suy từ giai đoạn hiện tại + thời gian
+ * đã chờ — KHÔNG thay cơ chế % trung thực, chỉ bổ sung con số định
+ * hướng bên cạnh:
+ * - Phần còn lại điển hình = tổng trọng số − trọng số đã qua (trọng số
+ *   chính là thời lượng điển hình từng giai đoạn đo từ production).
+ * - Nếu job đang chạy chậm hơn điển hình (đã chờ lâu hơn nhiều so với
+ *   phần việc điển hình đã qua — mạng chậm, video dài), phóng to phần
+ *   còn lại theo đúng tỉ lệ đó, tối đa 3 lần. Không bao giờ thu nhỏ:
+ *   ước lượng thà dư còn hơn hứa sớm.
+ * - Chưa qua xong ít nhất một giai đoạn (stageIndex < 2) thì chưa có
+ *   mốc nào để suy — trả null để UI không hiện, tránh bịa số.
+ */
+function estimateRemainingSeconds(p: JobProgress, elapsedSeconds: number): number | null {
+  if (p.stageIndex == null || p.stageIndex < 2) return null;
+  const w = weightedProgress(p);
+  if (!w) return null;
+  const typicalRemaining = w.totalWeight - w.elapsedWeight;
+  if (typicalRemaining <= 0) return 0;
+  const slowFactor =
+    w.elapsedWeight > 0 && elapsedSeconds > 0
+      ? Math.min(3, Math.max(1, elapsedSeconds / w.elapsedWeight))
+      : 1;
+  return typicalRemaining * slowFactor;
+}
+
+/**
+ * P2-10: diễn đạt ước lượng dạng KHOẢNG, không bao giờ là một con số
+ * chính xác giả: khoảng = [0,7×, 1,5×] giá trị suy ra, làm tròn theo
+ * bậc phút. Phần còn lại rất nhỏ thì nói "sắp xong" thay vì đếm giây.
+ */
+function formatRemainingEstimate(remainingSeconds: number): string {
+  if (remainingSeconds <= 20) return 'sắp xong';
+  const low = remainingSeconds * 0.7;
+  const high = remainingSeconds * 1.5;
+  if (high <= 60) return 'còn chưa đầy 1 phút';
+  const lowMin = Math.max(1, Math.floor(low / 60));
+  const highMin = Math.max(lowMin + 1, Math.ceil(high / 60));
+  return `còn khoảng ${lowMin}–${highMin} phút`;
+}
+
+/**
+ * P2-11: trường Tiêu đề dùng chung cho cả hai mode tạo bài. Trước đây
+ * hai bản markup song sinh (mode tệp và mode URL) đã lệch nhau; nay một
+ * component duy nhất — hai mode chỉ khác id, placeholder và hint.
+ * `hint` chỉ hiện khi không có lỗi (lỗi luôn được ưu tiên chỗ hiển thị).
+ */
+function TitleField({
+  id,
+  value,
+  error,
+  placeholder,
+  hint,
+  onChange,
+}: {
+  id: string;
+  value: string;
+  error?: string;
+  placeholder: string;
+  hint?: string;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <div>
+      <label htmlFor={id} className="block text-sm font-medium text-gray-300 mb-2">
+        Tiêu đề
+      </label>
+      <input
+        id={id}
+        type="text"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
+          focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
+          ${error ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
+      />
+      {error ? (
+        <p className="mt-1.5 text-xs text-red-400">{error}</p>
+      ) : hint ? (
+        <p className="mt-1.5 text-xs text-gray-500">{hint}</p>
+      ) : null}
+    </div>
+  );
 }
 
 export default function CreatePage() {
@@ -246,6 +365,10 @@ export default function CreatePage() {
   const [pageState, setPageState] = useState<PageState>('form');
   const [inputMode, setInputMode] = useState<InputMode>('file');
   const [title, setTitle] = useState('');
+  // P2-11: true khi tiêu đề hiện tại do HỆ THỐNG tự điền từ metadata URL
+  // (không phải người dùng gõ/sửa). Dùng để: hiện hint ở mode URL, và
+  // chặn tiêu đề tự điền lặng lẽ chảy sang mode tệp khi chuyển tab.
+  const [titleFromUrl, setTitleFromUrl] = useState(false);
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ title?: string; file?: string }>({});
   const [errorMessage, setErrorMessage] = useState('');
@@ -288,6 +411,23 @@ export default function CreatePage() {
   const urlInputRef = useRef<string>('');
   const fetchInfoSeqRef = useRef<number>(0);
   const metadataForUrlRef = useRef<string>('');
+  // P2-11: bản ref của inputMode để các callback bất đồng bộ (response
+  // url-info về muộn) biết người dùng ĐANG ở tab nào.
+  const inputModeRef = useRef<InputMode>('file');
+  // P2-14 (FE): khoá idempotency của lần tạo hiện tại + dấu vân nội
+  // dung nó gắn với (mode + tiêu đề + tệp/URL). Vòng đời: một lần bấm
+  // tạo = một khoá; lần gửi đó thất bại (mạng/HTTP) mà người dùng thử
+  // lại với nội dung CHƯA đổi → dùng lại khoá cũ để server trả job gốc;
+  // nội dung đổi (tiêu đề/tệp/URL khác) hoặc đã tạo thành công → khoá mới.
+  const idempotencyRef = useRef<{ key: string; fingerprint: string } | null>(null);
+
+  const getIdempotencyKey = (fingerprint: string): string => {
+    const current = idempotencyRef.current;
+    if (current && current.fingerprint === fingerprint) return current.key;
+    const key = newIdempotencyKey();
+    idempotencyRef.current = { key, fingerprint };
+    return key;
+  };
 
   // Cleanup polling on unmount
   useEffect(() => {
@@ -312,16 +452,44 @@ export default function CreatePage() {
     return () => clearInterval(timer);
   }, [pageState]);
 
-  // Reset state when switching tabs
-  const handleModeSwitch = useCallback((mode: InputMode) => {
+  // Chuyển tab: chỉ dọn lỗi hiển thị — KHÔNG xoá dữ kiện đã nhập/lấy
+  // được (P2-11):
+  // - Metadata URL đã lấy được GIỮ NGUYÊN qua lại giữa hai tab; nó chỉ
+  //   mất hiệu lực khi URL thật sự thay đổi (xem onChange của ô URL).
+  //   Một request lấy thông tin đang bay cũng không bị huỷ: response về
+  //   vẫn áp cho URL của nó (guard FE-13), spinner tự tắt ở finally.
+  // - Tiêu đề TỰ ĐIỀN từ metadata URL không được lặng lẽ chảy sang mode
+  //   tệp: chuyển sang tệp thì xoá tiêu đề tự điền (người dùng tự đặt
+  //   cho tệp của mình); quay lại tab URL mà ô tiêu đề đang trống thì
+  //   điền lại từ metadata còn giữ. Tiêu đề do người dùng tự gõ/sửa thì
+  //   giữ nguyên ở cả hai mode — đó là chữ của họ, không phải rò rỉ.
+  const handleModeSwitch = (mode: InputMode) => {
+    inputModeRef.current = mode;
     setInputMode(mode);
     setErrors({});
     setUrlError('');
-    setUrlMetadata(null);
-    metadataForUrlRef.current = '';
-    fetchInfoSeqRef.current++; // invalidate any in-flight URL-info response
-    setIsFetchingInfo(false);
-  }, []);
+    if (mode === 'file') {
+      if (titleFromUrl) {
+        setTitle('');
+        setTitleFromUrl(false);
+      }
+    } else if (
+      urlMetadata &&
+      metadataForUrlRef.current === urlInput.trim() &&
+      title.trim() === ''
+    ) {
+      setTitle(urlMetadata.title);
+      setTitleFromUrl(true);
+    }
+  };
+
+  // Người dùng gõ/sửa tiêu đề: từ đây tiêu đề là của họ (không còn là
+  // bản tự điền từ URL nữa) và lỗi tiêu đề cũ được dọn.
+  const handleTitleChange = (value: string) => {
+    setTitle(value);
+    setTitleFromUrl(false);
+    setErrors((prev) => ({ ...prev, title: undefined }));
+  };
 
   // Validate file extension
   const isValidFileType = (f: File): boolean => {
@@ -558,7 +726,14 @@ export default function CreatePage() {
       if (!isCurrent()) return;
       metadataForUrlRef.current = requestedUrl;
       setUrlMetadata(data);
-      setTitle(data.title);   // auto-fill title field
+      // Tự điền tiêu đề CHỈ khi người dùng đang ở tab URL (P2-11): nếu
+      // họ đã chuyển sang tab tệp trong lúc chờ, tiêu đề của video
+      // không được chảy sang ô tiêu đề của tệp. Metadata vẫn được giữ —
+      // quay lại tab URL, handleModeSwitch sẽ điền lại từ metadata này.
+      if (inputModeRef.current === 'url') {
+        setTitle(data.title); // auto-fill title field
+        setTitleFromUrl(true);
+      }
     } catch {
       if (isCurrent()) setUrlError('Lỗi mạng. Vui lòng thử lại.');
     } finally {
@@ -588,8 +763,16 @@ export default function CreatePage() {
         formData.append('title', title.trim());
         formData.append('file', file!);
 
+        // P2-14 (FE): khoá idempotency gắn với đúng nội dung lần tạo
+        // này (tiêu đề + danh tính tệp). validate() ở trên đã bảo đảm
+        // file tồn tại.
+        const idempotencyKey = getIdempotencyKey(
+          `file|${title.trim()}|${file!.name}|${file!.size}|${file!.lastModified}`,
+        );
+
         const id = await uploadFileWithProgress(
           formData,
+          idempotencyKey,
           (loaded, total) => setUploadProgress({ loaded, total }),
           (xhr, source) => {
             if (xhr) {
@@ -600,6 +783,9 @@ export default function CreatePage() {
             }
           },
         );
+        // Đã tạo thành công: khoá này hết nhiệm vụ — lần tạo sau (kể cả
+        // cùng nội dung) phải là một job mới với khoá mới.
+        idempotencyRef.current = null;
         setJobId(id);
         setPageState('processing');
         startPolling(id);
@@ -637,16 +823,26 @@ export default function CreatePage() {
       setPageState('uploading');
 
       try {
+        // P2-14 (FE): khoá idempotency gắn với đúng nội dung lần tạo
+        // này (URL + tiêu đề) — cùng vòng đời như nhánh tệp.
+        const idempotencyKey = getIdempotencyKey(
+          `url|${urlInput.trim()}|${title.trim()}`,
+        );
         const res = await fetch('/api/practice/upload-url', {
           method: 'POST',
           credentials: 'include',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'Idempotency-Key': idempotencyKey,
+          },
           body: JSON.stringify({ url: urlInput.trim(), title: title.trim() }),
         });
         if (!res.ok) {
           throw new Error(await readErrorMessage(res, 'Tải lên thất bại'));
         }
         const { jobId: id } = await res.json();
+        // Đã tạo thành công: khoá hết nhiệm vụ, lần tạo sau dùng khoá mới.
+        idempotencyRef.current = null;
         setJobId(id);
         setPageState('processing');
         startPolling(id);
@@ -674,6 +870,10 @@ export default function CreatePage() {
   // Giá trị suy ra cho block processing: % tổng + danh sách giai đoạn hiển
   // thị (chỉ tính khi đã có dữ liệu tiến độ thật từ server).
   const percent = progress ? computePercent(progress) : 0;
+  // P2-10: ước lượng thời gian còn lại (giây) suy từ giai đoạn hiện tại
+  // + thời gian đã chờ; null = chưa qua xong giai đoạn nào nên chưa có
+  // cơ sở ước lượng — UI không hiện gì thay vì bịa số.
+  const remainingSeconds = progress ? estimateRemainingSeconds(progress, elapsed) : null;
   // P1-1: % tải lên từ sự kiện progress của XHR (total = dung lượng toàn
   // bộ request; chưa có sự kiện đầu tiên thì 0%).
   const uploadPercent =
@@ -741,28 +941,14 @@ export default function CreatePage() {
                 {/* ── File Mode ── */}
                 {inputMode === 'file' && (
                   <>
-                    {/* Title field */}
-                    <div>
-                      <label htmlFor="title" className="block text-sm font-medium text-gray-300 mb-2">
-                        Tiêu đề
-                      </label>
-                      <input
-                        id="title"
-                        type="text"
-                        value={title}
-                        onChange={(e) => {
-                          setTitle(e.target.value);
-                          setErrors((prev) => ({ ...prev, title: undefined }));
-                        }}
-                        placeholder="Ví dụ: CNN 10 — Tin tức hằng ngày"
-                        className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
-                          focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
-                          ${errors.title ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
-                      />
-                      {errors.title && (
-                        <p className="mt-1.5 text-xs text-red-400">{errors.title}</p>
-                      )}
-                    </div>
+                    {/* Title field — component chung P2-11 */}
+                    <TitleField
+                      id="title"
+                      value={title}
+                      error={errors.title}
+                      placeholder="Ví dụ: CNN 10 — Tin tức hằng ngày"
+                      onChange={handleTitleChange}
+                    />
 
                     {/* File field */}
                     <div>
@@ -929,29 +1115,22 @@ export default function CreatePage() {
                       </div>
                     )}
 
-                    {/* Title field (appears after metadata fetched) */}
+                    {/* Title field (appears after metadata fetched) —
+                        component chung P2-11; hint nói rõ khi tiêu đề là
+                        bản tự điền từ metadata để không có gì "lặng lẽ". */}
                     {urlMetadata && (
-                      <div>
-                        <label htmlFor="url-title" className="block text-sm font-medium text-gray-300 mb-2">
-                          Tiêu đề
-                        </label>
-                        <input
-                          id="url-title"
-                          type="text"
-                          value={title}
-                          onChange={(e) => {
-                            setTitle(e.target.value);
-                            setErrors((prev) => ({ ...prev, title: undefined }));
-                          }}
-                          placeholder="Chỉnh sửa tiêu đề nếu cần"
-                          className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
-                            focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
-                            ${errors.title ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
-                        />
-                        {errors.title && (
-                          <p className="mt-1.5 text-xs text-red-400">{errors.title}</p>
-                        )}
-                      </div>
+                      <TitleField
+                        id="url-title"
+                        value={title}
+                        error={errors.title}
+                        placeholder="Chỉnh sửa tiêu đề nếu cần"
+                        hint={
+                          titleFromUrl
+                            ? 'Tiêu đề tự điền từ thông tin của liên kết — bạn có thể sửa lại.'
+                            : undefined
+                        }
+                        onChange={handleTitleChange}
+                      />
                     )}
                   </>
                 )}
@@ -1084,6 +1263,16 @@ export default function CreatePage() {
                       style={{ width: `${percent}%` }}
                     />
                   </div>
+
+                  {/* P2-10: ước lượng còn lại dạng khoảng, đặt cạnh cơ
+                      chế % trung thực (không thay thế nó). Chỉ hiện khi
+                      đã qua ít nhất một giai đoạn — xem
+                      estimateRemainingSeconds. */}
+                  {remainingSeconds != null && (
+                    <p className="text-xs text-gray-400 mt-2">
+                      Ước lượng: {formatRemainingEstimate(remainingSeconds)}
+                    </p>
+                  )}
 
                   {/* Stepper các giai đoạn theo stageIndex server báo */}
                   <ol className="mt-6 space-y-2.5">

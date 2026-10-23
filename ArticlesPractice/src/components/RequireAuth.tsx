@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../stores/useAuthStore';
+import AuthLoadingScreen from './ui/AuthLoadingScreen';
 
 interface RequireAuthProps {
   children: ReactNode;
@@ -17,21 +18,8 @@ export default function RequireAuth({ children }: RequireAuthProps) {
   const location = useLocation();
 
   if (isLoading) {
-    return (
-      <div
-        className="flex min-h-screen items-center justify-center bg-[#0a0a1a] px-4 text-white"
-        role="status"
-        aria-label="Đang kiểm tra phiên đăng nhập"
-      >
-        <div className="flex flex-col items-center gap-4 text-center">
-          <div
-            className="h-11 w-11 animate-spin rounded-full border-2 border-white/15 border-t-violet-400"
-            aria-hidden="true"
-          />
-          <p className="text-sm text-white/60">Đang kiểm tra phiên đăng nhập…</p>
-        </div>
-      </div>
-    );
+    // Màn hình chờ phiên dùng chung với App (P2-1) — trước đây chép hai nơi.
+    return <AuthLoadingScreen />;
   }
 
   if (!account) {

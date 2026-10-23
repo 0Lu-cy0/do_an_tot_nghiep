@@ -88,6 +88,16 @@ export async function updateJobFailed(jobId: string, message: string): Promise<v
   );
 }
 
+/**
+ * Xoá hẳn một dòng job. Chỉ dùng cho đường đua idempotency
+ * (P2-14): request thua claim khoá phải dọn job thừa vừa tạo
+ * trước khi pipeline kịp chạy — job chưa từng được trả cho
+ * client nào khác ngoài request đó nên xoá là an toàn.
+ */
+export async function deleteJob(jobId: string): Promise<void> {
+  await pool.query(`DELETE FROM jobs WHERE id = $1`, [jobId]);
+}
+
 export interface JobRecord {
   status: string;
   article_id: string | null;

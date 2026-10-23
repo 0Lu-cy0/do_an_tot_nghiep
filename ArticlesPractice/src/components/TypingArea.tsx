@@ -68,9 +68,27 @@ export default function TypingArea({
     [segmentIndex, isEnd]
   );
 
+  // P2-2 (Đợt 4): cửa sổ hoá — trước đây render TOÀN BỘ bài (bài dài 657
+  // câu = hàng chục nghìn node DOM, mỗi lần gõ phím là một lượt re-render
+  // trên toàn bộ cây đó). Nay chỉ render ±WINDOW_RADIUS câu quanh câu hiện
+  // tại; cửa sổ trượt theo segmentIndex nên câu đang gõ luôn ở giữa vùng
+  // hiển thị và hành vi mờ dần trong cửa sổ giữ nguyên.
+  // Đã rà các phụ thuộc vào DOM toàn bài trước khi cắt:
+  // - Tự cuộn chỉ dùng activeWordRef của TỪ đang gõ — từ này luôn thuộc
+  //   câu hiện tại nên luôn nằm trong cửa sổ. ✓
+  // - Popup tra từ (WordLookup) định vị position:fixed theo toạ độ click,
+  //   không đo vị trí phần tử trong danh sách. ✓
+  // - Không nơi nào trong cụm luyện tập querySelector theo danh sách câu.
+  const WINDOW_RADIUS = 10;
+  const windowStart = Math.max(0, segmentIndex - WINDOW_RADIUS);
+  const windowEnd = Math.min(segments.length - 1, segmentIndex + WINDOW_RADIUS);
+  const visibleSegments = segments.slice(windowStart, windowEnd + 1);
+
   return (
     <div ref={containerRef} className={`typing-area max-w-3xl mx-auto ${allowHoverTip ? 'allow-hover-tip' : ''}`}>
-      {segments.map((segment, si) => (
+      {visibleSegments.map((segment, vi) => {
+        const si = windowStart + vi;
+        return (
         <div
           key={segment.id}
           className={`segment mb-8 transition-all duration-500 ${
@@ -168,7 +186,8 @@ export default function TypingArea({
             </div>
           )}
         </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

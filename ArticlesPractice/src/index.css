@@ -8,17 +8,42 @@
 @tailwind utilities;
 
 /* =====================
-   CSS Custom Properties
+   CSS Custom Properties — Bảng design token chính thức (P2-1)
+   Nguồn token DUY NHẤT của app nằm tại đây; tailwind.config.js không
+   khai lại màu/keyframes. Giá trị chốt theo thực tế đang thắng thế
+   trong code (khảo sát tần suất hex toàn src):
+   - Nền trang #0a0a1a (19 lượt), bề mặt thẻ nổi #1a1a2e (18 lượt),
+     bề mặt thẻ #111122 (10 lượt), lớp phủ/header #0d0d1a (5 lượt).
    ===================== */
 :root {
-  --bg-primary: #0a0a1a;
-  --bg-secondary: #12122a;
+  /* Bề mặt — 4 vai trò */
+  --bg: #0a0a1a; /* nền trang */
+  --surface: #111122; /* bề mặt thẻ/panel trên nền */
+  --surface-raised: #1a1a2e; /* bề mặt nổi: thẻ chính, phần tử nhô lên */
+  --overlay: rgb(13 13 26 / 0.8); /* lớp phủ mờ: header dính, overlay có backdrop-blur */
+  --bg-sidebar: #0f0f1a; /* nền riêng của sidebar */
+
+  /* Thang container 3 mức (P2-1) */
+  --container-narrow: 42rem; /* 672px — form, khối đọc hẹp */
+  --container-content: 64rem; /* 1024px — nội dung chính, header */
+  --container-wide: 72rem; /* 1152px — trang giới thiệu, lưới rộng */
+
+  /* Kích thước khung app (P2-15) — thay các số khớp tay 220px/60px/69px */
+  --sidebar-w: 220px;
+  --sidebar-w-collapsed: 60px;
+  --header-h: 69px;
+
+  /* Chữ & điểm nhấn */
   --text-primary: #e2e8f0;
   /* Sàn tương phản cho chữ phụ trên nền tối: không dùng dưới mức này cho nội dung chính (UI-06) */
   --text-muted: rgba(255, 255, 255, 0.65);
   --accent-violet: #8b5cf6;
   --accent-emerald: #34d399;
   --accent-red: #f87171;
+
+  /* Alias tương thích ngược cho các khai báo cũ trong chính file này */
+  --bg-primary: var(--bg);
+  --bg-secondary: #12122a;
 }
 
 /* =====================
@@ -53,7 +78,8 @@ body {
 }
 
 /* =====================
-   Animations
+   Animations — nguồn keyframes DUY NHẤT của app (P2-1: đã gỡ bản
+   trùng ở tailwind.config.js; mọi @keyframes chỉ khai tại đây)
    ===================== */
 @keyframes blink {
   0%, 100% { opacity: 1; }

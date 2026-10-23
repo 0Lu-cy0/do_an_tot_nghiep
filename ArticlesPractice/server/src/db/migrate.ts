@@ -129,5 +129,13 @@ export async function runMigrations(): Promise<void> {
   const attemptLegacyColumnsSql = readMigration('019_attempt_legacy_columns.sql');
   await pool.query(attemptLegacyColumnsSql);
 
+  // Migration 020: Khoá idempotency cho tạo job — bảng
+  // job_idempotency_keys (account_id, idempotency_key) -> job_id,
+  // hết hạn 24 giờ, để POST /upload + /upload-url trả lại đúng
+  // jobId gốc khi client retry sau lúc mất response 202 (P2-14;
+  // idempotent: CREATE TABLE/INDEX IF NOT EXISTS)
+  const jobIdempotencyKeysSql = readMigration('020_job_idempotency_keys.sql');
+  await pool.query(jobIdempotencyKeysSql);
+
   console.log('[DB] Migrations applied');
 }

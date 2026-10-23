@@ -5,6 +5,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useWordChainStore, type ChatMessage } from '../../stores/wordChainStore';
+import { IconChat } from './icons';
 
 interface ChatPanelProps {
   channel: 'global' | 'room';
@@ -43,7 +44,7 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
     <div className={`flex flex-col bg-white/[0.02] border border-white/5 rounded-xl overflow-hidden ${className}`}>
       {/* Header */}
       <div className="px-3 py-2 border-b border-white/5 flex items-center gap-2">
-        <span className="text-xs">💬</span>
+        <IconChat className="w-4 h-4 text-gray-400" />
         <span className="text-xs font-medium text-gray-400">
           {channel === 'global' ? 'Trò chuyện chung' : 'Trò chuyện trong phòng'}
         </span>
@@ -69,12 +70,12 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
           onChange={(e) => setInput(e.target.value)}
           placeholder="Nhập tin nhắn..."
           maxLength={200}
-          className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-emerald-500/50"
+          className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)]"
         />
         <button
           type="submit"
           disabled={!input.trim()}
-          className="px-3 min-h-[40px] bg-emerald-600 hover:bg-emerald-500 text-white text-sm rounded-lg transition-colors disabled:opacity-30"
+          className="px-3 min-h-[40px] bg-[var(--wc-accent-strong)] hover:bg-[var(--wc-accent)] text-white text-sm rounded-lg transition-colors disabled:opacity-30"
         >
           Gửi
         </button>
@@ -89,7 +90,7 @@ function ChatBubble({ msg, isMe }: { msg: ChatMessage; isMe: boolean }) {
       <span className="text-sm flex-shrink-0">{msg.from.avatar}</span>
       <div className={`max-w-[80%] ${isMe ? 'text-right' : ''}`}>
         <span className="text-xs text-gray-400">{msg.from.displayName}</span>
-        <p className={`text-xs px-2 py-1 rounded-lg ${isMe ? 'bg-emerald-600/20 text-emerald-300' : 'bg-white/5 text-gray-300'}`}>
+        <p className={`text-xs px-2 py-1 rounded-lg ${isMe ? 'bg-[rgb(var(--wc-accent-strong-rgb)/0.2)] text-[var(--wc-accent-text-soft)]' : 'bg-white/5 text-gray-300'}`}>
           {msg.message}
         </p>
       </div>

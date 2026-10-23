@@ -7,7 +7,10 @@ interface StatsPanelProps {
   stats: Stats;
   wrongWords: string[];
   onRestart: () => void;
-  onClose?: () => void;
+  /** P2-9: đường về danh sách bài — trước đây panel chỉ có "Luyện lại",
+   * người học muốn đổi bài phải tự tìm đường ra. (Prop chết `onClose`
+   * đã gỡ ở Đợt 4: rà toàn cây không nơi nào truyền vào.) */
+  onChooseAnother: () => void;
 }
 
 function formatTime(seconds: number): string {
@@ -16,7 +19,7 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function StatsPanel({ stats, wrongWords, onRestart }: StatsPanelProps) {
+export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnother }: StatsPanelProps) {
   const [copied, setCopied] = useState(false);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
@@ -91,6 +94,11 @@ export default function StatsPanel({ stats, wrongWords, onRestart }: StatsPanelP
             <div className="text-xl font-bold text-white font-mono">
               {stats.wordsPerMinute} <span className="text-sm text-white/40">WPM</span>
             </div>
+            {/* P2-9: chú thích WPM ngay trong panel — trước đây chỉ là
+                một con số + chữ viết tắt không giải thích (D9). */}
+            <div className="text-[11px] leading-snug text-white/40 mt-1">
+              WPM = số từ gõ đúng trung bình mỗi phút
+            </div>
           </div>
         </div>
 
@@ -129,12 +137,19 @@ export default function StatsPanel({ stats, wrongWords, onRestart }: StatsPanelP
         </div>
 
         {/* Action buttons */}
-        <div className="flex gap-3 justify-center">
+        <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onRestart}
             className="px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 hover:shadow-violet-500/30 hover:-translate-y-0.5"
           >
             🔄 Luyện lại
+          </button>
+          {/* P2-9: nút phụ về danh sách bài (C14/D9) */}
+          <button
+            onClick={onChooseAnother}
+            className="px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 font-semibold transition-all duration-200"
+          >
+            📚 Chọn bài khác
           </button>
         </div>
       </div>

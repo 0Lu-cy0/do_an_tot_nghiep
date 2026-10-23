@@ -192,10 +192,14 @@ export function getGameByMatchId(matchId: string): GameState | undefined {
 
 /**
  * WC-04: tìm trận đang diễn ra mà user là người chơi (phục vụ disconnect/reconnect)
+ * Người đã RỜI CHỦ ĐỘNG (hasLeft — leaveMatch ở game.ts) bị loại trừ:
+ * resync sau khi họ vào lại không được khôi phục họ thành người chơi
+ * đang hoạt động của ván đó nữa (P2-13 bổ sung), và disconnect muộn của
+ * họ cũng không kích hoạt lại luồng ân hạn/loại trận.
  */
 export function findActiveGameByUserId(userId: string): GameState | undefined {
   for (const game of gamesByMatchId.values()) {
-    if (!game.ended && game.players.some(p => p.id === userId && !p.isBot)) {
+    if (!game.ended && game.players.some(p => p.id === userId && !p.isBot && !p.hasLeft)) {
       return game;
     }
   }

@@ -1,5 +1,6 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/useAuthStore';
+import Button from './ui/Button';
 
 interface SidebarProps {
   collapsed?: boolean; // True when on PracticePage
@@ -11,7 +12,18 @@ interface NavItemData {
   label: string;
   route: string;
   icon: React.ReactNode;
-  hidden?: boolean; // Ẩn khỏi điều hướng nhưng giữ nguyên route/trang
+}
+
+/**
+ * Mục điều hướng đang đứng có sáng hay không (P1-20/F8): khớp theo
+ * TIỀN TỐ route thay vì bằng tuyệt đối, để các route con vẫn sáng mục
+ * cha — điển hình /practice/:articleId thuộc về "Danh sách bài".
+ */
+function isNavItemActive(itemRoute: string, pathname: string): boolean {
+  if (itemRoute === '/') {
+    return pathname === '/' || pathname.startsWith('/practice/');
+  }
+  return pathname === itemRoute || pathname.startsWith(`${itemRoute}/`);
 }
 
 const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain']);
@@ -122,13 +134,13 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
 
       {/* Sidebar container */}
       <aside
-        className={`fixed left-0 top-0 h-screen flex flex-col bg-[#0f0f1a] border-r border-white/5 z-sidebar transition-all duration-300
-          ${collapsed ? 'w-[60px]' : 'w-[220px]'}
+        className={`fixed left-0 top-0 h-screen flex flex-col bg-[var(--bg-sidebar)] border-r border-white/5 z-sidebar transition-all duration-300
+          ${collapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)]'}
           ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
         `}
       >
-        {/* Logo/Branding */}
-        <div className="h-16 flex items-center px-4 border-b border-white/5 overflow-hidden whitespace-nowrap">
+        {/* Logo/Branding — chiều cao theo biến khung dùng chung với AppHeader (P2-15) */}
+        <div className="h-[var(--header-h)] flex items-center px-4 border-b border-white/5 overflow-hidden whitespace-nowrap">
           <button
             type="button"
             onClick={() => handleNavigate('/')}
@@ -142,8 +154,8 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
 
         {/* Navigation Items */}
         <nav className="flex-1 py-4 space-y-1 px-2 overflow-y-auto">
-          {NAV_ITEMS.filter((item) => !item.hidden).map((item) => {
-            const isActive = location.pathname === item.route;
+          {NAV_ITEMS.map((item) => {
+            const isActive = isNavItemActive(item.route, location.pathname);
             return (
               <button
                 key={item.route}
@@ -246,30 +258,18 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
             </div>
           ) : (
             <div className="space-y-1">
-              <button
-                type="button"
-                onClick={() => handleNavigate('/login')}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium bg-violet-600 text-white hover:bg-violet-500 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-              >
+              {/* Nút hành động theo primitive dùng chung (P2-1):
+                  primary gradient thống nhất với trang chủ khách/auth */}
+              <Button variant="primary" onClick={() => handleNavigate('/login')} className="w-full">
                 <span className="flex-shrink-0">{loginIcon}</span>
                 <span>Đăng nhập</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => handleNavigate('/register')}
-                className="w-full flex items-center justify-center gap-2 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-200 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-              >
+              </Button>
+              <Button variant="secondary" onClick={() => handleNavigate('/register')} className="w-full">
                 <span className="flex-shrink-0">{registerIcon}</span>
                 <span>Đăng ký</span>
-              </button>
+              </Button>
             </div>
           )}
-        </div>
-
-        {/* Footer/Version */}
-        <div className="h-12 border-t border-white/5 flex items-center px-4 justify-center">
-          {!collapsed && <span className="text-xs text-white/60">v1.1.0</span>}
-          {collapsed && <span className="text-xs text-white/50">v1.1</span>}
         </div>
       </aside>
     </>

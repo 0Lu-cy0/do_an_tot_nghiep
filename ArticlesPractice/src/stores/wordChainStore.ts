@@ -11,7 +11,7 @@ import { DEFAULT_AVATAR } from '../lib/avatarOptions';
 
 // ─── Types ──────────────────────────────────────────────────
 
-export type Screen = 'login' | 'lobby' | 'queue' | 'game' | 'results' | 'reading' | 'profile' | 'custom-room' | 'custom-lobby';
+export type Screen = 'login' | 'lobby' | 'queue' | 'game' | 'results' | 'profile' | 'custom-room' | 'custom-lobby';
 
 export interface UserProfile {
   id: string;
@@ -170,6 +170,10 @@ interface WordChainState {
 
   // Leaderboard
   leaderboard: LeaderboardEntry[];
+  // P2-14: lỗi tải bảng xếp hạng phải tới được người dùng — trước đây
+  // loadLeaderboard nuốt lỗi im lặng (chỉ console.error / return sớm)
+  // nên sảnh và hồ sơ chỉ hiện "Chưa có dữ liệu" giả.
+  leaderboardError: string | null;
   myRank: { rank: number; rp: number } | null;
   loadLeaderboard: () => Promise<void>;
 
@@ -186,6 +190,9 @@ interface WordChainState {
   startCustomRoom: () => void;
   submitWord: (word: string) => void;
   requestHint: () => void;
+  // P2-13: rời ván giữa chừng (nút "Bỏ ván" / người đã bị loại về sảnh
+  // sớm) — xem phần triển khai để biết phần nào server hỗ trợ thật.
+  leaveMatch: () => void;
   returnToLobby: () => void;
 
   // Internal
@@ -494,20 +501,27 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
 
   // Leaderboard
   leaderboard: [],
+  leaderboardError: null,
   myRank: null,
   loadLeaderboard: async () => {
-    const user = get().user;
     try {
-      const url = user ? `/leaderboard?userId=${user.id}` : '/leaderboard';
-      const res = await apiGet(url);
-      if (!res.ok) return;
+      // P2-14: server tự resolve danh tính từ PHIÊN (authenticateProfile
+      // → req.profileId) và chỉ trả `me` khi người gọi không nằm trong
+      // top 20 — không còn gửi ?userId= tự khai như trước (tham số thừa,
+      // server bỏ qua từ lâu).
+      const res = await apiGet('/leaderboard');
+      if (!res.ok) {
+        set({ leaderboardError: 'Không tải được bảng xếp hạng. Vui lòng thử lại.' });
+        return;
+      }
       const data = await res.json();
       set({
         leaderboard: data.top,
         myRank: data.me,
+        leaderboardError: null,
       });
-    } catch (err) {
-      console.error('Load leaderboard error:', err);
+    } catch {
+      set({ leaderboardError: 'Không tải được bảng xếp hạng. Vui lòng thử lại.' });
     }
   },
 
@@ -588,10 +602,34 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   },
 
   requestHint: () => {
-    const { socket, matchId } = get();
+    const { socket, matchId, currentTurnUserId, user } = get();
     if (!socket || !matchId) return;
+    // P2-13 (E10): gợi ý chỉ thuộc về lượt của chính mình — ngoài lượt
+    // thì không emit (nút ở GameScreen cũng khoá tương ứng).
+    if (!user || currentTurnUserId !== user.id) return;
     set({ socketError: null });
     socket.emit('hint:request', { matchId });
+  },
+
+  leaveMatch: () => {
+    const { socket, roomCode, matchId } = get();
+    // Hai đường rời ván theo loại phòng (server đều hỗ trợ rời giữa
+    // trận THẬT, loại người chơi khỏi ván ngay):
+    // - Phòng riêng: 'room:leave' — performRoomLeave phát 'player:left'
+    //   cho cả trận và loại người chơi khỏi ván ngay (cùng cơ chế loại
+    //   khi hết ân hạn reconnect).
+    // - Đấu hạng đơn / Học từ mới (ghép hàng đợi): 'match:leave' kèm
+    //   matchId — server loại người rời ngay, phát 'player:left' reason
+    //   'leave' cho những người còn lại, gỡ người rời khỏi phòng trận
+    //   (không nhận 'match:end' muộn) và resync 'match:state' không kéo
+    //   họ lại nữa (cờ hasLeft phía server). Guard 'match:end' muộn ở
+    //   phía FE vẫn giữ làm lớp phòng thủ phụ.
+    if (socket && roomCode) {
+      socket.emit('room:leave', { roomCode });
+    } else if (socket && matchId) {
+      socket.emit('match:leave', { matchId });
+    }
+    get().returnToLobby();
   },
 
   returnToLobby: () => {
@@ -685,6 +723,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           currentTurnUserId: data.userId,
           turnDeadline: data.deadline,
           presenceByPlayer,
+          // P2-13 (E10): gợi ý thuộc về lượt trước — đổi lượt là xoá,
+          // tránh gợi ý cũ (theo chữ cái cuối cũ) nằm lại gây hiểu nhầm.
+          hintWords: [],
           // Ghi nhận của Đội Kiểm chứng Đợt 1: lượt đã sang NGƯỜI KHÁC thì
           // từ đang chờ của mình không còn được phán quyết nữa — xoá
           // pendingWord để một life:lost muộn (hết giờ ở lượt sau) không
@@ -703,6 +744,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         return {
           wordChain: data.chain,
           presenceByPlayer,
+          // Chuỗi vừa đổi → chữ cái yêu cầu đổi → gợi ý đang hiện (nếu
+          // có) không còn đúng nữa, xoá ngay thay vì chờ đổi lượt (P2-13).
+          hintWords: [],
           // Từ của mình được chấp nhận → hết trạng thái chờ, GameScreen
           // theo đó mới xoá ô nhập.
           ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
@@ -734,9 +778,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         const loserName = isMe ? 'Bạn' : (loser?.displayName ?? 'Một người chơi');
         // P1-11: feed sự kiện phân biệt hết giờ vs nộp từ sai nhờ trường
         // reason server kèm theo ('timeout' | 'invalid_word').
+        // P2-3: câu feed là VĂN BẢN thuần, không gắn emoji tiền tố —
+        // trước đây 🔌 mang cả hai nghĩa "mất kết nối" lẫn "kết nối
+        // lại" trong chính feed này (một ký hiệu hai nghĩa, E17).
         const eventFeed = data.reason === 'timeout'
-          ? (isMe ? '⏰ Hết giờ — bạn mất 1 mạng' : `⏰ ${loserName} hết giờ — mất 1 mạng`)
-          : (isMe ? '❌ Từ không hợp lệ — bạn mất 1 mạng' : `❌ ${loserName} nộp từ không hợp lệ — mất 1 mạng`);
+          ? (isMe ? 'Hết giờ — bạn mất 1 mạng' : `${loserName} hết giờ — mất 1 mạng`)
+          : (isMe ? 'Từ không hợp lệ — bạn mất 1 mạng' : `${loserName} nộp từ không hợp lệ — mất 1 mạng`);
         // Người chơi vừa có hoạt động trong trận — gỡ trạng thái hiện diện cũ.
         const presenceByPlayer = { ...state.presenceByPlayer };
         delete presenceByPlayer[data.userId];
@@ -774,7 +821,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             p.id === data.userId ? { ...p, lives: 0 } : p
           ),
           presenceByPlayer,
-          eventFeed: isMe ? '💀 Bạn đã bị loại khỏi ván' : `💀 ${name} đã bị loại`,
+          eventFeed: isMe ? 'Bạn đã bị loại khỏi ván' : `${name} đã bị loại`,
         };
       });
     });
@@ -792,8 +839,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             [data.userId]: data.reason === 'leave' ? 'left' : 'disconnected',
           },
           eventFeed: data.reason === 'leave'
-            ? `🚪 ${name} đã rời trận`
-            : `🔌 ${name} đang mất kết nối`,
+            ? `${name} đã rời trận`
+            : `${name} đang mất kết nối`,
         };
       });
     });
@@ -805,7 +852,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         const player = state.players.find(p => p.id === data.userId);
         return {
           presenceByPlayer,
-          eventFeed: `🔌 ${player?.displayName ?? 'Một người chơi'} đã kết nối lại`,
+          eventFeed: `${player?.displayName ?? 'Một người chơi'} đã kết nối lại`,
         };
       });
     });
@@ -818,12 +865,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('match:end', (data: any) => {
-      set({
-        screen: 'results',
+      set((state) => ({
         results: data.results,
         resultWordChain: data.wordChain,
         pendingWord: null,
-      });
+        // P2-13: người chơi đã rời ván sớm (leaveMatch) đang ở sảnh —
+        // 'match:end' muộn của ván đã bỏ KHÔNG giật màn hình sang kết
+        // quả; kết quả ván vẫn xem lại được ở Lịch sử trong Hồ sơ.
+        ...(state.screen === 'game' ? { screen: 'results' as Screen } : {}),
+      }));
     });
 
     socket.on('queue:joined', () => {

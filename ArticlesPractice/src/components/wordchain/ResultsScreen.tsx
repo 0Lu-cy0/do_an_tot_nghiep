@@ -6,6 +6,7 @@
 
 import { useWordChainStore } from '../../stores/wordChainStore';
 import WordChainDisplay from './WordChainDisplay';
+import { IconBot, IconMedal, IconTrophy } from './icons';
 
 export default function ResultsScreen() {
   const user = useWordChainStore((s) => s.user);
@@ -25,14 +26,16 @@ export default function ResultsScreen() {
 
   const sortedResults = [...results].sort((a, b) => a.placement - b.placement);
 
-  const placementEmojis = ['🥇', '🥈', '🥉', '4️⃣', '5️⃣'];
-
   return (
-    <div className="max-w-2xl mx-auto p-4 space-y-6">
-      {/* Header */}
+    <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-6">
+      {/* Header — P2-3: huy chương/cúp SVG thay emoji ăn mừng */}
       <div className="text-center space-y-3">
-        <div className="text-5xl">
-          {myResult?.placement === 1 ? '🎉' : myResult?.placement === 2 ? '👏' : '💪'}
+        <div className="flex justify-center text-amber-400">
+          {myResult?.placement === 1 ? (
+            <IconTrophy className="w-12 h-12" />
+          ) : (
+            <IconMedal className="w-12 h-12" />
+          )}
         </div>
         <h2 className="text-2xl font-bold text-white">
           {myResult?.placement === 1 ? 'Chiến thắng!' : `Hạng ${myResult?.placement || '?'}`}
@@ -43,7 +46,7 @@ export default function ResultsScreen() {
               RP: {myResult.rpBefore ?? '?'}
             </span>
             <span className={`font-bold text-lg ${
-              (myResult.rpDelta ?? 0) > 0 ? 'text-emerald-400' : (myResult.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-400'
+              (myResult.rpDelta ?? 0) > 0 ? 'text-[var(--wc-accent-text)]' : (myResult.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-400'
             }`}>
               {(myResult.rpDelta ?? 0) > 0 ? '+' : ''}{myResult.rpDelta ?? 0}
             </span>
@@ -72,16 +75,25 @@ export default function ResultsScreen() {
             return (
               <div
                 key={r.userId}
-                className={`flex items-center gap-3 px-4 py-3 ${isMe ? 'bg-emerald-500/5' : ''}`}
+                className={`flex items-center gap-3 px-4 py-3 ${isMe ? 'bg-[rgb(var(--wc-accent-rgb)/0.05)]' : ''}`}
               >
-                <span className="text-lg w-8 text-center">
-                  {placementEmojis[r.placement - 1] || `#${r.placement}`}
+                <span className="w-8 flex justify-center font-bold text-gray-400">
+                  {r.placement <= 3 ? (
+                    <IconMedal className={`w-5 h-5 ${r.placement === 1 ? 'text-yellow-400' : r.placement === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
+                  ) : (
+                    `#${r.placement}`
+                  )}
                 </span>
                 {avatar && <span className="text-lg">{avatar}</span>}
                 <div className="flex-1 min-w-0">
-                  <p className={`text-sm font-medium truncate ${isMe ? 'text-emerald-300' : 'text-gray-300'}`}>
+                  <p className={`text-sm font-medium truncate ${isMe ? 'text-[var(--wc-accent-text-soft)]' : 'text-gray-300'}`}>
                     {displayName}
-                    {r.isBot && <span className="text-gray-400 ml-1">🤖</span>}
+                    {r.isBot && (
+                      <span className="ml-1 inline-flex items-center gap-0.5 align-middle text-[10px] font-semibold text-gray-400 bg-white/5 border border-white/10 rounded px-1 py-px">
+                        <IconBot className="w-3 h-3" />
+                        Bot
+                      </span>
+                    )}
                   </p>
                   <p className="text-xs text-gray-400">
                     {r.wordsCount} từ đúng
@@ -89,7 +101,7 @@ export default function ResultsScreen() {
                 </div>
                 {isRanked && !r.isBot && (
                   <span className={`text-sm font-bold ${
-                    (r.rpDelta ?? 0) > 0 ? 'text-emerald-400' : (r.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-400'
+                    (r.rpDelta ?? 0) > 0 ? 'text-[var(--wc-accent-text)]' : (r.rpDelta ?? 0) < 0 ? 'text-red-400' : 'text-gray-400'
                   }`}>
                     {(r.rpDelta ?? 0) > 0 ? '+' : ''}{r.rpDelta ?? 0} RP
                   </span>
@@ -112,7 +124,7 @@ export default function ResultsScreen() {
       <div className="text-center">
         <button
           onClick={returnToLobby}
-          className="px-8 py-3 bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-emerald-500/25"
+          className="px-8 py-3 bg-gradient-to-r from-[var(--wc-accent-strong)] to-[var(--wc-accent2-strong)] hover:from-[var(--wc-accent)] hover:to-[var(--wc-accent2)] text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-[rgb(var(--wc-accent-rgb)/0.25)]"
         >
           Về sảnh chờ
         </button>

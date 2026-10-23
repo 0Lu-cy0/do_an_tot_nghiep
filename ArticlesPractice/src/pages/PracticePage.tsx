@@ -25,6 +25,39 @@ export default function PracticePage() {
   const [resumeState, setResumeState] = useState<'checking' | 'show_modal' | 'ready'>('checking');
   const [savedProgress, setSavedProgress] = useState<any | null>(null);
   const [resumeSegmentIndex, setResumeSegmentIndex] = useState<number>(0);
+  // P2-6 (Đợt 4): quản lý focus cho modal Học tiếp — focus vào nút hành
+  // động chính khi modal mở; Tab được giữ vòng trong hai nút của modal.
+  const resumeDialogRef = useRef<HTMLDivElement>(null);
+  const resumePrimaryRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (resumeState === 'show_modal') {
+      resumePrimaryRef.current?.focus();
+    }
+  }, [resumeState]);
+
+  const handleResumeDialogKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      // Esc trong modal = tiếp tục học (lựa chọn an toàn mặc định), không
+      // bao giờ là mất tiến độ.
+      e.preventDefault();
+      handleResume();
+      return;
+    }
+    if (e.key === 'Tab') {
+      const buttons = resumeDialogRef.current?.querySelectorAll<HTMLButtonElement>('button');
+      if (!buttons || buttons.length === 0) return;
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    }
+  };
 
   useEffect(() => {
     if (!articleId) {
@@ -74,9 +107,19 @@ export default function PracticePage() {
         try {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed.segmentIndex === 'number' && parsed.segmentIndex < practiceData.segments.length) {
-            setSavedProgress(parsed);
-            setResumeState('show_modal');
-            return;
+            // P2-6 (Đợt 4): chỉ hiện modal khi có TIẾN ĐỘ THẬT — đã qua
+            // ít nhất 1 câu HOẶC đã học ≥30 giây. Tiến độ gần như 0 (mở
+            // bài rồi rời ngay) mà cũng chặn bằng modal là làm phiền vô
+            // ích (C13); trường hợp đó vào thẳng buổi học, engine tự
+            // khôi phục vị trí đã lưu như bình thường.
+            const hasMeaningfulProgress =
+              parsed.segmentIndex >= 1
+              || (typeof parsed.timeSpent === 'number' && parsed.timeSpent >= 30);
+            if (hasMeaningfulProgress) {
+              setSavedProgress(parsed);
+              setResumeState('show_modal');
+              return;
+            }
           }
         } catch (e) {
           // Ignore
@@ -149,15 +192,24 @@ export default function PracticePage() {
       ? Math.round((savedProgress.segmentIndex / practiceData.segments.length) * 100)
       : 0;
     return (
-      <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center p-4">
+      <div
+        className="min-h-screen bg-[#0a0a1a] flex items-center justify-center p-4"
+        onKeyDown={handleResumeDialogKeyDown}
+      >
         {/* Background Gradients */}
         <div className="fixed inset-0 pointer-events-none">
           <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-violet-600/5 rounded-full blur-[128px]" />
           <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[128px]" />
         </div>
 
-        <div className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1a2e]/90 p-6 shadow-2xl backdrop-blur-md animate-in fade-in duration-300">
-          <h2 className="text-xl font-bold text-white mb-4 flex items-center gap-2">
+        <div
+          ref={resumeDialogRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="resume-dialog-title"
+          className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1a2e]/90 p-6 shadow-2xl backdrop-blur-md animate-in fade-in duration-300"
+        >
+          <h2 id="resume-dialog-title" className="text-xl font-bold text-white mb-4 flex items-center gap-2">
             <span>📖</span> Bạn đang học dở bài này
           </h2>
 
@@ -178,6 +230,7 @@ export default function PracticePage() {
 
           <div className="flex flex-col sm:flex-row gap-3">
             <button
+              ref={resumePrimaryRef}
               onClick={handleResume}
               className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold shadow-lg shadow-violet-600/20 transition-all flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
             >
@@ -206,6 +259,7 @@ interface PracticeUIProps {
 }
 
 function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
+  const navigate = useNavigate();
   const { settings, updateSettings, resetSettings } = useSettings();
   const [mode, setMode] = useState<PracticeMode>(settings.defaultMode);
   const [allowHoverTip, setAllowHoverTip] = useState(settings.allowHoverTipDefault);
@@ -438,6 +492,38 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     setLookupPosition(null);
   }, []);
 
+  // P2-5 (Đợt 4): đóng popup tra từ khi CÂU LUYỆN thay đổi. Popup neo
+  // theo toạ độ click (position:fixed) trong khi trang tự cuộn theo vị
+  // trí gõ — giữ popup mở qua lần đổi câu khiến nó "trôi" xa khỏi từ vừa
+  // tra và che chữ đang gõ (C7). Đổi câu = đã sang ngữ cảnh mới, đóng là
+  // đúng kỳ vọng "tra xong câu này".
+  const prevSegmentIndexRef = useRef(engine.segmentIndex);
+  useEffect(() => {
+    if (prevSegmentIndexRef.current !== engine.segmentIndex) {
+      prevSegmentIndexRef.current = engine.segmentIndex;
+      closeLookup();
+    }
+  }, [engine.segmentIndex, closeLookup]);
+
+  // P2-7 (Đợt 4): đệm đáy nội dung theo chiều cao THẬT của thanh player
+  // cố định. pb-28 cố định trước đây không khớp khi player cao/thấp khác
+  // theo breakpoint (C12) — đo trực tiếp bằng ResizeObserver, pb-28 chỉ
+  // còn là giá trị dự phòng trước lần đo đầu tiên.
+  const playerBarRef = useRef<HTMLDivElement>(null);
+  const [playerBarHeight, setPlayerBarHeight] = useState(0);
+  useEffect(() => {
+    const el = playerBarRef.current;
+    if (!el) {
+      setPlayerBarHeight(0);
+      return;
+    }
+    const measure = () => setPlayerBarHeight(el.offsetHeight);
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stats]);
+
   // Restart — reuse the single display interval (startElapsedTimer clears the
   // previous one first, e.g. after handleComplete stopped it); never stack a
   // second interval here (FE-06).
@@ -583,7 +669,10 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">Tab</kbd>
               <span>Phát lại</span>
               <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 ml-2">Esc</kbd>
-              <span>Gợi ý</span>
+              {/* P2-9: ghi rõ Esc chỉ có tác dụng ở Nghe chép — ở Gõ theo
+                  trước đây bấm Esc không có phản hồi gì mà gợi ý phím vẫn
+                  ghi chung chung "Gợi ý" (C14). */}
+              <span>Gợi ý (Nghe chép)</span>
             </div>
           </div>
         </div>
@@ -637,13 +726,18 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         </div>
       )}
 
-      {/* Main content */}
-      <main className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28">
+      {/* Main content — P2-7: padding-bottom theo chiều cao player đo
+          thật (cộng 24px khoảng thở); chưa đo được thì giữ pb-28 dự phòng. */}
+      <main
+        className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28"
+        style={!stats && playerBarHeight > 0 ? { paddingBottom: playerBarHeight + 24 } : undefined}
+      >
         {stats ? (
           <StatsPanel
             stats={stats}
             wrongWords={Array.from(engine.wrongWordsSet)}
             onRestart={handleRestart}
+            onChooseAnother={() => navigate('/')}
           />
         ) : (
           <>
@@ -688,7 +782,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
 
       {/* Audio player — fixed bottom bar */}
       {!stats && (
-        <div className="fixed bottom-0 left-0 md:left-[60px] right-0 z-40 border-t border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md animate-in fade-in duration-300">
+        <div ref={playerBarRef} className="fixed bottom-0 left-0 md:left-[60px] right-0 z-40 border-t border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md animate-in fade-in duration-300">
           <div className="max-w-4xl mx-auto px-6 py-3">
             <AudioPlayer
               isPlaying={audio.isPlaying}
@@ -704,6 +798,8 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               onSeek={audio.seek}
               audioMode={audioMode}
               onAudioModeChange={handleAudioModeChange}
+              segmentIndex={engine.segmentIndex}
+              totalSegments={totalSentences}
             />
           </div>
         </div>

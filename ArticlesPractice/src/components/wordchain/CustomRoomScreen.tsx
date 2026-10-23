@@ -5,6 +5,7 @@
 
 import { useState } from 'react';
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { IconUsers } from './icons';
 
 export default function CustomRoomScreen() {
   const createCustomRoom = useWordChainStore((s) => s.createCustomRoom);
@@ -22,7 +23,7 @@ export default function CustomRoomScreen() {
   };
 
   return (
-    <div className="max-w-md mx-auto p-4 space-y-6">
+    <div className="max-w-[var(--wc-container-narrow)] mx-auto p-4 space-y-6">
       {/* Back button */}
       <button
         onClick={() => setScreen('lobby')}
@@ -32,7 +33,7 @@ export default function CustomRoomScreen() {
       </button>
 
       <div className="text-center mb-4">
-        <span className="text-4xl mb-2 block">🏠</span>
+        <span className="mb-2 flex justify-center text-violet-300"><IconUsers className="w-10 h-10" /></span>
         <h2 className="text-xl font-bold text-white">Phòng riêng</h2>
         <p className="text-sm text-gray-400 mt-1">Chơi cùng bạn bè, không tính RP</p>
       </div>
@@ -71,7 +72,7 @@ export default function CustomRoomScreen() {
           {/* P0-2: lỗi tạo phòng từ server (vd NOT_REGISTERED) hiện tại chỗ */}
           {socketError && (
             <p role="alert" className="text-sm text-red-400">
-              ❌ {socketError.message}
+              {socketError.message}
             </p>
           )}
         </div>
@@ -95,7 +96,7 @@ export default function CustomRoomScreen() {
           {/* P0-2: lỗi vào phòng từ server (sai mã, phòng đầy…) hiện ngay dưới ô mã */}
           {socketError && (
             <p role="alert" className="text-sm text-red-400 text-center">
-              ❌ {socketError.message}
+              {socketError.message}
             </p>
           )}
           <button

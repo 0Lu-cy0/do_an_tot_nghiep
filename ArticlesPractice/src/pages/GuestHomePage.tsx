@@ -41,6 +41,136 @@ function StepCard({
   );
 }
 
+/**
+ * PracticeMockup — Khung mô phỏng màn hình luyện gõ THẬT của app
+ * (P2-12), dựng bằng markup/CSS theo đúng giao diện luyện tập hiện
+ * hành thay cho thẻ giả mờ (blur) trước đây — thẻ cũ vừa trông như
+ * lỗi hiển thị vừa không cho khách thấy sản phẩm thật. Mô phỏng giữ
+ * đúng các thành phần người dùng gặp trong buổi học: thanh "Tiến độ
+ * buổi học" + "Câu X/Y" (Đợt 3), hàng phát audio có nút "Nghe lại
+ * câu", câu đang gõ với ký tự đúng màu emerald / sai màu đỏ / con trỏ
+ * nhấp nháy như TypingWord thật, và dòng bản dịch dưới câu.
+ * Toàn bộ khung là hình minh hoạ tĩnh (role="img") — không tương tác.
+ */
+function PracticeMockup() {
+  return (
+    <div
+      className="overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] text-left shadow-2xl shadow-black/25"
+      role="img"
+      aria-label="Minh hoạ màn hình luyện gõ của Articles Practice: thanh tiến độ buổi học ở câu 3 trên 8, hàng phát audio với nút nghe lại câu, một câu tiếng Anh đang được gõ dở với ký tự đúng màu xanh và một ký tự sai màu đỏ, kèm bản dịch tiếng Việt bên dưới."
+    >
+      {/* Đầu khung: tiêu đề bài + chuyển chế độ như toolbar trang luyện */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
+        <p className="text-sm font-semibold text-white">Podcast: Học tiếng Anh mỗi ngày</p>
+        <div className="flex gap-2 text-xs font-medium" aria-hidden="true">
+          <span className="rounded-lg border border-violet-500/30 bg-violet-600/25 px-2.5 py-1.5 text-violet-200">
+            👁 Gõ theo
+          </span>
+          <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-white/55">
+            🎧 Nghe chép
+          </span>
+        </div>
+      </div>
+
+      {/* Tiến độ buổi học */}
+      <div className="px-5 pt-4" aria-hidden="true">
+        <div className="flex items-center justify-between text-xs text-white/55">
+          <span>Tiến độ buổi học</span>
+          <span>
+            Câu 3/8 · <span className="text-white/80">25%</span>
+          </span>
+        </div>
+        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
+          <div className="h-full w-1/4 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500" />
+        </div>
+      </div>
+
+      {/* Hàng phát audio */}
+      <div className="flex items-center gap-3 px-5 py-4" aria-hidden="true">
+        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-white/5 text-white">
+          <svg className="ml-0.5 h-4 w-4 text-gray-300" fill="currentColor" viewBox="0 0 20 20">
+            <path d="M4 4l12 6-12 6V4z" />
+          </svg>
+        </span>
+        <div className="min-w-0 flex-1">
+          <div className="relative h-2 rounded-full bg-white/10">
+            <div className="absolute inset-y-0 left-0 w-[31%] rounded-full bg-gradient-to-r from-violet-500 to-indigo-500" />
+            <div className="absolute left-[31%] top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow" />
+          </div>
+          <div className="mt-1.5 flex justify-between text-[11px] text-white/45">
+            <span>0:42</span>
+            <span>2:15</span>
+          </div>
+        </div>
+        <span className="flex min-h-[44px] flex-shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
+          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+            <path strokeLinecap="round" strokeLinejoin="round" d="M1 4v6h6" />
+          </svg>
+          Nghe lại câu
+        </span>
+        <span className="flex-shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
+          1x
+        </span>
+      </div>
+
+      {/* Vùng gõ: câu đã xong (mờ) + câu hiện tại đang gõ dở */}
+      <div className="px-5 pb-5" aria-hidden="true">
+        <p
+          className="text-base leading-[2.2] text-white/35 sm:text-lg"
+          style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+        >
+          Welcome back to the show.
+        </p>
+
+        <div className="mt-3 flex items-center gap-2">
+          <span className="rounded border border-violet-500/30 bg-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-400">
+            3/8
+          </span>
+        </div>
+        <p
+          className="mt-1 text-base leading-[2.2] tracking-wide text-white/90 sm:text-lg"
+          style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+        >
+          <span className="text-emerald-400">Learning</span>{' '}
+          <span className="text-emerald-400">English</span>{' '}
+          <span>
+            <span className="text-emerald-400">ev</span>
+            <span className="rounded-sm bg-red-400/10 text-red-400">e</span>
+            <span className="text-white/40">ry</span>
+          </span>{' '}
+          <span className="relative inline-block">
+            <span className="text-emerald-400">d</span>
+            <span className="animate-blink relative top-[0.12em] mx-[1px] inline-block h-[1.1em] w-[2px] bg-emerald-400 align-text-bottom" />
+            <span className="text-white/40">ay</span>
+            <span className="absolute -bottom-0.5 left-0 h-[2px] w-full rounded-full bg-emerald-500/40" />
+          </span>{' '}
+          <span className="text-white/40">helps you speak with confidence.</span>
+        </p>
+        <p className="mt-1.5 text-[13px] leading-relaxed text-violet-300/60">
+          Học tiếng Anh mỗi ngày giúp bạn nói chuyện tự tin hơn.
+        </p>
+      </div>
+
+      {/* Chân khung: chỉ số buổi học */}
+      <div
+        className="flex flex-wrap gap-2 border-t border-white/10 px-5 py-4 text-xs text-white/60"
+        aria-hidden="true"
+      >
+        <span className="rounded-lg bg-white/5 px-3 py-1.5">
+          Tốc độ gõ · <strong className="font-semibold text-white">42 WPM</strong>
+        </span>
+        <span className="rounded-lg bg-white/5 px-3 py-1.5">
+          Độ chính xác · <strong className="font-semibold text-white">96%</strong>
+        </span>
+        <span className="rounded-lg bg-white/5 px-3 py-1.5">
+          Thời gian · <strong className="font-semibold text-white">01:23</strong>
+        </span>
+      </div>
+    </div>
+  );
+}
+
 const primaryButtonClassName =
   'inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a]';
 
@@ -93,7 +223,7 @@ export default function GuestHomePage() {
               Học từ nội dung thật, tiến bộ qua từng câu
             </h2>
             <p className="mt-3 text-sm leading-6 text-white/55 sm:text-base">
-              Ba trải nghiệm cốt lõi được kết nối trong cùng một tài khoản học tập.
+              Ba trải nghiệm cốt lõi được thiết kế để bổ trợ lẫn nhau trong mỗi buổi học.
             </p>
           </div>
 
@@ -142,7 +272,7 @@ export default function GuestHomePage() {
             <StepCard
               number="01"
               title="Tạo tài khoản"
-              description="Đăng ký bằng email để bài học, tiến độ và hồ sơ game luôn thuộc về bạn."
+              description="Tạo bằng email và mật khẩu là xong — thêm nội dung và bắt đầu học ngay, không cần cài đặt thêm."
             />
             <StepCard
               number="02"
@@ -156,11 +286,6 @@ export default function GuestHomePage() {
             />
           </div>
 
-          <div className="mt-8 text-center">
-            <Link to="/register" className={primaryButtonClassName}>
-              Bắt đầu học miễn phí
-            </Link>
-          </div>
         </section>
 
         <section className="mx-auto mt-16 max-w-3xl sm:mt-20" aria-labelledby="guest-sample-title">
@@ -173,52 +298,20 @@ export default function GuestHomePage() {
             </p>
           </div>
 
-          <div className="relative mt-8 overflow-hidden rounded-2xl border border-white/10 bg-[#1a1a2e] shadow-2xl shadow-black/25">
-            <div className="p-5 opacity-75 blur-[2px] sm:p-7" aria-hidden="true">
-              <div className="flex items-start justify-between gap-4">
-                <div>
-                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-300">
-                    Minh hoạ
-                  </p>
-                  <h3 className="mt-2 text-xl font-semibold text-white">
-                    Học tiếng Anh mỗi ngày
-                  </h3>
-                </div>
-                <span className="rounded-full border border-emerald-400/20 bg-emerald-400/10 px-3 py-1 text-xs font-medium text-emerald-300">
-                  Sẵn sàng
-                </span>
-              </div>
+          {/* P2-12: khung mô phỏng màn hình luyện gõ thật thay thẻ giả
+              mờ trước đây; cặp nút Đăng ký chính / Đăng nhập phụ đặt
+              ngay dưới khung, cùng mẫu với hero và dải CTA cuối (P1-19). */}
+          <div className="mt-8">
+            <PracticeMockup />
+          </div>
 
-              <div className="mt-6 grid grid-cols-2 gap-3 text-sm text-white/60">
-                <div className="rounded-xl bg-black/20 px-4 py-3">
-                  <span className="block text-xs text-white/40">Số câu</span>
-                  <strong className="mt-1 block text-base text-white">8 câu</strong>
-                </div>
-                <div className="rounded-xl bg-black/20 px-4 py-3">
-                  <span className="block text-xs text-white/40">Thời lượng</span>
-                  <strong className="mt-1 block text-base text-white">48 giây</strong>
-                </div>
-              </div>
-
-              <div className="mt-5 space-y-3 rounded-xl bg-black/20 p-4" aria-hidden="true">
-                <div className="h-3 w-11/12 rounded-full bg-white/15" />
-                <div className="h-3 w-8/12 rounded-full bg-white/15" />
-                <div className="h-3 w-10/12 rounded-full bg-white/15" />
-              </div>
-
-              <div className="mt-6 flex h-11 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 text-sm font-semibold text-white">
-                Luyện tập
-              </div>
-            </div>
-
-            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0a0a1a]/35 p-4 sm:flex-row">
-              <Link to="/register" className={primaryButtonClassName}>
-                Đăng ký miễn phí
-              </Link>
-              <Link to="/login" className={secondaryButtonClassName}>
-                Đăng nhập
-              </Link>
-            </div>
+          <div className="mt-8 flex flex-col items-stretch justify-center gap-3 sm:flex-row sm:items-center">
+            <Link to="/register" className={primaryButtonClassName}>
+              Đăng ký miễn phí
+            </Link>
+            <Link to="/login" className={secondaryButtonClassName}>
+              Đăng nhập
+            </Link>
           </div>
 
           <p className="mt-6 rounded-2xl border border-indigo-400/20 bg-indigo-500/10 px-5 py-4 text-center text-sm leading-6 text-indigo-100/80">

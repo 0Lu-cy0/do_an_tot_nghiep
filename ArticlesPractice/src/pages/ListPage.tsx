@@ -16,6 +16,34 @@ interface ArticleListItem {
   duration_seconds: number | null;
 }
 
+/**
+ * P2-14 (phần FE): GET /api/practice được backend bổ sung alias
+ * camelCase (createdAt, segmentCount, durationSeconds) bên cạnh các
+ * trường snake_case cũ. FE ưu tiên camelCase, fallback snake_case cho
+ * an toàn, rồi chuẩn hoá về đúng một shape nội bộ ở trên — phần còn
+ * lại của trang không cần biết dữ liệu gốc dùng quy ước nào.
+ */
+interface ArticleListItemRaw {
+  id: string;
+  title: string;
+  created_at?: string;
+  createdAt?: string;
+  segment_count?: number;
+  segmentCount?: number;
+  duration_seconds?: number | null;
+  durationSeconds?: number | null;
+}
+
+function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
+  return {
+    id: raw.id,
+    title: raw.title,
+    created_at: raw.createdAt ?? raw.created_at ?? '',
+    segment_count: raw.segmentCount ?? raw.segment_count ?? 0,
+    duration_seconds: raw.durationSeconds ?? raw.duration_seconds ?? null,
+  };
+}
+
 function formatDuration(seconds: number | null): string {
   if (!seconds) return '-';
   const m = Math.floor(seconds / 60);
@@ -87,6 +115,10 @@ export default function ListPage() {
   const [error, setError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  // P2-8: lỗi xoá gắn với đúng thẻ bài gây lỗi, không dùng banner đầu
+  // trang (danh sách dài thì banner bị cuộn khỏi tầm nhìn, người dùng
+  // không hiểu vì sao bài chưa biến mất).
+  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
   const [fadingId, setFadingId] = useState<string | null>(null);
   const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const [query, setQuery] = useState('');
@@ -109,8 +141,8 @@ export default function ListPage() {
           credentials: 'include',
         });
         if (!res.ok) throw new Error(await readErrorMessage(res, 'Không tải được danh sách bài'));
-        const data: ArticleListItem[] = await res.json();
-        if (!cancelled) setArticles(data);
+        const data: ArticleListItemRaw[] = await res.json();
+        if (!cancelled) setArticles(data.map(normalizeArticle));
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Không tải được danh sách bài');
@@ -128,7 +160,7 @@ export default function ListPage() {
 
   const handleDelete = useCallback(async (articleId: string) => {
     setDeletingId(articleId);
-    setError('');
+    setDeleteError(null);
     try {
       const res = await fetch(`/api/practice/${encodeURIComponent(articleId)}`, {
         method: 'DELETE',
@@ -151,7 +183,12 @@ export default function ListPage() {
       }, 180);
       setConfirmDeleteId(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Xóa bài thất bại');
+      // P2-8: hiện lỗi ngay tại thẻ bài (dưới hộp xác nhận đang mở) để
+      // người dùng thấy đúng bài nào xoá hỏng và thử lại tại chỗ.
+      setDeleteError({
+        id: articleId,
+        message: err instanceof Error ? err.message : 'Xóa bài thất bại',
+      });
     } finally {
       setDeletingId(null);
     }
@@ -366,7 +403,12 @@ export default function ListPage() {
                           Luyện tập
                         </button>
                         <button
-                          onClick={() => setConfirmDeleteId(article.id)}
+                          onClick={() => {
+                            setConfirmDeleteId(article.id);
+                            // Mở xác nhận cho bài khác thì lỗi xoá cũ
+                            // (của bài trước) không còn liên quan.
+                            setDeleteError((prev) => (prev?.id === article.id ? prev : null));
+                          }}
                           className="w-10 h-10 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                           title="Xóa bài"
                           aria-label={`Xóa bài: ${article.title}`}
@@ -376,22 +418,41 @@ export default function ListPage() {
                       </div>
 
                       {confirmDeleteId === article.id && (
-                        <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2 flex items-center gap-2 text-sm">
-                          <span className="text-red-200 flex-1">Xóa bài này?</span>
-                          <button
-                            onClick={() => handleDelete(article.id)}
-                            disabled={deletingId === article.id}
-                            className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
-                          >
-                            {deletingId === article.id ? 'Đang xóa...' : 'Xác nhận'}
-                          </button>
-                          <button
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                          >
-                            Hủy
-                          </button>
+                        <div className="mt-4 rounded-xl border border-red-500/20 bg-red-500/10 px-3 py-2.5 text-sm">
+                          {/* P2-8: chữ xác nhận nêu rõ hậu quả — xoá là
+                              vĩnh viễn, không có phục hồi, và tiến độ
+                              học của chính bài này cũng mất theo. */}
+                          <p className="text-red-200 mb-2">
+                            Xoá vĩnh viễn bài này? Toàn bộ tiến độ học của bài cũng sẽ bị xoá và{' '}
+                            <span className="font-semibold">không thể hoàn tác</span>.
+                          </p>
+                          <div className="flex items-center gap-2">
+                            <button
+                              onClick={() => handleDelete(article.id)}
+                              disabled={deletingId === article.id}
+                              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                            >
+                              {deletingId === article.id ? 'Đang xóa...' : 'Xác nhận'}
+                            </button>
+                            <button
+                              onClick={() => {
+                                setConfirmDeleteId(null);
+                                setDeleteError((prev) => (prev?.id === article.id ? null : prev));
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                            >
+                              Hủy
+                            </button>
+                          </div>
                         </div>
+                      )}
+
+                      {/* P2-8: lỗi xoá hiện ngay tại thẻ bài thay vì
+                          banner đầu trang. */}
+                      {deleteError?.id === article.id && (
+                        <p className="mt-2 text-xs text-red-400" role="alert">
+                          {deleteError.message}
+                        </p>
                       )}
                     </article>
                   );

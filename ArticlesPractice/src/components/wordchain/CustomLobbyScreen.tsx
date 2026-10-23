@@ -5,6 +5,7 @@
  */
 
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { IconPlay, IconUser, IconUsers } from './icons';
 
 export default function CustomLobbyScreen() {
   const roomCode = useWordChainStore((s) => s.roomCode);
@@ -15,7 +16,7 @@ export default function CustomLobbyScreen() {
   const leaveCustomRoom = useWordChainStore((s) => s.leaveCustomRoom);
 
   return (
-    <div className="max-w-md mx-auto p-4 space-y-6">
+    <div className="max-w-[var(--wc-container-narrow)] mx-auto p-4 space-y-6">
       {/* P1-14: rời phòng THẬT — emit 'room:leave' để server gỡ ghế (và
           chuyển chủ phòng/giải tán nếu cần) rồi mới về sảnh; trước đây
           nút này chỉ đổi màn hình, để lại "phòng ma" chiếm slot. */}
@@ -27,7 +28,7 @@ export default function CustomLobbyScreen() {
       </button>
 
       <div className="text-center space-y-4">
-        <span className="text-4xl">🏠</span>
+        <span className="flex justify-center text-violet-300"><IconUsers className="w-10 h-10" /></span>
         <h2 className="text-xl font-bold text-white">Phòng riêng</h2>
 
         {/* Room Code */}
@@ -62,7 +63,7 @@ export default function CustomLobbyScreen() {
             {/* Empty slots */}
             {Array.from({ length: 5 - roomPlayers.length }).map((_, i) => (
               <div key={`empty-${i}`} className="flex items-center gap-3 px-3 py-2 bg-white/[0.01] rounded-lg border border-dashed border-white/5">
-                <span className="text-lg opacity-20">👤</span>
+                <span className="opacity-20 text-gray-300"><IconUser className="w-5 h-5" /></span>
                 <span className="text-sm text-gray-400">Chờ người chơi...</span>
               </div>
             ))}
@@ -73,9 +74,9 @@ export default function CustomLobbyScreen() {
         {isHost ? (
           <button
             onClick={startCustomRoom}
-            className="w-full py-3 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-violet-500/25"
+            className="w-full py-3 inline-flex items-center justify-center gap-2 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all hover:shadow-lg hover:shadow-violet-500/25"
           >
-            🚀 Bắt đầu ván đấu
+            <IconPlay className="w-4 h-4" /> Bắt đầu ván đấu
           </button>
         ) : (
           <p className="text-sm text-gray-400">Chờ chủ phòng bắt đầu ván...</p>

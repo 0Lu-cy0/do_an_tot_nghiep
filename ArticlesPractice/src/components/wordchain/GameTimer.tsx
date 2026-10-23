@@ -49,14 +49,14 @@ export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000 }: Game
   return (
     <div className="flex flex-col items-center gap-1">
       <div className={`text-3xl font-bold tabular-nums transition-colors ${
-        isLow ? 'text-red-400 animate-pulse' : isMyTurn ? 'text-emerald-400' : 'text-gray-400'
+        isLow ? 'text-red-400 animate-pulse' : isMyTurn ? 'text-[var(--wc-accent-text)]' : 'text-gray-400'
       }`}>
         {seconds}s
       </div>
       <div className="w-32 h-1.5 bg-white/10 rounded-full overflow-hidden">
         <div
           className={`h-full rounded-full transition-all duration-100 ${
-            isLow ? 'bg-red-500' : 'bg-emerald-500'
+            isLow ? 'bg-red-500' : 'bg-[var(--wc-accent)]'
           }`}
           style={{ width: `${progress * 100}%` }}
         />
