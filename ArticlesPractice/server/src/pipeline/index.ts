@@ -5,6 +5,7 @@ import { ensureBucket, uploadFile } from './uploader';
 import { transcribe } from './transcriber';
 import { translateBatch } from './translator';
 import { splitIntoSentences, mapSentencesToTimestamps } from './sentenceSplitter';
+import { llmProvider, chatModel } from './llm';
 import type { JobContext, PracticeData, Segment } from '../types/pipeline';
 
 /**
@@ -100,12 +101,19 @@ async function _runPipeline(
     }
 
     // ───────────────────────────────────────────────
-    // Bước 3.5: Tách câu bằng Llama 3.3
+    // Bước 3.5: Tách câu bằng model chat (provider qua env — llm.ts)
     // ───────────────────────────────────────────────
     let sentences: string[] = [];
     try {
-      console.log('\n[Step 3.5] Splitting into sentences with Groq chat model...');
+      console.log(`\n[Step 3.5] Splitting into sentences with ${llmProvider()} chat model (${chatModel()})...`);
       sentences = await splitIntoSentences(fullText, words);
+      // Chốt chặn bài rỗng (bài học live 2026-10-23): provider chết 100%
+      // (mọi lần gọi lỗi) từng cho ra 0 câu mà job vẫn "completed" và lưu
+      // bài trống. 0 câu = tách câu THẤT BẠI — thà job failed còn hơn
+      // lưu một bài rỗng cho người dùng.
+      if (sentences.length === 0) {
+        throw new Error('Model không trả về câu nào — từ chối lưu bài rỗng');
+      }
       console.log(`[Step 3.5] Done → ${sentences.length} sentences`);
     } catch (err: any) {
       console.error('[Step 3.5] Sentence splitting FAILED:', err);
@@ -130,7 +138,7 @@ async function _runPipeline(
     // ───────────────────────────────────────────────
     let translations: string[] = [];
     try {
-      console.log('\n[Step 4] Translating with Groq...');
+      console.log(`\n[Step 4] Translating with ${llmProvider()} (${chatModel()})...`);
       const texts = rawSegments.map((s) => s.text.trim());
       translations = await translateBatch(texts);
       console.log('[Step 4] Done');

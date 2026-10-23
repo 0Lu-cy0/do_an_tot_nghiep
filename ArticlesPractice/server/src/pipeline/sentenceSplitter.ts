@@ -1,7 +1,6 @@
-import Groq from 'groq-sdk';
 import { WhisperWord } from '../types/pipeline';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
-import { chatModel, createChatClient, withProviderParams } from './llm';
+import { chatModel, createChatClient, type ChatClient } from './llm';
 
 export interface SentenceSegment {
   text: string;
@@ -74,11 +73,11 @@ export function wordCoverage(inputText: string, outputLines: string[]): number {
 }
 
 async function splitChunkOnce(
-  groq: Groq,
+  groq: ChatClient,
   chunkText: string,
   strict: boolean,
 ): Promise<string[]> {
-  const response = await groq.chat.completions.create(withProviderParams({
+  const response = await groq.chat.completions.create({
     // Provider + model chọn qua env — xem pipeline/llm.ts (LLM_PROVIDER,
     // GROQ_CHAT_MODEL / GEMINI_MODEL).
     model: chatModel(),
@@ -92,9 +91,9 @@ async function splitChunkOnce(
           : chunkText,
       },
     ],
-  }));
+  });
 
-  const raw = response.choices[0]?.message?.content ?? '';
+  const raw: string = response.choices[0]?.message?.content ?? '';
   return raw
     .split('\n')
     .map(line => line.trim())
@@ -113,7 +112,7 @@ const sleep = (ms: number) => new Promise(resolve => setTimeout(resolve, ms));
  *      model trả rỗng, và hai nửa cùng rỗng là gần như không thể.
  */
 async function splitChunkResilient(
-  groq: Groq,
+  groq: ChatClient,
   chunk: string[],
   label: string,
   depth: number,

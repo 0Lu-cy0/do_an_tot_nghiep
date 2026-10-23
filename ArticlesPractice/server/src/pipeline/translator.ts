@@ -1,15 +1,14 @@
-import Groq from 'groq-sdk';
 import 'dotenv/config';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
-import { chatModel, createChatClient, withProviderParams } from './llm';
+import { chatModel, createChatClient, llmProvider, type ChatClient } from './llm';
 
 // B-19 (worker-07): khởi tạo Groq LAZY như transcriber.ts/sentenceSplitter.ts.
 // Trước đây client được tạo ở cấp module — groq-sdk ném lỗi ngay khi thiếu
 // GROQ_API_KEY lúc import, làm sập toàn bộ server (kể cả auth) dù các API
 // không cần AI. Nay chỉ tạo khi thật sự dịch và báo lỗi rõ ràng tại đó.
-let _groq: Groq | null = null;
+let _groq: ChatClient | null = null;
 
-function getGroq(): Groq {
+function getGroq(): ChatClient {
   if (_groq) return _groq;
   // Client theo provider đang chọn (LLM_PROVIDER) — xem pipeline/llm.ts;
   // lỗi thiếu key tương ứng cũng do createChatClient ném với thông điệp rõ.
@@ -37,7 +36,7 @@ export async function translateSegments(texts: string[]): Promise<string[]> {
     batches.push(texts.slice(i, i + BATCH_SIZE));
   }
 
-  console.log(`[Translator] Translating ${texts.length} segments with Groq in batches of ${BATCH_SIZE}...`);
+  console.log(`[Translator] Translating ${texts.length} segments with ${llmProvider()} (${chatModel()}) in batches of ${BATCH_SIZE}...`);
 
   // Các batch độc lập nhau → dịch song song có giới hạn (xem concurrency.ts);
   // kết quả ghép lại đúng thứ tự batch dù các batch xong không theo thứ tự.
@@ -89,7 +88,7 @@ Rules:
 
   const userPrompt = `Translate these sentences:\n${numbered}`;
 
-  const response = await getGroq().chat.completions.create(withProviderParams({
+  const response = await getGroq().chat.completions.create({
     // Provider + model chọn qua env — xem pipeline/llm.ts.
     model: chatModel(),
     messages: [
@@ -98,9 +97,9 @@ Rules:
     ],
     temperature: 0.2,
     max_tokens: 8192,
-  }));
+  });
 
-  const raw = response.choices[0]?.message?.content || '';
+  const raw: string = response.choices[0]?.message?.content || '';
 
   const lines = raw
     .split('\n')

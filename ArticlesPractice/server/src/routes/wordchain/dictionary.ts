@@ -5,8 +5,7 @@
  */
 
 import { pool } from '../../db';
-import Groq from 'groq-sdk';
-import { chatModel, createChatClient, withProviderParams } from '../../pipeline/llm';
+import { chatModel, createChatClient, type ChatClient } from '../../pipeline/llm';
 
 // ─── Rate Limiter (in-memory, per IP/userId) ───────────────
 
@@ -314,9 +313,9 @@ async function fetchFreeDictionary(word: string): Promise<{ phonetic: string | n
 
 // ─── AI Translate (Groq) ────────────────────────────────────
 
-let groqClient: Groq | null = null;
+let groqClient: ChatClient | null = null;
 
-function getGroqClient(): Groq {
+function getGroqClient(): ChatClient {
   if (!groqClient) {
     // WC-07: giới hạn thời gian chờ + số lần retry.
     // Client theo provider đang chọn (LLM_PROVIDER) — xem pipeline/llm.ts.
@@ -331,7 +330,7 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
   try {
     const prompt = meanings.map((m, i) => `${i + 1}. [${m.pos}] ${m.meaningEn}`).join('\n');
     const groq = getGroqClient();
-    const completion = await groq.chat.completions.create(withProviderParams({
+    const completion = await groq.chat.completions.create({
       // Provider + model chọn qua env — xem pipeline/llm.ts.
       model: chatModel(),
       messages: [
@@ -343,9 +342,9 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
       ],
       temperature: 0.1,
       max_tokens: 1000,
-    }));
+    });
 
-    const responseText = completion.choices[0]?.message?.content ?? '';
+    const responseText: string = completion.choices[0]?.message?.content ?? '';
     const lines = responseText.split('\n').filter(l => l.trim());
 
     for (const line of lines) {
