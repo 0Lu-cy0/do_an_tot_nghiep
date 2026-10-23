@@ -70,14 +70,23 @@ export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockO
 
   const seconds = Math.ceil(remaining / 1000);
   const progress = deadline > 0 ? Math.min(1, Math.max(0, remaining / totalMs)) : 0;
-  const isLow = seconds <= 3;
+  // Chưa có lượt nào bắt đầu (deadline = 0 — khoảng trống giữa
+  // 'match:start' và 'turn:start' đầu tiên, khi store vừa reset
+  // turnDeadline về 0): đây KHÔNG phải "hết giờ", nên không được
+  // hiện "0s" đỏ nhấp nháy như sắp bị trừ mạng (bất thường kiểm thử
+  // live 2026-10-24: ảnh chụp dính đúng khung này trong khi dữ liệu
+  // trang đã là lượt mới 15s). Hiện thời lượng lượt ở trạng thái
+  // trung tính (xám, không pulse) cho tới khi deadline thật tới.
+  const hasDeadline = deadline > 0;
+  const isLow = hasDeadline && seconds <= 3;
+  const displaySeconds = hasDeadline ? seconds : Math.ceil(totalMs / 1000);
 
   return (
     <div className="flex flex-col items-center gap-1">
       <div className={`text-3xl font-bold tabular-nums transition-colors ${
         isLow ? 'text-red-400 animate-pulse' : isMyTurn ? 'text-[var(--wc-accent-text)]' : 'text-gray-400'
       }`}>
-        {seconds}s
+        {displaySeconds}s
       </div>
       <div className="w-32 h-1.5 bg-white/10 rounded-full overflow-hidden">
         <div

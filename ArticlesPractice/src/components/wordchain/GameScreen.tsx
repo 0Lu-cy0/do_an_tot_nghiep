@@ -280,9 +280,11 @@ export default function GameScreen() {
             // Người chơi bắt đầu sửa từ → ẩn lý do từ chối của lần nộp trước.
             if (rejectedWord) clearRejectedWord();
           }}
-          placeholder={isMyTurn
-            ? (requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
-            : 'Chờ lượt của bạn...'}
+          placeholder={currentTurnUserId === null
+            ? 'Đang chuẩn bị ván...'
+            : isMyTurn
+              ? (requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
+              : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
           className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
