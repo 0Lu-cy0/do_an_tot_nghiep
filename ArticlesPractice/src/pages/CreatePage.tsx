@@ -701,7 +701,7 @@ export default function CreatePage() {
                             }
                           }}
                           onKeyDown={e => e.key === 'Enter' && handleFetchInfo()}
-                          placeholder="https://www.youtube.com/watch?v=... hoặc URL âm thanh trực tiếp"
+                          placeholder="Dán liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp"
                           className="flex-1 bg-[#1a1a2e] border border-white/10 rounded-xl px-4 py-3
                                      text-white placeholder-gray-500 text-sm
                                      focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500
@@ -819,10 +819,11 @@ export default function CreatePage() {
               <h2 className="text-xl font-semibold text-white mb-3">Đang tạo bài luyện tập...</h2>
               <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
                 Đang tải âm thanh, chép lời, dịch và tạo buổi luyện tập cho bạn.
-                Phần lớn thời gian chờ nằm ở bước tải: YouTube không cung cấp bản
-                âm thanh riêng cho video, nên hệ thống phải tải toàn bộ tệp video
-                (thường vài chục MB) rồi mới tách tiếng để xử lý tiếp — video càng
-                dài, bước này càng lâu.
+                Phần lớn thời gian chờ nằm ở bước tải: một số nền tảng (như YouTube)
+                không cung cấp bản âm thanh riêng cho video, nên hệ thống phải tải
+                toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng để xử
+                lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh hơn nhiều.
+                Video càng dài, thời gian xử lý càng lâu.
               </p>
 
               {progress ? (
