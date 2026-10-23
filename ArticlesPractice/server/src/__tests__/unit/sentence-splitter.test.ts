@@ -135,6 +135,19 @@ describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
     expect(countWords(sentences)).toBe(600);
   }, 20000);
 
+  it('một lần gọi văng lỗi API: tính là lần thử hỏng rồi tự phục hồi ở lần sau', async () => {
+    const words = makeWords(100);
+    let calls = 0;
+    createMock.mockImplementation((params: any) => {
+      calls++;
+      if (calls === 1) throw new Error('429 RateLimitError (mô phỏng)');
+      return echoImpl(params);
+    });
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(calls).toBe(2);
+    expect(countWords(sentences)).toBe(100);
+  }, 20000);
+
   it('model trả rỗng dai dẳng với đoạn nhỏ: trả mảng rỗng sau 3 lần thử, không ném lỗi', async () => {
     const words = makeWords(100);
     createMock.mockImplementation(async () => completion([]));

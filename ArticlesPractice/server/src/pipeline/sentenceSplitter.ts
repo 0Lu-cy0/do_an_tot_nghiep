@@ -124,7 +124,18 @@ async function splitChunkResilient(
 
   for (let attempt = 1; attempt <= SPLIT_MAX_ATTEMPTS; attempt++) {
     if (attempt > 1) await sleep(RETRY_BACKOFF_MS * (attempt - 1));
-    const lines = await splitChunkOnce(groq, chunkText, attempt > 1);
+    // Một lần gọi văng lỗi (429 chớp nhoáng, timeout, 5xx sau khi SDK đã
+    // thử lại) chỉ tính là một lần thử hỏng — không được giết cả job:
+    // live 2026-10-23, RateLimitError ở đoạn 5 làm job chết giữa chừng
+    // dù các đoạn trước đã xử lý xong.
+    let lines: string[] = [];
+    try {
+      lines = await splitChunkOnce(groq, chunkText, attempt > 1);
+    } catch (err) {
+      console.warn(
+        `[SentenceSplitter] ${label} attempt ${attempt}/${SPLIT_MAX_ATTEMPTS} threw: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}`,
+      );
+    }
     const coverage = wordCoverage(chunkText, lines);
     if (coverage > bestCoverage) {
       bestLines = lines;
