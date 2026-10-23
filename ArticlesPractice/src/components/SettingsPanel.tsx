@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import type { AppSettings, PracticeMode } from '../types';
-import ChangePasswordModal from './ChangePasswordModal';
 
 interface SettingsPanelProps {
   isOpen: boolean;
@@ -19,7 +18,6 @@ export default function SettingsPanel({
   onReset,
   onClose,
 }: SettingsPanelProps) {
-  const [showChangePassword, setShowChangePassword] = useState(false);
   const panelRef = useRef<HTMLElement>(null);
 
   // Khi đóng (UI-05): inert + aria-hidden để không Tab vào được phần tử vô hình;
@@ -137,13 +135,10 @@ export default function SettingsPanel({
             </Section>
           </div>
 
-          <div className="p-5 border-t border-white/10 space-y-3">
-            <button
-              onClick={() => setShowChangePassword(true)}
-              className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-violet-600/15 hover:bg-violet-600/25 border border-violet-500/30 text-violet-200 hover:text-white text-sm font-semibold transition-colors"
-            >
-              Đổi mật khẩu
-            </button>
+          <div className="p-5 border-t border-white/10">
+            {/* P0-10: đổi mật khẩu chỉ còn ở trang Cài đặt (SettingsPage) —
+                nguồn duy nhất với luật đầy đủ (≥8 ký tự + cảnh báo đăng xuất
+                mọi thiết bị). Panel luyện tập chỉ giữ chỉnh nhanh. */}
             <button
               onClick={onReset}
               className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
@@ -153,10 +148,6 @@ export default function SettingsPanel({
           </div>
         </div>
       </aside>
-      <ChangePasswordModal
-        isOpen={showChangePassword}
-        onClose={() => setShowChangePassword(false)}
-      />
     </>
   );
 }

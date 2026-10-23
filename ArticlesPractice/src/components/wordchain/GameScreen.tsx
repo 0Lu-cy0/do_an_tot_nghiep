@@ -23,9 +23,14 @@ export default function GameScreen() {
   const submitWordAction = useWordChainStore((s) => s.submitWord);
   const requestHintAction = useWordChainStore((s) => s.requestHint);
   const roomCode = useWordChainStore((s) => s.roomCode);
+  const pendingWord = useWordChainStore((s) => s.pendingWord);
+  const rejectedWord = useWordChainStore((s) => s.rejectedWord);
+  const clearRejectedWord = useWordChainStore((s) => s.clearRejectedWord);
+  const socketError = useWordChainStore((s) => s.socketError);
 
   const [inputWord, setInputWord] = useState('');
   const inputRef = useRef<HTMLInputElement>(null);
+  const prevPendingRef = useRef<string | null>(null);
 
   const isMyTurn = currentTurnUserId === user?.id;
   const lastWord = wordChain.length > 0 ? wordChain[wordChain.length - 1] : '';
@@ -42,9 +47,37 @@ export default function GameScreen() {
     e.preventDefault();
     const trimmed = inputWord.trim().toLowerCase();
     if (!trimmed || !isMyTurn) return;
+    // P0-2: KHÔNG xoá ô nhập ngay khi gửi — chỉ xoá khi server chấp nhận
+    // (word:accepted). Nếu bị từ chối, từ được giữ nguyên để người chơi sửa.
     submitWordAction(trimmed);
-    setInputWord('');
   };
+
+  // P0-2: phán quyết cho từ vừa nộp — được chấp nhận (pendingWord về null mà
+  // không có rejectedWord) thì mới dọn ô nhập; bị từ chối thì giữ nguyên.
+  useEffect(() => {
+    if (prevPendingRef.current && !pendingWord && !rejectedWord) {
+      setInputWord('');
+    }
+    prevPendingRef.current = pendingWord;
+  }, [pendingWord, rejectedWord]);
+
+  // Lý do từ chối suy từ dữ kiện client đã có chắc chắn (chuỗi hiện tại, chữ
+  // cái yêu cầu, độ dài) — dùng nguyên văn các thông điệp của submitWord
+  // phía server (server/src/game/game.ts). Trường hợp còn lại duy nhất sau
+  // khi loại trừ ba lý do trên là từ không có trong từ điển của server.
+  const rejectionReason = (() => {
+    if (!rejectedWord) return null;
+    if (rejectedWord.length < 2 || rejectedWord.length > 24) {
+      return 'Từ phải từ 2-24 ký tự';
+    }
+    if (requiredLetter && rejectedWord.charAt(0).toUpperCase() !== requiredLetter) {
+      return `Từ phải bắt đầu bằng chữ "${requiredLetter.toLowerCase()}"`;
+    }
+    if (wordChain.includes(rejectedWord)) {
+      return 'Từ đã được sử dụng';
+    }
+    return 'Từ không có trong từ điển';
+  })();
 
   // Get current turn player info
   const currentPlayer = players.find((p) => p.id === currentTurnUserId);
@@ -135,7 +168,11 @@ export default function GameScreen() {
           ref={inputRef}
           type="text"
           value={inputWord}
-          onChange={(e) => setInputWord(e.target.value.replace(/[^a-zA-Z]/g, ''))}
+          onChange={(e) => {
+            setInputWord(e.target.value.replace(/[^a-zA-Z]/g, ''));
+            // Người chơi bắt đầu sửa từ → ẩn lý do từ chối của lần nộp trước.
+            if (rejectedWord) clearRejectedWord();
+          }}
           placeholder={isMyTurn ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
           className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/50 disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -149,6 +186,13 @@ export default function GameScreen() {
           Gửi
         </button>
       </form>
+
+      {/* P0-2: lý do từ bị từ chối, hiện ngay dưới ô nhập */}
+      {rejectedWord && rejectionReason && (
+        <p role="alert" className="text-sm text-red-400 -mt-2">
+          ❌ Từ “{rejectedWord}” bị từ chối: {rejectionReason}. Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.
+        </p>
+      )}
 
       {/* Hints */}
       <div className="flex items-center gap-3 flex-wrap">
@@ -169,6 +213,13 @@ export default function GameScreen() {
               </span>
             ))}
           </div>
+        )}
+
+        {/* P0-2: lỗi xin gợi ý từ server (code HINT_FAILED) hiện tại chỗ */}
+        {socketError?.code === 'HINT_FAILED' && (
+          <p role="alert" className="w-full text-sm text-red-400">
+            ❌ {socketError.message}
+          </p>
         )}
       </div>
 

@@ -23,6 +23,19 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return data?.error?.message || data?.message || `${fallback} (${res.status})`;
 }
 
+/**
+ * Chuẩn hoá lỗi trước khi hiển thị: lỗi mạng của fetch là TypeError với
+ * message kỹ thuật tiếng Anh ("Failed to fetch") — phải đổi thành thông
+ * điệp tiếng Việt, không để nguyên văn lọt ra UI. Các Error khác (đã mang
+ * message tiếng Việt từ readErrorMessage) giữ nguyên. Dùng chung cho
+ * submit (cả hai mode) và poll (B5).
+ */
+function toDisplayErrorMessage(err: unknown, fallback: string): string {
+  if (err instanceof TypeError) return 'Mất kết nối tới máy chủ';
+  if (err instanceof Error && err.message) return err.message;
+  return fallback;
+}
+
 // ─── Tiến độ tạo bài (job progress) ───
 // Hợp đồng với backend: GET /api/practice/job/:jobId khi đang xử lý trả thêm
 // { stage, stageIndex, stageTotal, subDone, subTotal }; khi failed trả thêm
@@ -138,6 +151,10 @@ export default function CreatePage() {
   const [file, setFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ title?: string; file?: string }>({});
   const [errorMessage, setErrorMessage] = useState('');
+  // true khi màn hình lỗi là do poll mất kết nối quá ngưỡng: job có thể vẫn
+  // đang chạy phía server nên màn hình lỗi cần thêm lối "Đi tới thư viện"
+  // thay vì chỉ "quay lại sửa rồi tạo lại" (nguồn cơn trùng bài — B9).
+  const [errorCanCheckLibrary, setErrorCanCheckLibrary] = useState(false);
   const [jobId, setJobId] = useState('');
   // Tiến độ job do server báo qua poll (null = chưa nhận được response
   // tiến độ đầu tiên) + số giây đã chờ hiển thị cạnh thanh %.
@@ -288,6 +305,7 @@ export default function CreatePage() {
     // Job mới: xoá tiến độ của job trước, đồng hồ chờ tính lại từ đầu.
     setProgress(null);
     setElapsed(0);
+    setErrorCanCheckLibrary(false);
 
     const tick = async () => {
       // A newer poller (or unmount/retry) replaced this one — stay silent.
@@ -346,15 +364,21 @@ export default function CreatePage() {
         pollFailuresRef.current++;
         if (pollFailuresRef.current >= MAX_POLL_FAILURES) {
           stopPolling();
-          // HTTP errors carry the server's Vietnamese message (via
-          // readErrorMessage); a TypeError is a raw network failure.
-          setErrorMessage(
-            err instanceof TypeError
-              ? 'Mất kết nối tới máy chủ'
-              : err instanceof Error
-                ? err.message
-                : 'Mất kết nối tới máy chủ'
-          );
+          if (err instanceof TypeError) {
+            // Mất kết nối khi đang kiểm tra tiến độ KHÔNG đồng nghĩa job
+            // đã hỏng: job chạy độc lập phía server, bài vẫn sẽ xuất hiện
+            // trong thư viện. Phải nói rõ điều này, nếu không user tưởng
+            // bài hỏng và tạo lại → trùng bài trong thư viện (B9).
+            setErrorMessage(
+              'Mất kết nối khi đang kiểm tra tiến độ. Bài của bạn có thể vẫn đang được xử lý — hãy kiểm tra lại trong thư viện sau ít phút.'
+            );
+            setErrorCanCheckLibrary(true);
+          } else {
+            // HTTP errors carry the server's Vietnamese message (via
+            // readErrorMessage) — hiển thị nguyên văn qua helper chung.
+            setErrorMessage(toDisplayErrorMessage(err, 'Không kiểm tra được trạng thái xử lý'));
+            setErrorCanCheckLibrary(false);
+          }
           setPageState('error');
         }
         // Below the limit: keep polling — the job may still be running fine.
@@ -451,7 +475,7 @@ export default function CreatePage() {
         setPageState('processing');
         startPolling(id);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Tải lên thất bại');
+        setErrorMessage(toDisplayErrorMessage(err, 'Tải lên thất bại'));
         setPageState('error');
       } finally {
         submittingRef.current = false;
@@ -494,7 +518,7 @@ export default function CreatePage() {
         setPageState('processing');
         startPolling(id);
       } catch (err) {
-        setErrorMessage(err instanceof Error ? err.message : 'Tải lên thất bại');
+        setErrorMessage(toDisplayErrorMessage(err, 'Tải lên thất bại'));
         setPageState('error');
       } finally {
         submittingRef.current = false;
@@ -508,6 +532,7 @@ export default function CreatePage() {
     submittingRef.current = false;
     setPageState('form');
     setErrorMessage('');
+    setErrorCanCheckLibrary(false);
     setJobId('');
     setProgress(null);
     setElapsed(0);
@@ -537,9 +562,12 @@ export default function CreatePage() {
           {pageState === 'form' && (
             <div className="animate-fadeIn">
               <div className="text-center mb-8">
-                <h1 className="text-3xl font-bold text-white mb-2">Tạo bài luyện tập</h1>
+                {/* Không h1 ở đây: AppHeader đã là thanh tiêu đề duy nhất
+                    của trang ("Tạo bài mới", khớp nhãn Sidebar) — chỉ giữ
+                    phụ đề mang thông tin riêng về hai cách tạo bài. */}
                 <p className="text-gray-400 text-sm">
-                  Tạo bài luyện gõ từ bất kỳ tệp âm thanh hoặc video nào
+                  Tạo bài luyện gõ từ tệp âm thanh/video tải lên, hoặc từ liên kết
+                  video (YouTube, TikTok, Facebook...)
                 </p>
               </div>
 
@@ -801,6 +829,12 @@ export default function CreatePage() {
               {inputMode === 'url' && (
                 <p className="text-gray-400 text-sm truncate max-w-sm mx-auto">{urlInput}</p>
               )}
+              {/* Khác trạng thái processing: job chưa tồn tại phía server
+                  cho tới khi phần tải lên này hoàn tất, nên đóng tab lúc này
+                  là mất phần đang tải — không hứa "rời đi an toàn". */}
+              <p className="text-gray-500 text-xs mt-4">
+                Bạn có thể chuyển sang trang khác trong ứng dụng, nhưng đừng đóng tab trong lúc đang tải lên — đóng tab sẽ làm mất phần tải lên này.
+              </p>
             </div>
           )}
 
@@ -817,13 +851,15 @@ export default function CreatePage() {
               </div>
 
               <h2 className="text-xl font-semibold text-white mb-3">Đang tạo bài luyện tập...</h2>
+              {/* Chỉ giữ phần giải thích vì sao bước tải lâu — phần liệt kê
+                  quy trình đã có stepper ngay bên dưới hiển thị từng bước,
+                  kể lại bằng văn là trùng thông tin (B7). */}
               <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
-                Đang tải âm thanh, chép lời, dịch và tạo buổi luyện tập cho bạn.
-                Phần lớn thời gian chờ nằm ở bước tải: một số nền tảng (như YouTube)
-                không cung cấp bản âm thanh riêng cho video, nên hệ thống phải tải
-                toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng để xử
-                lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh hơn nhiều.
-                Video càng dài, thời gian xử lý càng lâu.
+                Bước tải thường là bước lâu nhất: một số nền tảng (như YouTube)
+                không cung cấp bản âm thanh riêng cho video, nên hệ thống phải
+                tải toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng
+                để xử lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh
+                hơn nhiều. Video càng dài, thời gian xử lý càng lâu.
               </p>
 
               {progress ? (
@@ -917,6 +953,10 @@ export default function CreatePage() {
                   <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '600ms' }} />
                 </div>
               )}
+
+              <p className="text-gray-500 text-xs mt-6">
+                Bạn có thể rời trang — bài sẽ tự xuất hiện trong thư viện khi xử lý xong.
+              </p>
             </div>
           )}
 
@@ -933,15 +973,35 @@ export default function CreatePage() {
               <h2 className="text-xl font-semibold text-white mb-2">Đã xảy ra lỗi</h2>
               <p className="text-red-400 text-sm mb-6">{errorMessage}</p>
 
-              <button
-                onClick={handleRetry}
-                className="px-6 py-2.5 rounded-xl font-semibold text-white
-                  bg-gradient-to-r from-violet-600 to-indigo-600
-                  hover:from-violet-500 hover:to-indigo-500
-                  transition-all duration-200"
-              >
-                Thử lại
-              </button>
+              <div className="flex flex-col items-center gap-3">
+                {errorCanCheckLibrary && (
+                  <button
+                    onClick={() => navigate('/')}
+                    className="px-6 py-2.5 rounded-xl font-semibold text-white
+                      bg-gradient-to-r from-violet-600 to-indigo-600
+                      hover:from-violet-500 hover:to-indigo-500
+                      transition-all duration-200"
+                  >
+                    Đi tới thư viện
+                  </button>
+                )}
+                <button
+                  onClick={handleRetry}
+                  className={
+                    errorCanCheckLibrary
+                      ? `px-6 py-2.5 rounded-xl font-medium text-gray-300
+                         bg-white/5 hover:bg-white/10 border border-white/10
+                         transition-all duration-200`
+                      : `px-6 py-2.5 rounded-xl font-semibold text-white
+                         bg-gradient-to-r from-violet-600 to-indigo-600
+                         hover:from-violet-500 hover:to-indigo-500
+                         transition-all duration-200`
+                  }
+                >
+                  Quay lại chỉnh sửa
+                </button>
+              </div>
+              <p className="text-gray-500 text-xs mt-4">Dữ liệu bạn đã nhập vẫn được giữ.</p>
             </div>
           )}
 

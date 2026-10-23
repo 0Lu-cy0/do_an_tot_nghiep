@@ -11,6 +11,7 @@ interface NavItemData {
   label: string;
   route: string;
   icon: React.ReactNode;
+  hidden?: boolean; // Ẩn khỏi điều hướng nhưng giữ nguyên route/trang
 }
 
 const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain']);
@@ -61,8 +62,11 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
       ),
     },
     {
+      // P0-1: ẩn tạm khỏi điều hướng — /stats hiện vẫn là trang placeholder;
+      // khi Đợt 2 dựng trang thống kê thật, bỏ cờ hidden này để mở lại mục.
       label: 'Thống kê',
       route: '/stats',
+      hidden: true,
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
@@ -141,7 +145,7 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
 
         {/* Navigation Items */}
         <nav className="flex-1 py-4 space-y-1 px-2 overflow-y-auto">
-          {NAV_ITEMS.map((item) => {
+          {NAV_ITEMS.filter((item) => !item.hidden).map((item) => {
             const isActive = location.pathname === item.route;
             return (
               <button

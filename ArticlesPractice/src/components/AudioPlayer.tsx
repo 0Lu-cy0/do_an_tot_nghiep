@@ -8,6 +8,7 @@ interface AudioPlayerProps {
   duration: number;
   progress: number;
   onPlayPause: () => void;
+  onReplay: () => void;
   onSpeedChange: (speed: number) => void;
   onVolumeChange: (volume: number) => void;
   onSeek: (fraction: number) => void;
@@ -32,6 +33,7 @@ export default function AudioPlayer({
   duration,
   progress,
   onPlayPause,
+  onReplay,
   onSpeedChange,
   onVolumeChange,
   onSeek,
@@ -106,6 +108,22 @@ export default function AudioPlayer({
             <path d="M4 4l12 6-12 6V4z" />
           </svg>
         )}
+      </button>
+
+      {/* Replay Current Segment Button (P0-11) — thao tác cốt lõi của luyện
+          nghe-chép; trước đây chỉ có qua phím Tab nên người dùng cảm ứng
+          không dùng được. Hiện ở mọi kích thước màn hình. */}
+      <button
+        onClick={onReplay}
+        className="px-2.5 py-2 min-h-[44px] min-w-[44px] text-xs font-semibold rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+        title="Nghe lại câu hiện tại (phím Tab)"
+        aria-label="Nghe lại câu hiện tại"
+      >
+        <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+          <path strokeLinecap="round" strokeLinejoin="round" d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
+          <path strokeLinecap="round" strokeLinejoin="round" d="M1 4v6h6" />
+        </svg>
+        <span>Nghe lại câu</span>
       </button>
 
       {/* Progress Bar Container */}

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
 
 import { useSidebar } from '../hooks/useSidebarContext';
 
@@ -42,11 +42,13 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
                 ←
               </button>
             )}
-            <Link to="/" className="min-w-0 rounded focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500">
+            {/* P0-9: chữ tiêu đề chỉ là nhãn trang, không phải liên kết —
+                về trang chủ qua logo ở Sidebar. */}
+            <div className="min-w-0">
               <div className="text-lg sm:text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent truncate">
                 {title || 'Articles Practice'}
               </div>
-            </Link>
+            </div>
           </div>
           {rightContent && <div className="flex items-center gap-2 flex-shrink-0">{rightContent}</div>}
         </div>

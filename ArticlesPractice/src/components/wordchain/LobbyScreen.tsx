@@ -36,8 +36,12 @@ export default function LobbyScreen() {
           </div>
         </div>
         <div className="flex items-center gap-2">
-          <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-red-400'}`} />
-          <span className="text-xs text-gray-500">{connected ? 'Đã kết nối' : 'Mất kết nối'}</span>
+          <span className={`w-2 h-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-amber-400 animate-pulse'}`} />
+          {/* P0-3: quá ân hạn 2,5s mà chưa nối lại thì là "Đang kết nối lại…"
+              (Socket.IO vẫn đang tự thử lại) thay vì "Mất kết nối" tuyệt đối. */}
+          <span className={`text-xs ${connected ? 'text-gray-500' : 'text-amber-400'}`}>
+            {connected ? 'Đã kết nối' : 'Đang kết nối lại…'}
+          </span>
         </div>
       </div>
 

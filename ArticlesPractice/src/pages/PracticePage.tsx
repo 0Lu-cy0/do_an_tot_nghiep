@@ -590,6 +590,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               duration={audio.duration}
               progress={audio.progress}
               onPlayPause={audio.togglePlay}
+              onReplay={handleReplay}
               onSpeedChange={audio.changeSpeed}
               onVolumeChange={audio.changeVolume}
               onSeek={audio.seek}

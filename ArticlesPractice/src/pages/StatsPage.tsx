@@ -12,7 +12,6 @@ export default function StatsPage() {
 
       <main className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-white mb-1">Thống kê học tập</h1>
           <p className="text-sm text-white/40">Theo dõi tiến độ luyện tập của bạn.</p>
         </div>
 

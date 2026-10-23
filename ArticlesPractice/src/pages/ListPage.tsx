@@ -125,11 +125,10 @@ export default function ListPage() {
         <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/8 rounded-full blur-[128px]" />
       </div>
 
-      <AppHeader />
+      <AppHeader title="Danh sách bài" />
 
       <main className="relative z-10 max-w-5xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-white mb-1">Danh sách bài luyện tập</h1>
           <p className="text-sm text-white/40">Chọn một bài đã tạo hoặc tạo bài mới từ audio/video.</p>
         </div>
 

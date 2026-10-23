@@ -21,7 +21,6 @@ export default function SettingsPage() {
 
       <main className="relative z-10 max-w-2xl mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6">
-          <h1 className="text-2xl font-bold text-white mb-1">Cài đặt ứng dụng</h1>
           <p className="text-sm text-white/60">Tùy chỉnh cấu hình luyện tập mặc định cho bài viết của bạn.</p>
         </div>
 

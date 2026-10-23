@@ -13,9 +13,15 @@ export default function ResultsScreen() {
   const resultWordChain = useWordChainStore((s) => s.resultWordChain);
   const gameMode = useWordChainStore((s) => s.gameMode);
   const returnToLobby = useWordChainStore((s) => s.returnToLobby);
+  // P0-4: payload match:end chỉ có userId — tên/avatar đối thủ lấy từ danh
+  // sách players của trận vừa kết thúc (store chưa dọn khi chuyển results).
+  const players = useWordChainStore((s) => s.players);
 
   const myResult = results.find((r) => r.userId === user?.id);
   const isRanked = gameMode === 'solo_rank';
+
+  const playerById = new Map(players.map((p) => [p.id, p]));
+  const shortenId = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
   const sortedResults = [...results].sort((a, b) => a.placement - b.placement);
 
@@ -56,6 +62,13 @@ export default function ResultsScreen() {
         <div className="divide-y divide-white/5">
           {sortedResults.map((r) => {
             const isMe = r.userId === user?.id;
+            const player = playerById.get(r.userId);
+            // P0-4: ưu tiên displayName + avatar thật; chỉ khi thật sự không
+            // có dữ liệu người chơi mới fallback về ID rút gọn.
+            const displayName = isMe
+              ? `${user?.displayName} (bạn)`
+              : player?.displayName ?? shortenId(r.userId);
+            const avatar = player?.avatar ?? (isMe ? user?.avatar : undefined);
             return (
               <div
                 key={r.userId}
@@ -64,9 +77,10 @@ export default function ResultsScreen() {
                 <span className="text-lg w-8 text-center">
                   {placementEmojis[r.placement - 1] || `#${r.placement}`}
                 </span>
+                {avatar && <span className="text-lg">{avatar}</span>}
                 <div className="flex-1 min-w-0">
                   <p className={`text-sm font-medium truncate ${isMe ? 'text-emerald-300' : 'text-gray-300'}`}>
-                    {isMe ? `${user?.displayName} (bạn)` : r.userId}
+                    {displayName}
                     {r.isBot && <span className="text-gray-600 ml-1">🤖</span>}
                   </p>
                   <p className="text-xs text-gray-500">

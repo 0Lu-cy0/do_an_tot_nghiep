@@ -105,7 +105,7 @@ export default function GuestHomePage() {
                 </svg>
               }
               title="Luyện gõ từ video & audio"
-              description="Tự tải lên video hoặc audio của bạn, nghe từng đoạn và gõ lại với phản hồi đúng, sai ngay trong lúc luyện."
+              description="Dán liên kết video từ YouTube, TikTok, Facebook… hoặc tải lên video/audio của bạn — nghe từng đoạn và gõ lại với phản hồi đúng, sai ngay trong lúc luyện."
             />
             <FeatureCard
               icon={
@@ -146,8 +146,8 @@ export default function GuestHomePage() {
             />
             <StepCard
               number="02"
-              title="Tải lên nội dung"
-              description="Chọn video hoặc audio bạn muốn học; bài luyện được tạo từ chính nội dung đó."
+              title="Thêm nội dung học"
+              description="Dán liên kết video (YouTube, TikTok, Facebook…) hoặc tải tệp video/audio lên; bài luyện được tạo từ chính nội dung đó."
             />
             <StepCard
               number="03"
@@ -166,10 +166,10 @@ export default function GuestHomePage() {
         <section className="mx-auto mt-16 max-w-3xl sm:mt-20" aria-labelledby="guest-sample-title">
           <div className="text-center">
             <h2 id="guest-sample-title" className="text-2xl font-bold text-white sm:text-3xl">
-              Bài học đang chờ bạn bên trong
+              Minh hoạ một buổi luyện tập
             </h2>
             <p className="mt-3 text-sm leading-6 text-white/55 sm:text-base">
-              Đăng nhập để mở bài luyện và bắt đầu nghe, gõ câu đầu tiên.
+              Xem trước giao diện một bài luyện — tạo tài khoản để làm bài thật từ nội dung của riêng bạn.
             </p>
           </div>
 
@@ -178,7 +178,7 @@ export default function GuestHomePage() {
               <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-semibold uppercase tracking-[0.18em] text-violet-300">
-                    Bài luyện mẫu
+                    Minh hoạ
                   </p>
                   <h3 className="mt-2 text-xl font-semibold text-white">
                     Học tiếng Anh mỗi ngày
@@ -211,15 +211,18 @@ export default function GuestHomePage() {
               </div>
             </div>
 
-            <div className="absolute inset-0 flex items-center justify-center bg-[#0a0a1a]/35 p-4">
-              <Link to="/login" className={primaryButtonClassName}>
-                Đăng nhập để luyện bài này
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-[#0a0a1a]/35 p-4 sm:flex-row">
+              <Link to="/register" className={primaryButtonClassName}>
+                Đăng ký miễn phí
+              </Link>
+              <Link to="/login" className={secondaryButtonClassName}>
+                Đăng nhập
               </Link>
             </div>
           </div>
 
           <p className="mt-6 rounded-2xl border border-indigo-400/20 bg-indigo-500/10 px-5 py-4 text-center text-sm leading-6 text-indigo-100/80">
-            Đã từng học tại đây? Tiến độ trước đây gắn với chế độ khách trên trình duyệt này — hãy đăng nhập để bắt đầu lưu tiến độ theo tài khoản.
+            Đã từng học tại đây ở chế độ khách? Tiến độ khách trước đây chỉ lưu trên trình duyệt này và không chuyển sang tài khoản được — khi đăng nhập, bạn sẽ bắt đầu lưu tiến độ mới theo tài khoản.
           </p>
         </section>
 

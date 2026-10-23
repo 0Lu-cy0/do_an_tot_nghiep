@@ -106,6 +106,11 @@ interface WordChainState {
   connectSocket: () => void;
   disconnectSocket: () => void;
 
+  // Socket error surface (P0-2): sự kiện 'error' {code, message} từ server
+  // được hứng vào state này để hiển thị tại chỗ thay vì chỉ console.error.
+  socketError: { code: string; message: string } | null;
+  clearSocketError: () => void;
+
   // User
   user: UserProfile | null;
   setUser: (user: UserProfile) => void;
@@ -124,6 +129,14 @@ interface WordChainState {
   gameMode: string | null;
   hintsUsed: number;
   hintWords: string[];
+
+  // Nộp từ (P0-2): từ đang chờ server phán quyết và từ vừa bị từ chối.
+  // Server KHÔNG phát 'error' cho word:submit bị từ chối (handler bỏ qua
+  // kết quả submitWord) — tín hiệu duy nhất là 'word:accepted' (chấp nhận)
+  // hoặc 'life:lost' của chính mình (từ chối, vì mọi từ sai đều mất 1 mạng).
+  pendingWord: string | null;
+  rejectedWord: string | null;
+  clearRejectedWord: () => void;
 
   // Results
   results: MatchResult[];
@@ -168,6 +181,20 @@ interface WordChainState {
 
 const API_BASE = '/api/wordchain';
 
+// P0-3: ân hạn hiển thị mất kết nối. Socket.IO tự reconnect rất nhanh khi
+// mạng nháy (<1s); chỉ khi ngắt quá ngưỡng này mới hạ `connected` xuống
+// false để sảnh đổi nhãn "Đang kết nối lại…" và khoá thẻ chế độ — tránh
+// hiện tượng chớp "Mất kết nối" đã lộ ở buổi demo 2026-10-23.
+const DISCONNECT_GRACE_MS = 2500;
+let disconnectGraceTimer: ReturnType<typeof setTimeout> | null = null;
+
+function cancelDisconnectGrace() {
+  if (disconnectGraceTimer) {
+    clearTimeout(disconnectGraceTimer);
+    disconnectGraceTimer = null;
+  }
+}
+
 // ─── Hồ sơ game gắn tài khoản ───────────────────────────────
 // Chính sách mức chặt: Word Chain chỉ dành cho tài khoản. Hồ sơ game là
 // hồ sơ LIÊN KẾT với tài khoản — server tự resolve qua cookie auth_token
@@ -191,6 +218,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   // Socket
   socket: null,
   connected: false,
+  socketError: null,
+  clearSocketError: () => set({ socketError: null }),
 
   connectSocket: () => {
     const existing = get().socket;
@@ -216,6 +245,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     const socket = gameServerUrl ? io(gameServerUrl, socketOptions) : io(socketOptions);
 
     socket.on('connect', () => {
+      // Nối lại trong ân hạn (hoặc lần đầu): huỷ đếm ngược hạ trạng thái,
+      // giao diện không hề chớp "mất kết nối" (P0-3).
+      cancelDisconnectGrace();
       set({ connected: true });
       const user = get().user;
       if (user) {
@@ -232,7 +264,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('disconnect', () => {
-      set({ connected: false });
+      // P0-3: chưa hạ `connected` ngay — cho Socket.IO 2,5s tự reconnect.
+      // Quá ngưỡng mà vẫn chưa nối lại mới set false (sảnh hiện
+      // "Đang kết nối lại…" và khoá các thẻ chế độ).
+      if (disconnectGraceTimer) return;
+      disconnectGraceTimer = setTimeout(() => {
+        disconnectGraceTimer = null;
+        set({ connected: false });
+      }, DISCONNECT_GRACE_MS);
     });
 
     set({ socket });
@@ -240,6 +279,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   },
 
   disconnectSocket: () => {
+    cancelDisconnectGrace();
     const socket = get().socket;
     if (socket) {
       socket.disconnect();
@@ -422,6 +462,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   gameMode: null,
   hintsUsed: 0,
   hintWords: [],
+  pendingWord: null,
+  rejectedWord: null,
+  clearRejectedWord: () => set({ rejectedWord: null }),
 
   // Results
   results: [],
@@ -487,12 +530,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   createCustomRoom: () => {
     const { socket, user } = get();
     if (!socket || !user) return;
+    set({ socketError: null });
     socket.emit('room:create', { userId: user.id });
   },
 
   joinCustomRoom: (code) => {
     const { socket, user } = get();
     if (!socket || !user) return;
+    // Xoá lỗi cũ (vd sai mã lần trước) để không hiện chéo trong lúc chờ.
+    set({ socketError: null });
     socket.emit('room:join', { userId: user.id, roomCode: code.toUpperCase() });
   },
 
@@ -505,12 +551,16 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   submitWord: (word) => {
     const { socket, matchId } = get();
     if (!socket || !matchId) return;
+    // Giữ từ ở trạng thái chờ phán quyết (P0-2): GameScreen chỉ xoá ô nhập
+    // khi 'word:accepted' xác nhận, và giữ nguyên từ để sửa khi bị từ chối.
+    set({ pendingWord: word, rejectedWord: null, socketError: null });
     socket.emit('word:submit', { matchId, word });
   },
 
   requestHint: () => {
     const { socket, matchId } = get();
     if (!socket || !matchId) return;
+    set({ socketError: null });
     socket.emit('hint:request', { matchId });
   },
 
@@ -532,6 +582,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       isHost: false,
       hintsUsed: 0,
       hintWords: [],
+      pendingWord: null,
+      rejectedWord: null,
+      socketError: null,
     });
     // Refresh user profile
     get().loadUser();
@@ -554,6 +607,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         hintsUsed: 0,
         hintWords: [],
         roomMessages: [],
+        pendingWord: null,
+        rejectedWord: null,
+        socketError: null,
       });
     });
 
@@ -588,15 +644,29 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('word:accepted', (data: any) => {
-      set({
+      set((state) => ({
         wordChain: data.chain,
-      });
+        // P0-2: từ của mình được chấp nhận → hết trạng thái chờ, GameScreen
+        // theo đó mới xoá ô nhập.
+        ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
+          ? { pendingWord: null }
+          : {}),
+      }));
     });
 
     socket.on('life:lost', (data: any) => {
       const user = get().user;
       if (user && data.userId === user.id) {
-        set({ myLives: data.livesRemaining });
+        set((state) => ({
+          myLives: data.livesRemaining,
+          // P0-2: mình vừa nộp một từ đang chờ mà lại mất mạng → từ đó bị
+          // từ chối (mọi nhánh sai của submitWord phía server đều trừ mạng;
+          // server không phát sự kiện lỗi riêng cho word:submit). Giữ lại
+          // từ để GameScreen hiện lý do và cho người chơi sửa.
+          ...(state.pendingWord
+            ? { rejectedWord: state.pendingWord, pendingWord: null }
+            : {}),
+        }));
       }
       // Update player lives
       set((state) => ({
@@ -626,6 +696,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         screen: 'results',
         results: data.results,
         resultWordChain: data.wordChain,
+        pendingWord: null,
       });
     });
 
@@ -639,6 +710,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomCode: data.roomCode,
         roomPlayers: data.players,
         isHost: true,
+        socketError: null,
       });
     });
 
@@ -649,6 +721,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomCode: data.roomCode,
         roomPlayers: data.players,
         isHost: data.hostId === user?.id,
+        socketError: null,
       });
     });
 
@@ -664,8 +737,23 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       }
     });
 
+    // P0-2: trước đây handler này chỉ console.error nên mọi lỗi server
+    // (sai mã phòng, phòng đầy, gợi ý thất bại, chưa đăng ký…) đều bị nuốt.
+    // Nay hứng vào socketError để các màn hình hiển thị tại chỗ theo code.
+    // Các code thật phía server (server/src/game/index.ts): UNAUTHORIZED,
+    // VALIDATION_ERROR, NOT_REGISTERED, ROOM_NOT_FOUND, ROOM_FULL,
+    // ROOM_IN_PROGRESS, NOT_HOST, ALREADY_STARTED, HINT_FAILED.
     socket.on('error', (data: any) => {
       console.error('[WordChain Socket Error]', data);
+      set({
+        socketError: {
+          code: typeof data?.code === 'string' ? data.code : 'UNKNOWN',
+          message:
+            typeof data?.message === 'string' && data.message
+              ? data.message
+              : 'Đã xảy ra lỗi. Vui lòng thử lại.',
+        },
+      });
     });
   },
 }));
