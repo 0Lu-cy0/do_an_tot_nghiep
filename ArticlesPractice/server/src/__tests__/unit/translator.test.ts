@@ -9,6 +9,13 @@ vi.mock('groq-sdk', () => ({
   },
 }));
 
+// Rút thời gian chờ quota xuống 1ms trong test (mặc định thật 30s/60s);
+// mọi hàm llm khác giữ nguyên bản thật.
+vi.mock('../../pipeline/llm', async (importOriginal) => {
+  const orig = await importOriginal<any>();
+  return { ...orig, quotaRetryDelayMs: () => 1 };
+});
+
 import { translateSegments } from '../../pipeline/translator';
 
 function completion(content: string) {
@@ -59,6 +66,33 @@ describe('translator — translateSegments (mock Groq)', () => {
     const out = await translateSegments(['Hello', 'Goodbye']);
     expect(calls).toBe(2);
     expect(out).toEqual(['Xin chào', 'Tạm biệt']);
+  });
+
+  it('batch dính 429 hai lần liên tiếp: chờ quota, thử lần 3 thành công — không fallback', async () => {
+    let calls = 0;
+    createMock.mockImplementation(async () => {
+      calls++;
+      if (calls <= 2) {
+        const e: any = new Error('You exceeded your current quota');
+        e.status = 429;
+        throw e;
+      }
+      return completion('1. Xin chào\n2. Tạm biệt');
+    });
+    const out = await translateSegments(['Hello', 'Goodbye']);
+    expect(calls).toBe(3);
+    expect(out).toEqual(['Xin chào', 'Tạm biệt']);
+  });
+
+  it('batch dính 429 cả 3 lần thử (đã chờ quota): mới fallback giữ tiếng Anh', async () => {
+    createMock.mockImplementation(async () => {
+      const e: any = new Error('429 Too Many Requests');
+      e.status = 429;
+      throw e;
+    });
+    const out = await translateSegments(['Hello', 'Goodbye']);
+    expect(createMock).toHaveBeenCalledTimes(3);
+    expect(out).toEqual(['Hello', 'Goodbye']);
   });
 
   it('thử lại vẫn sai định dạng: fallback giữ nguyên tiếng Anh, không ném lỗi', async () => {

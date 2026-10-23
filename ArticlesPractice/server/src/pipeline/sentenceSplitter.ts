@@ -1,6 +1,6 @@
 import { WhisperWord } from '../types/pipeline';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
-import { chatModel, createChatClient, type ChatClient } from './llm';
+import { chatModel, createChatClient, isRateLimitError, quotaRetryDelayMs, type ChatClient } from './llm';
 
 export interface SentenceSegment {
   text: string;
@@ -121,8 +121,16 @@ async function splitChunkResilient(
   let bestLines: string[] = [];
   let bestCoverage = 0;
 
+  let lastErr: any = null;
   for (let attempt = 1; attempt <= SPLIT_MAX_ATTEMPTS; attempt++) {
-    if (attempt > 1) await sleep(RETRY_BACKOFF_MS * (attempt - 1));
+    if (attempt > 1) {
+      // Lần thử trước dính 429: chờ cửa sổ quota một phút trôi qua (như
+      // translator) thay cho backoff ngắn — xem llm.ts isRateLimitError.
+      const wait = isRateLimitError(lastErr)
+        ? quotaRetryDelayMs(attempt - 1)
+        : RETRY_BACKOFF_MS * (attempt - 1);
+      if (wait > 0) await sleep(wait);
+    }
     // Một lần gọi văng lỗi (429 chớp nhoáng, timeout, 5xx sau khi SDK đã
     // thử lại) chỉ tính là một lần thử hỏng — không được giết cả job:
     // live 2026-10-23, RateLimitError ở đoạn 5 làm job chết giữa chừng
@@ -130,7 +138,9 @@ async function splitChunkResilient(
     let lines: string[] = [];
     try {
       lines = await splitChunkOnce(groq, chunkText, attempt > 1);
+      lastErr = null;
     } catch (err) {
+      lastErr = err;
       console.warn(
         `[SentenceSplitter] ${label} attempt ${attempt}/${SPLIT_MAX_ATTEMPTS} threw: ${err instanceof Error ? err.message.slice(0, 160) : String(err)}`,
       );

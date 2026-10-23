@@ -10,6 +10,13 @@ vi.mock('groq-sdk', () => ({
   },
 }));
 
+// Rút thời gian chờ quota xuống 1ms trong test (mặc định thật 30s/60s);
+// mọi hàm llm khác giữ nguyên bản thật.
+vi.mock('../../pipeline/llm', async (importOriginal) => {
+  const orig = await importOriginal<any>();
+  return { ...orig, quotaRetryDelayMs: () => 1 };
+});
+
 import {
   splitIntoSentences,
   chunkTokens,

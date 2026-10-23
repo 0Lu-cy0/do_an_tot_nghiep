@@ -1,6 +1,15 @@
 import 'dotenv/config';
 import { groqParallelLimit, mapWithConcurrency } from './concurrency';
-import { chatModel, createChatClient, llmProvider, type ChatClient } from './llm';
+import {
+  chatModel,
+  createChatClient,
+  isRateLimitError,
+  llmProvider,
+  quotaRetryDelayMs,
+  type ChatClient,
+} from './llm';
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 // B-19 (worker-07): khởi tạo Groq LAZY như transcriber.ts/sentenceSplitter.ts.
 // Trước đây client được tạo ở cấp module — groq-sdk ném lỗi ngay khi thiếu
@@ -42,24 +51,32 @@ export async function translateSegments(texts: string[]): Promise<string[]> {
   // kết quả ghép lại đúng thứ tự batch dù các batch xong không theo thứ tự.
   const perBatch = await mapWithConcurrency(batches, groqParallelLimit(), async (batch, b) => {
     console.log(`[Translator] Translating batch ${b + 1}/${batches.length} (${batch.length} sentences)...`);
-    try {
-      return await translateBatchOfTexts(batch);
-    } catch (err: any) {
-      // Lỗi văng ra (429/timeout sau khi SDK đã tự thử lại): thử lại batch
-      // này đúng 1 lần trước khi fallback — chạy song song làm xác suất
-      // dính 429 chớp nhoáng cao hơn chạy tuần tự.
-      console.warn(
-        `[Translator] Batch ${b + 1} threw (${(err?.message ?? String(err)).slice(0, 120)}). Retrying once...`,
-      );
+    // Tối đa 3 lần thử cho một batch trước khi fallback giữ tiếng Anh:
+    // - Lỗi thường (timeout/5xx sau khi SDK đã tự thử lại): thử lại ngay
+    //   đúng 1 lần như trước.
+    // - Lỗi quota 429: CHỜ cửa sổ quota một phút trôi qua mới thử lại
+    //   (30s rồi 60s — xem llm.ts). Thử lại ngay vô ích: vẫn cùng cửa sổ.
+    const MAX_ATTEMPTS = 3;
+    for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
       try {
         return await translateBatchOfTexts(batch);
-      } catch (retryErr: any) {
-        console.error(`[Translator] Batch ${b + 1} translation failed after retry:`, retryErr);
-        // Fallback: giữ nguyên tiếng Anh cho batch này để pipeline không sập.
-        console.warn(`[Translator] Using fallback (original English texts) for batch ${b + 1}.`);
-        return batch;
+      } catch (err: any) {
+        const rateLimited = isRateLimitError(err);
+        const mayRetry = rateLimited ? attempt < MAX_ATTEMPTS : attempt < 2;
+        if (!mayRetry) {
+          console.error(`[Translator] Batch ${b + 1} translation failed after ${attempt} attempt(s):`, err);
+          // Fallback: giữ nguyên tiếng Anh cho batch này để pipeline không sập.
+          console.warn(`[Translator] Using fallback (original English texts) for batch ${b + 1}.`);
+          return batch;
+        }
+        const delay = rateLimited ? quotaRetryDelayMs(attempt) : 0;
+        console.warn(
+          `[Translator] Batch ${b + 1} attempt ${attempt} threw (${(err?.message ?? String(err)).slice(0, 120)}). Retrying${delay ? ` after ${Math.round(delay / 1000)}s (quota window)` : ''}...`,
+        );
+        if (delay > 0) await sleep(delay);
       }
     }
+    return batch; // không tới được — vòng lặp luôn return ở trên
   });
 
   return perBatch.flat();
