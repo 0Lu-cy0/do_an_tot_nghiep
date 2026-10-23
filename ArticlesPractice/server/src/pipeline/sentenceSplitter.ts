@@ -7,28 +7,25 @@ export interface SentenceSegment {
   endTime: number;
 }
 
-// ─── PHẦN 1: Llama tách câu ───────────────────────────────────────────────
+// ─── PHẦN 1: Model chat tách câu (theo từng đoạn + kiểm độ phủ từ) ────────
+//
+// Vì sao phải chia đoạn: đưa cả bản chép lời dài (vài nghìn từ) cho model
+// trong MỘT lần gọi khiến model lặng lẽ gộp/bỏ nội dung — kiểm chứng live
+// 2026-10-23: bản chép 3.651 từ chỉ thu về các câu chứa 2.433 từ (mất
+// ~33%, chủ yếu là các câu lặp mà model tự ý khử trùng lặp). Nay:
+//   1. Chia bản chép thành các đoạn ~700 từ theo ranh giới từ của Whisper.
+//   2. Prompt cấm rõ việc khử trùng lặp/gộp câu lặp.
+//   3. Sau mỗi đoạn, ĐO độ phủ = số từ đầu ra / số từ đầu vào; đoạn nào
+//      phủ < 95% thì gọi lại một lần với yêu cầu nghiêm hơn và giữ bản
+//      phủ cao hơn. Lỗi mất nội dung từ nay bị phát hiện thay vì im lặng.
 
-export async function splitIntoSentences(fullText: string): Promise<string[]> {
-  const groq = new Groq({
-    apiKey: process.env.GROQ_API_KEY,
-    timeout: 60_000,
-    maxRetries: 2,
-  });
+/** Số từ tối đa trong một đoạn gửi cho model. */
+export const SPLIT_CHUNK_WORDS = 700;
 
-  const response = await groq.chat.completions.create({
-    // Model chat của Groq đổi qua env GROQ_CHAT_MODEL (xem .env.example).
-    // Mặc định openai/gpt-oss-20b: llama-3.3-70b-versatile đã bị Groq
-    // chuyển sang gói Enterprise — key thường nhận 404 model_not_found
-    // (kiểm chứng live 2026-10-23 ở đúng bước này).
-    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
-    // 16384: bản chép lời dài (video >20 phút ≈ 3.600+ từ) cho ra nhiều
-    // token hơn ngân sách 4096 cũ — bị cắt cụt là mất đoạn cuối bài.
-    max_tokens: 16384,
-    messages: [
-      {
-        role: 'system',
-        content: `You are a sentence boundary detector for audio transcripts.
+/** Ngưỡng độ phủ tối thiểu của một đoạn; dưới ngưỡng này sẽ gọi lại. */
+export const SPLIT_MIN_COVERAGE = 0.95;
+
+const SPLIT_SYSTEM_PROMPT = `You are a sentence boundary detector for audio transcripts.
 Split the given English text into individual sentences.
 
 STRICT RULES:
@@ -40,12 +37,46 @@ STRICT RULES:
 - Do NOT add any explanation, preamble, or commentary
 - Output only the sentences, one per line
 - If a phrase is already a complete thought (even if short), keep it as one sentence
+- If a sentence or phrase appears MULTIPLE times in the input, output it EVERY time it appears. NEVER deduplicate, merge, or skip repeated content — this is a practice transcript and every repetition matters.
 
-CRITICAL: The output words must be a subset of the input words. Never invent words.`,
-      },
+CRITICAL: The output must contain ALL of the input words, in the same order. Never invent words, never drop words.`;
+
+/** Chia danh sách token thành các đoạn tối đa `size` token, giữ nguyên thứ tự. */
+export function chunkTokens(tokens: string[], size: number = SPLIT_CHUNK_WORDS): string[][] {
+  const chunks: string[][] = [];
+  for (let i = 0; i < tokens.length; i += size) {
+    chunks.push(tokens.slice(i, i + size));
+  }
+  return chunks;
+}
+
+/** Độ phủ từ của đầu ra so với đầu vào: tổng số từ (tokenize) hai phía. */
+export function wordCoverage(inputText: string, outputLines: string[]): number {
+  const inputCount = tokenize(inputText).length;
+  if (inputCount === 0) return 1;
+  const outputCount = outputLines.reduce((sum, line) => sum + tokenize(line).length, 0);
+  return outputCount / inputCount;
+}
+
+async function splitChunkOnce(
+  groq: Groq,
+  chunkText: string,
+  strict: boolean,
+): Promise<string[]> {
+  const response = await groq.chat.completions.create({
+    // Model chat của Groq đổi qua env GROQ_CHAT_MODEL (xem .env.example).
+    // Mặc định openai/gpt-oss-20b: llama-3.3-70b-versatile đã bị Groq
+    // chuyển sang gói Enterprise — key thường nhận 404 model_not_found
+    // (kiểm chứng live 2026-10-23 ở đúng bước này).
+    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+    max_tokens: 4096,
+    messages: [
+      { role: 'system', content: SPLIT_SYSTEM_PROMPT },
       {
         role: 'user',
-        content: fullText,
+        content: strict
+          ? `Your previous attempt dropped or merged some of the text. Reproduce the text COMPLETELY this time: every sentence, including every repeated one, in order.\n\n${chunkText}`
+          : chunkText,
       },
     ],
   });
@@ -55,6 +86,47 @@ CRITICAL: The output words must be a subset of the input words. Never invent wor
     .split('\n')
     .map(line => line.trim())
     .filter(line => line.length > 0);
+}
+
+export async function splitIntoSentences(fullText: string, words: WhisperWord[]): Promise<string[]> {
+  const groq = new Groq({
+    apiKey: process.env.GROQ_API_KEY,
+    timeout: 60_000,
+    maxRetries: 2,
+  });
+
+  // Token nguồn cho việc chia đoạn: ưu tiên từ có timestamp của Whisper
+  // (ranh giới tin cậy); thiếu thì tách fullText theo khoảng trắng.
+  const sourceTokens = words.length > 0
+    ? words.map(w => w.word)
+    : fullText.split(/\s+/).filter(t => t.length > 0);
+  const chunks = chunkTokens(sourceTokens);
+
+  const allSentences: string[] = [];
+  for (let i = 0; i < chunks.length; i++) {
+    const chunkText = chunks[i].join(' ').replace(/\s+/g, ' ').trim();
+    let lines = await splitChunkOnce(groq, chunkText, false);
+    let coverage = wordCoverage(chunkText, lines);
+
+    if (coverage < SPLIT_MIN_COVERAGE) {
+      console.warn(
+        `[SentenceSplitter] Chunk ${i + 1}/${chunks.length} coverage ${(coverage * 100).toFixed(1)}% < ${SPLIT_MIN_COVERAGE * 100}% — retrying with strict prompt`,
+      );
+      const retryLines = await splitChunkOnce(groq, chunkText, true);
+      const retryCoverage = wordCoverage(chunkText, retryLines);
+      if (retryCoverage > coverage) {
+        lines = retryLines;
+        coverage = retryCoverage;
+      }
+    }
+
+    console.log(
+      `[SentenceSplitter] Chunk ${i + 1}/${chunks.length}: ${chunks[i].length} words → ${lines.length} sentences (coverage ${(coverage * 100).toFixed(1)}%)`,
+    );
+    allSentences.push(...lines);
+  }
+
+  return allSentences;
 }
 
 // ─── PHẦN 2: Map câu → timestamp ──────────────────────────────────────────

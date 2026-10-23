@@ -114,8 +114,8 @@ async function _runPipeline(
     // ───────────────────────────────────────────────
     let sentences: string[] = [];
     try {
-      console.log('\n[Step 3.5] Splitting into sentences with Llama...');
-      sentences = await splitIntoSentences(fullText);
+      console.log('\n[Step 3.5] Splitting into sentences with Groq chat model...');
+      sentences = await splitIntoSentences(fullText, words);
       console.log(`[Step 3.5] Done → ${sentences.length} sentences`);
     } catch (err: any) {
       console.error('[Step 3.5] Sentence splitting FAILED:', err);

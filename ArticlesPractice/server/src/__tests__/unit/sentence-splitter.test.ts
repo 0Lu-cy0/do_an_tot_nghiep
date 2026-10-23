@@ -1,0 +1,119 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+
+// Mock groq-sdk: splitIntoSentences tạo `new Groq(...)` rồi gọi
+// groq.chat.completions.create — thay bằng mock để điều khiển đầu ra
+// của "model" theo từng ca kiểm thử (phủ đủ / đánh rơi từ / retry).
+const createMock = vi.fn();
+vi.mock('groq-sdk', () => ({
+  default: class MockGroq {
+    chat = { completions: { create: createMock } };
+  },
+}));
+
+import {
+  splitIntoSentences,
+  chunkTokens,
+  wordCoverage,
+  SPLIT_CHUNK_WORDS,
+} from '../../pipeline/sentenceSplitter';
+import type { WhisperWord } from '../../types/pipeline';
+
+function makeWords(n: number): WhisperWord[] {
+  return Array.from({ length: n }, (_, i) => ({ word: `w${i}`, start: i, end: i + 0.5 }));
+}
+
+function completion(lines: string[]) {
+  return { choices: [{ message: { content: lines.join('\n') } }] };
+}
+
+function groupLines(words: string[], perLine = 10): string[] {
+  const lines: string[] = [];
+  for (let i = 0; i < words.length; i += perLine) {
+    lines.push(words.slice(i, i + perLine).join(' ') + '.');
+  }
+  return lines;
+}
+
+/** Hành vi "model ngoan": trả lại TOÀN BỘ từ của đoạn, nhóm 10 từ/dòng. */
+function echoImpl(params: any) {
+  const raw: string = params.messages[1].content;
+  const text = raw.replace(/^Your previous attempt[\s\S]*?\n\n/, '');
+  const ws = text.split(/\s+/).filter(Boolean);
+  return completion(groupLines(ws));
+}
+
+function countWords(lines: string[]): number {
+  return lines.reduce((sum, l) => sum + l.replace(/\./g, '').split(/\s+/).filter(Boolean).length, 0);
+}
+
+describe('sentenceSplitter — chunkTokens / wordCoverage', () => {
+  it('chia token thành các đoạn tối đa SPLIT_CHUNK_WORDS, giữ nguyên thứ tự', () => {
+    const tokens = Array.from({ length: 1500 }, (_, i) => `w${i}`);
+    const chunks = chunkTokens(tokens);
+    expect(chunks.map(c => c.length)).toEqual([SPLIT_CHUNK_WORDS, SPLIT_CHUNK_WORDS, 100]);
+    expect(chunks.flat()).toEqual(tokens);
+  });
+
+  it('wordCoverage = tỉ lệ số từ đầu ra / đầu vào', () => {
+    expect(wordCoverage('một hai ba bốn', ['một hai', 'ba bốn'])).toBe(1);
+    expect(wordCoverage('một hai ba bốn', ['một hai'])).toBe(0.5);
+    expect(wordCoverage('', [])).toBe(1);
+  });
+});
+
+describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
+  beforeEach(() => {
+    createMock.mockReset();
+  });
+
+  it('bản chép ngắn: gọi model đúng 1 lần, giữ đủ mọi từ', async () => {
+    createMock.mockImplementation(echoImpl);
+    const words = makeWords(50);
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(createMock).toHaveBeenCalledTimes(1);
+    expect(countWords(sentences)).toBe(50);
+  });
+
+  it('bản chép dài: chia nhiều đoạn và ghép đủ mọi từ theo thứ tự', async () => {
+    createMock.mockImplementation(echoImpl);
+    const words = makeWords(1500);
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(createMock).toHaveBeenCalledTimes(3);
+    expect(countWords(sentences)).toBe(1500);
+    expect(sentences[0].startsWith('w0')).toBe(true);
+    expect(sentences[sentences.length - 1]).toContain('w1499');
+  });
+
+  it('đoạn phủ từ thấp: gọi lại 1 lần với prompt nghiêm hơn và giữ bản tốt hơn', async () => {
+    const words = makeWords(100);
+    let calls = 0;
+    createMock.mockImplementation((params: any) => {
+      calls++;
+      const raw: string = params.messages[1].content;
+      const isStrict = raw.startsWith('Your previous attempt');
+      const text = raw.replace(/^Your previous attempt[\s\S]*?\n\n/, '');
+      const ws = text.split(/\s+/).filter(Boolean);
+      // Lần đầu "model lười": chỉ trả 40/100 từ. Lần strict: trả đủ.
+      return completion(groupLines(isStrict ? ws : ws.slice(0, 40)));
+    });
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(calls).toBe(2);
+    expect(countWords(sentences)).toBe(100);
+  });
+
+  it('lần gọi lại còn tệ hơn: giữ bản đầu, không mất thêm từ', async () => {
+    const words = makeWords(100);
+    let calls = 0;
+    createMock.mockImplementation((params: any) => {
+      calls++;
+      const raw: string = params.messages[1].content;
+      const isStrict = raw.startsWith('Your previous attempt');
+      const text = raw.replace(/^Your previous attempt[\s\S]*?\n\n/, '');
+      const ws = text.split(/\s+/).filter(Boolean);
+      return completion(groupLines(isStrict ? ws.slice(0, 30) : ws.slice(0, 40)));
+    });
+    const sentences = await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(calls).toBe(2);
+    expect(countWords(sentences)).toBe(40);
+  });
+});
