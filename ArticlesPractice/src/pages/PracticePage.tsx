@@ -273,31 +273,6 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // trước đây hook đã báo lỗi nhưng trang không nối nên lỗi bị im lặng.
   const [audioError, setAudioError] = useState<string | null>(null);
 
-  // IME-01: thông báo MỘT LẦN trong phiên khi cửa ngõ vô hiệu hoá bộ gõ
-  // lần đầu dịch ngược một ký tự có dấu — cho người dùng biết họ không
-  // cần tắt Unikey/EVKey khi luyện. Cờ "đã biết" nằm ở sessionStorage
-  // (đúng phạm vi một phiên tab): hiện lần đầu, tắt là không hiện lại.
-  const IME_NOTICE_KEY = 'ap_ime_notice_v1';
-  const imeNoticeSeenRef = useRef(false);
-  const [imeNoticeVisible, setImeNoticeVisible] = useState(false);
-  useEffect(() => {
-    try {
-      imeNoticeSeenRef.current = sessionStorage.getItem(IME_NOTICE_KEY) === '1';
-    } catch {
-      imeNoticeSeenRef.current = false;
-    }
-  }, []);
-  const handleImeNormalized = useCallback(() => {
-    if (imeNoticeSeenRef.current) return;
-    imeNoticeSeenRef.current = true;
-    try {
-      sessionStorage.setItem(IME_NOTICE_KEY, '1');
-    } catch {
-      // Bỏ qua lỗi storage — thông báo chỉ là phụ trợ.
-    }
-    setImeNoticeVisible(true);
-  }, []);
-
   const handleAudioError = useCallback((message: string) => {
     setAudioError(message || 'Không phát được âm thanh. Vui lòng thử lại sau.');
   }, []);
@@ -413,7 +388,6 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     onComplete: handleComplete,
     onCorrectKey: () => keyboardSound.playKeySound(),
     onWrongKey: () => keyboardSound.playBeep(),
-    onImeNormalized: handleImeNormalized,
   });
 
   // FE-06 (page part): `engine` is a new object on every render, so an effect
@@ -745,27 +719,6 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               onClick={() => setAudioError(null)}
               aria-label="Đóng thông báo lỗi âm thanh"
               className="shrink-0 w-6 h-6 rounded-md text-red-300/70 hover:text-red-100 hover:bg-red-500/20 transition-colors"
-            >
-              ✕
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* IME-01 notice — hiện một lần trong phiên khi bộ gõ tiếng Việt
-          lần đầu được tự vô hiệu hoá ngay trong bài. Nhẹ, không chặn gõ,
-          tắt được và không hiện lại trong cùng phiên. */}
-      {imeNoticeVisible && !stats && (
-        <div className="relative z-10 max-w-4xl mx-auto px-6 mt-4" role="status">
-          <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-violet-500/10 border border-violet-400/25 text-violet-100 text-sm">
-            <span aria-hidden="true">⌨️</span>
-            <p className="flex-1">
-              Đã tự chuyển chữ có dấu thành chữ tiếng Anh ngay trong bài — bạn không cần tắt bộ gõ tiếng Việt khi luyện.
-            </p>
-            <button
-              onClick={() => setImeNoticeVisible(false)}
-              aria-label="Đóng thông báo bộ gõ"
-              className="shrink-0 w-6 h-6 rounded-md text-violet-200/70 hover:text-violet-50 hover:bg-violet-400/20 transition-colors"
             >
               ✕
             </button>

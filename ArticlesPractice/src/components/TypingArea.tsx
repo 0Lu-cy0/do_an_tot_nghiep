@@ -153,7 +153,13 @@ export default function TypingArea({
                   {/* Space indicator between words */}
                   {word.nextSpace && (
                     <span className="inline-block relative w-[0.5em] h-[1em]">
-                      {active && isSpace && (
+                      {/* BS-01: hiện con trỏ cả khi từ active đang ở
+                          cuối từ vừa được Backspace mở lại (charIndex
+                          chạm cuối từ, isSpace=false) — trước đây con
+                          trỏ chỉ hiện lúc chờ Space nên sau một lần
+                          Backspace ở đầu từ mới, con trỏ biến mất hẳn
+                          dù vị trí gõ đã về cuối từ trước. */}
+                      {active && (isSpace || charIndex >= word.word.length) && (
                         <>
                           <span className="absolute bottom-[2px] left-[1px] right-[1px] h-[2px] bg-white/20 rounded-full" />
                           <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-emerald-400 rounded-sm animate-blink" />

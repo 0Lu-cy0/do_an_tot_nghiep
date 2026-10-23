@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Segment, Word, Stats, Progress } from '../types';
 import { parseText, shouldAutoSkip } from '../utils/textParser';
-import { getImeBase, isCombiningMark, isVietnameseComposedChar, matchImeSequence } from '../utils/vietnameseIme';
 import { useProgress } from './useProgress';
 
 interface TypingEngineOptions {
@@ -11,8 +10,6 @@ interface TypingEngineOptions {
   onComplete?: (stats: Stats) => void;
   onCorrectKey?: () => void;
   onWrongKey?: () => void;
-  /** IME-01: gọi mỗi lần cửa ngõ vô hiệu hoá bộ gõ dịch ngược một ký tự tiếng Việt đã tổ hợp. */
-  onImeNormalized?: () => void;
 }
 
 interface TypingState {
@@ -37,7 +34,7 @@ function wordHadError(word: Word): boolean {
 }
 
 export function useTypingEngine(options: TypingEngineOptions) {
-  const { segments: rawSegments, articleId, onSegmentChange, onComplete, onCorrectKey, onWrongKey, onImeNormalized } = options;
+  const { segments: rawSegments, articleId, onSegmentChange, onComplete, onCorrectKey, onWrongKey } = options;
 
   const [state, setState] = useState<TypingState>({
     segmentIndex: 0,
@@ -304,12 +301,10 @@ export function useTypingEngine(options: TypingEngineOptions) {
 
   // ─── Key handling ───
 
-  // IME-01: phần xử lý MỘT ký tự gõ được (nhánh chờ Space + nhánh gõ
-  // thường) của handleKeyDown cũ, tách thành typeChar dùng chung.
-  // handleKeyDown cho phím thật qua đây; cửa ngõ vô hiệu hoá bộ gõ cũng
-  // cho TỪNG ký tự đích của dãy mở rộng qua đây — mỗi ký tự vẫn đi đủ
-  // chốt điểm một lần theo word.id / lưu tiến độ / callback âm thanh như
-  // một phím gõ thật, nên thống kê và finalization không đổi chút nào.
+  // Phần xử lý MỘT ký tự gõ được (nhánh chờ Space + nhánh gõ thường)
+  // của handleKeyDown, tách thành typeChar dùng chung: mỗi ký tự đi đủ
+  // chốt điểm một lần theo word.id / lưu tiến độ / callback âm thanh
+  // như một phím gõ thật.
   const typeChar = useCallback((key: string) => {
     const s = stateRef.current;
     if (s.isEnd || s.segments.length === 0) return;
@@ -367,6 +362,63 @@ export function useTypingEngine(options: TypingEngineOptions) {
           newSegments[s.segmentIndex] = seg;
           commit({ ...s, segments: newSegments });
         }
+        onWrongKey?.();
+      }
+      return;
+    }
+
+    // BS-01: the current word is fully typed but NOT finalized
+    // (charIndex at its end, isSpace false, input intact). This state
+    // is only reachable by Backspace reopening a completed word. The
+    // old code fell through to `expectedChar === undefined` below and
+    // silently swallowed EVERY printable key — letters and Space
+    // alike — so the keyboard looked hard-locked and only Backspace
+    // still worked. Now:
+    //  - Space re-confirms the word: finalize it again and advance
+    //    exactly as if Space had been pressed at the space wait (the
+    //    keypress IS the separator, so a nextSpace word advances
+    //    directly instead of re-entering the wait).
+    //  - Any other key is an extra key with no slot to land in:
+    //    report it like FE-08's wrong key, but change nothing — the
+    //    word is unfinalized and will be judged when re-completed, so
+    //    flipping its stats here would corrupt the counts.
+    if (currentWord.word.length > 0 && s.charIndex >= currentWord.word.length) {
+      if (key === ' ') {
+        const newSegments = [...s.segments];
+        const seg = { ...newSegments[s.segmentIndex] };
+        const words = [...seg.words];
+        const word: Word = { ...words[s.wordIndex] };
+        words[s.wordIndex] = word;
+        seg.words = words;
+        newSegments[s.segmentIndex] = seg;
+
+        finalizeWord(word);
+        words[s.wordIndex] = { ...word }; // carry the status set by finalizeWord
+
+        const prevSegIdx = s.segmentIndex;
+        const next = moveToNextWord(newSegments, s.segmentIndex, s.wordIndex);
+
+        commit({
+          ...s,
+          segments: newSegments,
+          segmentIndex: next.segmentIndex,
+          wordIndex: next.wordIndex,
+          charIndex: 0,
+          isSpace: false,
+          isEnd: next.isEnd,
+        });
+
+        if (next.isEnd) {
+          finishPracticeRef.current();
+        } else {
+          if (next.segmentIndex !== prevSegIdx) {
+            onSegmentChange?.(next.segmentIndex);
+          }
+          saveCurrentProgress();
+        }
+
+        onCorrectKey?.();
+      } else {
         onWrongKey?.();
       }
       return;
@@ -442,106 +494,11 @@ export function useTypingEngine(options: TypingEngineOptions) {
     }
   }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, saveCurrentProgress, finalizeWord, commit]);
 
-  // ─── IME-01: cửa ngõ vô hiệu hoá bộ gõ tiếng Việt ───
-  //
-  // Ký tự Latin tiếng Việt đã tổ hợp (á, ê, đ…) do Unikey/EVKey bơm tới
-  // SAU cụm Backspace xoá ký tự thô — vị trí gõ lúc đó đã lùi về đúng đầu
-  // vùng tổ hợp. Việc ở đây: đối chiếu các dãy phím ứng viên của ký tự
-  // với phần còn lại của từ đích và cho đúng ký tự ĐÍCH qua typeChar.
-  // Người dùng cứ để bộ gõ bật, bài vẫn nhận tiếng Anh thuần.
-  const handleComposedChar = useCallback((composed: string) => {
-    const base = getImeBase(composed);
-    if (!base) return;
-
-    const s = stateRef.current;
-    if (s.isEnd || s.segments.length === 0) return;
-    const currentSeg = s.segments[s.segmentIndex];
-    if (!currentSeg) return;
-    const currentWord = currentSeg.words[s.wordIndex];
-    if (!currentWord) return;
-
-    // Cơ chế đã thật sự can thiệp một ký tự tổ hợp — báo cho trang để
-    // hiện thông báo một lần trong phiên.
-    onImeNormalized?.();
-
-    if (s.isSpace) {
-      // Đang chờ Space mà vẫn có ký tự tổ hợp tới (đường bơm không kèm
-      // Backspace mở lại từ): cho ký tự GỐC qua pipeline — nhánh chờ
-      // Space áp đúng ngữ nghĩa FE-08 như một phím lạ thông thường.
-      typeChar(base);
-      return;
-    }
-
-    const remaining = currentWord.word.slice(s.charIndex);
-
-    if (remaining.length === 0) {
-      // Ca biên: từ vừa chốt điểm (đang chờ Space) thì Backspace bơm của
-      // IME mở lại từ (huỷ chốt, vị trí ở cuối từ). Ký tự tổ hợp không
-      // còn vị trí đích nào để mở rộng — khôi phục trạng thái đã chốt
-      // rồi chờ Space như cũ, thay vì để người dùng kẹt ở một từ đã đầy
-      // mà không phím nào qua được (kể cả Space, vì expectedChar tại
-      // cuối từ không tồn tại). Hai dạng khôi phục:
-      //  (a) input còn nguyên = từ đích (người dùng lỡ bấm phím thanh
-      //      sau khi từ đã đúng): chốt lại y nguyên.
-      //  (b) từ đích VỐN chứa ký tự tổ hợp ở cuối (café): phím nguyên
-      //      âm thô đến trước đã chốt SAI từ, nay ký tự tổ hợp thật mới
-      //      tới — vá ký tự cuối về đúng từ đích rồi chốt lại là đúng.
-      if (currentWord.nextSpace) {
-        const w = currentWord.word;
-        const lastCharPatched =
-          currentWord.input.length === w.length
-          && w[w.length - 1] === composed
-          && currentWord.input[w.length - 1] === base
-          && currentWord.input.slice(0, -1) === w.slice(0, -1);
-        if (currentWord.input === w || lastCharPatched) {
-          const newSegments = [...s.segments];
-          const seg = { ...newSegments[s.segmentIndex] };
-          const words = [...seg.words];
-          const word: Word = { ...words[s.wordIndex], input: w };
-          words[s.wordIndex] = word;
-          seg.words = words;
-          newSegments[s.segmentIndex] = seg;
-          finalizeWord(word);
-          words[s.wordIndex] = { ...word }; // carry the status set by finalizeWord
-          commit({ ...s, segments: newSegments, isSpace: true });
-          onCorrectKey?.();
-        }
-      }
-      return;
-    }
-
-    // Từ đích vốn chứa đúng ký tự tổ hợp này tại vị trí gõ (café, naïve):
-    // người dùng đã gõ ra đúng ký tự cần — cho qua nguyên xi như phím
-    // thường, không mở rộng theo dãy phím thô.
-    if (remaining[0] === composed) {
-      typeChar(composed);
-      return;
-    }
-
-    const consume = matchImeSequence(composed, remaining);
-    if (consume === 0) {
-      // Ký tự tổ hợp không thuộc vị trí này (gốc cũng không khớp): cho
-      // ký tự gốc qua pipeline thường — thành một ký tự gõ sai thông
-      // thường, người dùng tự Backspace như khi gõ nhầm.
-      typeChar(base);
-      return;
-    }
-
-    // Cho đúng các ký tự ĐÍCH qua pipeline: mọi vị trí được tiêu thụ đều
-    // tính là gõ đúng và input lưu đúng chữ đích (kể cả hoa/thường) —
-    // trạng thái cuối bằng hệt gõ sạch không bộ gõ.
-    for (let i = 0; i < consume; i++) {
-      typeChar(remaining[i]);
-    }
-  }, [typeChar, finalizeWord, commit, onCorrectKey, onImeNormalized]);
-
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     // FE-04: never steal keys from other UI or the OS/browser.
     // - Ctrl/Meta/Alt combos are shortcuts (copy, select-all, reload...).
     // - IME composition sessions (dead keys, IME tích hợp của hệ điều
-    //   hành) must not be intercepted — only loose composed characters
-    //   injected as plain keydowns (Unikey/EVKey style, isComposing
-    //   false) reach the IME-01 gateway below.
+    //   hành) must not be intercepted.
     // - Keys aimed at form fields or an open dialog belong to that UI.
     if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
     if (e.key === 'Dead' || e.key === 'Process') return;
@@ -560,10 +517,9 @@ export function useTypingEngine(options: TypingEngineOptions) {
     const s = stateRef.current;
     if (s.isEnd || s.segments.length === 0) return;
 
-    // IME-01: gộp ký tự ở dạng phân rã (a + U+0301) thành ký tự tổ hợp
-    // sẵn (á) khi sự kiện mang dạng decomposed — NFC không làm đổi các
-    // phím ASCII/điều khiển thông thường.
-    const key = e.key.normalize('NFC');
+    // Engine nhận phím nguyên trạng ("gõ sao nhận vậy"): không chuẩn
+    // hoá, không dịch ngược ký tự nào ở cửa này.
+    const key = e.key;
 
     // Ignore modifier keys, function keys, etc.
     if (key.length > 1 && key !== 'Backspace' && key !== 'Tab' && key !== 'Enter' && key !== 'Escape') {
@@ -587,9 +543,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       return;
     }
 
-    // Backspace — kể cả Backspace do IME bơm để xoá ký tự thô trước khi
-    // nhả ký tự tổ hợp: cứ xử lý như Backspace thường, vị trí gõ lùi về
-    // đầu vùng tổ hợp chính là tiền đề cho cửa ngõ bên dưới đối chiếu.
+    // Backspace
     if (key === 'Backspace') {
       e.preventDefault();
       handleBackspaceRef.current();
@@ -598,18 +552,8 @@ export function useTypingEngine(options: TypingEngineOptions) {
 
     e.preventDefault();
 
-    // IME-01: mảnh dấu phân rã đứng một mình (luồng IME nhả dạng
-    // decomposed) — nuốt luôn, không ghi thành ký tự sai.
-    if (isCombiningMark(key)) return;
-
-    // IME-01: ký tự tiếng Việt đã tổ hợp → dịch ngược theo văn bản đích.
-    if (isVietnameseComposedChar(key)) {
-      handleComposedChar(key);
-      return;
-    }
-
     typeChar(key);
-  }, [typeChar, handleComposedChar]);
+  }, [typeChar]);
 
   // ─── Backspace ───
 
@@ -656,8 +600,15 @@ export function useTypingEngine(options: TypingEngineOptions) {
       if (wi >= 0) {
         const word = newSegments[si].words[wi];
         if (word.nextSpace) {
-          // Back to waiting-for-space on the previous (still finalized) word
-          isSpace = true;
+          // BS-01: ONE Backspace at the start of a fresh word deletes
+          // the space AND reopens the previous word in a single step
+          // (unfinalize, back to its end, input intact). The old code
+          // only re-entered the waiting-for-space state here, so the
+          // first Backspace visibly did nothing (a "ghost step") and a
+          // second one was needed to actually reopen the word.
+          unfinalizeWord(word);
+          replaceWord(si, wi, { status: 'pending' });
+          isSpace = false;
           ci = word.word.length;
         } else {
           unfinalizeWord(word);
@@ -679,7 +630,11 @@ export function useTypingEngine(options: TypingEngineOptions) {
       if (wi >= 0) {
         const word = prevSeg.words[wi];
         if (word.nextSpace) {
-          isSpace = true;
+          // BS-01: same single-step reopen across the segment boundary
+          // as in the within-segment branch above.
+          unfinalizeWord(word);
+          replaceWord(si, wi, { status: 'pending' });
+          isSpace = false;
           ci = word.word.length;
         } else {
           unfinalizeWord(word);
