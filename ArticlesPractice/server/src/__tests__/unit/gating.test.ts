@@ -61,8 +61,10 @@ interface WcProfile {
 
 interface FakeState {
   accounts: Map<string, number>;
+  accountDetails: Map<string, { display_name: string; avatar: string }>;
   profiles: WcProfile[];
   calls: { sql: string; params: any[] }[];
+  resolveProfileId?: string;
 }
 
 function profileRow(p: WcProfile): Record<string, unknown> {
@@ -77,6 +79,12 @@ function freshState(): FakeState {
       [ACC_LEGACY, 0],
       [ACC_LOW, 0],
     ]),
+    accountDetails: new Map([
+      [ACC_A, { display_name: 'Người Chơi A', avatar: '🦊' }],
+      [ACC_B, { display_name: 'Người Chơi B', avatar: '🐼' }],
+      [ACC_LEGACY, { display_name: 'Tài Khoản Legacy', avatar: '👤' }],
+      [ACC_LOW, { display_name: 'Người Hạng Thấp', avatar: '🐰' }],
+    ]),
     profiles: [
       { id: 'prof-a', display_name: 'Người Chơi A', avatar: '🦊', rp: 100, wins: 3, best_streak: 2, total_words: 40, account_id: ACC_A },
       { id: 'prof-b', display_name: 'Người Chơi B', avatar: '🐼', rp: 200, wins: 5, best_streak: 4, total_words: 80, account_id: ACC_B },
@@ -88,9 +96,11 @@ function freshState(): FakeState {
 }
 
 function installFakeDb(state: FakeState): void {
-  vi.mocked(pool.query).mockImplementation((async (sqlRaw: string, params: any[] = []) => {
+  const fakeQuery = (async (sqlRaw: string, params: any[] = []) => {
     const sql = String(sqlRaw).replace(/\s+/g, ' ').trim();
     state.calls.push({ sql, params });
+
+    if (/^(BEGIN|COMMIT|ROLLBACK)\b/i.test(sql)) return { rows: [] };
 
     if (/token_version/i.test(sql)) {
       const version = state.accounts.get(params[0]);
@@ -112,6 +122,13 @@ function installFakeDb(state: FakeState): void {
       };
       state.profiles.push(created);
       return { rows: [profileRow(created)] };
+    }
+    if (/UPDATE accounts/i.test(sql)) {
+      const target = state.accountDetails.get(params[2]);
+      if (!target) return { rows: [] };
+      target.display_name = params[0];
+      target.avatar = params[1];
+      return { rows: [{ id: params[2], ...target }] };
     }
     if (/UPDATE profiles/i.test(sql)) {
       const target = state.profiles.find((p) => p.id === params[2]);
@@ -136,7 +153,9 @@ function installFakeDb(state: FakeState): void {
       return { rows: [{ display_name: target.display_name, rp: target.rp, rank: String(rank) }] };
     }
     if (/FROM profiles WHERE account_id/i.test(sql)) {
-      const found = state.profiles.find((p) => p.account_id === params[0]);
+      const found = state.resolveProfileId
+        ? state.profiles.find((p) => p.id === state.resolveProfileId)
+        : state.profiles.find((p) => p.account_id === params[0]);
       return { rows: found ? [profileRow(found)] : [] };
     }
     if (/FROM profiles WHERE id/i.test(sql)) {
@@ -144,7 +163,13 @@ function installFakeDb(state: FakeState): void {
       return { rows: found ? [profileRow(found)] : [] };
     }
     return { rows: [] };
-  }) as any);
+  }) as any;
+
+  vi.mocked(pool.query).mockImplementation(fakeQuery);
+  vi.mocked(pool.connect).mockResolvedValue({
+    query: fakeQuery,
+    release: vi.fn(),
+  } as any);
 }
 
 // ─── Tiện ích req/res + chạy route ────────────────────────────
@@ -334,6 +359,76 @@ describe('Gating: POST /api/wordchain/users', () => {
     const updated = state.profiles.find((p) => p.id === 'prof-a');
     expect(updated?.display_name).toBe('Tên Mới A');
     expect(updated?.avatar).toBe('🐼');
+
+    // Write-through: accounts tương ứng cũng đổi cả tên và avatar.
+    expect(state.accountDetails.get(ACC_A)).toEqual({
+      display_name: 'Tên Mới A',
+      avatar: '🐼',
+    });
+
+    // Hai UPDATE nằm trong cùng một transaction, profile trước accounts.
+    const sqls = state.calls.map((c) => c.sql);
+    const beginIndex = sqls.indexOf('BEGIN');
+    const profileUpdateIndex = sqls.findIndex((sql) => /UPDATE profiles/i.test(sql));
+    const accountUpdateIndex = sqls.findIndex((sql) => /UPDATE accounts/i.test(sql));
+    const commitIndex = sqls.indexOf('COMMIT');
+    expect(beginIndex).toBeGreaterThanOrEqual(0);
+    expect(profileUpdateIndex).toBeGreaterThan(beginIndex);
+    expect(accountUpdateIndex).toBeGreaterThan(profileUpdateIndex);
+    expect(commitIndex).toBeGreaterThan(accountUpdateIndex);
+  });
+
+  it('token tài khoản hợp lệ → đổi avatar trong game cũng ghi xuyên sang accounts', async () => {
+    const state = freshState();
+    installFakeDb(state);
+
+    const res = makeRes();
+    await invokeRoute(
+      usersRouter,
+      'post',
+      '/',
+      makeReq({
+        cookies: { auth_token: accountCookie(ACC_A) },
+        body: { displayName: 'Người Chơi A', avatar: '🐶' },
+      }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res).avatar).toBe('🐶');
+    expect(state.profiles.find((p) => p.id === 'prof-a')?.avatar).toBe('🐶');
+    expect(state.accountDetails.get(ACC_A)?.avatar).toBe('🐶');
+    expect(state.accountDetails.get(ACC_A)?.display_name).toBe('Người Chơi A');
+  });
+
+  it('hồ sơ được resolve nhưng account_id NULL → chỉ ghi profiles, không ghi accounts và không lỗi', async () => {
+    const state = freshState();
+    state.resolveProfileId = 'prof-guest';
+    installFakeDb(state);
+
+    const res = makeRes();
+    await invokeRoute(
+      usersRouter,
+      'post',
+      '/',
+      makeReq({
+        cookies: { auth_token: accountCookie(ACC_A) },
+        body: { displayName: 'Khách Đổi Tên', avatar: '🐱' },
+      }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(200);
+    const body = bodyOf(res);
+    expect(body.id).toBe('prof-guest');
+    expect(body.displayName).toBe('Khách Đổi Tên');
+    expect(body.avatar).toBe('🐱');
+    expect(state.profiles.find((p) => p.id === 'prof-guest')?.display_name).toBe('Khách Đổi Tên');
+    expect(state.accountDetails.get(ACC_A)).toEqual({
+      display_name: 'Người Chơi A',
+      avatar: '🦊',
+    });
+    expect(state.calls.filter((c) => /UPDATE accounts/i.test(c.sql))).toHaveLength(0);
   });
 
   it('token tài khoản có tv lệch (DB đã thu hồi phiên) → 401 đúng hợp đồng và không ghi gì', async () => {

@@ -445,6 +445,28 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // hình, không đụng vòng đời socket ở đây.
       get()._applyProfile(data, { goToLobby: false, manageSocket: false });
 
+      // Server đã ghi xuyên tên/avatar sang accounts: đồng bộ luôn
+      // store tài khoản toàn cục để Sidebar/Cài đặt không giữ bản cũ
+      // trong cùng phiên SPA, và cập nhật dòng của chính mình trong
+      // bảng xếp hạng đang hiển thị ở màn Hồ sơ.
+      const account = useAuthStore.getState().account;
+      if (account) {
+        useAuthStore.setState({
+          account: {
+            ...account,
+            displayName: data.displayName,
+            avatar: data.avatar,
+          },
+        });
+      }
+      set((state) => ({
+        leaderboard: state.leaderboard.map((entry) =>
+          entry.id === data.id
+            ? { ...entry, displayName: data.displayName, avatar: data.avatar }
+            : entry
+        ),
+      }));
+
       // Đang kết nối game: đăng ký lại danh tính để người chơi khác thấy
       // tên/avatar mới ngay trong phiên, không phải chờ reconnect.
       const socket = get().socket;

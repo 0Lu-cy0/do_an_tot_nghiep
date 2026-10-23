@@ -181,19 +181,44 @@ router.post('/', async (req: Request, res: Response) => {
     }
 
     if (!user) {
-      // Cập nhật tên/avatar cho hồ sơ liên kết đã tồn tại
-      const updateRes = await pool.query(
-        `UPDATE profiles
-         SET display_name = $1, avatar = $2, updated_at = now()
-         WHERE id = $3
-         RETURNING id, display_name, avatar, rp, wins, best_streak, total_words, account_id`,
-        [trimmedName, avatar, profileId]
-      );
-      if (updateRes.rows.length === 0) {
-        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Hồ sơ không tồn tại' } });
-        return;
+      // Cập nhật tên/avatar cho hồ sơ đã tồn tại trong MỘT transaction.
+      // Nếu hồ sơ thuộc về một tài khoản, ghi xuyên sang accounts để
+      // đường sửa trong game và PATCH /api/auth/me không còn lệch nhau.
+      // Hồ sơ lịch sử không gắn tài khoản vẫn giữ hành vi chỉ ghi profiles.
+      const client = await pool.connect();
+      try {
+        await client.query('BEGIN');
+
+        const updateRes = await client.query(
+          `UPDATE profiles
+           SET display_name = $1, avatar = $2, updated_at = now()
+           WHERE id = $3
+           RETURNING id, display_name, avatar, rp, wins, best_streak, total_words, account_id`,
+          [trimmedName, avatar, profileId]
+        );
+        if (updateRes.rows.length === 0) {
+          await client.query('ROLLBACK');
+          res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Hồ sơ không tồn tại' } });
+          return;
+        }
+        user = updateRes.rows[0];
+
+        if (user.account_id) {
+          await client.query(
+            `UPDATE accounts
+             SET display_name = $1, avatar = $2, updated_at = now()
+             WHERE id = $3`,
+            [trimmedName, avatar, user.account_id]
+          );
+        }
+
+        await client.query('COMMIT');
+      } catch (txErr) {
+        try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+        throw txErr;
+      } finally {
+        client.release();
       }
-      user = updateRes.rows[0];
     }
 
     // P1-17: POST trả CÙNG shape đầy đủ như GET /users/me và GET /users/:id
