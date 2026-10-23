@@ -114,7 +114,13 @@ export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
   const { stdout } = await execFileAsync(
     'yt-dlp',
     [...buildYtDlpBaseArgs(), '--dump-json', '--no-playlist', '--', u.toString()],
-    { timeout: 30000, maxBuffer: MAX_BUFFER }
+    // 90 giây: khi có cookies + JS runtime (Deno), yt-dlp phải giải JS
+    // challenge và thử nhiều player client — lúc YouTube giới hạn tốc độ
+    // IP máy chủ (HTTP 429) quá trình này vượt 30 giây cũ và bị timeout
+    // giết giữa chừng (kiểm chứng live 2026-10-23: request chết ở 30,6s,
+    // log yt-dlp bị cắt cụt ngay sau cảnh báo 429). Frontend gọi bằng
+    // fetch thường, không đặt timeout riêng, nên chờ được trọn 90 giây.
+    { timeout: 90000, maxBuffer: MAX_BUFFER }
   );
 
   const info = JSON.parse(stdout);
