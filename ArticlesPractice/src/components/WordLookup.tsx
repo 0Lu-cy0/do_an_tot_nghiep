@@ -169,11 +169,19 @@ export default function WordLookup({ word, position, onClose }: WordLookupProps)
         )}
 
         {status === 'notfound' && (
-          <div className="py-2 text-sm text-amber-400/80">Không tìm thấy từ này</div>
+          <div className="py-2 text-sm text-amber-400/80">Chưa có nghĩa của từ này trong từ điển</div>
         )}
 
         {status === 'error' && (
-          <div className="py-2 text-sm text-amber-400/80">Lỗi kết nối</div>
+          <div className="py-2 text-sm text-red-400/90">
+            <p>{nav.errorMessage ?? 'Lỗi kết nối'}</p>
+            <button
+              onClick={nav.retry}
+              className="mt-2 min-h-[40px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/80 transition-colors hover:bg-white/10"
+            >
+              Thử lại
+            </button>
+          </div>
         )}
 
         {status === 'success' && result && (

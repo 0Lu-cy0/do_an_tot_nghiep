@@ -207,7 +207,10 @@ interface WordChainState {
   // Chat
   globalMessages: ChatMessage[];
   roomMessages: ChatMessage[];
-  sendChat: (channel: 'global' | 'room', message: string, roomCode?: string, matchId?: string) => void;
+  // Trả true khi tin đã được emit thật; false khi chưa kết nối (tin
+  // KHÔNG được gửi, socketError đã được đặt — H-6) để nơi gọi giữ lại
+  // nội dung ô nhập thay vì xoá như đã gửi thành công.
+  sendChat: (channel: 'global' | 'room', message: string, roomCode?: string, matchId?: string) => boolean;
 
   // Custom room
   roomCode: string | null;
@@ -323,7 +326,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // — tránh hardcode localhost khi deploy.
     const gameServerUrl = import.meta.env.VITE_GAME_SERVER_URL as string | undefined;
     const socketOptions = {
-      transports: ['websocket', 'polling'] as ('websocket' | 'polling')[],
+      // Thứ tự transport: polling TRƯỚC, websocket SAU. Khi FE chạy
+      // trên miền Vercel, socket nối cùng origin và đi qua rewrite
+      // /socket.io về backend Render — bắt tay bằng HTTP polling qua
+      // được mọi lớp rewrite/proxy (đã kiểm chứng trên live), kết nối
+      // thiết lập ngay; còn nâng cấp websocket trực tiếp qua rewrite
+      // không đáng tin, một lần nâng cấp bị treo có thể làm kết nối
+      // kẹt rất lâu mới lùi về polling (sảnh từng kẹt "Đang kết nối…"
+      // hàng phút trên live). Socket.IO tự nâng cấp lên websocket sau
+      // khi đã nối được bằng polling, nên không mất lợi ích của
+      // websocket ở các môi trường nối thẳng (vd VITE_GAME_SERVER_URL).
+      transports: ['polling', 'websocket'] as ('websocket' | 'polling')[],
       autoConnect: true,
       // Game-server xác thực ngay trong handshake bằng cookie auth_token
       // (withCredentials: true) và đối chiếu token version — token khách
@@ -519,8 +532,24 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   roomMessages: [],
   sendChat: (channel, message, roomCode, matchId) => {
     const socket = get().socket;
-    if (!socket) return;
+    // H-6: chưa kết nối (chưa có socket, hoặc socket đang mất kết
+    // nối) thì KHÔNG emit — trước đây nhánh chưa-có-socket return
+    // lặng và nhánh mất-kết-nối emit vào khoảng không, trong khi
+    // ChatPanel vẫn xoá ô nhập nên tin biến mất mà người gửi tưởng
+    // đã gửi. Nay báo lỗi qua socketError (kênh lỗi hiện hữu của
+    // store, cùng kênh handler 'error' phía server dùng) và trả
+    // false để nơi gọi giữ lại nội dung ô nhập, gửi lại khi đã nối.
+    if (!socket || !socket.connected) {
+      set({
+        socketError: {
+          code: 'NOT_CONNECTED',
+          message: 'Chưa kết nối — tin nhắn chưa gửi được, thử lại khi đã kết nối.',
+        },
+      });
+      return false;
+    }
     socket.emit('chat:send', { channel, roomCode, matchId, message });
+    return true;
   },
 
   // Custom room

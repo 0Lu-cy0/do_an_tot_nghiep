@@ -163,7 +163,7 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
           {status === 'notfound' && (
             <div className="py-6 text-center">
               <span className="mb-2 block text-2xl">🔍</span>
-              <p className="text-sm text-gray-300">Không tìm thấy từ "<strong>{nav.currentWord ?? word}</strong>"</p>
+              <p className="text-sm text-gray-300">Chưa có nghĩa của từ "<strong>{nav.currentWord ?? word}</strong>" trong từ điển</p>
             </div>
           )}
 

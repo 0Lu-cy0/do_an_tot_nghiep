@@ -7,6 +7,7 @@ import {
   formTagLabelVi,
   hasVisibleFamily,
   normalizeLookupResponse,
+  normalizeLookupToken,
 } from '../../utils/dictionaryLookup';
 import type { WordFamilyInfo } from '../../types';
 
@@ -265,5 +266,27 @@ describe('formTagLabelVi', () => {
     expect(formTagLabelVi('unknown_tag')).toBe('biến hình');
     expect(formTagLabelVi('')).toBe('biến hình');
     expect(formTagLabelVi(null)).toBe('biến hình');
+  });
+});
+
+describe('normalizeLookupToken — chuẩn hoá token bấm-từ-bài (Đội 7)', () => {
+  it('cắt dấu câu bao quanh hai đầu, hạ chữ thường', () => {
+    expect(normalizeLookupToken('friends.')).toBe('friends');
+    expect(normalizeLookupToken('lunch,')).toBe('lunch');
+    expect(normalizeLookupToken('(Hello)')).toBe('hello');
+    expect(normalizeLookupToken('  "word"! ')).toBe('word');
+  });
+
+  it('giữ nguyên phần lõi: dấu nháy trong từ và khoảng trắng giữa cụm', () => {
+    expect(normalizeLookupToken("What's")).toBe("what's");
+    expect(normalizeLookupToken("don't,")).toBe("don't");
+    expect(normalizeLookupToken('give up')).toBe('give up');
+  });
+
+  it('không còn ký tự chữ nào → null (service sẽ không gọi API)', () => {
+    expect(normalizeLookupToken('...')).toBeNull();
+    expect(normalizeLookupToken('123')).toBeNull();
+    expect(normalizeLookupToken('')).toBeNull();
+    expect(normalizeLookupToken('   ')).toBeNull();
   });
 });

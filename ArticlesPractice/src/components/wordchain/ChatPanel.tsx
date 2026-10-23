@@ -36,8 +36,13 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
     e.preventDefault();
     const trimmed = input.trim();
     if (!trimmed) return;
-    sendChat(channel, trimmed, roomCode, matchId);
-    setInput('');
+    // H-6: chỉ xoá ô nhập khi tin đã thực sự được emit (sendChat trả
+    // true). Chưa kết nối thì sendChat trả false và đã đặt lỗi vào
+    // socketError của store — giữ nguyên nội dung để người dùng gửi
+    // lại khi đã kết nối, thay vì xoá như đã gửi thành công.
+    if (sendChat(channel, trimmed, roomCode, matchId)) {
+      setInput('');
+    }
   };
 
   return (

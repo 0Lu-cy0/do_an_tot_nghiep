@@ -160,6 +160,87 @@ export function sanitizeWord(word: string): string {
   return word.toLowerCase().trim().replace(/[^a-z]/g, '');
 }
 
+// ─── Chuẩn hoá token RIÊNG cho endpoint tra từ (GET /words/lookup) ────
+// validateWord ở trên giữ NGUYÊN luật chặt a-z cho các endpoint kiểm-tra
+// -từ khác. Riêng tra từ nhận token lấy thẳng từ văn bản người dùng bấm
+// vào nên phải chịu được: dấu câu dính ("friends.", "lunch,"), viết tắt
+// có dấu nháy ("what's", "don't"). Các token đó KHÔNG còn bị 422 mà
+// được nới thành danh sách ỨNG VIÊN tra lần lượt (đúng → rút gọn →
+// đoạn chữ cái đầu) cho tới khi trúng một mục từ điển.
+//
+// 422 chỉ còn cho: không phải chuỗi, rỗng, quá 64 ký tự, hoặc không
+// chứa bất kỳ ký tự chữ cái nào sau khi cắt dấu câu bao quanh.
+
+// Viết tắt bất quy tắc: cắt "n't" không ra gốc đúng.
+const LOOKUP_SPECIAL_CONTRACTIONS: Record<string, string> = {
+  "won't": 'will',
+  "can't": 'can',
+  "shan't": 'shall',
+};
+
+export type LookupTokenNormalization =
+  | { ok: true; candidates: string[] }
+  | { ok: false; error: string };
+
+const LOOKUP_PURE_WORD = /^[a-z]+$/;
+const LOOKUP_FULL_CONTRACTION = /^[a-z]+(?:'[a-z]+)*$/;
+
+export function normalizeLookupToken(raw: unknown): LookupTokenNormalization {
+  if (typeof raw !== 'string') {
+    return { ok: false, error: 'Từ tra cứu phải là chuỗi ký tự' };
+  }
+  const trimmed = raw.trim();
+  if (trimmed.length === 0) {
+    return { ok: false, error: 'Từ tra cứu không được để trống' };
+  }
+  if (trimmed.length > 64) {
+    return { ok: false, error: 'Từ tra cứu tối đa 64 ký tự' };
+  }
+
+  // Dấu nháy cong (bộ gõ/máy đánh chữ) → nháy thẳng để bảng rút gọn khớp.
+  const lowered = trimmed.toLowerCase().replace(/[‘’ʼ]/g, "'");
+  // Cắt dấu câu BAO QUANH hai đầu; dấu nháy nằm trong lõi (what's) giữ lại.
+  const core = lowered.replace(/^[^a-z']+/, '').replace(/[^a-z']+$/, '');
+  if (!/[a-z]/.test(core)) {
+    return { ok: false, error: 'Từ tra cứu không chứa ký tự chữ cái' };
+  }
+
+  const candidates: string[] = [];
+  const push = (c: string | null | undefined) => {
+    if (c && !candidates.includes(c)) candidates.push(c);
+  };
+
+  if (LOOKUP_PURE_WORD.test(core)) {
+    push(core);
+  } else {
+    // 1) Dạng đầy đủ có dấu nháy (don't, what's, o'clock...) — từ điển
+    //    ngoài có các mục này nên tra trước khi rút gọn.
+    if (LOOKUP_FULL_CONTRACTION.test(core)) push(core);
+    // 2) Bảng rút gọn viết tắt thông dụng.
+    if (core.includes("'")) {
+      const special = LOOKUP_SPECIAL_CONTRACTIONS[core];
+      if (special) {
+        push(special);
+      } else if (core.endsWith("n't")) {
+        push(core.slice(0, -3)); // don't→do, isn't→is, couldn't→could
+      } else {
+        // 's / 're / 've / 'll / 'd / 'm → phần trước dấu nháy
+        push(core.split("'")[0]); // what's→what, it's→it, we're→we
+      }
+    }
+    // 3) Đoạn chữ cái đầu tiên — đường lui cuối (hello-world → hello).
+    push(core.split(/[^a-z]+/).filter(Boolean)[0]);
+  }
+
+  const valid = candidates.filter(
+    (c) => c.length >= 1 && c.length <= 64 && (LOOKUP_PURE_WORD.test(c) || LOOKUP_FULL_CONTRACTION.test(c)),
+  );
+  if (valid.length === 0) {
+    return { ok: false, error: 'Từ tra cứu không chứa ký tự chữ cái' };
+  }
+  return { ok: true, candidates: valid };
+}
+
 /**
  * Generate a random room code (6 chars, excluding ambiguous chars)
  */

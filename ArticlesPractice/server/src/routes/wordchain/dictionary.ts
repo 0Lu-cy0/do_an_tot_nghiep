@@ -364,8 +364,13 @@ async function fetchFreeDictionary(word: string): Promise<{ phonetic: string | n
       meanings: entry.meanings || [],
     };
   } catch (err) {
+    // Hạ cấp êm: upstream hỏng (mạng/timeout/HTTP lỗi) KHÔNG ném ra
+    // ngoài nữa — ghi log rồi coi như nguồn ngoài không có từ này,
+    // lookupWord kết thúc bằng NOT_FOUND (route trả 404) thay vì 502.
+    // Người dùng thấy "chưa có nghĩa" thay vì lỗi hệ thống khi từ điển
+    // ngoài chết — đúng thực tế tra cứu được của hệ thống lúc đó.
     console.error('[Dictionary] Free Dictionary API error:', (err as Error).message);
-    throw err;
+    return null;
   }
 }
 

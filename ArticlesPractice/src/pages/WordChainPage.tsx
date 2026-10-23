@@ -6,11 +6,12 @@
  * Spec: Section 8.1
  */
 
-import { useEffect, useRef, type CSSProperties } from 'react';
+import { useEffect, useRef, useState, type CSSProperties } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useWordChainStore } from '../stores/wordChainStore';
+import { useWordChainStore, type Screen } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSidebar } from '../hooks/useSidebarContext';
+import Spinner from '../components/ui/Spinner';
 import NavBar from '../components/wordchain/NavBar';
 import ConnectionStatusBar from '../components/wordchain/ConnectionStatusBar';
 import { IconLink, IconMenu } from '../components/wordchain/icons';
@@ -55,19 +56,80 @@ const WC_TOKENS = {
   '--wc-container-narrow': '28rem',
 } as CSSProperties;
 
+/**
+ * Cổng "Nối Từ cần có tài khoản" (màn 'login') chỉ được phép hiện khi
+ * lần nạp hồ sơ đầu tiên đã có KẾT CỤC. Trước đây trang render thẳng
+ * theo `screen` của store — mà screen khởi tạo là 'login' và chỉ đổi
+ * sang 'lobby' khi loadUser fetch xong — nên người đã đăng nhập vẫn
+ * thoáng thấy cổng trong lúc hồ sơ đang tải (nháy màn hình). Trong cửa
+ * sổ đó phải hiện trạng thái đang tải trung tính. Cổng chỉ hiện khi:
+ * phiên đã xác thực xong VÀ (không có tài khoản — khách, lớp an toàn
+ * cuối sau RequireAuth — hoặc lần nạp đã kết thúc mà vẫn ở màn 'login':
+ * không có hồ sơ liên kết / nạp lỗi; khi đó nút "Thử tải lại hồ sơ"
+ * trong cổng là đường xử lý đúng).
+ */
+export function isWordChainGateLoading(args: {
+  screen: Screen;
+  authLoading: boolean;
+  hasAccount: boolean;
+  profileSettled: boolean;
+}): boolean {
+  if (args.screen !== 'login') return false;
+  if (args.authLoading) return true;
+  return args.hasAccount && !args.profileSettled;
+}
+
+/**
+ * Trạng thái chờ trung tính thay cho cổng trong lúc nạp hồ sơ lần đầu:
+ * cùng khung hình học với LoginScreen (min-h-[80vh], căn giữa) và dùng
+ * Spinner dùng chung của app — không mang nội dung tài khoản/đăng nhập
+ * nào để người dùng không hiểu nhầm mình đã bị đăng xuất.
+ */
+function WordChainGateLoading() {
+  return (
+    <div
+      className="flex min-h-[80vh] items-center justify-center p-4"
+      role="status"
+      aria-label="Đang tải hồ sơ Nối Từ"
+    >
+      <div className="flex flex-col items-center gap-4 text-center">
+        <Spinner size="lg" />
+        <p className="text-sm text-gray-400">Đang tải hồ sơ Nối Từ…</p>
+      </div>
+    </div>
+  );
+}
+
 export default function WordChainPage() {
   const screen = useWordChainStore((s) => s.screen);
   const loadUser = useWordChainStore((s) => s.loadUser);
   const disconnectSocket = useWordChainStore((s) => s.disconnectSocket);
   const accountId = useAuthStore((s) => s.account?.id ?? null);
+  const authLoading = useAuthStore((s) => s.isLoading);
   const navigate = useNavigate();
+
+  // Kết cục của lần nạp hồ sơ do CHÍNH effect dưới đây khởi đầu (nạp
+  // lần đầu khi vào trang / nạp lại khi accountId đổi). Trang tự theo
+  // dõi trạng thái này thay vì sửa store: khi promise của loadUser
+  // settle (thành công, không có hồ sơ, hay lỗi) thì lần nạp coi như
+  // xong — trước thời điểm đó, nếu đang ở màn 'login' và có tài khoản
+  // thì hiện trạng thái đang tải thay vì cổng (xem isWordChainGateLoading).
+  const [profileSettled, setProfileSettled] = useState(false);
 
   // Nạp hồ sơ game của tài khoản HIỆN TẠI. accountId đổi — đăng nhập
   // hay đổi tài khoản — thì nạp lại để màn hình chuyển đúng hồ sơ liên
   // kết, không kẹt ở danh tính trước. Không có tài khoản thì loadUser
   // trả false ngay (chính sách mức chặt), màn hình dự phòng hiển thị.
   useEffect(() => {
-    loadUser();
+    let cancelled = false;
+    setProfileSettled(false);
+    const settle = () => {
+      if (!cancelled) setProfileSettled(true);
+    };
+    loadUser().then(settle, settle);
+    return () => {
+      cancelled = true;
+    };
   }, [loadUser, accountId]);
 
   // Đang ở trang mà phiên tài khoản mất (đăng xuất ở tab khác, phiên bị
@@ -95,7 +157,19 @@ export default function WordChainPage() {
   const renderScreen = () => {
     switch (screen) {
       case 'login':
-        return <LoginScreen />;
+        // Chưa có kết cục nạp hồ sơ lần đầu (hoặc phiên còn đang xác
+        // thực) thì hiện trạng thái đang tải trung tính — cổng "cần có
+        // tài khoản" chỉ hiện khi đã chắc chắn không vào được sảnh.
+        return isWordChainGateLoading({
+          screen,
+          authLoading,
+          hasAccount: !!accountId,
+          profileSettled,
+        }) ? (
+          <WordChainGateLoading />
+        ) : (
+          <LoginScreen />
+        );
       case 'lobby':
         return <LobbyScreen />;
       case 'queue':

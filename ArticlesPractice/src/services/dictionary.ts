@@ -13,7 +13,7 @@
  */
 
 import type { WordLookupResult } from '../types';
-import { normalizeLookupResponse } from '../utils/dictionaryLookup';
+import { normalizeLookupResponse, normalizeLookupToken } from '../utils/dictionaryLookup';
 
 export type LookupOutcome =
   | { status: 'success'; result: WordLookupResult }
@@ -21,20 +21,32 @@ export type LookupOutcome =
   | { status: 'error'; message: string };
 
 export async function lookupWord(word: string): Promise<LookupOutcome> {
+  // Chuẩn hoá token bấm-từ-bài tại cửa ngõ dùng chung: cắt dấu câu
+  // bao quanh ("friends." → "friends") để mọi nơi gọi đều hưởng.
+  // Token không còn ký tự chữ nào (bấm trúng dấu câu) → trạng thái
+  // "chưa có nghĩa" ngay, không tốn một vòng gọi API vô ích.
+  const token = normalizeLookupToken(word);
+  if (!token) {
+    return { status: 'notfound' };
+  }
+
   let res: Response;
   try {
     // Endpoint bắt buộc xác thực tài khoản (authenticateProfile qua
     // cookie JWT). credentials:'include' để gửi cookie như mọi lời gọi
     // API khác của app.
     res = await fetch(
-      `/api/wordchain/words/lookup?word=${encodeURIComponent(word)}`,
+      `/api/wordchain/words/lookup?word=${encodeURIComponent(token)}`,
       { credentials: 'include' },
     );
   } catch {
     return { status: 'error', message: 'Không thể kết nối' };
   }
 
-  if (res.status === 404) {
+  // 404 = chưa có nghĩa; 422 (token server không nhận dạng được từ)
+  // cũng thuộc nhóm "không tra được từ này" — KHÔNG phải lỗi kết nối,
+  // không được hiện nhãn lỗi hệ thống cho người dùng.
+  if (res.status === 404 || res.status === 422) {
     return { status: 'notfound' };
   }
   if (res.status === 429) {
@@ -46,7 +58,7 @@ export async function lookupWord(word: string): Promise<LookupOutcome> {
 
   try {
     const raw: unknown = await res.json();
-    const result = normalizeLookupResponse(raw, word);
+    const result = normalizeLookupResponse(raw, token);
     if (!result) {
       return { status: 'notfound' };
     }

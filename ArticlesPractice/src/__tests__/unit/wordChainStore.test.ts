@@ -230,3 +230,85 @@ describe('wordChainStore — T-5 hintsUsed khi resync & T-6 session:replaced', (
     expect(disconnectCalls).toBe(1);
   });
 });
+
+// ─── Đội 8 (2026-10-24): sendChat không nuốt tin khi chưa kết nối ───
+// Đúng phát hiện H-6 của bản rà soát: trước đây sendChat không kiểm
+// tra socket.connected (chưa có socket thì return lặng) và ChatPanel
+// xoá ô nhập ngay sau khi gọi gửi → tin gửi lúc mất kết nối biến mất
+// mà người gửi tưởng đã gửi. Nay sendChat:
+//  - chưa kết nối → KHÔNG emit, đặt socketError mã NOT_CONNECTED
+//    (kênh lỗi hiện hữu của store) và trả false — ChatPanel dựa vào
+//    false này để GIỮ LẠI nội dung ô nhập cho người dùng gửi lại;
+//  - đã kết nối → emit 'chat:send' đúng payload/kênh như cũ, trả true.
+
+describe('wordChainStore — sendChat theo trạng thái kết nối (H-6)', () => {
+  type EmitCall = { event: string; payload: any };
+  let emitCalls: EmitCall[];
+
+  function setFakeSocket(connected: boolean | null) {
+    emitCalls = [];
+    if (connected === null) {
+      useWordChainStore.setState({ socket: null, socketError: null });
+      return;
+    }
+    const fakeSocket = {
+      connected,
+      on: () => undefined,
+      emit: (event: string, payload: any) => {
+        emitCalls.push({ event, payload });
+      },
+    } as any;
+    useWordChainStore.setState({ socket: fakeSocket, socketError: null });
+  }
+
+  beforeEach(() => {
+    useWordChainStore.setState({ socket: null, socketError: null });
+  });
+
+  it('chưa có socket → không emit được, trả false, socketError NOT_CONNECTED (nơi gọi giữ nội dung)', () => {
+    setFakeSocket(null);
+    const ok = useWordChainStore.getState().sendChat('global', 'xin chào');
+    expect(ok).toBe(false);
+    const s = useWordChainStore.getState();
+    expect(s.socketError?.code).toBe('NOT_CONNECTED');
+    expect(s.socketError?.message).toContain('Chưa kết nối');
+  });
+
+  it('socket có nhưng chưa kết nối (connected=false) → KHÔNG emit, trả false, có lỗi', () => {
+    setFakeSocket(false);
+    const ok = useWordChainStore.getState().sendChat('room', 'đợi tui với', 'ABC123', 'm1');
+    expect(ok).toBe(false);
+    expect(emitCalls).toHaveLength(0);
+    expect(useWordChainStore.getState().socketError?.code).toBe('NOT_CONNECTED');
+  });
+
+  it("đã kết nối, kênh global → emit 'chat:send' đúng payload như cũ, trả true, không đặt lỗi", () => {
+    setFakeSocket(true);
+    const ok = useWordChainStore.getState().sendChat('global', 'hello');
+    expect(ok).toBe(true);
+    expect(emitCalls).toHaveLength(1);
+    expect(emitCalls[0].event).toBe('chat:send');
+    expect(emitCalls[0].payload).toEqual({
+      channel: 'global',
+      roomCode: undefined,
+      matchId: undefined,
+      message: 'hello',
+    });
+    expect(useWordChainStore.getState().socketError).toBeNull();
+  });
+
+  it("đã kết nối, kênh room kèm roomCode + matchId → emit đúng kênh phòng/trận như cũ, trả true", () => {
+    setFakeSocket(true);
+    const ok = useWordChainStore.getState().sendChat('room', 'gg', 'XYZ789', 'm42');
+    expect(ok).toBe(true);
+    expect(emitCalls).toHaveLength(1);
+    expect(emitCalls[0].event).toBe('chat:send');
+    expect(emitCalls[0].payload).toEqual({
+      channel: 'room',
+      roomCode: 'XYZ789',
+      matchId: 'm42',
+      message: 'gg',
+    });
+    expect(useWordChainStore.getState().socketError).toBeNull();
+  });
+});

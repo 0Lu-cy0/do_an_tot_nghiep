@@ -261,6 +261,28 @@ export function normalizeLookupResponse(
 }
 
 // ========================
+// Chuẩn hoá token trước khi tra
+// ========================
+
+/**
+ * Chuẩn hoá token người dùng bấm vào trong bài trước khi gọi API tra
+ * từ: cắt dấu câu bao quanh hai đầu ("friends." → "friends",
+ * "(lunch)," → "lunch"), hạ chữ thường, giữ nguyên phần lõi (dấu
+ * nháy trong "what's" giữ lại — phía server tự nới viết tắt).
+ * Trả null khi sau chuẩn hoá không còn ký tự chữ cái nào (vd bấm vào
+ * dấu câu) — service khi đó báo "chưa có nghĩa" mà KHÔNG gọi API.
+ */
+export function normalizeLookupToken(raw: string): string | null {
+  if (typeof raw !== 'string') return null;
+  const core = raw
+    .trim()
+    .toLowerCase()
+    .replace(/^[^a-z]+/, '')
+    .replace(/[^a-z]+$/, '');
+  return /[a-z]/.test(core) ? core : null;
+}
+
+// ========================
 // Logic hiển thị khối gia đình từ
 // ========================
 

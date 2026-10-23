@@ -77,3 +77,37 @@ describe('lookupWord (service tra từ)', () => {
     }
   });
 });
+
+describe('lookupWord — chuẩn hoá token bấm-từ-bài (Đội 7)', () => {
+  it('"friends." → cắt dấu câu bao quanh, gọi API với word=friends', async () => {
+    const fetchMock = mockFetchOnce({ status: 404 });
+    const outcome = await lookupWord('friends.');
+    expect(outcome).toEqual({ status: 'notfound' });
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/wordchain/words/lookup?word=friends');
+  });
+
+  it('"lunch," → word=lunch; "What\'s" giữ dấu nháy trong lõi', async () => {
+    const fetchMock1 = mockFetchOnce({ status: 404 });
+    await lookupWord('lunch,');
+    expect(String(fetchMock1.mock.calls[0][0])).toBe('/api/wordchain/words/lookup?word=lunch');
+
+    // encodeURIComponent không mã hoá dấu nháy (ký tự không dành riêng)
+    // nên URL mang "what's" nguyên dạng — server vẫn phân tích đúng.
+    const fetchMock2 = mockFetchOnce({ status: 404 });
+    await lookupWord("What's");
+    expect(String(fetchMock2.mock.calls[0][0])).toBe("/api/wordchain/words/lookup?word=what's");
+  });
+
+  it('token chỉ còn dấu câu ("...") → notfound, KHÔNG gọi API', async () => {
+    const fetchMock = mockFetchOnce({ status: 200, body: {} });
+    const outcome = await lookupWord('...');
+    expect(outcome).toEqual({ status: 'notfound' });
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('422 từ server → notfound (không phải lỗi kết nối)', async () => {
+    mockFetchOnce({ status: 422 });
+    const outcome = await lookupWord('zzz');
+    expect(outcome).toEqual({ status: 'notfound' });
+  });
+});
