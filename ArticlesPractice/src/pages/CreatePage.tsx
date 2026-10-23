@@ -668,8 +668,11 @@ export default function CreatePage() {
 
               <h2 className="text-xl font-semibold text-white mb-3">Đang tạo bài luyện tập...</h2>
               <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
-                Đang chép lời âm thanh, dịch và tạo buổi luyện tập cho bạn.
-                Quá trình này có thể mất khoảng một phút.
+                Đang tải âm thanh, chép lời, dịch và tạo buổi luyện tập cho bạn.
+                Phần lớn thời gian chờ nằm ở bước tải: YouTube không cung cấp bản
+                âm thanh riêng cho video, nên hệ thống phải tải toàn bộ tệp video
+                (thường vài chục MB) rồi mới tách tiếng để xử lý tiếp — video càng
+                dài, bước này càng lâu.
               </p>
 
               {/* Subtle animated dots */}

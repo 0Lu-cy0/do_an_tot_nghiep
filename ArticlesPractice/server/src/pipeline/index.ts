@@ -70,17 +70,20 @@ async function _runPipeline(
     }
 
     // ───────────────────────────────────────────────
-    // Bước 2: Upload full audio lên MinIO
+    // Bước 2: Upload audio lên kho lưu trữ (R2/MinIO)
+    // Trình phát dùng bản MP3 nén (~0,5 MB/phút) làm audioUrl: bản WAV
+    // gốc nặng gấp ~4 lần (≈2 MB/phút) khiến người học chờ tải rất lâu
+    // khi mở bài — WAV vẫn được tải lên làm bản lưu trữ chất lượng gốc.
     // ───────────────────────────────────────────────
     let audioUrl = '';
     try {
-      console.log('\n[Step 2] Uploading full audio to MinIO...');
+      console.log('\n[Step 2] Uploading audio to storage (MP3 for playback + WAV archive)...');
       await ensureBucket();
-      const audioObjectName = `${jobId}/full_audio.wav`;
-      audioUrl = await uploadFile(fullAudioPath, audioObjectName);
+      audioUrl = await uploadFile(compressedAudioPath, `${jobId}/full_audio.mp3`);
+      await uploadFile(fullAudioPath, `${jobId}/full_audio.wav`);
       console.log('[Step 2] Done →', audioUrl);
     } catch (err: any) {
-      console.error('[Step 2] Full audio upload FAILED:', err);
+      console.error('[Step 2] Audio upload FAILED:', err);
       throw new Error('Tải âm thanh lên kho lưu trữ thất bại');
     }
 

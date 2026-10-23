@@ -141,6 +141,13 @@ export default function AudioPlayer({
       <span className="text-xs font-mono tabular-nums text-gray-400 whitespace-nowrap flex-shrink-0" aria-live="off">
         {formatTime(currentTime)} / {formatTime(duration)}
       </span>
+      {/* Chưa có metadata (duration = 0) nghĩa là tệp âm thanh còn đang
+          được tải từ kho lưu trữ — nói rõ để người học khỏi tưởng lỗi. */}
+      {(!duration || !Number.isFinite(duration)) && (
+        <span className="text-xs text-gray-500 whitespace-nowrap flex-shrink-0 animate-pulse">
+          Đang tải âm thanh…
+        </span>
+      )}
 
       {/* Volume Mute/Unmute Toggle & Popover */}
       <div className="relative flex items-center flex-shrink-0" onClick={e => e.stopPropagation()}>
