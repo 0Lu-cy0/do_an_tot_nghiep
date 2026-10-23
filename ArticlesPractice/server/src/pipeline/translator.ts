@@ -55,8 +55,12 @@ export async function translateSegments(texts: string[]): Promise<string[]> {
 
 /**
  * Helper to translate a single batch of texts.
+ * Nếu kết quả không phân tích được đủ số dòng (model trả rỗng hoặc sai
+ * định dạng đánh số), thử lại đúng 1 lần trước khi chịu fallback — kiểm
+ * chứng live 2026-10-23: 1/17 batch của một job trả 0 dòng khiến 40 câu
+ * phải dùng tạm tiếng Anh thay cho bản dịch.
  */
-async function translateBatchOfTexts(texts: string[]): Promise<string[]> {
+async function translateBatchOfTexts(texts: string[], attempt: number = 0): Promise<string[]> {
   const numbered = texts
     .map((text, index) => `${index + 1}. ${text}`)
     .join('\n');
@@ -93,8 +97,14 @@ Rules:
     .map((line) => line.replace(/^\d+\.\s*/, '').trim());
 
   if (lines.length !== texts.length) {
+    if (attempt === 0) {
+      console.warn(
+        `[Translator] Line count mismatch: expected ${texts.length}, got ${lines.length}. Retrying batch once...`,
+      );
+      return translateBatchOfTexts(texts, 1);
+    }
     console.warn(
-      `[Translator] Line count mismatch: expected ${texts.length}, got ${lines.length}. Using fallback.`,
+      `[Translator] Line count mismatch after retry: expected ${texts.length}, got ${lines.length}. Using fallback.`,
     );
     return texts.map((original, index) => lines[index] || original);
   }
