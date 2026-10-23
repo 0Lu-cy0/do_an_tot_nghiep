@@ -95,6 +95,8 @@ SYSTEM_PROMPT = (
     "- Keep the same numbering (1. 2. 3. ...).\n"
     "- Do not add explanations, notes, or blank lines between items.\n"
     "- Keep each gloss short, dictionary-style; separate near-synonyms with '; '.\n"
+    "- Do NOT repeat the [word (part of speech)] tag in your answer; "
+    "output only the Vietnamese gloss itself.\n"
     "- Output must have exactly the same number of lines as the input.")
 
 
@@ -166,6 +168,15 @@ def _gemini_call(numbered: str, n_items: int, stats: dict) -> dict[int, str] | N
     return out
 
 
+def _strip_echo_prefix(gloss: str, word: str) -> str:
+    """Model đôi khi lặp lại thẻ ngữ cảnh '[word (pos)]' ở đầu gloss —
+    cắt bỏ khi thẻ chứa đúng từ của item."""
+    m = re.match(r"^\[\s*([^\]]*)\]\s*", gloss)
+    if m and word.lower() in m.group(1).lower():
+        return gloss[m.end():].strip()
+    return gloss
+
+
 def fill_batch(items: list[dict], stats: dict) -> list[str | None]:
     """Lấp 1 batch <= BATCH_SIZE item; thử lại 1 lần khi parse lỗi."""
     numbered = "\n".join(
@@ -175,7 +186,8 @@ def fill_batch(items: list[dict], stats: dict) -> list[str | None]:
         got = _gemini_call(numbered, len(items), stats)
         if got is not None:
             stats["batches_ok"] = stats.get("batches_ok", 0) + 1
-            return [got.get(i) for i in range(len(items))]
+            return [(_strip_echo_prefix(got[i], items[i]["word"])
+                     if i in got else None) for i in range(len(items))]
         stats["batches_retry"] = stats.get("batches_retry", 0) + 1
     stats["batches_failed"] = stats.get("batches_failed", 0) + 1
     return [None] * len(items)
