@@ -32,11 +32,20 @@ export default function ProfileScreen() {
   const leaderboardError = useWordChainStore((s) => s.leaderboardError);
   const myRank = useWordChainStore((s) => s.myRank);
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
+  const loadUser = useWordChainStore((s) => s.loadUser);
   const account = useAuthStore((s) => s.account);
 
   useEffect(() => {
+    // Nạp lại hồ sơ của mình MỖI lần vào màn này, song song với BXH:
+    // store chỉ nạp hồ sơ lúc vào trang game/returnToLobby nên RP và
+    // thống kê ở đây có thể là số CŨ của phiên (vd vừa chơi xong một
+    // ván ở luồng khác). goToLobby=false là bắt buộc — loadUser mặc
+    // định chốt screen='lobby' sau khi nạp, sẽ kéo người dùng khỏi
+    // màn hồ sơ ngay khi fetch xong. Hai lời gọi chạy độc lập, màn
+    // hình không chờ nhau để hiện.
+    loadUser({ goToLobby: false });
     loadLeaderboard();
-  }, [loadLeaderboard]);
+  }, [loadUser, loadLeaderboard]);
 
   if (!user) return null;
 

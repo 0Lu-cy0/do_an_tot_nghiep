@@ -195,6 +195,26 @@ function getActivePlayers(game: GameState): Player[] {
 }
 
 /**
+ * Solo_rank: trận chỉ còn bot đang chơi (người thật cuối cùng còn active
+ * vừa bị loại/rời ván) → chốt ván NGAY thay vì để bot tự đấu nhau tới
+ * hết (mỗi lượt bot cách nhau 1,5–5s, ván có thể kéo thêm vài phút —
+ * khoảng đó backend restart/deploy/ngủ là ván không bao giờ tới được
+ * onGameEnd: không lưu, không điểm, đúng phàn nàn "chơi xong không
+ * được điểm"). Thứ hạng khi chốt sớm = thứ hạng của một ván kết thúc
+ * tự nhiên: người đã bị loại giữ nguyên placement theo thứ tự bị loại;
+ * các bot còn sống được endGame xếp vào các hạng đầu còn trống theo
+ * đúng phép sắp xếp sẵn có (mạng còn → số từ → chuỗi dài nhất) — vì
+ * vậy đường tính RP/lưu kết quả không cần nhánh riêng nào.
+ * CHỈ solo_rank: custom_room có thể còn người thật quay lại/người xem
+ * nên giữ hành vi cũ; vocab_practice huỷ ván qua abortGame (T-2).
+ */
+function onlyBotsRemainActive(game: GameState): boolean {
+  if (game.mode !== 'solo_rank') return false;
+  const active = getActivePlayers(game);
+  return active.length > 0 && active.every(p => p.isBot);
+}
+
+/**
  * Get the current turn's player
  * WC-09: lượt neo theo currentPlayerId trên thứ tự ghế cố định (game.players).
  * Nếu người giữ lượt đã bị loại/không còn, suy ra người còn sống ngay sau ghế của họ.
@@ -423,6 +443,13 @@ function loseLife(game: GameState, player: Player, callbacks: GameCallbacks, rea
       return;
     }
 
+    // Solo_rank: người thật cuối cùng vừa bị loại, chỉ còn bot →
+    // chốt ván ngay (xem onlyBotsRemainActive).
+    if (onlyBotsRemainActive(game)) {
+      endGame(game, callbacks);
+      return;
+    }
+
     // Advance to next player (skip eliminated)
     advanceTurn(game, callbacks);
   } else {
@@ -539,6 +566,16 @@ export function eliminatePlayer(game: GameState, playerId: string, callbacks: Ga
 
   const active = getActivePlayers(game);
   if (active.length <= 1) {
+    endGame(game, callbacks);
+    return true;
+  }
+
+  // Solo_rank: người thật cuối cùng vừa rời/hết ân hạn reconnect, chỉ
+  // còn bot → chốt ván ngay như nhánh bị loại ở loseLife (xem
+  // onlyBotsRemainActive). Đường này cũng là đường match:leave và
+  // timer reconnect (N-1) đi qua, nên cả ba cách "hết người thật" đều
+  // được chốt điểm thay vì treo ván bot-tự-đấu.
+  if (onlyBotsRemainActive(game)) {
     endGame(game, callbacks);
     return true;
   }

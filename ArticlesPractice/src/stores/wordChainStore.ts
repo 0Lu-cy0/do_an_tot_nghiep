@@ -82,6 +82,10 @@ export interface MatchResult {
   rpBefore?: number;
   rpDelta?: number;
   rpAfter?: number;
+  /** Delta danh nghĩa theo bảng trước khi kẹp sàn 0 (server cộng thêm
+   *  ở 'match:end') — ResultsScreen dùng để phân biệt 0-do-sàn với
+   *  0-theo-bảng (hạng 4 ván toàn bot). null khi server không gửi. */
+  rpDeltaNominal?: number | null;
 }
 
 export interface ChatMessage {
@@ -145,7 +149,7 @@ interface WordChainState {
   // User
   user: UserProfile | null;
   setUser: (user: UserProfile) => void;
-  loadUser: () => Promise<boolean>;
+  loadUser: (opts?: { goToLobby?: boolean }) => Promise<boolean>;
 
   // Game state
   matchId: string | null;
@@ -249,9 +253,9 @@ interface WordChainState {
 
   // Internal
   _setupSocketListeners: () => void;
-  _fetchMyProfile: () => Promise<'ok' | 'not_found' | 'error'>;
+  _fetchMyProfile: (goToLobby?: boolean) => Promise<'ok' | 'not_found' | 'error'>;
   _applyProfile: (data: any, opts: { goToLobby: boolean; manageSocket: boolean }) => void;
-  _loadAccountUser: (account: Account) => Promise<boolean>;
+  _loadAccountUser: (account: Account, opts?: { goToLobby?: boolean }) => Promise<boolean>;
 }
 
 // ─── API Helpers ────────────────────────────────────────────
@@ -396,13 +400,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   user: null,
   setUser: (user) => set({ user }),
 
-  loadUser: async () => {
+  loadUser: async (opts) => {
     // Chính sách mức chặt: không có tài khoản thì không có hồ sơ game —
     // trả false ngay, không fetch, không nối socket. Route /word-chain
     // nằm sau guard nên màn hình dự phòng chỉ còn là lớp an toàn cuối.
+    // opts.goToLobby=false dành cho caller chỉ muốn LÀM MỚI dữ liệu hồ
+    // sơ tại chỗ (ProfileScreen khi mount): _applyProfile mặc định chốt
+    // screen='lobby' sau khi nạp — caller đang ở màn khác mà không tắt
+    // cờ này sẽ bị kéo về lobby ngay khi fetch xong.
     const account = useAuthStore.getState().account;
     if (!account) return false;
-    return get()._loadAccountUser(account);
+    return get()._loadAccountUser(account, opts);
   },
 
   _applyProfile: (data, opts) => {
@@ -447,7 +455,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     get().connectSocket();
   },
 
-  _fetchMyProfile: async () => {
+  _fetchMyProfile: async (goToLobby = true) => {
     // GET /users/me — resolve thuần đọc từ phiên (P1-17). Phân biệt ba
     // kết cục: có hồ sơ ('ok'), chưa có hồ sơ liên kết ('not_found' —
     // caller sẽ tạo qua POST rồi đọc lại), còn lại là lỗi ('error').
@@ -457,19 +465,19 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       if (!res.ok) return 'error';
 
       const data = await res.json();
-      get()._applyProfile(data, { goToLobby: true, manageSocket: true });
+      get()._applyProfile(data, { goToLobby, manageSocket: true });
       return 'ok';
     } catch {
       return 'error';
     }
   },
 
-  _loadAccountUser: async (account) => {
+  _loadAccountUser: async (account, opts) => {
     // Dọn khoá cache hồ sơ của cơ chế cũ còn sót trong localStorage.
     localStorage.removeItem(LEGACY_ACCOUNT_PROFILE_ID_KEY);
     localStorage.removeItem(LEGACY_ACCOUNT_PROFILE_FOR_KEY);
 
-    const first = await get()._fetchMyProfile();
+    const first = await get()._fetchMyProfile(opts?.goToLobby);
     if (first === 'ok') return true;
     if (first === 'error') return false;
 
@@ -495,7 +503,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // tài khoản (hết hạn / tài khoản chưa có hồ sơ liên kết) — không
       // nhận id đó làm hồ sơ tài khoản.
       if (!data?.id || data.token) return false;
-      return (await get()._fetchMyProfile()) === 'ok';
+      return (await get()._fetchMyProfile(opts?.goToLobby)) === 'ok';
     } catch {
       return false;
     }

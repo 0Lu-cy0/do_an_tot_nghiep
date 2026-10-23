@@ -137,6 +137,22 @@ function installFakeDb(state: FakeState): void {
       target.avatar = params[1];
       return { rows: [profileRow(target)] };
     }
+    // Leaderboard có hạng (L1+L2): ROW_NUMBER trên thứ tự toàn cục
+    // rp DESC, wins DESC, created_at ASC, id ASC — trả Top 20 + dòng người gọi.
+    if (/ROW_NUMBER\(\) OVER/i.test(sql)) {
+      const sorted = [...state.profiles].sort(
+        (a, b) =>
+          b.rp - a.rp ||
+          b.wins - a.wins ||
+          String((a as any).created_at ?? '').localeCompare(String((b as any).created_at ?? '')) ||
+          a.id.localeCompare(b.id)
+      );
+      return {
+        rows: sorted
+          .map((p, i) => ({ ...profileRow(p), rn: String(i + 1) }) as Record<string, any>)
+          .filter((r) => parseInt(r.rn, 10) <= 20 || r.id === params[0]),
+      };
+    }
     // Top 20 leaderboard
     if (/ORDER BY rp DESC/i.test(sql)) {
       const sorted = [...state.profiles].sort((a, b) => b.rp - a.rp || b.wins - a.wins);

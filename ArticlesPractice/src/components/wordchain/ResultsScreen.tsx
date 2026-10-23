@@ -21,6 +21,21 @@ export default function ResultsScreen() {
   const myResult = results.find((r) => r.userId === user?.id);
   const isRanked = gameMode === 'solo_rank';
 
+  // Hai loại "0 RP" phải hiển thị khác nhau (rpDeltaNominal = delta
+  // danh nghĩa theo bảng, server gửi kèm ở match:end):
+  // - nominal < 0 nhưng delta THỰC = 0 → điểm trừ bị sàn 0 chặn:
+  //   cần dòng giải thích, nếu không người chơi tưởng ván không tính
+  //   điểm ("chơi xong không được điểm").
+  // - nominal = 0 (hạng 4 ở ván chỉ có bot — 0 THEO BẢNG) → không
+  //   kèm giải thích sàn, tránh nói sai lý do.
+  // Delta âm thật: hàng RP bên dưới đã hiện nguyên số trừ, không cần
+  // thêm câu chữ.
+  const rpFlooredToZero =
+    !!myResult &&
+    myResult.rpDelta === 0 &&
+    myResult.rpDeltaNominal != null &&
+    myResult.rpDeltaNominal < 0;
+
   const playerById = new Map(players.map((p) => [p.id, p]));
   const shortenId = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
@@ -54,6 +69,11 @@ export default function ResultsScreen() {
               → {myResult.rpAfter ?? '?'} RP
             </span>
           </div>
+        )}
+        {isRanked && myResult && rpFlooredToZero && (
+          <p className="text-xs text-gray-400">
+            Hạng {myResult.placement} · +0 RP — điểm trừ ({myResult.rpDeltaNominal} RP) được chặn ở mức sàn 0, RP không thể xuống dưới 0
+          </p>
         )}
       </div>
 

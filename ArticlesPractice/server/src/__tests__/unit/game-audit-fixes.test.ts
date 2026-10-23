@@ -157,8 +157,12 @@ describe('N-2 — withRpPreview cho payload match:end', () => {
 
   it('RP chạm sàn 0: delta là thay đổi THỰC TẾ (rpBefore + rpDelta = rpAfter)', () => {
     const rp = new Map([['p2', 10]]);
-    const out = withRpPreview([base[1]], 'solo_rank', rp);
-    expect(out[0]).toMatchObject({ rpBefore: 10, rpDelta: -10, rpAfter: 0 });
+    // Truyền ĐỦ results của trận (base có 2 người thật → bảng chuẩn):
+    // withRpPreview chọn bảng theo thành phần của CẢ mảng results —
+    // truyền lát cắt chỉ-một-người-thật sẽ bị hiểu là ván toàn bot
+    // (bảng nhẹ tay) và làm sai chính ca sàn 0 của bảng chuẩn này.
+    const out = withRpPreview(base, 'solo_rank', rp);
+    expect(out[1]).toMatchObject({ rpBefore: 10, rpDelta: -10, rpAfter: 0 });
   });
 
   it('chế độ không tính RP (vocab/custom) → mọi trường null kể cả người thật', () => {

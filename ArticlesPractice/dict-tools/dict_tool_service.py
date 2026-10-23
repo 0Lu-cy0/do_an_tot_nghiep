@@ -379,6 +379,61 @@ def aifill_apply(results: list[dict]) -> dict:
     return counts
 
 
+FAMILY_BACKUP_TABLE = "dict_backup_20261024_family"
+
+
+def family_backup(words: list[str]) -> dict:
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {FAMILY_BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, family_root VARCHAR(64), "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute(
+            f"INSERT INTO {FAMILY_BACKUP_TABLE} (word, family_root) "
+            "SELECT word, family_root FROM word_definitions "
+            "WHERE word = ANY(%s) ON CONFLICT (word) DO NOTHING",
+            (words,))
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {FAMILY_BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": FAMILY_BACKUP_TABLE,
+            "newly_backed_up": inserted, "backup_rows_total": total}
+
+
+def family_apply(rows: list[dict]) -> dict:
+    """Điền family_root cho các dòng mở rộng đang NULL (chỉ-khi-trống,
+    LOAD-DESIGN 4.4) trong MỘT giao dịch. Đích phải tồn tại trong DB và
+    là gốc thật (family_root của đích IS NULL) ngay tại thời điểm áp —
+    bảo toàn bất biến sâu-1-tầng (Q4/Q5 phải giữ 0 sau bước này)."""
+    import psycopg
+    counts = {"applied": 0, "skipped_not_null_or_missing": 0,
+              "skipped_target_not_root": 0}
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            for r in rows:
+                cur.execute(
+                    "UPDATE word_definitions SET family_root = %s "
+                    "WHERE word = %s AND family_root IS NULL "
+                    "AND EXISTS (SELECT 1 FROM word_definitions t "
+                    "WHERE t.word = %s AND t.family_root IS NULL)",
+                    (r["family_root"], r["word"], r["family_root"]))
+                if cur.rowcount == 1:
+                    counts["applied"] += 1
+                else:
+                    # Phân loại lý do bỏ qua để đối soát
+                    cur.execute("SELECT family_root FROM word_definitions "
+                                "WHERE word = %s", (r["word"],))
+                    got = cur.fetchone()
+                    if got is not None and got[0] is None:
+                        counts["skipped_target_not_root"] += 1
+                    else:
+                        counts["skipped_not_null_or_missing"] += 1
+    finally:
+        conn.close()
+    return counts
+
+
 def words_sample(words: list[str]) -> dict:
     out: dict = {}
     with _pg() as conn, conn.cursor() as cur:
@@ -478,6 +533,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/jobs/aifill-apply":
                 payload = self._body_json()
                 return self._send(200, aifill_apply(payload.get("results", [])))
+            if self.path == "/jobs/family-backup":
+                payload = self._body_json()
+                return self._send(200, family_backup(payload.get("words", [])))
+            if self.path == "/jobs/family-apply":
+                payload = self._body_json()
+                return self._send(200, family_apply(payload.get("rows", [])))
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))

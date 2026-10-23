@@ -98,21 +98,49 @@ const RP_DELTA_TABLE: Record<number, number> = {
 };
 
 /**
- * Get RP delta for a placement in Solo Rank
+ * Bảng điểm NHẸ TAY cho ván solo_rank chỉ có ĐÚNG 1 người thật (còn lại
+ * toàn bot) — quyết định sản phẩm của user (2026-10-24): thua bot gần
+ * hết ván không nên bị trừ nặng như thua người thật. Ba hạng đầu giữ
+ * nguyên như bảng chuẩn; chỉ nới hai hạng cuối:
+ * placement 4          → 0   (bảng chuẩn: -5)
+ * placement 5 (last)   → -5  (bảng chuẩn: -15)
+ * Ván có ≥2 người thật vẫn dùng RP_DELTA_TABLE.
  */
-export function getRpDelta(placement: number): number {
-  return RP_DELTA_TABLE[placement] ?? 0;
+const RP_DELTA_TABLE_BOT_MATCH: Record<number, number> = {
+  1: +30,
+  2: +15,
+  3: +5,
+  4: 0,
+  5: -5,
+};
+
+/**
+ * Get RP delta for a placement in Solo Rank.
+ * `realPlayerCount` = số người THẬT trong trận (không tính bot):
+ * đúng 1 người → bảng nhẹ tay ván-toàn-bot; còn lại (≥2, hoặc không
+ * truyền — tương thích ngược) → bảng chuẩn. Đây là nguồn sự thật DUY
+ * NHẤT về chọn bảng: cả withRpPreview (hiện ở 'match:end') lẫn
+ * saveMatchResult (ghi DB) đều đi qua calculateNewRp bên dưới nên
+ * preview và số ghi thật không thể lệch nhau.
+ */
+export function getRpDelta(placement: number, realPlayerCount?: number): number {
+  const table = realPlayerCount === 1 ? RP_DELTA_TABLE_BOT_MATCH : RP_DELTA_TABLE;
+  return table[placement] ?? 0;
 }
 
 /**
  * Calculate new RP after a match (floor = 0)
  * WC-19: rpDelta trả về là thay đổi THỰC TẾ (rpAfter - currentRp) để
  * rp_before + rp_delta === rp_after luôn đúng khi RP chạm sàn 0.
+ * rpDeltaNominal là delta DANH NGHĨA theo bảng (trước khi kẹp sàn):
+ * FE dùng nó để phân biệt hai loại "0" ở màn kết quả — 0 vì bảng quy
+ * định (hạng 4 ván toàn bot, nominal = 0, KHÔNG kèm giải thích sàn)
+ * với 0 vì điểm trừ bị sàn chặn (nominal < 0 nhưng delta thực = 0).
  */
-export function calculateNewRp(currentRp: number, placement: number): { rpDelta: number; rpAfter: number } {
-  const nominalDelta = getRpDelta(placement);
+export function calculateNewRp(currentRp: number, placement: number, realPlayerCount?: number): { rpDelta: number; rpAfter: number; rpDeltaNominal: number } {
+  const nominalDelta = getRpDelta(placement, realPlayerCount);
   const rpAfter = Math.max(0, currentRp + nominalDelta);
-  return { rpDelta: rpAfter - currentRp, rpAfter };
+  return { rpDelta: rpAfter - currentRp, rpAfter, rpDeltaNominal: nominalDelta };
 }
 
 // ─── N-2: RP preview cho payload 'match:end' ────────────────
@@ -127,11 +155,15 @@ export function calculateNewRp(currentRp: number, placement: number): { rpDelta:
 //   cả ba trường = null (khớp rp_before/rp_delta/rp_after = NULL mà
 //   saveMatchResult ghi cho các trường hợp đó); FE ẩn khối RP.
 // - Người thật không đọc được RP (hồ sơ đã bị xoá giữa trận): null.
+// (Cộng thêm rpDeltaNominal — delta danh nghĩa trước kẹp sàn — để FE
+// phân biệt 0-theo-bảng với 0-do-sàn ở dòng giải thích màn kết quả.)
 
 export interface RpPreviewFields {
   rpBefore: number | null;
   rpDelta: number | null;
   rpAfter: number | null;
+  /** Delta danh nghĩa theo bảng (trước kẹp sàn 0) — xem calculateNewRp. */
+  rpDeltaNominal: number | null;
 }
 
 export function withRpPreview<T extends { userId: string; isBot: boolean; placement: number }>(
@@ -139,13 +171,17 @@ export function withRpPreview<T extends { userId: string; isBot: boolean; placem
   mode: string,
   rpByUserId: Map<string, number>
 ): Array<T & RpPreviewFields> {
+  // Số người thật của trận — đầu vào chọn bảng điểm (ván toàn bot dùng
+  // bảng nhẹ tay). saveMatchResult đếm CÙNG một cách từ participants
+  // nên preview ở đây và số ghi DB luôn khớp.
+  const realPlayerCount = results.filter(r => !r.isBot).length;
   return results.map(r => {
     const rpBefore = mode === 'solo_rank' && !r.isBot ? rpByUserId.get(r.userId) : undefined;
     if (rpBefore === undefined) {
-      return { ...r, rpBefore: null, rpDelta: null, rpAfter: null };
+      return { ...r, rpBefore: null, rpDelta: null, rpAfter: null, rpDeltaNominal: null };
     }
-    const { rpDelta, rpAfter } = calculateNewRp(rpBefore, r.placement);
-    return { ...r, rpBefore, rpDelta, rpAfter };
+    const { rpDelta, rpAfter, rpDeltaNominal } = calculateNewRp(rpBefore, r.placement, realPlayerCount);
+    return { ...r, rpBefore, rpDelta, rpAfter, rpDeltaNominal };
   });
 }
 

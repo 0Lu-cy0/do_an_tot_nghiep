@@ -177,7 +177,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         // công thức calculateNewRp mà saveMatchResult dùng ngay sau đó
         // (xem withRpPreview). Đọc RP lỗi thì vẫn phát 'match:end' như
         // cũ (thiếu trường RP) thay vì chặn cả kết quả trận.
-        let endResults: Array<{ userId: string; isBot: boolean; placement: number; wordsCount: number; rpBefore?: number | null; rpDelta?: number | null; rpAfter?: number | null }> =
+        let endResults: Array<{ userId: string; isBot: boolean; placement: number; wordsCount: number; rpBefore?: number | null; rpDelta?: number | null; rpAfter?: number | null; rpDeltaNominal?: number | null }> =
           results.map(r => ({
             userId: r.userId,
             isBot: r.isBot,

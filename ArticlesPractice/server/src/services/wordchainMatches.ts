@@ -98,6 +98,11 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
     );
 
     // 3. Process each participant
+    // Số người thật của trận — đầu vào chọn bảng điểm RP (đúng 1 người
+    // thật = ván toàn bot → bảng nhẹ tay; xem getRpDelta). withRpPreview
+    // đếm CÙNG một cách từ results nên số preview ở 'match:end' và số
+    // ghi ở đây không thể lệch nhau.
+    const realPlayerCount = participants.filter((p: any) => !p.isBot).length;
     for (const p of participants) {
       let rpBefore: number | null = null;
       let rpDelta: number | null = null;
@@ -111,7 +116,7 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
           if (userResult.rows.length > 0) {
             const user = userResult.rows[0];
             rpBefore = user.rp;
-            const rpCalc = calculateNewRp(user.rp, p.placement);
+            const rpCalc = calculateNewRp(user.rp, p.placement, realPlayerCount);
             rpDelta = rpCalc.rpDelta;
             rpAfter = rpCalc.rpAfter;
 
