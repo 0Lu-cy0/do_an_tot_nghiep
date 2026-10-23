@@ -12,6 +12,7 @@ import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
 import { runMigrations } from './db/migrate';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
+import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { authenticateProfile, checkOwnership } from './middleware/auth';
 
 // ─── Check external dependencies ────────────────────────────
@@ -28,6 +29,38 @@ function checkDependencies() {
     console.log('[deps] ffmpeg: OK');
   } catch {
     console.warn('[deps] WARNING: ffmpeg not found.');
+  }
+
+  // Cookies cho yt-dlp: ghi file cookies từ env YTDLP_COOKIES ngay lúc
+  // boot (sau đó mỗi lần gọi yt-dlp vẫn tự đảm bảo lại qua
+  // buildYtDlpBaseArgs). Chỉ log TRẠNG THÁI + metadata đếm (số dòng/số
+  // byte để đối chiếu với file gốc khi cấp qua env) — không bao giờ log
+  // nội dung cookies. Warn-and-continue như các kiểm tra trên: thiếu
+  // cookies không chặn server khởi động, chỉ link bị chặn bot sẽ lỗi.
+  const cookiesRaw = process.env.YTDLP_COOKIES;
+  const hasCookies = !!cookiesRaw && cookiesRaw.trim() !== '';
+  const cookiesPath = getYtDlpCookiesFilePath();
+  if (hasCookies && cookiesPath) {
+    const lineCount = cookiesRaw!.replace(/\n$/, '').split('\n').length;
+    const byteCount = Buffer.byteLength(cookiesRaw!, 'utf8');
+    console.log(`[deps] yt-dlp cookies: configured (file 0600, ${lineCount} lines, ${byteCount} bytes)`);
+  } else if (hasCookies) {
+    console.warn('[deps] WARNING: yt-dlp cookies are set but the cookie file could not be written; yt-dlp will run without cookies.');
+  } else {
+    console.log('[deps] yt-dlp cookies: not configured');
+  }
+
+  // JS runtime cho yt-dlp: YouTube yêu cầu runtime để giải JS challenge.
+  const jsRuntimes = process.env.YTDLP_JS_RUNTIMES;
+  if (jsRuntimes && jsRuntimes.trim() !== '') {
+    console.log(`[deps] yt-dlp js-runtimes: ${jsRuntimes.trim()}`);
+  } else {
+    try {
+      execSync('node --version', { stdio: 'ignore' });
+      console.log('[deps] yt-dlp js-runtimes: not set — node is available; set YTDLP_JS_RUNTIMES=node for YouTube links');
+    } catch {
+      console.warn('[deps] WARNING: yt-dlp js-runtimes not set and no JS runtime found; YouTube links may fail extraction.');
+    }
   }
 }
 

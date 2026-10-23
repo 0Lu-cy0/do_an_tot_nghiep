@@ -29,11 +29,13 @@ FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # ffmpeg: pipeline tách/nén audio | yt-dlp: tạo bài từ URL video
+# yt-dlp[default]: kèm gói yt-dlp-ejs — bắt buộc để yt-dlp giải JS challenge
+#   của YouTube bằng JS runtime (mục Dependencies trong tài liệu yt-dlp)
 # python3 + psycopg: để chạy scripts/load-dictionary.py NGAY TRONG container
 #   (Render Shell: python3 scripts/load-dictionary.py)
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates \
-  && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" yt-dlp \
+  && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default]" \
   && rm -rf /var/lib/apt/lists/*
 COPY --from=build /app/dist ./dist
 COPY --from=build /app/node_modules ./node_modules

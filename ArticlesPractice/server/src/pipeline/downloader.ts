@@ -4,6 +4,7 @@ import dns from 'dns/promises';
 import net from 'net';
 import path from 'path';
 import fs from 'fs';
+import { buildYtDlpBaseArgs } from './ytdlp';
 
 const execFileAsync = promisify(execFile);
 
@@ -104,11 +105,15 @@ export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
 
   // execFile + mảng args: URL là MỘT argv riêng, shell không hề tham gia —
   // hết hẳn command injection qua dấu ngoặc kép/$()/backtick trong URL (B-01).
-  // Không còn --cookies-from-browser: trên server không có trình duyệt/
-  // cookie của người dùng, nhánh retry cũ gần như luôn lỗi và che lỗi gốc.
+  // buildYtDlpBaseArgs(): args bổ sung từ env (xem pipeline/ytdlp.ts) —
+  // --cookies <file> + --js-runtimes khi vận hành có cấu hình. Cơ chế này
+  // KHÁC hẳn --cookies-from-browser đã gỡ trước đây: không đọc cookies
+  // trình duyệt của server (server không có), mà dùng cookies của tài
+  // khoản phụ do phía vận hành cấp qua biến môi trường, ghi ra file 0600.
+  // Chưa cấu hình env → mảng rỗng, hành vi như cũ.
   const { stdout } = await execFileAsync(
     'yt-dlp',
-    ['--dump-json', '--no-playlist', '--', u.toString()],
+    [...buildYtDlpBaseArgs(), '--dump-json', '--no-playlist', '--', u.toString()],
     { timeout: 30000, maxBuffer: MAX_BUFFER }
   );
 
@@ -136,6 +141,8 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
   await execFileAsync(
     'yt-dlp',
     [
+      // Args bổ sung từ env (--cookies/--js-runtimes) — xem pipeline/ytdlp.ts
+      ...buildYtDlpBaseArgs(),
       '--no-playlist',
       '-f', 'bestaudio/best',
       '-o', outputTemplate,
