@@ -177,7 +177,11 @@ async function splitChunkResilient(
   return bestLines;
 }
 
-export async function splitIntoSentences(fullText: string, words: WhisperWord[]): Promise<string[]> {
+export async function splitIntoSentences(
+  fullText: string,
+  words: WhisperWord[],
+  onProgress?: (done: number, total: number) => void | Promise<void>,
+): Promise<string[]> {
   const groq = createChatClient({ timeout: 60_000, maxRetries: 2 });
 
   // Token nguồn cho việc chia đoạn: ưu tiên từ có timestamp của Whisper
@@ -189,9 +193,16 @@ export async function splitIntoSentences(fullText: string, words: WhisperWord[])
 
   // Các đoạn độc lập nhau → xử lý song song có giới hạn (xem concurrency.ts);
   // kết quả được ghép lại đúng thứ tự đoạn dù các đoạn xong không theo thứ tự.
-  const perChunk = await mapWithConcurrency(chunks, groqParallelLimit(), (chunk, i) =>
-    splitChunkResilient(groq, chunk, `Chunk ${i + 1}/${chunks.length}`, 0),
-  );
+  // Tiến độ đếm theo SỐ ĐOẠN ĐÃ XONG THẬT (biến đếm tăng sau khi một đoạn
+  // xử lý hoàn toàn) — các đoạn xong không theo thứ tự nên tuyệt đối không
+  // dùng index của đoạn làm `done`.
+  let doneChunks = 0;
+  const perChunk = await mapWithConcurrency(chunks, groqParallelLimit(), async (chunk, i) => {
+    const lines = await splitChunkResilient(groq, chunk, `Chunk ${i + 1}/${chunks.length}`, 0);
+    doneChunks += 1;
+    if (onProgress) await onProgress(doneChunks, chunks.length);
+    return lines;
+  });
 
   return perChunk.flat();
 }

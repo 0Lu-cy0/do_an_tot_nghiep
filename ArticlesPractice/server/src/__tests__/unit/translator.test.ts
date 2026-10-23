@@ -42,6 +42,26 @@ describe('translator — translateSegments (mock Groq)', () => {
     expect(createMock).toHaveBeenCalledTimes(1);
   });
 
+  it('onProgress: báo theo số batch ĐÃ XONG (1..tổng batch), không theo thứ tự batch', async () => {
+    // Model "ngoan": dịch mọi dòng đánh số trong prompt thành "Bản dịch N".
+    createMock.mockImplementation(async (params: any) => {
+      const numbered = String(params.messages[1].content)
+        .split('\n')
+        .filter((l: string) => /^\d+\./.test(l));
+      return completion(numbered.map((l: string) => l.replace(/^(\d+)\..*$/, '$1. Bản dịch $1')).join('\n'));
+    });
+    const texts = Array.from({ length: 45 }, (_, i) => `Sentence ${i + 1}`); // 2 batch: 40 + 5
+    const progress: Array<[number, number]> = [];
+    const out = await translateSegments(texts, (done, total) => {
+      progress.push([done, total]);
+    });
+    expect(out).toHaveLength(45);
+    expect(progress).toEqual([
+      [1, 2],
+      [2, 2],
+    ]);
+  });
+
   it('batch đầu trả sai định dạng (0 dòng đọc được): thử lại 1 lần rồi dùng bản dịch', async () => {
     let calls = 0;
     createMock.mockImplementation(async () => {

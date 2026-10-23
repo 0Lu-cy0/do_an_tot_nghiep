@@ -100,6 +100,22 @@ describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
     expect(sentences[sentences.length - 1]).toContain('w1499');
   });
 
+  it('onProgress: báo theo số đoạn ĐÃ XONG (1..tổng đoạn), không theo thứ tự đoạn', async () => {
+    createMock.mockImplementation(echoImpl);
+    const words = makeWords(1500); // 3 đoạn: 700 + 700 + 100
+    const progress: Array<[number, number]> = [];
+    await splitIntoSentences(words.map(w => w.word).join(' '), words, (done, total) => {
+      progress.push([done, total]);
+    });
+    // Các đoạn chạy song song và xong không theo thứ tự, nhưng biến đếm
+    // hoàn thành phải tăng đều 1 → 2 → 3 và tổng luôn là số đoạn.
+    expect(progress).toEqual([
+      [1, 3],
+      [2, 3],
+      [3, 3],
+    ]);
+  });
+
   it('đoạn phủ từ thấp: gọi lại 1 lần với prompt nghiêm hơn và giữ bản tốt hơn', async () => {
     const words = makeWords(100);
     let calls = 0;

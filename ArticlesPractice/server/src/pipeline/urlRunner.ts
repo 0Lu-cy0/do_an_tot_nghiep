@@ -2,8 +2,20 @@ import path from 'path';
 import fs from 'fs';
 import { downloadUrl } from './downloader';
 import { runPipelineFromFile } from './index';
-import { updateJobCompleted, updateJobFailed } from '../db/jobs';
+import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import { saveArticle } from '../db/articles';
+import type { StageCode } from '../types/pipeline';
+
+/** Thứ tự giai đoạn của mode URL (đủ 7, bắt đầu bằng 'downloading'). */
+const URL_STAGE_ORDER: readonly StageCode[] = [
+  'downloading',
+  'extracting',
+  'uploading',
+  'transcribing',
+  'splitting',
+  'translating',
+  'saving',
+];
 
 /**
  * Async URL pipeline runner — called in the background (fire-and-forget).
@@ -17,15 +29,20 @@ export async function runUrlPipeline(
 ): Promise<void> {
   const tempDir = path.join(process.cwd(), 'temp', jobId);
 
+  // Reporter tiến độ (best-effort, không bao giờ ném lỗi).
+  const reportStage = createJobStageReporter(jobId, URL_STAGE_ORDER);
+
   try {
+    await reportStage('downloading');
     console.log(`[urlPipeline] ${jobId} — downloading: ${url}`);
     const filePath = await downloadUrl(url, tempDir);
 
     console.log(`[urlPipeline] ${jobId} — downloaded to ${filePath}`);
 
     // Reuse existing pipeline — pass file path instead of Multer file
-    const practiceData = await runPipelineFromFile(filePath, title, jobId);
+    const practiceData = await runPipelineFromFile(filePath, title, jobId, reportStage);
 
+    await reportStage('saving');
     await saveArticle(practiceData, profileId);
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[urlPipeline] ${jobId} — completed`);

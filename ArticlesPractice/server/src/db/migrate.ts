@@ -109,5 +109,11 @@ export async function runMigrations(): Promise<void> {
   const tokenVersionSql = readMigration('016_token_version.sql');
   await pool.query(tokenVersionSql);
 
+  // Migration 017: Tiến độ tạo bài — jobs.stage/stage_index/stage_total/
+  // sub_done/sub_total để pipeline ghi tiến độ và GET /job/:jobId trả về
+  // cho FE hiển thị (idempotent: ADD COLUMN IF NOT EXISTS, mọi cột nullable)
+  const jobProgressSql = readMigration('017_job_progress.sql');
+  await pool.query(jobProgressSql);
+
   console.log('[DB] Migrations applied');
 }

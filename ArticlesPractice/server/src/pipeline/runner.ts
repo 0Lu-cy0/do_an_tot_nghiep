@@ -1,7 +1,17 @@
 import { runPipeline as runPipelineOrchestrator } from './index';
 import { saveArticle } from '../db/articles';
-import { updateJobCompleted, updateJobFailed } from '../db/jobs';
-import type { JobContext } from '../types/pipeline';
+import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
+import type { JobContext, StageCode } from '../types/pipeline';
+
+/** Thứ tự giai đoạn của mode file (không có 'downloading') — tổng 6. */
+const FILE_STAGE_ORDER: readonly StageCode[] = [
+  'extracting',
+  'uploading',
+  'transcribing',
+  'splitting',
+  'translating',
+  'saving',
+];
 
 /**
  * Async pipeline runner — called in the background (fire-and-forget).
@@ -34,14 +44,20 @@ export async function runPipelineAsync(
       // ignore cleanup errors
     }
 
+    // Reporter tiến độ (best-effort, không bao giờ ném lỗi) — pipeline
+    // gọi qua ctx.onStage; runner tự báo mốc 'saving' ngay trước khi lưu.
+    const reportStage = createJobStageReporter(jobId, FILE_STAGE_ORDER);
+
     const ctx: JobContext = {
       jobId,
       tempDir: jobDir,
       title,
       originalFilePath: destPath,
+      onStage: reportStage,
     };
 
     const practiceData = await runPipelineOrchestrator(ctx);
+    await reportStage('saving');
     await saveArticle(practiceData, profileId);
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[Runner] Job ${jobId} completed → article ${practiceData.id}`);

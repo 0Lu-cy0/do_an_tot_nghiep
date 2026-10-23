@@ -23,6 +23,112 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
   return data?.error?.message || data?.message || `${fallback} (${res.status})`;
 }
 
+// ─── Tiến độ tạo bài (job progress) ───
+// Hợp đồng với backend: GET /api/practice/job/:jobId khi đang xử lý trả thêm
+// { stage, stageIndex, stageTotal, subDone, subTotal }; khi failed trả thêm
+// stage = giai đoạn cuối cùng trước khi hỏng. Server là nguồn sự thật duy
+// nhất về tiến độ — FE chỉ hiển thị, không tự suy đoán.
+
+type JobStage =
+  | 'downloading'
+  | 'extracting'
+  | 'uploading'
+  | 'transcribing'
+  | 'splitting'
+  | 'translating'
+  | 'saving';
+
+interface JobProgress {
+  stage: JobStage | null;
+  stageIndex: number | null;
+  stageTotal: number | null;
+  subDone: number | null;
+  subTotal: number | null;
+}
+
+/** Thứ tự chuẩn của pipeline — khớp key server gửi. */
+const STAGE_ORDER: JobStage[] = [
+  'downloading',
+  'extracting',
+  'uploading',
+  'transcribing',
+  'splitting',
+  'translating',
+  'saving',
+];
+
+const STAGE_LABELS: Record<JobStage, string> = {
+  downloading: 'Tải video về',
+  extracting: 'Tách âm thanh',
+  uploading: 'Lưu âm thanh',
+  transcribing: 'Chép lời bằng AI',
+  splitting: 'Tách câu',
+  translating: 'Dịch sang tiếng Việt',
+  saving: 'Hoàn tất & lưu bài',
+};
+
+/**
+ * Trọng số thời lượng (giây) của từng giai đoạn, lấy từ số đo thật của các
+ * job production (mode URL, tổng 131s). Thanh % tổng chạy theo các trọng số
+ * này nên tăng nhanh ở bước tải/tách tiếng (lâu thật) và chậm ở bước dịch —
+ * đúng cảm nhận chờ đợi — thay vì chia đều 7 phần bằng nhau.
+ */
+const STAGE_WEIGHTS: Record<JobStage, number> = {
+  downloading: 33,
+  extracting: 41,
+  uploading: 5,
+  transcribing: 9,
+  splitting: 15,
+  translating: 27,
+  saving: 1,
+};
+
+/** Chuẩn hoá stage từ response: chỉ nhận đúng 7 key đã biết, còn lại coi như không có. */
+function asJobStage(value: unknown): JobStage | null {
+  return typeof value === 'string' && (STAGE_ORDER as string[]).includes(value)
+    ? (value as JobStage)
+    : null;
+}
+
+/**
+ * Danh sách giai đoạn sẽ hiển thị: đúng stageTotal mục do server quyết
+ * (7 = mode URL, có downloading; 6 = mode file, bỏ downloading). Không
+ * suy ra từ inputMode phía FE.
+ */
+function stageListForTotal(stageTotal: number): JobStage[] {
+  return stageTotal >= 7 ? STAGE_ORDER : STAGE_ORDER.filter((s) => s !== 'downloading');
+}
+
+/**
+ * % tổng ước lượng từ tiến độ server báo:
+ * - Cộng trọng số của mọi giai đoạn đã xong (đứng trước vị trí hiện tại).
+ * - Ở splitting/translating: nội suy tuyến tính theo subDone/subTotal
+ *   trong khoảng trọng số của giai đoạn đó.
+ * - Các giai đoạn khác: đứng ở đầu khoảng của chúng (không bịa tiến độ con).
+ * - Mode file: downloading bị loại khỏi danh sách nên tổng trọng số tự
+ *   chuẩn hoá lại (98 thay vì 131).
+ * Trần 99%: chỉ rời trang khi job thật sự completed, không hiện 100% sớm.
+ */
+function computePercent(p: JobProgress): number {
+  if (p.stageIndex == null || p.stageTotal == null) return 0;
+  const stages = stageListForTotal(p.stageTotal);
+  const totalWeight = stages.reduce((sum, s) => sum + STAGE_WEIGHTS[s], 0);
+  if (totalWeight <= 0 || stages.length === 0) return 0;
+  const currentPos = Math.min(Math.max(p.stageIndex - 1, 0), stages.length - 1);
+  let acc = 0;
+  for (let i = 0; i < currentPos; i++) acc += STAGE_WEIGHTS[stages[i]];
+  const current = stages[currentPos];
+  if (
+    (current === 'splitting' || current === 'translating') &&
+    p.subDone != null &&
+    p.subTotal != null &&
+    p.subTotal > 0
+  ) {
+    acc += STAGE_WEIGHTS[current] * Math.min(p.subDone / p.subTotal, 1);
+  }
+  return Math.min(99, Math.round((acc / totalWeight) * 100));
+}
+
 export default function CreatePage() {
   const navigate = useNavigate();
 
@@ -33,6 +139,10 @@ export default function CreatePage() {
   const [errors, setErrors] = useState<{ title?: string; file?: string }>({});
   const [errorMessage, setErrorMessage] = useState('');
   const [jobId, setJobId] = useState('');
+  // Tiến độ job do server báo qua poll (null = chưa nhận được response
+  // tiến độ đầu tiên) + số giây đã chờ hiển thị cạnh thanh %.
+  const [progress, setProgress] = useState<JobProgress | null>(null);
+  const [elapsed, setElapsed] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [uploadLabel, setUploadLabel] = useState('Đang tải lên...');
 
@@ -66,6 +176,17 @@ export default function CreatePage() {
       pollingJobRef.current = '';
     };
   }, []);
+
+  // Đồng hồ "Đã chờ M:SS": tick 1s/lần chỉ khi đang ở màn hình processing,
+  // tính từ mốc pollingStartRef (gán lúc bắt đầu poll); rời state là dọn.
+  useEffect(() => {
+    if (pageState !== 'processing') return;
+    const update = () =>
+      setElapsed(Math.max(0, Math.floor((Date.now() - pollingStartRef.current) / 1000)));
+    update();
+    const timer = setInterval(update, 1000);
+    return () => clearInterval(timer);
+  }, [pageState]);
 
   // Reset state when switching tabs
   const handleModeSwitch = useCallback((mode: InputMode) => {
@@ -164,6 +285,9 @@ export default function CreatePage() {
     pollingJobRef.current = id;
     pollingStartRef.current = Date.now();
     pollFailuresRef.current = 0;
+    // Job mới: xoá tiến độ của job trước, đồng hồ chờ tính lại từ đầu.
+    setProgress(null);
+    setElapsed(0);
 
     const tick = async () => {
       // A newer poller (or unmount/retry) replaced this one — stay silent.
@@ -190,13 +314,31 @@ export default function CreatePage() {
         const data = await res.json();
         pollFailuresRef.current = 0;
 
-        if (data.status === 'completed' && data.articleId) {
+        if (data.status === 'processing') {
+          // Lưu tiến độ server báo để vẽ stepper + thanh % (chỉ nhận số/
+          // stage hợp lệ; trường thiếu hoặc lạ thì để null, không suy đoán).
+          setProgress({
+            stage: asJobStage(data.stage),
+            stageIndex: typeof data.stageIndex === 'number' ? data.stageIndex : null,
+            stageTotal: typeof data.stageTotal === 'number' ? data.stageTotal : null,
+            subDone: typeof data.subDone === 'number' ? data.subDone : null,
+            subTotal: typeof data.subTotal === 'number' ? data.subTotal : null,
+          });
+        } else if (data.status === 'completed' && data.articleId) {
           stopPolling();
           navigate(`/practice/${data.articleId}`);
         } else if (data.status === 'failed') {
           stopPolling();
           // Job-status responses keep their own shape: { status, message }
-          setErrorMessage(data.message || 'Quá trình xử lý thất bại');
+          // Nếu server báo kèm giai đoạn cuối cùng, nêu rõ lỗi xảy ra ở
+          // bước nào để người dùng (và người hỗ trợ) định vị được nguyên nhân.
+          const failedStage = asJobStage(data.stage);
+          const baseMessage = data.message || 'Quá trình xử lý thất bại';
+          setErrorMessage(
+            failedStage
+              ? `${baseMessage} — xảy ra ở bước ${STAGE_LABELS[failedStage]}`
+              : baseMessage,
+          );
           setPageState('error');
         }
         // If 'processing', continue polling
@@ -367,7 +509,15 @@ export default function CreatePage() {
     setPageState('form');
     setErrorMessage('');
     setJobId('');
+    setProgress(null);
+    setElapsed(0);
   }, [stopPolling]);
+
+  // Giá trị suy ra cho block processing: % tổng + danh sách giai đoạn hiển
+  // thị (chỉ tính khi đã có dữ liệu tiến độ thật từ server).
+  const percent = progress ? computePercent(progress) : 0;
+  const visibleStages =
+    progress?.stageTotal != null ? stageListForTotal(progress.stageTotal) : [];
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
@@ -675,12 +825,97 @@ export default function CreatePage() {
                 dài, bước này càng lâu.
               </p>
 
-              {/* Subtle animated dots */}
-              <div className="flex items-center justify-center gap-1.5 mt-6">
-                <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '0ms' }} />
-                <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '300ms' }} />
-                <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '600ms' }} />
-              </div>
+              {progress ? (
+                <div className="mt-8 text-left max-w-sm mx-auto">
+                  {/* Thanh % tổng + thời gian đã chờ */}
+                  <div className="flex items-baseline justify-between mb-2">
+                    <span className="text-sm font-semibold text-white">{percent}%</span>
+                    <span className="text-xs text-gray-400 tabular-nums">
+                      Đã chờ {formatDuration(elapsed)}
+                    </span>
+                  </div>
+                  <div
+                    className="h-2 rounded-full bg-white/10 overflow-hidden"
+                    role="progressbar"
+                    aria-valuenow={percent}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label="Tiến độ tạo bài"
+                  >
+                    <div
+                      className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-500"
+                      style={{ width: `${percent}%` }}
+                    />
+                  </div>
+
+                  {/* Stepper các giai đoạn theo stageIndex server báo */}
+                  <ol className="mt-6 space-y-2.5">
+                    {visibleStages.map((stage, i) => {
+                      const idx = i + 1;
+                      const currentIndex = progress.stageIndex ?? 0;
+                      const state =
+                        idx < currentIndex ? 'done' : idx === currentIndex ? 'current' : 'todo';
+                      return (
+                        <li key={stage} className="flex items-start gap-3">
+                          <span
+                            className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                              state === 'done'
+                                ? 'bg-emerald-500/20 text-emerald-300'
+                                : state === 'current'
+                                  ? 'bg-violet-500/25 text-violet-200'
+                                  : 'bg-white/5 text-gray-500'
+                            }`}
+                          >
+                            {state === 'done' ? (
+                              <svg className="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
+                              </svg>
+                            ) : state === 'current' ? (
+                              <span className="w-2 h-2 rounded-full bg-violet-300 animate-pulse" />
+                            ) : (
+                              idx
+                            )}
+                          </span>
+                          <div className="min-w-0">
+                            <p
+                              className={`text-sm leading-5 ${
+                                state === 'current'
+                                  ? 'text-white font-medium'
+                                  : state === 'done'
+                                    ? 'text-gray-300'
+                                    : 'text-gray-500'
+                              }`}
+                            >
+                              {STAGE_LABELS[stage]}
+                            </p>
+                            {/* Tiến độ con — chỉ splitting/translating mới có
+                                số liệu thật; các phần chạy song song nên diễn
+                                đạt theo số ĐÃ HOÀN THÀNH, không theo thứ tự. */}
+                            {state === 'current' &&
+                              progress.subDone != null &&
+                              progress.subTotal != null && (
+                                <p className="text-xs text-gray-400 mt-0.5">
+                                  {stage === 'splitting' &&
+                                    `Đã tách ${progress.subDone}/${progress.subTotal} đoạn`}
+                                  {stage === 'translating' &&
+                                    `Đã dịch ${progress.subDone}/${progress.subTotal} phần`}
+                                </p>
+                              )}
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
+              ) : (
+                /* Chưa nhận được response tiến độ đầu tiên — giữ trạng thái
+                   chờ trung thực như cũ, không bịa số liệu. */
+                <div className="flex items-center justify-center gap-1.5 mt-6">
+                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '0ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '300ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '600ms' }} />
+                </div>
+              )}
             </div>
           )}
 

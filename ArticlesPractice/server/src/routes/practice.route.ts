@@ -181,7 +181,10 @@ router.post('/upload', authenticateProfile, uploadSingle, async (req: Request, r
 
 /**
  * GET /api/practice/job/:jobId
- * Response: { status, articleId?, message? }
+ * Response: { status, articleId?, message?,
+ *             stage?, stageIndex?, stageTotal?, subDone?, subTotal? }
+ * (các trường tiến độ chỉ có nghĩa khi status = 'processing'; ở nhánh
+ * 'failed', stage là giai đoạn cuối trước khi job hỏng)
  */
 router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -211,11 +214,22 @@ router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Respons
     }
 
     if (job.status === 'processing') {
-      res.json({ status: 'processing' });
+      // Tiến độ (migration 017): các trường null khi pipeline chưa báo
+      // mốc nào hoặc DB chưa migrate — FE hiểu là "chưa có tiến độ".
+      res.json({
+        status: 'processing',
+        stage: job.stage,
+        stageIndex: job.stage_index,
+        stageTotal: job.stage_total,
+        subDone: job.sub_done,
+        subTotal: job.sub_total,
+      });
     } else if (job.status === 'completed') {
       res.json({ status: 'completed', articleId: job.article_id });
     } else {
-      res.json({ status: 'failed', message: job.error_message });
+      // Kèm giai đoạn cuối trước khi hỏng để FE/người dùng biết job
+      // chết ở bước nào (null nếu hỏng trước mốc tiến độ đầu tiên).
+      res.json({ status: 'failed', message: job.error_message, stage: job.stage });
     }
   } catch (err: unknown) {
     console.error('[Practice Route] Get job status error:', err);

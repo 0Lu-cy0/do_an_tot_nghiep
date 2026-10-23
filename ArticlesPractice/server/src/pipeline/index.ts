@@ -6,7 +6,26 @@ import { transcribe } from './transcriber';
 import { translateBatch } from './translator';
 import { splitIntoSentences, mapSentencesToTimestamps } from './sentenceSplitter';
 import { llmProvider, chatModel } from './llm';
-import type { JobContext, PracticeData, Segment } from '../types/pipeline';
+import type { JobContext, PracticeData, Segment, StageCode, StageSubProgress } from '../types/pipeline';
+
+/** Callback báo tiến độ mà runner truyền vào pipeline (xem JobContext.onStage). */
+type StageReporter = (stage: StageCode, sub?: StageSubProgress) => Promise<void>;
+
+/**
+ * Bọc reporter trong best-effort: báo tiến độ là tín hiệu phụ trợ cho
+ * UI — lỗi ở bất kỳ lần báo nào (DB chập chờn, reporter của runner ném
+ * lỗi...) chỉ được cảnh báo rồi NUỐT, không bao giờ làm hỏng job.
+ */
+function bestEffortReporter(onStage?: StageReporter): StageReporter {
+  return async (stage, sub) => {
+    if (!onStage) return;
+    try {
+      await onStage(stage, sub);
+    } catch (err) {
+      console.warn(`[Pipeline] Báo tiến độ "${stage}" thất bại — bỏ qua:`, err);
+    }
+  };
+}
 
 /**
  * Pipeline chính — chạy tuần tự các bước và trả về PracticeData JSON.
@@ -21,7 +40,7 @@ import type { JobContext, PracticeData, Segment } from '../types/pipeline';
  * Cleanup: Xóa thư mục temp
  */
 export async function runPipeline(ctx: JobContext): Promise<PracticeData> {
-  return _runPipeline(ctx.originalFilePath, ctx.title, ctx.jobId, ctx.tempDir);
+  return _runPipeline(ctx.originalFilePath, ctx.title, ctx.jobId, ctx.tempDir, ctx.onStage);
 }
 
 /**
@@ -32,10 +51,11 @@ export async function runPipelineFromFile(
   filePath: string,
   title: string,
   jobId: string,
+  onStage?: StageReporter,
 ): Promise<PracticeData> {
   const tempDir = path.join(process.cwd(), 'temp', jobId);
   fs.mkdirSync(tempDir, { recursive: true });
-  return _runPipeline(filePath, title, jobId, tempDir);
+  return _runPipeline(filePath, title, jobId, tempDir, onStage);
 }
 
 /**
@@ -46,10 +66,14 @@ async function _runPipeline(
   title: string,
   jobId: string,
   tempDir: string,
+  onStage?: StageReporter,
 ): Promise<PracticeData> {
   console.log(`\n========== JOB ${jobId} STARTED ==========`);
   console.log(`Title: "${title}"`);
   console.log(`Input: ${originalFilePath}`);
+
+  // Reporter đã bọc best-effort — mọi lần gọi report(...) đều an toàn.
+  const report = bestEffortReporter(onStage);
 
   try {
     // ───────────────────────────────────────────────
@@ -58,6 +82,7 @@ async function _runPipeline(
     // ───────────────────────────────────────────────
     const fullAudioPath = path.join(tempDir, 'full_audio.wav');
     const compressedAudioPath = path.join(tempDir, 'full_audio_compressed.mp3');
+    await report('extracting');
     try {
       console.log('\n[Step 1] Extracting + compressing audio (single FFmpeg pass)...');
       await extractAndCompressAudio(originalFilePath, fullAudioPath, compressedAudioPath);
@@ -76,6 +101,7 @@ async function _runPipeline(
     // khi mở bài — WAV vẫn được tải lên làm bản lưu trữ chất lượng gốc.
     // ───────────────────────────────────────────────
     let audioUrl = '';
+    await report('uploading');
     try {
       console.log('\n[Step 2] Uploading audio to storage (MP3 for playback + WAV archive)...');
       await ensureBucket();
@@ -92,6 +118,7 @@ async function _runPipeline(
     // ───────────────────────────────────────────────
     let fullText = '';
     let words: any[] = [];
+    await report('transcribing');
     try {
       console.log('\n[Step 3] Transcribing with Groq Whisper (word-level)...');
       const result = await transcribe(compressedAudioPath);
@@ -107,9 +134,12 @@ async function _runPipeline(
     // Bước 3.5: Tách câu bằng model chat (provider qua env — llm.ts)
     // ───────────────────────────────────────────────
     let sentences: string[] = [];
+    await report('splitting');
     try {
       console.log(`\n[Step 3.5] Splitting into sentences with ${llmProvider()} chat model (${chatModel()})...`);
-      sentences = await splitIntoSentences(fullText, words);
+      sentences = await splitIntoSentences(fullText, words, (done, total) =>
+        report('splitting', { done, total }),
+      );
       // Chốt chặn bài rỗng (bài học live 2026-10-23): provider chết 100%
       // (mọi lần gọi lỗi) từng cho ra 0 câu mà job vẫn "completed" và lưu
       // bài trống. 0 câu = tách câu THẤT BẠI — thà job failed còn hơn
@@ -140,10 +170,13 @@ async function _runPipeline(
     // Bước 4: Dịch batch
     // ───────────────────────────────────────────────
     let translations: string[] = [];
+    await report('translating');
     try {
       console.log(`\n[Step 4] Translating with ${llmProvider()} (${chatModel()})...`);
       const texts = rawSegments.map((s) => s.text.trim());
-      translations = await translateBatch(texts);
+      translations = await translateBatch(texts, (done, total) =>
+        report('translating', { done, total }),
+      );
       console.log('[Step 4] Done');
     } catch (err: any) {
       console.error('[Step 4] Translation FAILED:', err);

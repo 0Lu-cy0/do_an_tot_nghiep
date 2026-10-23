@@ -1,4 +1,5 @@
 import { pool } from './index';
+import type { StageCode, StageSubProgress } from '../types/pipeline';
 
 // ─── jobs.profile_id (B-04) ─────────────────────────────────
 // GET /job/:jobId cần biết job thuộc profile nào để chặn IDOR. Cột
@@ -28,6 +29,29 @@ async function hasProfileIdColumn(): Promise<boolean> {
 
 function isUndefinedColumnError(err: unknown): boolean {
   return (err as { code?: string })?.code === '42703';
+}
+
+// ─── jobs.stage + cột tiến độ (migration 017) ───────────────
+// Cùng cơ chế phòng thủ như profile_id ở trên: trước khi migration 017
+// chạy trên DB thật, getJob/updateJobStage phải thoái hoá êm thay vì
+// crash. Kiểm tra cột 'stage' (đại diện cho cả bộ 5 cột của 017) được
+// cache trong suốt vòng đời tiến trình.
+
+let progressColumnsCache: boolean | null = null;
+
+async function hasProgressColumns(): Promise<boolean> {
+  if (progressColumnsCache !== null) return progressColumnsCache;
+  try {
+    const result = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'jobs' AND column_name = 'stage'
+       LIMIT 1`
+    );
+    progressColumnsCache = result.rows.length > 0;
+  } catch {
+    progressColumnsCache = false;
+  }
+  return progressColumnsCache;
 }
 
 export async function createJob(jobId: string, profileId?: string): Promise<void> {
@@ -70,26 +94,108 @@ export interface JobRecord {
   error_message: string | null;
   /** null khi job được tạo trước lúc có cột profile_id (dữ liệu cũ) hoặc DB chưa migrate. */
   profile_id: string | null;
+  /** Mã giai đoạn hiện tại (migration 017); null = chưa báo tiến độ nào / DB chưa migrate. */
+  stage: string | null;
+  /** Vị trí 1-based của giai đoạn trong tổng số giai đoạn của mode chạy. */
+  stage_index: number | null;
+  stage_total: number | null;
+  /** Tiến độ con trong giai đoạn (vd đoạn tách câu / batch dịch đã xong). */
+  sub_done: number | null;
+  sub_total: number | null;
+}
+
+function normalizeJobRow(row: Record<string, unknown>): JobRecord {
+  return {
+    status: row.status as string,
+    article_id: (row.article_id as string | null) ?? null,
+    error_message: (row.error_message as string | null) ?? null,
+    profile_id: (row.profile_id as string | null) ?? null,
+    stage: (row.stage as string | null) ?? null,
+    stage_index: (row.stage_index as number | null) ?? null,
+    stage_total: (row.stage_total as number | null) ?? null,
+    sub_done: (row.sub_done as number | null) ?? null,
+    sub_total: (row.sub_total as number | null) ?? null,
+  };
 }
 
 export async function getJob(jobId: string): Promise<JobRecord | null> {
-  if (await hasProfileIdColumn()) {
-    try {
-      const result = await pool.query(
-        `SELECT status, article_id, error_message, profile_id FROM jobs WHERE id = $1`,
-        [jobId],
-      );
-      if (result.rows.length === 0) return null;
-      return result.rows[0];
-    } catch (err) {
-      if (!isUndefinedColumnError(err)) throw err;
-      profileColumnCache = false;
-    }
+  const withProfile = await hasProfileIdColumn();
+  const withProgress = await hasProgressColumns();
+  const columns = ['status', 'article_id', 'error_message'];
+  if (withProfile) columns.push('profile_id');
+  if (withProgress) columns.push('stage', 'stage_index', 'stage_total', 'sub_done', 'sub_total');
+  try {
+    const result = await pool.query(
+      `SELECT ${columns.join(', ')} FROM jobs WHERE id = $1`,
+      [jobId],
+    );
+    if (result.rows.length === 0) return null;
+    return normalizeJobRow(result.rows[0]);
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    // Một cột bị xoá giữa chừng (DB chưa chạy đủ migration) — hạ cache
+    // và rơi xuống SELECT tối thiểu như hành vi trước 017.
+    profileColumnCache = false;
+    progressColumnsCache = false;
   }
   const result = await pool.query(
     `SELECT status, article_id, error_message FROM jobs WHERE id = $1`,
     [jobId],
   );
   if (result.rows.length === 0) return null;
-  return { ...result.rows[0], profile_id: null };
+  return normalizeJobRow(result.rows[0]);
+}
+
+// ─── Ghi tiến độ (migration 017) ────────────────────────────
+
+export interface JobStageUpdate {
+  stage: StageCode;
+  /** Vị trí 1-based của giai đoạn trong danh sách giai đoạn của mode chạy. */
+  stageIndex: number;
+  stageTotal: number;
+  /** null khi giai đoạn không có tiến độ con (xoá tín hiệu con cũ). */
+  subDone: number | null;
+  subTotal: number | null;
+}
+
+/**
+ * Ghi một mốc tiến độ của job xuống DB. Hàm này NÉM lỗi như các hàm
+ * update khác — bên gọi (pipeline/runner) phải bọc best-effort vì báo
+ * tiến độ không bao giờ được làm hỏng job.
+ */
+export async function updateJobStage(jobId: string, update: JobStageUpdate): Promise<void> {
+  await pool.query(
+    `UPDATE jobs
+     SET stage = $1, stage_index = $2, stage_total = $3, sub_done = $4, sub_total = $5, updated_at = NOW()
+     WHERE id = $6`,
+    [update.stage, update.stageIndex, update.stageTotal, update.subDone, update.subTotal, jobId],
+  );
+}
+
+/**
+ * Dựng reporter tiến độ cho một job theo danh sách giai đoạn của mode
+ * chạy (thứ tự mảng = thứ tự pipeline; stageIndex tính 1-based từ đó).
+ * Reporter ghi ĐÚNG những gì được gọi: gọi kèm `sub` thì ghi tiến độ
+ * con, gọi không kèm thì reset sub_done/sub_total về null (vào giai đoạn
+ * mới). Mọi lỗi ghi DB đều được nuốt kèm console.warn — reporter không
+ * bao giờ ném lỗi ra ngoài.
+ */
+export function createJobStageReporter(
+  jobId: string,
+  stageOrder: readonly StageCode[],
+): (stage: StageCode, sub?: StageSubProgress) => Promise<void> {
+  const stageTotal = stageOrder.length;
+  return async (stage, sub) => {
+    try {
+      await updateJobStage(jobId, {
+        stage,
+        stageIndex: stageOrder.indexOf(stage) + 1,
+        stageTotal,
+        subDone: sub?.done ?? null,
+        subTotal: sub?.total ?? null,
+      });
+    } catch (err) {
+      console.warn(`[Jobs] Không ghi được tiến độ job ${jobId} (${stage}) — bỏ qua:`, err);
+    }
+  };
 }
