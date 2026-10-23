@@ -31,11 +31,15 @@ WORKDIR /app
 # ffmpeg: pipeline tách/nén audio | yt-dlp: tạo bài từ URL video
 # yt-dlp[default]: kèm gói yt-dlp-ejs — bắt buộc để yt-dlp giải JS challenge
 #   của YouTube bằng JS runtime (mục Dependencies trong tài liệu yt-dlp)
+# yt-dlp[...,curl-cffi]: extra curl-cffi cấp impersonate target cho các
+#   extractor cần đóng giả trình duyệt (TikTok) — thiếu nó extractor báo
+#   "no impersonate target is available" và bị trang anti-bot chặn
+#   (kiểm chứng live 2026-10-23, job 01364de1)
 # python3 + psycopg: để chạy scripts/load-dictionary.py NGAY TRONG container
 #   (Render Shell: python3 scripts/load-dictionary.py)
 RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates \
-  && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default]" \
+  && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default,curl-cffi]" \
   && rm -rf /var/lib/apt/lists/*
 # Deno: JS runtime cho yt-dlp — Node 20 trong image KHÔNG đạt yêu cầu của
 # bộ giải JS challenge yt-dlp-ejs (cần Deno ≥2.3 hoặc Node ≥22; kiểm chứng
