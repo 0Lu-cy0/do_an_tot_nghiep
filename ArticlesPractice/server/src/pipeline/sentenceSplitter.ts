@@ -17,8 +17,14 @@ export async function splitIntoSentences(fullText: string): Promise<string[]> {
   });
 
   const response = await groq.chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
-    max_tokens: 4096,
+    // Model chat của Groq đổi qua env GROQ_CHAT_MODEL (xem .env.example).
+    // Mặc định openai/gpt-oss-20b: llama-3.3-70b-versatile đã bị Groq
+    // chuyển sang gói Enterprise — key thường nhận 404 model_not_found
+    // (kiểm chứng live 2026-10-23 ở đúng bước này).
+    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
+    // 16384: bản chép lời dài (video >20 phút ≈ 3.600+ từ) cho ra nhiều
+    // token hơn ngân sách 4096 cũ — bị cắt cụt là mất đoạn cuối bài.
+    max_tokens: 16384,
     messages: [
       {
         role: 'system',

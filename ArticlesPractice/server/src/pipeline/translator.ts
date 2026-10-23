@@ -73,13 +73,15 @@ Rules:
   const userPrompt = `Translate these sentences:\n${numbered}`;
 
   const response = await getGroq().chat.completions.create({
-    model: 'llama-3.3-70b-versatile',
+    // GROQ_CHAT_MODEL — xem ghi chú ở pipeline/sentenceSplitter.ts
+    // (llama-3.3-70b-versatile đã bị Groq chuyển sang gói Enterprise).
+    model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
     messages: [
       { role: 'system', content: systemPrompt },
       { role: 'user', content: userPrompt },
     ],
     temperature: 0.2,
-    max_tokens: 4096,
+    max_tokens: 8192,
   });
 
   const raw = response.choices[0]?.message?.content || '';

@@ -330,7 +330,9 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
     const prompt = meanings.map((m, i) => `${i + 1}. [${m.pos}] ${m.meaningEn}`).join('\n');
     const groq = getGroqClient();
     const completion = await groq.chat.completions.create({
-      model: 'llama-3.3-70b-versatile',
+      // GROQ_CHAT_MODEL — xem ghi chú ở pipeline/sentenceSplitter.ts
+      // (llama-3.3-70b-versatile đã bị Groq chuyển sang gói Enterprise).
+      model: process.env.GROQ_CHAT_MODEL || 'openai/gpt-oss-20b',
       messages: [
         {
           role: 'system',
@@ -339,7 +341,7 @@ async function translateToVietnamese(meanings: Array<{ pos: string; meaningEn: s
         { role: 'user', content: prompt },
       ],
       temperature: 0.1,
-      max_tokens: 500,
+      max_tokens: 1000,
     });
 
     const responseText = completion.choices[0]?.message?.content ?? '';
