@@ -434,6 +434,38 @@ def family_apply(rows: list[dict]) -> dict:
     return counts
 
 
+def family_clear(words: list[str]) -> dict:
+    """Gỡ family_root (đặt NULL) cho đúng các từ liệt kê, trong MỘT giao
+    dịch — dùng để loại liên kết họ từ nhiễu Q5 đã được user duyệt.
+    Chỉ chạm cột family_root của đúng các từ này; không đụng định nghĩa,
+    nghĩa Việt, word_forms hay cấp CEFR. Trả về số dòng đã gỡ + đếm
+    kiểm tra sau UPDATE."""
+    import psycopg
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "UPDATE word_definitions SET family_root = NULL "
+                "WHERE word = ANY(%s) AND family_root IS NOT NULL",
+                (words,))
+            cleared = cur.rowcount
+            cur.execute(
+                "SELECT COUNT(*) FROM word_definitions "
+                "WHERE word = ANY(%s) AND family_root IS NULL",
+                (words,))
+            null_now = cur.fetchone()[0]
+            cur.execute(
+                "SELECT COUNT(*) FROM word_definitions "
+                "WHERE word = ANY(%s)",
+                (words,))
+            present = cur.fetchone()[0]
+    finally:
+        conn.close()
+    return {"cleared": cleared,
+            "already_null": null_now - cleared,
+            "missing": len(words) - present}
+
+
 def words_sample(words: list[str]) -> dict:
     out: dict = {}
     with _pg() as conn, conn.cursor() as cur:
@@ -539,6 +571,12 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/jobs/family-apply":
                 payload = self._body_json()
                 return self._send(200, family_apply(payload.get("rows", [])))
+            if self.path == "/jobs/family-clear":
+                # BẮT BUỘC đọc body trước khi trả response (bài học 501:
+                # route /jobs/qc không đọc body đã để byte thừa trên
+                # keep-alive qua proxy làm request kế tiếp lệch method).
+                payload = self._body_json()
+                return self._send(200, family_clear(payload.get("words", [])))
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))
