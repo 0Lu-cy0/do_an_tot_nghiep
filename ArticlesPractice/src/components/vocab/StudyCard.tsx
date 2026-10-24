@@ -1,6 +1,7 @@
 import StudyTypingStage from './StudyTypingStage';
 import StudyIdentifyStage from './StudyIdentifyStage';
 import WordTagChips from './WordTagChips';
+import WordCefrBadge from './WordCefrBadge';
 import type { SelfRating, VocabSessionItem } from '../../services/vocab';
 
 /**
@@ -50,6 +51,7 @@ export default function StudyCard({
         <span className="rounded-full border border-white/10 bg-white/5 px-3 py-1 text-xs font-medium text-white/60">
           {KIND_LABELS[item.kind] ?? item.kind}
         </span>
+        <WordCefrBadge level={item.card?.cefr_level} size="md" />
         {item.isRetry && (
           <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200">
             Vòng gặp lại

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
 import WordTagChips from './WordTagChips';
+import WordCefrBadge from './WordCefrBadge';
 import {
   pickCurrentItem,
   sessionSummary,
@@ -71,9 +72,12 @@ function WordListRows({
                 {item.status === 'done' ? '✓' : item.status === 'skipped' ? '»' : isCurrent ? '●' : '○'}
               </span>
               <span className="min-w-0">
-                <span className={`block truncate text-sm font-medium ${isCurrent ? 'text-white' : 'text-white/80'}`}>
-                  {item.word}
-                  {item.isRetry && <span className="ml-1.5 text-xs text-amber-300">gặp lại</span>}
+                <span className="flex items-center gap-1.5">
+                  <span className={`min-w-0 truncate text-sm font-medium ${isCurrent ? 'text-white' : 'text-white/80'}`}>
+                    {item.word}
+                    {item.isRetry && <span className="ml-1.5 text-xs text-amber-300">gặp lại</span>}
+                  </span>
+                  <WordCefrBadge level={item.card?.cefr_level} />
                 </span>
                 <span className="block truncate text-xs text-white/40">
                   {item.card?.phonetic ?? ''}
@@ -488,7 +492,10 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
           <div className="absolute left-1/2 top-1/2 max-h-[85vh] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="font-mono text-xl font-bold text-white">{viewing.word}</div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-xl font-bold text-white">{viewing.word}</span>
+                  <WordCefrBadge level={viewing.card?.cefr_level} />
+                </div>
                 {viewing.card?.phonetic && (
                   <div className="mt-0.5 font-mono text-sm text-emerald-400/85">{viewing.card.phonetic}</div>
                 )}
