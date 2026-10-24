@@ -344,8 +344,18 @@ export async function recordLookup(profileId: string, body: unknown): Promise<Vo
       sentence,
     });
 
+    // Đợt 3: trả kèm trạng thái Lưu hiện tại của thẻ để popup tra từ
+    // khởi tạo đúng nút Lưu ngay lần mở đầu (trước đây phải bấm một
+    // lần mới biết thẻ đã lưu hay chưa). Cộng thêm thuần tuý — các
+    // trường cũ giữ nguyên.
+    const savedRes = await client.query(
+      `SELECT is_saved FROM user_vocabularies WHERE profile_id = $1 AND word = $2`,
+      [profileId, headword]
+    );
+    const saved = savedRes.rows.length > 0 && savedRes.rows[0].is_saved === true;
+
     await client.query('COMMIT');
-    return { status: 201, body: { queued: true, word: headword } };
+    return { status: 201, body: { queued: true, word: headword, saved } };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => {});
     console.error('[Vocab] recordLookup error:', err);

@@ -8,6 +8,7 @@
  *   PUT  /api/vocab/settings                          — cập nhật cấu hình (3.2)
  *   POST /api/vocab/lookups                           — ghi vết tra cứu (3.6)
  *   GET  /api/vocab/today                             — tóm tắt hôm nay (3.3)
+ *   GET  /api/vocab/stats                             — thói quen học (đợt 3)
  *   POST /api/vocab/sessions                          — tạo/trả phiên mở (3.4)
  *   GET  /api/vocab/sessions/:id                      — lấy lại phiên (3.4)
  *   POST /api/vocab/sessions/:id/items/:itemId/result — nộp kết quả (3.5)
@@ -34,6 +35,7 @@ import {
 } from '../services/vocab';
 import {
   getToday,
+  getStats,
   createSession,
   getSession,
   submitItemResult,
@@ -46,6 +48,11 @@ const router = Router();
 
 router.get('/today', authenticateProfile, async (req: Request, res: Response) => {
   const result = await getToday(req.profileId!);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/stats', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getStats(req.profileId!);
   res.status(result.status).json(result.body);
 });
 

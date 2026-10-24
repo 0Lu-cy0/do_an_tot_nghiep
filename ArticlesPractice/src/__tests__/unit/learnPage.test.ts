@@ -1,0 +1,221 @@
+// @vitest-environment jsdom
+/**
+ * Test LearnPage (TT-01 đợt 3) — các trạng thái của thẻ "Hôm nay" từ
+ * GET /today: có phiên đang mở (Học tiếp đúng vị trí), chưa có phiên
+ * (số ôn đến hạn + ghi chú từ vừa tra chờ + Bắt đầu), đã hoàn thành
+ * (phiên phụ); khối thói quen học từ GET /stats. API vocab được mock
+ * ở tầng service; điều hướng kiểm bằng route giả của trang phiên.
+ */
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter, Routes, Route } from 'react-router-dom';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+vi.mock('../../services/vocab', () => {
+  class VocabApiError extends Error {
+    status: number;
+    code: string;
+    constructor(status: number, code: string, message: string) {
+      super(message);
+      this.name = 'VocabApiError';
+      this.status = status;
+      this.code = code;
+    }
+  }
+  return {
+    VocabApiError,
+    getToday: vi.fn(),
+    getStats: vi.fn(),
+    getVocabSettings: vi.fn(),
+    updateVocabSettings: vi.fn(),
+    createSession: vi.fn(),
+    getSession: vi.fn(),
+    submitItemResult: vi.fn(),
+    completeSession: vi.fn(),
+    abandonSession: vi.fn(),
+  };
+});
+
+import * as vocabApi from '../../services/vocab';
+import LearnPage from '../../pages/LearnPage';
+import { useVocabStore } from '../../stores/useVocabStore';
+
+const api = vocabApi as unknown as Record<string, ReturnType<typeof vi.fn>>;
+
+const SETTINGS = {
+  newPerDay: 15,
+  reviewRatio: 2,
+  easyMaxWrong: 0,
+  goodMaxWrong: 3,
+  hardMaxWrong: 6,
+  cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1'],
+};
+
+let container: HTMLDivElement;
+let root: Root;
+
+async function renderLearn() {
+  container = document.createElement('div');
+  document.body.appendChild(container);
+  root = createRoot(container);
+  await act(async () => {
+    root.render(
+      createElement(
+        MemoryRouter,
+        { initialEntries: ['/learn'] },
+        createElement(
+          Routes,
+          null,
+          createElement(Route, { path: '/learn', element: createElement(LearnPage) }),
+          createElement(Route, {
+            path: '/learn/session/:sessionId',
+            element: createElement('div', null, 'TRANG PHIÊN HỌC'),
+          })
+        )
+      )
+    );
+  });
+  // Xả các promise load today/settings/stats của store
+  await act(async () => {});
+  return container;
+}
+
+function findButton(text: string): HTMLButtonElement {
+  const btn = [...container.querySelectorAll('button')].find((b) =>
+    b.textContent?.includes(text)
+  );
+  if (!btn) throw new Error(`Không thấy nút "${text}" trong: ${container.textContent}`);
+  return btn as HTMLButtonElement;
+}
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  useVocabStore.setState({
+    today: null,
+    settings: null,
+    stats: null,
+    session: null,
+    items: [],
+    stageWrong: 0,
+    stageStartedAt: null,
+    feedback: null,
+    submitting: false,
+    loading: false,
+    error: null,
+  });
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async () => ({ ok: true, json: async () => [] }))
+  );
+  api.getVocabSettings.mockResolvedValue(SETTINGS);
+  api.getStats.mockResolvedValue({
+    todayMs: 300000,
+    totalMs: 3600000,
+    totalDays: 4,
+    week: [
+      { date: '2026-10-18', ms: 0 },
+      { date: '2026-10-19', ms: 600000 },
+      { date: '2026-10-20', ms: 0 },
+      { date: '2026-10-21', ms: 900000 },
+      { date: '2026-10-22', ms: 300000 },
+      { date: '2026-10-23', ms: 1500000 },
+      { date: '2026-10-24', ms: 300000 },
+    ],
+  });
+});
+
+afterEach(() => {
+  act(() => {
+    root?.unmount();
+  });
+  container?.remove();
+  vi.unstubAllGlobals();
+});
+
+describe('LearnPage — thẻ Hôm nay', () => {
+  it('có phiên đang mở → hiện tiến độ + nút Học tiếp đúng vị trí, bấm là sang trang phiên', async () => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: { id: 'sess-9', status: 'in_progress', doneItems: 6, totalItems: 18, currentPosition: 6 },
+      dueCount: 2,
+      lookupPending: 0,
+      todaySession: null,
+      counts: { learning: 40, mastered: 3, saved: 5, wrong: 7 },
+    });
+
+    await renderLearn();
+
+    expect(container.textContent).toContain('đã xong 6/18 từ');
+    const btn = findButton('Học tiếp tại từ số 7');
+    await act(async () => {
+      btn.click();
+    });
+    expect(container.textContent).toContain('TRANG PHIÊN HỌC');
+  });
+
+  it('chưa có phiên → hiện số ôn đến hạn, ghi chú từ vừa tra đang chờ, Bắt đầu tạo phiên kèm sources', async () => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: null,
+      dueCount: 5,
+      lookupPending: 3,
+      todaySession: null,
+      counts: { learning: 40, mastered: 3, saved: 5, wrong: 7 },
+    });
+    api.createSession.mockResolvedValue({
+      session: { id: 'sess-new', studyDate: '2026-10-24', status: 'in_progress', newQuota: 15, reviewQuota: 30, totalItems: 15, currentPosition: 0 },
+      items: [],
+    });
+
+    await renderLearn();
+
+    expect(container.textContent).toContain('Có 3 từ bạn vừa tra đang chờ trong phiên');
+    expect(container.textContent).toContain('Từ ôn đến hạn');
+
+    const btn = findButton('Bắt đầu phiên học');
+    await act(async () => {
+      btn.click();
+    });
+
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+    const [sources] = api.createSession.mock.calls[0];
+    expect(sources).toMatchObject({ includeLookup: true });
+    expect(sources.cefrLevels).toEqual(['A1', 'A2', 'B1', 'B2', 'C1']);
+    expect(container.textContent).toContain('TRANG PHIÊN HỌC');
+  });
+
+  it('đã hoàn thành phiên hôm nay → mời học thêm phiên phụ', async () => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: null,
+      dueCount: 0,
+      lookupPending: 0,
+      todaySession: { id: 'sess-done', status: 'completed' },
+      counts: { learning: 40, mastered: 3, saved: 5, wrong: 7 },
+    });
+
+    await renderLearn();
+
+    expect(container.textContent).toContain('Bạn đã hoàn thành phiên hôm nay');
+    expect(findButton('Học thêm phiên phụ')).toBeTruthy();
+  });
+
+  it('khối thói quen học hiện số ngày + tổng thời gian từ /stats', async () => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: null,
+      dueCount: 0,
+      lookupPending: 0,
+      todaySession: null,
+      counts: { learning: 0, mastered: 0, saved: 0, wrong: 0 },
+    });
+
+    await renderLearn();
+
+    expect(container.textContent).toContain('4 ngày');
+    expect(container.textContent).toContain('1 giờ');
+    expect(container.textContent).toContain('5 phút');
+  });
+});

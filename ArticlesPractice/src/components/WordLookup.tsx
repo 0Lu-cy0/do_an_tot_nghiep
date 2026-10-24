@@ -77,7 +77,15 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
   // TT-05: ghi vết tra vào hàng đợi ôn — chỉ cho TỪ GỐC được bấm (điều
   // hướng nội bộ trong popup không sinh vết mới), đúng một lần cho mỗi
   // (từ, bài, đoạn); recordLookup tự nuốt lỗi nên không chặn UI.
+  // Đợt 3: response của recordLookup mang cờ `saved` của thẻ — dùng
+  // nó khởi tạo nút Lưu ngay lần mở đầu (trước đây phải bấm một lần
+  // mới biết thẻ đã lưu hay chưa). Hai chốt chống ghi đè sai: chỉ áp
+  // khi popup vẫn đang ở đúng từ/khoá ghi vết đó, và người dùng chưa
+  // tự tay bấm nút Lưu trong lúc chờ response.
   const recordedKeyRef = useRef<string | null>(null);
+  const wordRef = useRef<string | null>(null);
+  wordRef.current = word;
+  const savedTouchedRef = useRef(false);
   useEffect(() => {
     if (!context || !word) return;
     if (nav.status !== 'success' || !nav.result) return;
@@ -85,22 +93,31 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
     const key = `${word}|${context.articleId ?? ''}|${context.segmentIndex ?? ''}`;
     if (recordedKeyRef.current === key) return;
     recordedKeyRef.current = key;
-    void recordLookup(word, context);
+    void recordLookup(word, context).then((result) => {
+      if (!result) return;
+      if (wordRef.current !== word || recordedKeyRef.current !== key) return;
+      if (savedTouchedRef.current) return;
+      setSaved(result.saved);
+    });
   }, [context, word, nav.status, nav.result, nav.currentWord]);
 
-  // Nút Lưu từ (DX-03): trạng thái lấy từ chính response của endpoint
-  // favorite sau mỗi lần ghi; mở từ mới thì trở về chưa-lưu (đợt 1 chưa
-  // có endpoint đọc trạng thái thẻ — phần đọc sổ thuộc đợt 2).
+  // Nút Lưu từ (DX-03): sau mỗi lần ghi, trạng thái lấy từ chính
+  // response của endpoint favorite; mở từ mới thì trở về chưa-lưu rồi
+  // được khởi tạo lại từ cờ saved của recordLookup (khi có ngữ cảnh
+  // ghi vết — mở từ nơi không ghi vết như StatsPanel thì giữ hành vi
+  // cũ: chỉ biết trạng thái sau lần bấm đầu tiên).
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const resultWord = nav.result?.word ?? null;
   useEffect(() => {
     setSaved(false);
     setSaving(false);
+    savedTouchedRef.current = false;
   }, [resultWord]);
 
   const handleToggleSaved = async () => {
     if (!resultWord || saving) return;
+    savedTouchedRef.current = true;
     setSaving(true);
     const next = await setWordSaved(resultWord, !saved);
     if (next !== null) setSaved(next);

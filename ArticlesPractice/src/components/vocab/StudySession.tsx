@@ -1,0 +1,522 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import AppHeader from '../AppHeader';
+import StudyCard, { STAGE_LABELS } from './StudyCard';
+import {
+  pickCurrentItem,
+  sessionSummary,
+  useVocabStore,
+} from '../../stores/useVocabStore';
+import { daysUntilDue, formatStudyMs } from '../../utils/studyTime';
+import type { VocabSessionItem } from '../../services/vocab';
+
+/**
+ * Màn làm bài trong phiên học (route /learn/session/:sessionId).
+ * Mọi vị trí sống ở server: vào màn là nạp lại phiên từ store/API,
+ * học dở mở lại đúng item + stage + số sai đã ghi. Cột phải (lg) là
+ * danh sách từ của phiên — bấm chỉ XEM NHANH, không đổi vị trí học;
+ * mobile thu thành lớp phủ. Thoát phiên phải xác nhận hai bước.
+ */
+
+const GRADE_CHIP_LABELS: Record<number, string> = {
+  4: 'Dễ',
+  3: 'Tốt',
+  2: 'Khó',
+  1: 'Học lại',
+};
+
+function shortMeaning(item: VocabSessionItem): string | null {
+  return item.card?.definitions.find((d) => d.meaning_vi)?.meaning_vi ?? null;
+}
+
+function WordListRows({
+  items,
+  currentId,
+  onView,
+}: {
+  items: VocabSessionItem[];
+  currentId: string | null;
+  onView: (item: VocabSessionItem) => void;
+}) {
+  return (
+    <ol className="space-y-1">
+      {items.map((item) => {
+        const isCurrent = item.id === currentId;
+        const meaning = shortMeaning(item);
+        return (
+          <li key={item.id}>
+            <button
+              type="button"
+              onClick={() => onView(item)}
+              aria-current={isCurrent ? 'true' : undefined}
+              className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors ${
+                isCurrent
+                  ? 'border border-violet-400/40 bg-violet-500/15'
+                  : 'border border-transparent hover:bg-white/5'
+              }`}
+            >
+              <span
+                aria-hidden="true"
+                className={`w-4 shrink-0 text-center text-sm ${
+                  item.status === 'done'
+                    ? 'text-emerald-400'
+                    : item.status === 'skipped'
+                      ? 'text-white/35'
+                      : isCurrent
+                        ? 'text-violet-300'
+                        : 'text-white/30'
+                }`}
+              >
+                {item.status === 'done' ? '✓' : item.status === 'skipped' ? '»' : isCurrent ? '●' : '○'}
+              </span>
+              <span className="min-w-0">
+                <span className={`block truncate text-sm font-medium ${isCurrent ? 'text-white' : 'text-white/80'}`}>
+                  {item.word}
+                  {item.isRetry && <span className="ml-1.5 text-xs text-amber-300">gặp lại</span>}
+                </span>
+                <span className="block truncate text-xs text-white/40">
+                  {item.card?.phonetic ?? ''}
+                  {meaning ? ` · ${meaning}` : ''}
+                </span>
+              </span>
+            </button>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+export default function StudySession({ sessionId }: { sessionId: string }) {
+  const navigate = useNavigate();
+  const session = useVocabStore((s) => s.session);
+  const items = useVocabStore((s) => s.items);
+  const stageWrong = useVocabStore((s) => s.stageWrong);
+  const feedback = useVocabStore((s) => s.feedback);
+  const submitting = useVocabStore((s) => s.submitting);
+  const loading = useVocabStore((s) => s.loading);
+  const error = useVocabStore((s) => s.error);
+  const resumeSession = useVocabStore((s) => s.resumeSession);
+  const noteWrongKey = useVocabStore((s) => s.noteWrongKey);
+  const submitStage = useVocabStore((s) => s.submitStage);
+  const abandon = useVocabStore((s) => s.abandon);
+  const dismissFeedback = useVocabStore((s) => s.dismissFeedback);
+  const loadToday = useVocabStore((s) => s.loadToday);
+
+  const [confirmExit, setConfirmExit] = useState(false);
+  const [listOpen, setListOpen] = useState(false);
+  const [viewing, setViewing] = useState<VocabSessionItem | null>(null);
+
+  useEffect(() => {
+    if (useVocabStore.getState().session?.id !== sessionId) {
+      void resumeSession(sessionId);
+    }
+  }, [sessionId, resumeSession]);
+
+  const sortedItems = useMemo(
+    () => [...items].sort((a, b) => a.position - b.position),
+    [items]
+  );
+  const current = session?.status === 'in_progress' ? pickCurrentItem(sortedItems) : null;
+  const doneCount = sortedItems.filter((i) => i.status === 'done' || i.status === 'skipped').length;
+  const totalWrongLive =
+    sortedItems.reduce((sum, i) => sum + i.wrongTimes, 0) + (current ? stageWrong : 0);
+  const summary = useMemo(() => sessionSummary(sortedItems), [sortedItems]);
+  const gradeCounts = useMemo(() => {
+    const counts = new Map<number, number>();
+    for (const i of sortedItems) {
+      if (i.grade != null) counts.set(i.grade, (counts.get(i.grade) ?? 0) + 1);
+    }
+    return counts;
+  }, [sortedItems]);
+
+  const handleAbandon = async () => {
+    const ok = await abandon();
+    if (ok) {
+      void loadToday();
+      navigate('/learn');
+    }
+  };
+
+  // ── Các trạng thái khung ────────────────────────────────
+  if (!session && loading) {
+    return (
+      <div className="min-h-screen bg-[#0a0a1a] text-white">
+        <AppHeader title="Phiên học" showBackButton />
+        <main className="mx-auto max-w-3xl px-4 py-10" aria-busy="true">
+          <div className="h-6 w-1/3 animate-pulse rounded bg-white/5" />
+          <div className="mt-6 h-64 animate-pulse rounded-2xl bg-white/5" />
+        </main>
+      </div>
+    );
+  }
+
+  if (!session) {
+    return (
+      <div className="min-h-screen bg-[#0a0a1a] text-white">
+        <AppHeader title="Phiên học" showBackButton />
+        <main className="mx-auto max-w-3xl px-4 py-10 text-center">
+          <p role="alert" className="text-sm text-red-300">
+            {error ?? 'Không tải được phiên học.'}
+          </p>
+          <Link
+            to="/learn"
+            className="mt-5 inline-flex min-h-[44px] items-center rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10"
+          >
+            Về trang Học từ
+          </Link>
+        </main>
+      </div>
+    );
+  }
+
+  if (session.status === 'completed') {
+    return (
+      <div className="min-h-screen bg-[#0a0a1a] text-white">
+        <AppHeader title="Phiên học" showBackButton />
+        <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
+          <div className="rounded-2xl border border-white/10 bg-[#111122] p-6 text-center sm:p-8">
+            <div className="text-4xl" aria-hidden="true">🎉</div>
+            <h1 className="mt-3 text-2xl font-bold">Hoàn thành phiên học</h1>
+            <p className="mt-1 text-sm text-white/60">
+              Các từ đã được lên lịch ôn theo số lần sai của bạn — tới hạn chúng sẽ tự quay lại.
+            </p>
+
+            <dl className="mt-6 grid grid-cols-2 gap-3 text-left sm:grid-cols-4">
+              <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                <dt className="text-xs text-white/50">Từ đã học</dt>
+                <dd className="mt-1 text-xl font-bold">{summary.doneItems}/{summary.totalItems}</dd>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                <dt className="text-xs text-white/50">Tổng số lần sai</dt>
+                <dd className="mt-1 text-xl font-bold">{summary.totalWrong}</dd>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                <dt className="text-xs text-white/50">Thời gian học</dt>
+                <dd className="mt-1 text-xl font-bold">{formatStudyMs(summary.totalDurationMs)}</dd>
+              </div>
+              <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                <dt className="text-xs text-white/50">Cấu phần phiên</dt>
+                <dd className="mt-1 text-sm font-semibold leading-6">
+                  {summary.newCount} mới · {summary.reviewCount} ôn · {summary.lookupCount} đã tra
+                </dd>
+              </div>
+            </dl>
+
+            {gradeCounts.size > 0 && (
+              <div className="mt-5 flex flex-wrap justify-center gap-2" aria-label="Phân bố hạng ghi nhớ">
+                {[4, 3, 2, 1].map((g) =>
+                  gradeCounts.get(g) ? (
+                    <span
+                      key={g}
+                      className="rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs font-medium text-white/75"
+                    >
+                      {GRADE_CHIP_LABELS[g]}: {gradeCounts.get(g)} từ
+                    </span>
+                  ) : null
+                )}
+              </div>
+            )}
+
+            {summary.worstWord && (
+              <p className="mt-4 text-sm text-amber-200/90">
+                Từ sai nhiều nhất: <strong>{summary.worstWord.word}</strong> ({summary.worstWord.wrongTimes} lần) —
+                nó đã vào sổ Từ hay sai để được ưu tiên ôn lại.
+              </p>
+            )}
+
+            <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+              <Link
+                to="/learn"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500"
+              >
+                Về trang Học từ
+              </Link>
+              <Link
+                to="/learn/words?book=wrong"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/10 bg-white/5 px-6 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10"
+              >
+                Xem sổ Từ hay sai
+              </Link>
+            </div>
+          </div>
+        </main>
+      </div>
+    );
+  }
+
+  if (session.status === 'abandoned') {
+    return (
+      <div className="min-h-screen bg-[#0a0a1a] text-white">
+        <AppHeader title="Phiên học" showBackButton />
+        <main className="mx-auto max-w-3xl px-4 py-10 text-center">
+          <p className="text-sm text-white/70">
+            Phiên học này đã được bỏ. Các từ đã học xong trước đó vẫn giữ nguyên lịch ôn.
+          </p>
+          <Link
+            to="/learn"
+            className="mt-5 inline-flex min-h-[44px] items-center rounded-xl border border-white/10 bg-white/5 px-5 py-2.5 text-sm font-medium text-white/80 transition-colors hover:bg-white/10"
+          >
+            Về trang Học từ
+          </Link>
+        </main>
+      </div>
+    );
+  }
+
+  // ── Đang học ────────────────────────────────────────────
+  const stageIdx = current ? current.stages.indexOf(current.stage) : -1;
+
+  return (
+    <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <AppHeader title="Phiên học" showBackButton />
+
+      <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-6 sm:px-6">
+        <div className="flex items-start gap-6">
+          <div className="mx-auto w-full max-w-3xl flex-1">
+            {/* Thanh tiến độ phiên */}
+            <div className="mb-4">
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+                <span className="font-semibold text-white">
+                  {current
+                    ? `Từ ${current.position + 1}/${sortedItems.length}`
+                    : `Đã xong ${doneCount}/${sortedItems.length} từ`}
+                </span>
+                {current && (
+                  <span className="text-white/55">
+                    Dạng bài: {STAGE_LABELS[current.stage] ?? current.stage}
+                  </span>
+                )}
+                <span className="text-white/55">Số lần sai: {totalWrongLive}</span>
+                <button
+                  type="button"
+                  onClick={() => setListOpen(true)}
+                  className="ml-auto inline-flex min-h-[44px] items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/10 lg:hidden"
+                >
+                  Danh sách từ
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setConfirmExit(true)}
+                  className="inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm text-white/50 transition-colors hover:bg-white/5 hover:text-white/80 lg:ml-0"
+                >
+                  Thoát phiên
+                </button>
+              </div>
+
+              <div
+                className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"
+                role="progressbar"
+                aria-valuenow={doneCount}
+                aria-valuemin={0}
+                aria-valuemax={sortedItems.length}
+                aria-label="Tiến độ phiên học"
+              >
+                <div
+                  className="h-full rounded-full bg-violet-500 transition-all"
+                  style={{ width: `${sortedItems.length ? (doneCount / sortedItems.length) * 100 : 0}%` }}
+                />
+              </div>
+
+              {current && (
+                <div className="mt-2.5 flex items-center gap-1.5" aria-label={`Các dạng bài của từ hiện tại: ${current.stages.map((s) => STAGE_LABELS[s]).join(', ')}`}>
+                  {current.stages.map((s, i) => (
+                    <span
+                      key={s}
+                      title={STAGE_LABELS[s]}
+                      className={`h-2 w-2 rounded-full ${
+                        i < stageIdx
+                          ? 'bg-emerald-400'
+                          : i === stageIdx
+                            ? 'bg-violet-400 ring-2 ring-violet-400/40'
+                            : 'bg-white/15'
+                      }`}
+                    />
+                  ))}
+                  <span className="ml-1.5 text-xs text-white/40">
+                    {STAGE_LABELS[current.stage]}
+                    {stageIdx >= 0 ? ` (${stageIdx + 1}/${current.stages.length})` : ''}
+                  </span>
+                </div>
+              )}
+            </div>
+
+            {confirmExit && (
+              <div role="alertdialog" aria-label="Xác nhận bỏ phiên" className="mb-4 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3">
+                <p className="text-sm text-amber-100">
+                  Bỏ phiên học này? Các từ đã học xong vẫn giữ lịch ôn; phần đang dở sẽ không
+                  được tính. Bạn cũng có thể chỉ đóng trang — phiên vẫn mở để học tiếp sau.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button
+                    type="button"
+                    onClick={handleAbandon}
+                    className="min-h-[44px] rounded-lg bg-red-500/80 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-500"
+                  >
+                    Bỏ phiên này
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmExit(false)}
+                    className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/85 transition-colors hover:bg-white/10"
+                  >
+                    Học tiếp
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {current?.isRetry && (
+              <p className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/[0.08] px-4 py-3 text-sm text-amber-100/90">
+                Vòng gặp lại: các từ từng sai trong phiên được luyện thêm một lượt để nhớ lâu
+                hơn. Lượt này không tính lại hạng và không đổi lịch ôn đã chốt.
+              </p>
+            )}
+
+            {feedback && (
+              <div
+                role="status"
+                className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3"
+              >
+                <p className="flex-1 text-sm leading-relaxed text-emerald-100">
+                  {feedback.mastered ? (
+                    <>
+                      Đã đánh dấu <strong>“{feedback.word}”</strong> là đã thuộc — từ này sẽ
+                      không vào phiên học nữa.
+                    </>
+                  ) : (
+                    <>
+                      Từ <strong>“{feedback.word}”</strong> — hạng {feedback.gradeLabel}:
+                      {feedback.nextDueAt
+                        ? daysUntilDue(feedback.nextDueAt) <= 0
+                          ? ' sẽ gặp lại ngay hôm nay'
+                          : ` sẽ gặp lại sau ${daysUntilDue(feedback.nextDueAt)} ngày`
+                        : ''}
+                      {feedback.filteredWrong > 0
+                        ? ` vì bạn sai ${feedback.filteredWrong} lần ở lượt này.`
+                        : ' vì bạn làm đúng hết ở lượt này.'}
+                    </>
+                  )}
+                </p>
+                <button
+                  type="button"
+                  onClick={dismissFeedback}
+                  aria-label="Đóng thông báo kết quả từ"
+                  className="-mr-1 -mt-1 flex h-9 w-9 shrink-0 items-center justify-center rounded-lg text-lg text-emerald-200/70 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  ×
+                </button>
+              </div>
+            )}
+
+            {error && (
+              <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
+                {error}
+              </p>
+            )}
+
+            {current ? (
+              <StudyCard
+                key={`${current.id}-${current.stage}-${current.isRetry ? 'retry' : 'main'}`}
+                item={current}
+                sessionId={session.id}
+                submitting={submitting}
+                onWrongKey={noteWrongKey}
+                onTypingDone={() => void submitStage()}
+                onIdentifySubmit={(rating) => void submitStage({ selfRating: rating })}
+              />
+            ) : (
+              <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center text-sm text-white/60">
+                Đang chốt phiên học…
+              </div>
+            )}
+          </div>
+
+          {/* Cột danh sách từ (desktop) */}
+          <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[#111122] p-4 lg:block" aria-label="Danh sách từ trong phiên">
+            <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-violet-400">
+              Từ trong phiên ({sortedItems.length})
+            </h2>
+            <WordListRows items={sortedItems} currentId={current?.id ?? null} onView={setViewing} />
+            <p className="mt-2 px-1 text-xs text-white/35">
+              Bấm một từ để xem nhanh — vị trí học không thay đổi.
+            </p>
+          </aside>
+        </div>
+      </main>
+
+      {/* Lớp phủ danh sách từ (mobile) */}
+      {listOpen && (
+        <div className="fixed inset-0 z-popup lg:hidden" role="dialog" aria-label="Danh sách từ trong phiên">
+          <div className="absolute inset-0 bg-black/60" onClick={() => setListOpen(false)} />
+          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-[#111122] p-4">
+            <div className="mb-2 flex items-center justify-between">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+                Từ trong phiên ({sortedItems.length})
+              </h2>
+              <button
+                type="button"
+                onClick={() => setListOpen(false)}
+                aria-label="Đóng danh sách từ"
+                className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10"
+              >
+                ×
+              </button>
+            </div>
+            <WordListRows
+              items={sortedItems}
+              currentId={current?.id ?? null}
+              onView={(item) => {
+                setListOpen(false);
+                setViewing(item);
+              }}
+            />
+          </div>
+        </div>
+      )}
+
+      {/* Xem nhanh một từ — chỉ xem, không đổi vị trí học */}
+      {viewing && (
+        <div className="fixed inset-0 z-popup" role="dialog" aria-label={`Xem nhanh từ ${viewing.word}`}>
+          <div className="absolute inset-0 bg-black/60" onClick={() => setViewing(null)} />
+          <div className="absolute left-1/2 top-1/2 max-h-[85vh] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 shadow-2xl">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="font-mono text-xl font-bold text-white">{viewing.word}</div>
+                {viewing.card?.phonetic && (
+                  <div className="mt-0.5 font-mono text-sm text-emerald-400/85">{viewing.card.phonetic}</div>
+                )}
+              </div>
+              <button
+                type="button"
+                onClick={() => setViewing(null)}
+                aria-label="Đóng xem nhanh"
+                className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10"
+              >
+                ×
+              </button>
+            </div>
+            <div className="mt-4 space-y-3">
+              {viewing.card?.definitions.slice(0, 3).map((def, i) => (
+                <div key={i} className="border-l-2 border-white/10 pl-3">
+                  {def.pos && (
+                    <div className="text-xs font-semibold uppercase tracking-wider text-violet-400">{def.pos}</div>
+                  )}
+                  {def.meaning_vi && <p className="text-sm text-emerald-300/90">{def.meaning_vi}</p>}
+                  {def.meaning_en && <p className="text-sm text-white/75">{def.meaning_en}</p>}
+                  {def.example && <p className="mt-0.5 text-xs italic text-white/50">“{def.example}”</p>}
+                </div>
+              ))}
+              {viewing.sentence && (
+                <p className="text-sm italic text-white/50">Câu gốc: “{viewing.sentence}”</p>
+              )}
+            </div>
+            <p className="mt-4 text-xs text-white/40">
+              Đây là xem nhanh — vị trí học hiện tại của bạn không thay đổi.
+            </p>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

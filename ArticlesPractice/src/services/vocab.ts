@@ -1,16 +1,23 @@
 /**
- * Service vocab — phía client cho TT-01/TT-05 (Đợt 1):
- * - recordLookup: ghi vết một lượt tra THÀNH CÔNG vào hàng đợi ôn
- *   (POST /api/vocab/lookups). Fire-and-forget: nuốt mọi lỗi — ghi
- *   vết là việc nền, không bao giờ được làm phiền luồng tra từ.
- * - setWordSaved: đặt/bỏ Lưu từ (POST /api/vocab/words/:word/favorite)
- *   cho nút Lưu trong popup tra từ; trả trạng thái saved SAU khi ghi
- *   từ chính response của endpoint, hoặc null khi ghi thất bại để
- *   UI giữ nguyên trạng thái cũ.
+ * Service vocab — phía client cho TT-01/TT-05.
  *
- * Mọi endpoint /api/vocab bắt buộc xác thực tài khoản (cookie JWT)
- * nên luôn kèm credentials: 'include' như các service khác.
+ * Đợt 1: recordLookup (ghi vết tra) + setWordSaved (nút Lưu ở popup).
+ * Đợt 3: toàn bộ API phiên học — today/stats/settings/sessions/result/
+ * words — với kiểu bám đúng payload thật của server (services/
+ * vocabSessions.ts + services/vocab.ts phía backend):
+ * - POST /sessions và GET /sessions/:id trả { session, items }.
+ * - POST result trả { item, session, nextItemId, retryItems? }; item
+ *   done mang thêm grade/gradeLabel/nextDueAt.
+ * - GET /words trả { items, total, page, pageSize }.
+ *
+ * Quy ước lỗi: các hàm "đọc/ghi có hậu quả UI" ném VocabApiError
+ * (status + code + message tiếng Việt từ server) để trang hiển thị;
+ * các hàm nền/toggle giữ tiền lệ nuốt lỗi có kiểm soát (recordLookup
+ * trả null, setWordSaved/setWordMastered trả null khi thất bại).
+ * Mọi endpoint đều kèm credentials: 'include' (cookie JWT).
  */
+
+// ─── Kiểu dữ liệu theo payload server ───────────────────────
 
 export interface LookupContext {
   articleId?: string | null;
@@ -18,9 +25,207 @@ export interface LookupContext {
   sentence?: string | null;
 }
 
-export async function recordLookup(word: string, context?: LookupContext): Promise<void> {
+export interface RecordLookupResult {
+  queued: boolean;
+  word: string;
+  /** Trạng thái Lưu của thẻ SAU lượt tra (đợt 3) — popup dùng khởi tạo nút Lưu. */
+  saved: boolean;
+}
+
+export interface VocabSettings {
+  newPerDay: number;
+  reviewRatio: number;
+  easyMaxWrong: number;
+  goodMaxWrong: number;
+  hardMaxWrong: number;
+  cefrLevels: string[];
+}
+
+export interface VocabToday {
+  date: string;
+  openSession: {
+    id: string;
+    status: string;
+    doneItems: number;
+    totalItems: number;
+    currentPosition: number;
+  } | null;
+  dueCount: number;
+  lookupPending: number;
+  todaySession: { id: string; status: string } | null;
+  counts: { learning: number; mastered: number; saved: number; wrong: number };
+}
+
+export interface VocabStats {
+  todayMs: number;
+  totalMs: number;
+  totalDays: number;
+  week: Array<{ date: string; ms: number }>;
+}
+
+export interface WordDefinitionEntry {
+  pos?: string;
+  meaning_en?: string;
+  meaning_vi?: string;
+  example?: string | null;
+}
+
+export interface VocabCard {
+  word: string;
+  phonetic: string | null;
+  audioUrl: string | null;
+  definitions: WordDefinitionEntry[];
+  cefr_level: string | null;
+  family_root: string | null;
+  forms: string[];
+}
+
+export type VocabItemKind = 'new' | 'review' | 'lookup';
+export type StudyStageName = 'follow' | 'listen' | 'spell' | 'identify';
+export type VocabItemStatus = 'pending' | 'in_progress' | 'done' | 'skipped';
+
+export interface VocabSessionItem {
+  id: string;
+  word: string;
+  kind: VocabItemKind;
+  position: number;
+  stage: StudyStageName;
+  /** Chuỗi dạng bài THỰC TẾ của item (server quyết định — thiếu audio thì mất 'listen'). */
+  stages: StudyStageName[];
+  status: VocabItemStatus;
+  isRetry: boolean;
+  wrongTimes: number;
+  durationMs: number;
+  grade: number | null;
+  sentence: string | null;
+  articleId: string | null;
+  card: VocabCard | null;
+}
+
+export interface VocabSessionInfo {
+  id: string;
+  studyDate: string;
+  status: string;
+  newQuota: number;
+  reviewQuota: number;
+  totalItems: number;
+  currentPosition: number;
+}
+
+export interface VocabSessionPayload {
+  session: VocabSessionInfo;
+  items: VocabSessionItem[];
+}
+
+export interface SessionSources {
+  cefrLevels?: string[];
+  articleIds?: string[];
+  includeLookup?: boolean;
+  includeFamilyOf?: string;
+}
+
+export type SelfRating = 'know' | 'dontknow' | 'mastered';
+
+export interface SubmitResultBody {
+  stage: StudyStageName;
+  wrongTimes: number;
+  durationMs?: number;
+  selfRating?: SelfRating | null;
+}
+
+export interface SubmitResultResponse {
+  item: {
+    id: string;
+    word: string;
+    status: string;
+    stage: StudyStageName;
+    wrongTimes: number;
+    grade?: number;
+    gradeLabel?: string;
+    nextDueAt?: string;
+    mastered?: boolean;
+  };
+  session: {
+    doneItems: number;
+    totalItems: number;
+    currentPosition: number;
+    status: string;
+  };
+  nextItemId: string | null;
+  retryItems?: string[];
+}
+
+export type VocabBook = 'saved' | 'wrong' | 'mastered' | 'learning';
+
+export interface VocabBookItem {
+  word: string;
+  card: {
+    word: string;
+    phonetic: string | null;
+    cefr_level: string | null;
+    meaning_vi: string | null;
+  };
+  learningState: string;
+  isSaved: boolean;
+  dueAt: string | null;
+  reps: number;
+  wrongTotal: number;
+  masteredAt: string | null;
+}
+
+export interface VocabWordsPage {
+  items: VocabBookItem[];
+  total: number;
+  page: number;
+  pageSize: number;
+}
+
+// ─── Lỗi API ────────────────────────────────────────────────
+
+export class VocabApiError extends Error {
+  status: number;
+  code: string;
+
+  constructor(status: number, code: string, message: string) {
+    super(message);
+    this.name = 'VocabApiError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+async function vocabFetch<T>(path: string, init?: RequestInit): Promise<T> {
+  const res = await fetch(path, {
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    ...init,
+  });
+  const body: unknown = await res.json().catch(() => null);
+  if (!res.ok) {
+    const err = (body as { error?: { code?: string; message?: string } } | null)?.error;
+    throw new VocabApiError(
+      res.status,
+      err?.code ?? 'INTERNAL_ERROR',
+      err?.message ?? `Yêu cầu thất bại (${res.status})`
+    );
+  }
+  return body as T;
+}
+
+// ─── Ghi vết tra cứu (TT-05) ────────────────────────────────
+
+/**
+ * Ghi vết một lượt tra THÀNH CÔNG vào hàng đợi ôn (POST /lookups).
+ * Fire-and-forget: nuốt mọi lỗi và trả null — ghi vết là việc nền,
+ * không bao giờ được làm phiền luồng tra từ. Thành công trả payload
+ * gồm cờ `saved` để popup khởi tạo đúng trạng thái nút Lưu.
+ */
+export async function recordLookup(
+  word: string,
+  context?: LookupContext
+): Promise<RecordLookupResult | null> {
   try {
-    await fetch('/api/vocab/lookups', {
+    const res = await fetch('/api/vocab/lookups', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -31,12 +236,106 @@ export async function recordLookup(word: string, context?: LookupContext): Promi
         sentence: context?.sentence ?? null,
       }),
     });
+    if (!res.ok) return null;
+    const body: unknown = await res.json().catch(() => null);
+    if (!body || typeof body !== 'object') return null;
+    const b = body as { queued?: unknown; word?: unknown; saved?: unknown };
+    if (typeof b.word !== 'string') return null;
+    return {
+      queued: b.queued === true,
+      word: b.word,
+      saved: b.saved === true,
+    };
   } catch {
     // Nuốt lỗi có chủ đích: mất một vết tra không được phép ảnh hưởng
     // tới trải nghiệm tra từ đang diễn ra.
+    return null;
   }
 }
 
+// ─── Cấu hình học ───────────────────────────────────────────
+
+export async function getVocabSettings(): Promise<VocabSettings> {
+  return vocabFetch<VocabSettings>('/api/vocab/settings');
+}
+
+export async function updateVocabSettings(
+  patch: Partial<VocabSettings>
+): Promise<VocabSettings> {
+  return vocabFetch<VocabSettings>('/api/vocab/settings', {
+    method: 'PUT',
+    body: JSON.stringify(patch),
+  });
+}
+
+// ─── Hôm nay + thói quen học ────────────────────────────────
+
+export async function getToday(): Promise<VocabToday> {
+  return vocabFetch<VocabToday>('/api/vocab/today');
+}
+
+export async function getStats(): Promise<VocabStats> {
+  return vocabFetch<VocabStats>('/api/vocab/stats');
+}
+
+// ─── Phiên học ──────────────────────────────────────────────
+
+export async function createSession(sources?: SessionSources): Promise<VocabSessionPayload> {
+  return vocabFetch<VocabSessionPayload>('/api/vocab/sessions', {
+    method: 'POST',
+    body: JSON.stringify(sources ? { sources } : {}),
+  });
+}
+
+export async function getSession(sessionId: string): Promise<VocabSessionPayload> {
+  return vocabFetch<VocabSessionPayload>(
+    `/api/vocab/sessions/${encodeURIComponent(sessionId)}`
+  );
+}
+
+export async function submitItemResult(
+  sessionId: string,
+  itemId: string,
+  body: SubmitResultBody
+): Promise<SubmitResultResponse> {
+  return vocabFetch<SubmitResultResponse>(
+    `/api/vocab/sessions/${encodeURIComponent(sessionId)}/items/${encodeURIComponent(itemId)}/result`,
+    { method: 'POST', body: JSON.stringify(body) }
+  );
+}
+
+export async function completeSession(sessionId: string): Promise<VocabSessionPayload> {
+  return vocabFetch<VocabSessionPayload>(
+    `/api/vocab/sessions/${encodeURIComponent(sessionId)}/complete`,
+    { method: 'POST', body: JSON.stringify({}) }
+  );
+}
+
+export async function abandonSession(sessionId: string): Promise<VocabSessionPayload> {
+  return vocabFetch<VocabSessionPayload>(
+    `/api/vocab/sessions/${encodeURIComponent(sessionId)}/abandon`,
+    { method: 'POST', body: JSON.stringify({}) }
+  );
+}
+
+// ─── Các sổ từ + thao tác theo từ ───────────────────────────
+
+export async function getWords(
+  book: VocabBook,
+  page = 1,
+  pageSize = 50
+): Promise<VocabWordsPage> {
+  return vocabFetch<VocabWordsPage>(
+    `/api/vocab/words?book=${encodeURIComponent(book)}&page=${page}&pageSize=${pageSize}`
+  );
+}
+
+/**
+ * Đặt/bỏ Lưu từ (POST /words/:word/favorite) cho nút Lưu trong popup
+ * tra từ và trang sổ; trả trạng thái saved SAU khi ghi từ chính
+ * response của endpoint, hoặc null khi ghi thất bại để UI giữ
+ * nguyên trạng thái cũ.
+ */
 export async function setWordSaved(word: string, saved: boolean): Promise<boolean | null> {
   try {
     const res = await fetch(
@@ -56,5 +355,48 @@ export async function setWordSaved(word: string, saved: boolean): Promise<boolea
     return null;
   } catch {
     return null;
+  }
+}
+
+/** Đặt/bỏ ĐÃ THUỘC (POST /words/:word/mastered) — cùng quy ước trả null khi thất bại. */
+export async function setWordMastered(word: string, mastered: boolean): Promise<boolean | null> {
+  try {
+    const res = await fetch(
+      `/api/vocab/words/${encodeURIComponent(word)}/mastered`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mastered }),
+      },
+    );
+    if (!res.ok) return null;
+    const body: unknown = await res.json();
+    if (body && typeof body === 'object' && typeof (body as { mastered?: unknown }).mastered === 'boolean') {
+      return (body as { mastered: boolean }).mastered;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+/** "Đưa vào phiên học" (POST /words/:word/enqueue) — true khi từ đã vào hàng đợi. */
+export async function enqueueWord(word: string): Promise<boolean> {
+  try {
+    const res = await fetch(
+      `/api/vocab/words/${encodeURIComponent(word)}/enqueue`,
+      {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      },
+    );
+    if (!res.ok) return false;
+    const body: unknown = await res.json().catch(() => null);
+    return !!body && typeof body === 'object' && (body as { queued?: unknown }).queued === true;
+  } catch {
+    return false;
   }
 }

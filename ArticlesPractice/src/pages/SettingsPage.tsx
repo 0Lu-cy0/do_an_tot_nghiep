@@ -3,7 +3,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useAuthStore } from '../stores/useAuthStore';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import AppHeader from '../components/AppHeader';
-import SettingsSections, { SettingsSection } from '../components/SettingsSections';
+import SettingsSections, { SettingsSection, VocabSettingsSection } from '../components/SettingsSections';
 
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings();
@@ -44,6 +44,10 @@ export default function SettingsPage() {
           >
             Khôi phục mặc định
           </button>
+        </div>
+
+        <div className="mt-6">
+          <VocabSettingsSection />
         </div>
 
         <div className="mt-6">

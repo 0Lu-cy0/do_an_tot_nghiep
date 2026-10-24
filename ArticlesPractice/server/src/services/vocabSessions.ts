@@ -258,6 +258,66 @@ export async function getToday(profileId: string): Promise<VocabServiceResult> {
   }
 }
 
+// ─── Thống kê thói quen học (đợt 3 — khối 5 của trang Học từ) ─
+
+/**
+ * Dựng payload /stats từ các dòng tổng hợp theo ngày học. Hàm thuần
+ * để test không cần DB: week luôn đủ 7 ngày kết thúc ở `today`
+ * (ngày Asia/Saigon), ngày không có dữ liệu lấp 0; totalDays chỉ
+ * đếm ngày có thời lượng > 0.
+ */
+export function buildStatsPayload(
+  rows: Array<{ study_date: string; ms: number }>,
+  today: string
+): { todayMs: number; totalMs: number; totalDays: number; week: Array<{ date: string; ms: number }> } {
+  const byDate = new Map<string, number>();
+  for (const r of rows) {
+    byDate.set(r.study_date, (byDate.get(r.study_date) ?? 0) + (Number(r.ms) || 0));
+  }
+  let totalMs = 0;
+  let totalDays = 0;
+  for (const ms of byDate.values()) {
+    totalMs += ms;
+    if (ms > 0) totalDays += 1;
+  }
+  const week: Array<{ date: string; ms: number }> = [];
+  const baseMs = new Date(`${today}T00:00:00Z`).getTime();
+  for (let back = 6; back >= 0; back--) {
+    const key = new Date(baseMs - back * 86400000).toISOString().slice(0, 10);
+    week.push({ date: key, ms: byDate.get(key) ?? 0 });
+  }
+  return { todayMs: byDate.get(today) ?? 0, totalMs, totalDays, week };
+}
+
+/**
+ * GET /api/vocab/stats — thời lượng học cộng dồn từ duration_ms
+ * của từng item (migration 023), gộp theo study_date của phiên.
+ * Mọi trạng thái phiên đều tính: thời lượng đã tiêu thật thì bỏ
+ * phiên giữa chừng cũng vẫn là thời gian đã học.
+ */
+export async function getStats(profileId: string): Promise<VocabServiceResult> {
+  try {
+    const res = await pool.query(
+      `SELECT s.study_date::text AS study_date,
+              COALESCE(SUM(i.duration_ms), 0)::bigint AS ms
+         FROM vocab_study_sessions s
+         JOIN vocab_session_items i ON i.session_id = s.id
+        WHERE s.profile_id = $1
+        GROUP BY s.study_date
+        ORDER BY s.study_date ASC`,
+      [profileId]
+    );
+    const rows = res.rows.map((r: any) => ({
+      study_date: r.study_date as string,
+      ms: Number(r.ms) || 0,
+    }));
+    return { status: 200, body: buildStatsPayload(rows, saigonToday()) };
+  } catch (err) {
+    console.error('[Vocab] getStats error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
 // ─── Tạo phiên + trộn gói (mục 3.4 + 5) ─────────────────────
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;

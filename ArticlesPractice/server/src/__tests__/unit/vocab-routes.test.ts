@@ -155,6 +155,12 @@ function createFakeQuery(state: FakeState) {
       return { rows: state.formMap.get(params[0]) ?? [] };
     }
 
+    // ── user_vocabularies: đọc is_saved (response lookups đợt 3) ──
+    if (/SELECT is_saved FROM user_vocabularies/i.test(sql)) {
+      const card = state.cards.get(`${params[0]}|${params[1]}`);
+      return { rows: card ? [{ is_saved: card.is_saved }] : [] };
+    }
+
     // ── user_vocabularies upsert ──
     if (/INSERT INTO user_vocabularies/i.test(sql)) {
       const [, profileId, word] = params;
@@ -410,7 +416,7 @@ describe('POST /api/vocab/lookups', () => {
     );
 
     expect(statusOf(res)).toBe(201);
-    expect(bodyOf(res)).toEqual({ queued: true, word: 'simmer' });
+    expect(bodyOf(res)).toEqual({ queued: true, word: 'simmer', saved: false });
     expect(state.cards.get(`${PROF}|simmer`)).toEqual({
       encounter_count: 1,
       is_saved: false,
@@ -426,6 +432,26 @@ describe('POST /api/vocab/lookups', () => {
       sentence: 'Let the sauce simmer for ten minutes.',
       consumed: false,
     });
+  });
+
+  it('từ đã Lưu từ trước → response lookups mang saved=true (đợt 3, khởi tạo nút Lưu ở popup)', async () => {
+    const favRes = makeRes();
+    await invokeRoute(
+      vocabRouter, 'post', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' }, body: { saved: true } }),
+      favRes
+    );
+    expect(statusOf(favRes)).toBe(200);
+
+    const res = makeRes();
+    await invokeRoute(
+      vocabRouter, 'post', '/lookups',
+      authReq({ body: { word: 'cancel' } }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(201);
+    expect(bodyOf(res)).toEqual({ queued: true, word: 'cancel', saved: true });
   });
 
   it('tra dạng biến hình → resolve về headword; tra lặp GỘP vào event chưa consumed', async () => {
@@ -452,7 +478,7 @@ describe('POST /api/vocab/lookups', () => {
     );
 
     expect(statusOf(res2)).toBe(201);
-    expect(bodyOf(res2)).toEqual({ queued: true, word: 'simmer' });
+    expect(bodyOf(res2)).toEqual({ queued: true, word: 'simmer', saved: false });
     // Gộp: vẫn đúng 1 event, ngữ cảnh cập nhật theo lượt mới nhất
     expect(state.events).toHaveLength(1);
     expect(state.events[0]).toMatchObject({
@@ -474,7 +500,7 @@ describe('POST /api/vocab/lookups', () => {
     );
 
     expect(statusOf(res)).toBe(201);
-    expect(bodyOf(res)).toEqual({ queued: true, word: 'friend' });
+    expect(bodyOf(res)).toEqual({ queued: true, word: 'friend', saved: false });
     expect(state.events[0].word).toBe('friend');
     expect(state.events[0].token_raw).toBe('friends.');
   });

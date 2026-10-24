@@ -4,6 +4,9 @@ import ListPage from './pages/ListPage';
 import GuestHomePage from './pages/GuestHomePage';
 import CreatePage from './pages/CreatePage';
 import PracticePage from './pages/PracticePage';
+import LearnPage from './pages/LearnPage';
+import WordBookPage from './pages/WordBookPage';
+import StudySessionPage from './pages/StudySessionPage';
 import StatsPage from './pages/StatsPage';
 import SettingsPage from './pages/SettingsPage';
 import WordChainPage from './pages/WordChainPage';
@@ -88,6 +91,30 @@ function AppLayout() {
         element={
           <RequireAuth>
             <PracticePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/learn"
+        element={
+          <RequireAuth>
+            <LearnPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/learn/words"
+        element={
+          <RequireAuth>
+            <WordBookPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/learn/session/:sessionId"
+        element={
+          <RequireAuth>
+            <StudySessionPage />
           </RequireAuth>
         }
       />
