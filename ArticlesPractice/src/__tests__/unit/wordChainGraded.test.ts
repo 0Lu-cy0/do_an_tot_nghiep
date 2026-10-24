@@ -294,17 +294,20 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     expect(s.levelCap).toBe('A2');
   });
 
-  it("POOL_NOT_READY khi đang chờ Học từ mới → kéo về sảnh; khi chờ Đấu hạng → giữ nguyên", () => {
+  it("POOL_NOT_READY khi đang chờ ván theo cấp → kéo về sảnh (Học từ mới và — từ Pha 3 — cả Đấu hạng bracket)", () => {
     useWordChainStore.setState({ screen: 'queue', gameMode: 'vocab_practice' });
     fire(handlers, 'error', { code: 'POOL_NOT_READY', message: 'Bộ từ theo cấp đang được nạp' });
     let s = useWordChainStore.getState();
     expect(s.screen).toBe('lobby');
     expect(s.socketError?.code).toBe('POOL_NOT_READY');
 
+    // Pha 1 ranked chưa theo cấp nên lỗi này giữ nguyên màn chờ; Pha 3
+    // ranked LUÔN theo bracket nên server cũng từ chối bằng
+    // POOL_NOT_READY → kéo về sảnh như vocab (xem wordChainGradedRank).
     useWordChainStore.setState({ screen: 'queue', gameMode: 'solo_rank', socketError: null });
     fire(handlers, 'error', { code: 'POOL_NOT_READY', message: 'Bộ từ theo cấp đang được nạp' });
     s = useWordChainStore.getState();
-    expect(s.screen).toBe('queue');
+    expect(s.screen).toBe('lobby');
   });
 
   it("joinVocabPractice gửi kèm levelCap đã chọn; setVocabLevel lưu theo hồ sơ", () => {
@@ -452,8 +455,12 @@ describe('LobbyScreen — chọn cấp Học từ mới (Pha 1)', () => {
     container.remove();
   });
 
+  // Pha 3: sảnh có HAI nhóm chip cấp (bracket Đấu hạng + Học từ mới)
+  // nên helper phải khoanh đúng nhóm Học từ mới.
   const chipFor = (level: string) =>
-    Array.from(container.querySelectorAll('button')).find(
+    Array.from(
+      container.querySelector('[aria-labelledby="vocab-level-label"]')?.querySelectorAll('button') ?? [],
+    ).find(
       (b) => b.getAttribute('aria-pressed') !== null && b.textContent?.startsWith(level),
     );
 

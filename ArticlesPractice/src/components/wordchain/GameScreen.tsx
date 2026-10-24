@@ -68,6 +68,11 @@ export default function GameScreen() {
   const clearChainBrokenNotice = useWordChainStore((s) => s.clearChainBrokenNotice);
 
   const graded = levelCap !== null;
+  // Pha 3: ở đấu hạng, phao đổi chữ là tài nguyên hữu hạn (đúng 1
+  // lần/ván, §4.5) — nút phao hiện số còn lại và khoá khi đã hết;
+  // các chế độ có cấp khác giữ không giới hạn như Pha 1–2.
+  const isRanked = gameMode === 'solo_rank';
+  const lifelinesLeft = 1 - lifelinesUsed;
 
   const [inputWord, setInputWord] = useState('');
   // Pha 1: popup nghĩa đầy đủ khi bấm vào một từ trong chuỗi
@@ -225,7 +230,7 @@ export default function GameScreen() {
         <div className="flex items-center gap-2 flex-wrap" aria-label="Thông tin phòng theo cấp">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--wc-accent-rgb)/0.12)] border border-[rgb(var(--wc-accent-rgb)/0.3)] px-3 py-1 text-xs font-semibold text-[var(--wc-accent-text)]">
             <IconBookOpen className="w-3.5 h-3.5" />
-            Phòng cấp {levelCap} — chỉ dùng từ cấp {levelCap} trở xuống
+            {isRanked ? `Bracket cấp ${levelCap}` : `Phòng cấp ${levelCap}`} — chỉ dùng từ cấp {levelCap} trở xuống
           </span>
           {currentSegment > 1 && (
             <span className="inline-flex items-center rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-xs font-semibold text-amber-300">
@@ -479,12 +484,14 @@ export default function GameScreen() {
 
         {/* Pha 1: phao đổi chữ — bật cho lần nộp TIẾP THEO (bỏ qua
             điều kiện chữ đầu, vẫn phải thuộc hệ thống + trong cấp).
-            Không giới hạn số phao; số đã dùng hiện ở chỉ báo pool. */}
+            Pha 3: ở Đấu hạng phao giới hạn đúng 1 lần/ván (§4.5) —
+            nhãn hiện số còn lại và nút khoá khi hết phao; Học từ mới
+            và Phòng riêng vẫn không giới hạn, nhãn hiện số đã dùng. */}
         {graded && (
           <button
             type="button"
             onClick={() => setLifelineArmed(!lifelineArmed)}
-            disabled={!isMyTurn || myLives <= 0}
+            disabled={!isMyTurn || myLives <= 0 || (isRanked && lifelinesLeft <= 0)}
             aria-pressed={lifelineArmed}
             className={`px-4 min-h-[40px] inline-flex items-center gap-1.5 border text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
               lifelineArmed
@@ -493,7 +500,9 @@ export default function GameScreen() {
             }`}
           >
             <IconLifeRing className="w-4 h-4" />
-            Phao đổi chữ{lifelinesUsed > 0 ? ` (đã dùng ${lifelinesUsed})` : ''}
+            {isRanked
+              ? `Phao đổi chữ (còn ${Math.max(0, lifelinesLeft)})`
+              : `Phao đổi chữ${lifelinesUsed > 0 ? ` (đã dùng ${lifelinesUsed})` : ''}`}
           </button>
         )}
         {graded && lifelineArmed && (

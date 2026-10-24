@@ -17,7 +17,7 @@
 
 import { pool } from '../db';
 import { validateMode, validateParticipants } from '../routes/wordchain/validation';
-import { calculateNewRp } from '../routes/wordchain/rank-system';
+import { calculateRankRp } from '../routes/wordchain/rank-system';
 
 export interface SaveMatchResult {
   status: number;
@@ -99,9 +99,11 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
 
     // 3. Process each participant
     // Số người thật của trận — đầu vào chọn bảng điểm RP (đúng 1 người
-    // thật = ván toàn bot → bảng nhẹ tay; xem getRpDelta). withRpPreview
-    // đếm CÙNG một cách từ results nên số preview ở 'match:end' và số
-    // ghi ở đây không thể lệch nhau.
+    // thật = ván toàn bot → bảng nhẹ tay; xem getRpDelta) VÀ điều kiện
+    // thưởng nối chữ hiếm Pha 3 (chỉ ván ≥2 người thật mới thưởng).
+    // withRpPreview đếm CÙNG một cách từ results và cùng đi qua
+    // calculateRankRp nên số preview ở 'match:end' và số ghi ở đây
+    // không thể lệch nhau.
     const realPlayerCount = participants.filter((p: any) => !p.isBot).length;
     for (const p of participants) {
       let rpBefore: number | null = null;
@@ -116,7 +118,13 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
           if (userResult.rows.length > 0) {
             const user = userResult.rows[0];
             rpBefore = user.rp;
-            const rpCalc = calculateNewRp(user.rp, p.placement, realPlayerCount);
+            // Pha 3: RP ghi thật = delta bảng hạng (calculateNewRp qua
+            // calculateRankRp) + thưởng nối chữ hiếm của CHÍNH người
+            // này (participants mang rareConnections từ kết quả ván;
+            // thiếu/không hợp lệ → 0). Bot không vào nhánh này nên
+            // không bao giờ nhận RP thưởng.
+            const rareConnections = Number.isInteger(p.rareConnections) && p.rareConnections > 0 ? p.rareConnections : 0;
+            const rpCalc = calculateRankRp(user.rp, p.placement, realPlayerCount, rareConnections);
             rpDelta = rpCalc.rpDelta;
             rpAfter = rpCalc.rpAfter;
 

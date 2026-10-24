@@ -120,8 +120,9 @@ const RP_DELTA_TABLE_BOT_MATCH: Record<number, number> = {
  * đúng 1 người → bảng nhẹ tay ván-toàn-bot; còn lại (≥2, hoặc không
  * truyền — tương thích ngược) → bảng chuẩn. Đây là nguồn sự thật DUY
  * NHẤT về chọn bảng: cả withRpPreview (hiện ở 'match:end') lẫn
- * saveMatchResult (ghi DB) đều đi qua calculateNewRp bên dưới nên
- * preview và số ghi thật không thể lệch nhau.
+ * saveMatchResult (ghi DB) đều đi qua calculateRankRp (bọc
+ * calculateNewRp bên dưới) nên preview và số ghi thật không thể lệch
+ * nhau.
  */
 export function getRpDelta(placement: number, realPlayerCount?: number): number {
   const table = realPlayerCount === 1 ? RP_DELTA_TABLE_BOT_MATCH : RP_DELTA_TABLE;
@@ -143,6 +144,61 @@ export function calculateNewRp(currentRp: number, placement: number, realPlayerC
   return { rpDelta: rpAfter - currentRp, rpAfter, rpDeltaNominal: nominalDelta };
 }
 
+// ─── Pha 3: RP THƯỞNG NỐI CHỮ HIẾM ở đấu hạng (user chốt 2026-10-24) ──
+// Thiết kế §6 câu 6 để mở ở Pha 1–2 (chỉ huy hiệu); user đã chốt con số
+// theo khuyến nghị của đội thi công: +2 RP cho MỖI lần TỰ nối được chữ
+// hiếm (sự kiện rare connection của Pha 1: tự nối, không dùng gợi ý,
+// không dùng phao), TRẦN +6 RP/ván/người. Thưởng cộng SAU bảng hạng:
+// rpDeltaNominal vẫn là delta danh nghĩa theo hạng nguyên vẹn, thưởng
+// cộng thêm vào rpAfter đã kẹp sàn của bảng (thưởng ≥ 0 nên không bao
+// giờ tự nó chạm sàn; tương tác sàn/delta âm xem calculateRankRp).
+// CHỈ áp dụng khi ván có ≥2 NGƯỜI THẬT: ván đúng 1 người thật (toàn
+// bot còn lại) thưởng = 0 — giữ nguyên bảng nhẹ tay, chống farm RP
+// với bot. Bot không có RP nên không bao giờ đi qua đường này.
+
+/** RP thưởng cho MỖI lần tự nối chữ hiếm ở ván ranked đủ điều kiện. */
+export const RARE_CONNECTION_RP_BONUS = 2;
+/** Trần RP thưởng nối chữ hiếm mỗi ván cho mỗi người. */
+export const RARE_CONNECTION_RP_BONUS_CAP = 6;
+
+/**
+ * RP thưởng nối chữ hiếm (sau trần) cho một người chơi.
+ * `realPlayerCount` < 2 (hoặc không truyền) → 0: ván toàn bot không
+ * thưởng. Số lần âm/không nguyên được kẹp về phần nguyên ≥ 0.
+ */
+export function getRareConnectionBonus(rareConnections: number, realPlayerCount?: number): number {
+  if (realPlayerCount === undefined || realPlayerCount < 2) return 0;
+  const count = Number.isFinite(rareConnections) && rareConnections > 0 ? Math.floor(rareConnections) : 0;
+  return Math.min(count * RARE_CONNECTION_RP_BONUS, RARE_CONNECTION_RP_BONUS_CAP);
+}
+
+/**
+ * Nguồn sự thật DUY NHẤT cho RP của một người thật ở ván solo_rank:
+ * bọc calculateNewRp (bảng hạng + sàn 0) rồi cộng thưởng nối chữ hiếm
+ * SAU bảng. Cả withRpPreview (payload 'match:end') lẫn saveMatchResult
+ * (ghi DB) đều đi qua hàm này với cùng đầu vào (placement, số người
+ * thật, số lần nối hiếm của chính người đó) nên preview và số ghi thật
+ * không thể lệch nhau.
+ *
+ * Tương tác với sàn 0 / delta âm: thưởng cộng vào rpAfter ĐÃ kẹp sàn
+ * của bảng hạng, nên rpDelta = (rpAfter theo bảng − currentRp) +
+ * thưởng. Vd RP 3, hạng 5 ván ≥2 người thật (nominal −15), 3 lần nối
+ * hiếm: bảng kẹp về 0, thưởng +6 → rpAfter 6, rpDelta THỰC +3,
+ * rpDeltaNominal vẫn −15, rareConnectionBonus 6 — bất biến
+ * rp_before + rp_delta === rp_after giữ nguyên.
+ */
+export function calculateRankRp(
+  currentRp: number,
+  placement: number,
+  realPlayerCount: number,
+  rareConnections: number
+): { rpDelta: number; rpAfter: number; rpDeltaNominal: number; rareConnectionBonus: number } {
+  const base = calculateNewRp(currentRp, placement, realPlayerCount);
+  const rareConnectionBonus = getRareConnectionBonus(rareConnections, realPlayerCount);
+  const rpAfter = base.rpAfter + rareConnectionBonus;
+  return { rpDelta: rpAfter - currentRp, rpAfter, rpDeltaNominal: base.rpDeltaNominal, rareConnectionBonus };
+}
+
 // ─── N-2: RP preview cho payload 'match:end' ────────────────
 // Màn kết quả (ResultsScreen) đọc rpBefore/rpDelta/rpAfter từ kết quả
 // từng người trong 'match:end', nhưng trước đây payload không hề mang
@@ -157,6 +213,12 @@ export function calculateNewRp(currentRp: number, placement: number, realPlayerC
 // - Người thật không đọc được RP (hồ sơ đã bị xoá giữa trận): null.
 // (Cộng thêm rpDeltaNominal — delta danh nghĩa trước kẹp sàn — để FE
 // phân biệt 0-theo-bảng với 0-do-sàn ở dòng giải thích màn kết quả.)
+// (Pha 3 cộng rareConnections + rareConnectionRpBonus: số lần TỰ nối
+// chữ hiếm của CHÍNH người đó trong ván và RP thưởng tương ứng sau
+// trần — tính bằng calculateRankRp, cùng hàm saveMatchResult dùng.
+// Người thật ở ván ranked luôn nhận số (thưởng 0 khi ván chỉ có 1
+// người thật); bot và chế độ không tính RP nhận null như các trường
+// RP còn lại.)
 
 export interface RpPreviewFields {
   rpBefore: number | null;
@@ -164,24 +226,30 @@ export interface RpPreviewFields {
   rpAfter: number | null;
   /** Delta danh nghĩa theo bảng (trước kẹp sàn 0) — xem calculateNewRp. */
   rpDeltaNominal: number | null;
+  /** Số lần tự nối chữ hiếm của người này trong ván (Pha 3). */
+  rareConnections: number | null;
+  /** RP thưởng nối chữ hiếm sau trần (Pha 3) — 0 khi ván không đủ điều kiện. */
+  rareConnectionRpBonus: number | null;
 }
 
-export function withRpPreview<T extends { userId: string; isBot: boolean; placement: number }>(
+export function withRpPreview<T extends { userId: string; isBot: boolean; placement: number; rareConnections?: number }>(
   results: T[],
   mode: string,
   rpByUserId: Map<string, number>
 ): Array<T & RpPreviewFields> {
   // Số người thật của trận — đầu vào chọn bảng điểm (ván toàn bot dùng
-  // bảng nhẹ tay). saveMatchResult đếm CÙNG một cách từ participants
-  // nên preview ở đây và số ghi DB luôn khớp.
+  // bảng nhẹ tay) VÀ điều kiện thưởng nối chữ hiếm (chỉ ván ≥2 người
+  // thật). saveMatchResult đếm CÙNG một cách từ participants nên
+  // preview ở đây và số ghi DB luôn khớp.
   const realPlayerCount = results.filter(r => !r.isBot).length;
   return results.map(r => {
     const rpBefore = mode === 'solo_rank' && !r.isBot ? rpByUserId.get(r.userId) : undefined;
     if (rpBefore === undefined) {
-      return { ...r, rpBefore: null, rpDelta: null, rpAfter: null, rpDeltaNominal: null };
+      return { ...r, rpBefore: null, rpDelta: null, rpAfter: null, rpDeltaNominal: null, rareConnections: null, rareConnectionRpBonus: null };
     }
-    const { rpDelta, rpAfter, rpDeltaNominal } = calculateNewRp(rpBefore, r.placement, realPlayerCount);
-    return { ...r, rpBefore, rpDelta, rpAfter, rpDeltaNominal };
+    const rareCount = typeof r.rareConnections === 'number' && r.rareConnections > 0 ? Math.floor(r.rareConnections) : 0;
+    const { rpDelta, rpAfter, rpDeltaNominal, rareConnectionBonus } = calculateRankRp(rpBefore, r.placement, realPlayerCount, rareCount);
+    return { ...r, rpBefore, rpDelta, rpAfter, rpDeltaNominal, rareConnections: rareCount, rareConnectionRpBonus: rareConnectionBonus };
   });
 }
 

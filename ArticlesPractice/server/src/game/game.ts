@@ -34,7 +34,7 @@ export interface Player {
   streak: number;       // current consecutive correct words
   bestStreak: number;
   lifelinesUsed: number;    // Pha 1 game theo cấp: số lần dùng phao đổi chữ trong ván (chỉ tính ở ván có cấp)
-  rareConnections: number;  // Pha 1 game theo cấp: số lần tự nối chữ hiếm trong ván (chỉ huy hiệu, không cộng RP)
+  rareConnections: number;  // Pha 1 game theo cấp: số lần tự nối chữ hiếm trong ván (huy hiệu; Pha 3: là đầu vào RP thưởng ở ván ranked ≥2 người thật — xem rank-system.calculateRankRp)
 }
 
 export type GameMode = 'solo_rank' | 'custom_room' | 'vocab_practice';
@@ -104,6 +104,11 @@ const MAX_BLOCKED_ATTEMPTS_PER_TURN = 3;
 // = "chữ hiếm/nguy hiểm" — gợi ý ở chữ này là gợi ý học; tự nối được (không
 // dùng gợi ý, không dùng phao) thì ghi nhận nối chữ hiếm.
 const RARE_CONTINUATION_THRESHOLD = 5;
+// Pha 3 game theo cấp (§4.5 + chốt §6 câu 5): phao đổi chữ ở đấu hạng
+// (solo_rank) đúng 1 lần/người/ván; chế độ học (vocab_practice) không
+// giới hạn, phòng riêng theo cấp cũng không giới hạn (Pha 2 đã chốt diễn
+// giải này và để riêng giới hạn cho ranked của Pha 3).
+const MAX_LIFELINES_PER_RANKED_GAME = 1;
 
 // Starting words for new games
 const STARTING_WORDS = [
@@ -147,6 +152,9 @@ export type LifeLostReason = 'timeout' | 'invalid_word';
  * Hai mã này đi qua bộ đếm chặn theo lượt: lần chặn thứ 4 trong một lượt
  * mới trừ mạng (xem MAX_BLOCKED_ATTEMPTS_PER_TURN). LIFELINE_UNAVAILABLE
  * chỉ dành cho đường phao đổi chữ ở ván không có cấp.
+ * Pha 3 cộng LIFELINE_EXHAUSTED — KHÔNG trừ mạng, KHÔNG qua bộ đếm chặn:
+ * người chơi đấu hạng (solo_rank) đã dùng hết phao của mình (1 lần/ván,
+ * §4.5) — phao là tài nguyên, hết thì thôi, như hết gợi ý.
  */
 export type WordRejectionCode =
   | 'GAME_ENDED'
@@ -158,7 +166,8 @@ export type WordRejectionCode =
   | 'ALREADY_USED'
   | 'NOT_IN_SYSTEM'
   | 'OUT_OF_LEVEL'
-  | 'LIFELINE_UNAVAILABLE';
+  | 'LIFELINE_UNAVAILABLE'
+  | 'LIFELINE_EXHAUSTED';
 
 /** Kết quả một lần nộp từ (đường thường hoặc đường phao). */
 export interface SubmitWordResult {
@@ -178,13 +187,20 @@ export interface MatchResult {
   placement: number;
   wordsCount: number;
   streak: number;
+  /** Pha 3: số lần TỰ nối chữ hiếm của người này trong ván — tầng
+   *  socket chuyển vào withRpPreview (payload 'match:end') và vào
+   *  participants của saveMatchResult; cả hai đường tính RP thưởng
+   *  qua calculateRankRp nên khớp nhau. Ván luật cũ luôn 0. */
+  rareConnections: number;
 }
 
 /**
  * Create a new game state
- * `levelCap` (Pha 1 game theo cấp): chỉ truyền cho vocab_practice khi
- * client chọn cấp; solo_rank/custom_room không truyền → null → luật cũ
- * words.txt nguyên vẹn (tương thích ngược tuyệt đối).
+ * `levelCap` (Pha 1 game theo cấp): truyền cho vocab_practice khi client
+ * chọn cấp. Pha 2: custom_room được truyền khi phòng đặt trần cấp (không
+ * truyền → null → luật cũ). Pha 3: solo_rank LUÔN được truyền = bracket
+ * người chơi đã chọn ở hàng đợi. Ván không có cấp giữ luật cũ words.txt
+ * nguyên vẹn (tương thích ngược tuyệt đối).
  */
 export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLevel | null): GameState {
   return {
@@ -647,13 +663,16 @@ export function submitWord(game: GameState, playerId: string, word: string, call
 }
 
 /**
- * Phao đổi chữ (Pha 1 — chỉ ván có cấp, tức vocab_practice theo cấp): người
- * giữ lượt nộp MỘT từ bất kỳ thuộc pool của cấp phòng và chưa dùng, BỎ QUA
- * điều kiện chữ đầu. Vẫn kiểm NOT_IN_SYSTEM / OUT_OF_LEVEL (qua bộ đếm chặn
- * như đường thường) và ALREADY_USED (trừ mạng như luật thường). Ở
- * vocab_practice KHÔNG giới hạn số lần; mỗi lần thành công cộng vào thống
- * kê lifelinesUsed của người chơi trong ván. Nối bằng phao không tính là
- * nối chữ hiếm (không phải tự lực nối chữ khó).
+ * Phao đổi chữ (chỉ ván có cấp): người giữ lượt nộp MỘT từ bất kỳ thuộc
+ * pool của cấp phòng và chưa dùng, BỎ QUA điều kiện chữ đầu. Vẫn kiểm
+ * NOT_IN_SYSTEM / OUT_OF_LEVEL (qua bộ đếm chặn như đường thường) và
+ * ALREADY_USED (trừ mạng như luật thường). Số lần theo chế độ (§4.5):
+ * vocab_practice và custom_room KHÔNG giới hạn; solo_rank (Pha 3) đúng
+ * 1 lần/người/ván — hết phao bị từ chối bằng LIFELINE_EXHAUSTED mà
+ * KHÔNG trừ mạng và KHÔNG tính vào bộ đếm chặn (phao là tài nguyên).
+ * Mỗi lần thành công cộng vào thống kê lifelinesUsed của người chơi
+ * trong ván. Nối bằng phao không tính là nối chữ hiếm (không phải tự
+ * lực nối chữ khó).
  */
 export function submitLifelineWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): SubmitWordResult {
   if (!game.levelCap) {
@@ -663,6 +682,16 @@ export function submitLifelineWord(game: GameState, playerId: string, word: stri
   const gate = turnGate(game, playerId);
   if ('rejection' in gate) return gate.rejection;
   const player = gate.player;
+
+  // Pha 3 (§4.5): trần phao của đấu hạng — kiểm TRƯỚC mọi kiểm tra từ,
+  // từ chối sạch không hệ luỵ (không trừ mạng, không qua bộ đếm chặn).
+  if (game.mode === 'solo_rank' && player.lifelinesUsed >= MAX_LIFELINES_PER_RANKED_GAME) {
+    return {
+      valid: false,
+      error: `Đấu hạng chỉ được dùng phao đổi chữ ${MAX_LIFELINES_PER_RANKED_GAME} lần mỗi ván — bạn đã dùng hết phao của ván này.`,
+      code: 'LIFELINE_EXHAUSTED',
+    };
+  }
 
   // Sanitize input (SR-04) — cùng luật định dạng với đường thường
   const sanitized = word.toLowerCase().trim().replace(/[^a-z]/g, '');
@@ -903,6 +932,7 @@ function endGame(game: GameState, callbacks: GameCallbacks): void {
     placement: p.placement,
     wordsCount: p.wordsCount,
     streak: p.bestStreak,
+    rareConnections: p.rareConnections,
   }));
 
   callbacks.onGameEnd(game, results);
@@ -934,11 +964,12 @@ export interface GradedEndPayload {
  * - vocab_practice (Pha 1, 1 người thật): isNewForPlayer so với snapshot
  *   của chính người chơi chụp lúc vào ván; lifelinesUsed/rareConnections
  *   là số của người thật đó. GIỮ NGUYÊN hành vi Pha 1.
- * - custom_room (Pha 2, nhiều người thật): isNewForPlayer = từ chưa
- *   người thật nào trong phòng từng gặp (hợp nhất knownWordsByPlayer
- *   chụp lúc room:start); lifelinesUsed/rareConnections = TỔNG của mọi
- *   người thật trong phòng — nhãn hiển thị ở màn kết quả là số của cả
- *   phòng, không gắn sở hữu cá nhân. chainBreaks vốn là số toàn ván.
+ * - custom_room (Pha 2) và solo_rank (Pha 3) — ván NHIỀU người thật:
+ *   isNewForPlayer = từ chưa người thật nào trong ván từng gặp (hợp
+ *   nhất knownWordsByPlayer chụp lúc mở ván); lifelinesUsed/
+ *   rareConnections = TỔNG của mọi người thật trong ván — nhãn hiển thị
+ *   ở màn kết quả là số của cả ván, không gắn sở hữu cá nhân.
+ *   chainBreaks vốn là số toàn ván.
  * Snapshot thiếu (chưa chụp được) → mọi từ coi là mới, như fallback đã
  * ghi ở Pha 1.
  */
@@ -946,10 +977,12 @@ export function buildGradedEndPayload(game: GameState): GradedEndPayload | null 
   if (!game.levelCap) return null;
 
   const humans = game.players.filter(p => !p.isBot);
-  const isRoom = game.mode === 'custom_room';
+  // Ván nhiều người thật (phòng riêng Pha 2, đấu hạng Pha 3) tổng hợp
+  // số liệu của mọi người thật; vocab 1 người giữ nguyên số cá nhân.
+  const aggregateHumans = game.mode !== 'vocab_practice';
 
   let isNewForPlayer: (word: string) => boolean;
-  if (isRoom && game.knownWordsByPlayer) {
+  if (game.knownWordsByPlayer) {
     const union = new Set<string>();
     for (const words of game.knownWordsByPlayer.values()) {
       for (const w of words) union.add(w);
@@ -976,7 +1009,7 @@ export function buildGradedEndPayload(game: GameState): GradedEndPayload | null 
     };
   });
 
-  const gradedStats = isRoom
+  const gradedStats = aggregateHumans
     ? {
         chainBreaks: game.chainBreaks,
         lifelinesUsed: humans.reduce((sum, p) => sum + p.lifelinesUsed, 0),

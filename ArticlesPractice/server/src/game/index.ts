@@ -83,6 +83,40 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     return isCefrLevel(value) ? value : 'A2';
   }
 
+  // Chụp tập từ đã gặp của TỪNG người thật trong ván (bảng
+  // user_vocabularies) vào game.knownWordsByPlayer để payload kết ván
+  // tính isNewForPlayer theo hợp nhất của cả ván (buildGradedEndPayload).
+  // Một query ANY cho mọi người thật; đọc lỗi → snapshot rỗng cho từng
+  // người (mọi từ coi là mới), không chặn ván vì một thống kê phụ.
+  // Dùng cho room:start (Pha 2, await trước startGame) và ván đấu hạng
+  // theo bracket (Pha 3, nạp bất đồng bộ từ onMatchCreated — snapshot
+  // chỉ được ĐỌC lúc kết ván, saveMatchResult ghi sau match:end nên
+  // trạng thái chụp được vẫn là trạng thái trước ván).
+  async function snapshotKnownWordsByPlayer(game: GameState): Promise<void> {
+    const byPlayer = new Map<string, Set<string>>();
+    const humanIds: string[] = [];
+    for (const p of game.players) {
+      if (!p.isBot) {
+        byPlayer.set(p.id, new Set());
+        humanIds.push(p.id);
+      }
+    }
+    try {
+      if (humanIds.length > 0) {
+        const { rows } = await pool.query(
+          'SELECT profile_id, word FROM user_vocabularies WHERE profile_id = ANY($1)',
+          [humanIds]
+        );
+        for (const row of rows as Array<{ profile_id: string; word: string }>) {
+          byPlayer.get(row.profile_id)?.add(row.word);
+        }
+      }
+    } catch (err) {
+      console.error('[Game] Chụp tập từ đã gặp cho ván nhiều người thật thất bại:', (err as Error).message);
+    }
+    game.knownWordsByPlayer = byPlayer;
+  }
+
   // ─── WC-01: Xác thực JWT ở tầng kết nối ────────────────────
   // Token lấy từ handshake.auth.token hoặc cookie auth_token (backend cấp
   // khi đăng nhập tài khoản). CHÍNH SÁCH MỨC CHẶT: chỉ tài khoản mới chơi
@@ -245,10 +279,11 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       onGameEnd: async (game, results) => {
         // N-2: gắn rpBefore/rpDelta/rpAfter cho kết quả Đấu hạng đơn —
         // đọc RP hiện tại của người chơi thật từ DB rồi tính bằng cùng
-        // công thức calculateNewRp mà saveMatchResult dùng ngay sau đó
-        // (xem withRpPreview). Đọc RP lỗi thì vẫn phát 'match:end' như
-        // cũ (thiếu trường RP) thay vì chặn cả kết quả trận.
-        let endResults: Array<{ userId: string; isBot: boolean; placement: number; wordsCount: number; rpBefore?: number | null; rpDelta?: number | null; rpAfter?: number | null; rpDeltaNominal?: number | null }> =
+        // công thức calculateRankRp (bảng hạng + thưởng nối chữ hiếm
+        // Pha 3) mà saveMatchResult dùng ngay sau đó (xem withRpPreview).
+        // Đọc RP lỗi thì vẫn phát 'match:end' như cũ (thiếu trường RP)
+        // thay vì chặn cả kết quả trận.
+        let endResults: Array<{ userId: string; isBot: boolean; placement: number; wordsCount: number; rpBefore?: number | null; rpDelta?: number | null; rpAfter?: number | null; rpDeltaNominal?: number | null; rareConnections?: number | null; rareConnectionRpBonus?: number | null }> =
           results.map(r => ({
             userId: r.userId,
             isBot: r.isBot,
@@ -261,7 +296,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             if (realIds.length > 0) {
               const { rows } = await pool.query('SELECT id, rp FROM profiles WHERE id = ANY($1)', [realIds]);
               const rpByUserId = new Map<string, number>(rows.map((row: { id: string; rp: number }) => [row.id, row.rp]));
-              endResults = withRpPreview(endResults, game.mode, rpByUserId);
+              // Pha 3: số lần nối chữ hiếm của từng người (từ kết quả
+              // ván) đi vào withRpPreview để payload mang thưởng RP
+              // nối hiếm — cùng đầu vào saveMatchResult nhận qua
+              // participants, cùng hàm calculateRankRp.
+              const rareByUserId = new Map(results.map(r => [r.userId, r.rareConnections]));
+              endResults = withRpPreview(
+                endResults.map(r => ({ ...r, rareConnections: rareByUserId.get(r.userId) ?? 0 })),
+                game.mode,
+                rpByUserId
+              );
             }
           } catch (err) {
             console.error('[Game] Đọc RP cho match:end thất bại:', (err as Error).message);
@@ -277,8 +321,10 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         // cấp + nghĩa, isNewForPlayer, thống kê học) do buildGradedEndPayload
         // dựng — vocab tính theo người chơi duy nhất, phòng riêng tính
         // theo hợp nhất/tổng của mọi người thật trong phòng. Ván luật cũ
-        // không thêm trường nào. Chốt #6: nối chữ hiếm chỉ là huy hiệu
-        // trong thống kê này, không chạm RP.
+        // không thêm trường nào. Thống kê gradedStats ở đây vẫn là số
+        // TỔNG của ván phục vụ huy hiệu/tổng kết học; RP thưởng nối
+        // chữ hiếm (Pha 3, user chốt) tính THEO TỪNG NGƯỜI qua
+        // results ở trên (rareConnections/rareConnectionRpBonus).
         const gradedEnd = buildGradedEndPayload(game);
         if (gradedEnd) {
           endPayload.levelCap = gradedEnd.levelCap;
@@ -368,6 +414,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         placement: r.placement,
         wordsCount: r.wordsCount,
         streak: r.streak,
+        // Pha 3: đầu vào RP thưởng nối chữ hiếm của saveMatchResult
+        // (chỉ solo_rank dùng; mode khác bỏ qua như trước).
+        rareConnections: r.rareConnections,
       })),
     };
 
@@ -635,8 +684,25 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         return;
       }
 
-      // Solo Rank queue
-      joinSoloQueue(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id);
+      // Solo Rank queue — Pha 3 (§4.7/§5): đấu hạng chia BRACKET theo
+      // cấp. Cấp lấy từ data.levelCap do client chọn ở sảnh (thiếu/sai
+      // → A2 qua normalizeLevelCap, như đường vocab). Người chơi vào
+      // hàng đợi CỦA BRACKET ĐÓ; ghép ván chỉ trong cùng bracket.
+      const rankLevelCap = normalizeLevelCap(data.levelCap);
+
+      // Ván bracket gác cổng bằng pool theo cấp — pool chưa sẵn sàng
+      // thì từ chối sạch bằng POOL_NOT_READY như đường vocab (không
+      // xếp hàng cho một ván "không luật").
+      if (!isGradedPoolReady()) {
+        void ensureGradedPoolLoading();
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Bộ từ vựng theo cấp đang được nạp, vui lòng thử lại sau ít giây.',
+        });
+        return;
+      }
+
+      joinSoloQueue(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, rankLevelCap);
       socket.emit('queue:joined', { position: 1 }); // simplified
     });
 
@@ -763,35 +829,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const game = result.game!;
 
       // Pha 2: ván phòng riêng CÓ CẤP — chụp tập từ đã gặp của TỪNG
-      // người thật tại thời điểm bắt đầu (bảng user_vocabularies) để
-      // payload kết ván tính isNewForPlayer theo hợp nhất của cả phòng
-      // (xem buildGradedEndPayload). Một query ANY cho mọi người thật;
-      // đọc lỗi → snapshot rỗng cho từng người (mọi từ coi là mới với
-      // cả phòng), không chặn ván vì một thống kê phụ — cùng triết lý
-      // fallback như đường queue:join của vocab_practice.
+      // người thật tại thời điểm bắt đầu (xem snapshotKnownWordsByPlayer).
       if (game.levelCap) {
-        const byPlayer = new Map<string, Set<string>>();
-        const humanIds: string[] = [];
-        for (const p of game.players) {
-          if (!p.isBot) {
-            byPlayer.set(p.id, new Set());
-            humanIds.push(p.id);
-          }
-        }
-        try {
-          if (humanIds.length > 0) {
-            const { rows } = await pool.query(
-              'SELECT profile_id, word FROM user_vocabularies WHERE profile_id = ANY($1)',
-              [humanIds]
-            );
-            for (const row of rows as Array<{ profile_id: string; word: string }>) {
-              byPlayer.get(row.profile_id)?.add(row.word);
-            }
-          }
-        } catch (err) {
-          console.error('[Game] Chụp tập từ đã gặp cho phòng riêng theo cấp thất bại:', (err as Error).message);
-        }
-        game.knownWordsByPlayer = byPlayer;
+        await snapshotKnownWordsByPlayer(game);
       }
       // WC-03: phòng sự kiện thống nhất match:${matchId} cho mọi mode
       const matchRoom = matchRoomOf(game);
@@ -1087,6 +1127,14 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
   function onMatchCreated(game: GameState, socketIds: string[]) {
     const matchRoom = `match:${game.matchId}`;
+
+    // Pha 3: ván đấu hạng theo bracket — chụp snapshot từ đã gặp của
+    // mọi người thật cho payload kết ván (ngữ nghĩa hợp nhất như phòng
+    // riêng Pha 2). tryCreateMatch là đường đồng bộ nên nạp bất đồng
+    // bộ ở đây; snapshot chỉ được đọc lúc kết ván (xem helper).
+    if (game.mode === 'solo_rank' && game.levelCap) {
+      void snapshotKnownWordsByPlayer(game);
+    }
 
     // Add all player sockets to the match room
     for (const sid of socketIds) {

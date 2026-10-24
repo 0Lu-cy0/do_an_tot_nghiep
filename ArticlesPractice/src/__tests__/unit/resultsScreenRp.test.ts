@@ -10,6 +10,14 @@
  *  2. nominal = 0 (hạng 4 ván chỉ có bot — 0 THEO BẢNG nhẹ tay):
  *     KHÔNG hiện câu giải thích sàn (sai lý do).
  *  3. delta âm thật: hiện nguyên số trừ, không kèm giải thích sàn.
+ *
+ * Pha 3 cộng dòng THƯỞNG NỐI CHỮ HIẾM (server gửi rareConnections +
+ * rareConnectionRpBonus theo từng người ở match:end):
+ *  4. thưởng > 0 → dòng "+N RP thưởng nối chữ hiếm (M lần)" tách
+ *     bạch với delta hạng ở hàng RP.
+ *  5. có nối hiếm nhưng thưởng = 0 (ván ranked chỉ 1 người thật) →
+ *     ghi chú trung thực "chỉ tính huy hiệu, không cộng RP thưởng".
+ *  6. không nối hiếm / server cũ không gửi trường → không dòng nào.
  */
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -97,5 +105,49 @@ describe('ResultsScreen — giải thích RP khi delta bằng 0', () => {
     });
     expect(el.textContent).toContain('-5');
     expect(el.textContent).not.toContain('sàn 0');
+  });
+});
+
+describe('ResultsScreen — thưởng nối chữ hiếm (Pha 3)', () => {
+  it('thưởng > 0: hiện dòng "+6 RP thưởng nối chữ hiếm (3 lần)" tách bạch với delta tổng', () => {
+    const el = renderResults({
+      userId: 'u1', isBot: false, placement: 2, wordsCount: 8,
+      // +15 hạng 2 + 6 thưởng (trần) = +21 tổng ở hàng RP.
+      rpBefore: 100, rpDelta: 21, rpAfter: 121, rpDeltaNominal: 15,
+      rareConnections: 3, rareConnectionRpBonus: 6,
+    });
+    expect(el.textContent).toContain('+21');
+    expect(el.textContent).toContain('+6 RP thưởng nối chữ hiếm (3 lần)');
+    expect(el.textContent).not.toContain('chỉ tính huy hiệu');
+  });
+
+  it('có nối hiếm nhưng ván 1 người thật (thưởng 0): ghi chú chỉ tính huy hiệu', () => {
+    const el = renderResults({
+      userId: 'u1', isBot: false, placement: 5, wordsCount: 6,
+      rpBefore: 50, rpDelta: -5, rpAfter: 45, rpDeltaNominal: -5,
+      rareConnections: 4, rareConnectionRpBonus: 0,
+    });
+    expect(el.textContent).toContain('Bạn nối chữ hiếm 4 lần');
+    expect(el.textContent).toContain('chỉ tính huy hiệu, không cộng RP thưởng');
+    expect(el.textContent).not.toContain('RP thưởng nối chữ hiếm (');
+  });
+
+  it('không nối hiếm lần nào (0 lần, thưởng 0): không hiện dòng thưởng lẫn ghi chú huy hiệu', () => {
+    const el = renderResults({
+      userId: 'u1', isBot: false, placement: 1, wordsCount: 9,
+      rpBefore: 100, rpDelta: 30, rpAfter: 130, rpDeltaNominal: 30,
+      rareConnections: 0, rareConnectionRpBonus: 0,
+    });
+    expect(el.textContent).not.toContain('thưởng nối chữ hiếm');
+    expect(el.textContent).not.toContain('chỉ tính huy hiệu');
+  });
+
+  it('server cũ không gửi trường hiếm (undefined): không hiện dòng nào về nối hiếm ở khối RP', () => {
+    const el = renderResults({
+      userId: 'u1', isBot: false, placement: 1, wordsCount: 9,
+      rpBefore: 100, rpDelta: 30, rpAfter: 130, rpDeltaNominal: 30,
+    });
+    expect(el.textContent).not.toContain('thưởng nối chữ hiếm');
+    expect(el.textContent).not.toContain('chỉ tính huy hiệu');
   });
 });

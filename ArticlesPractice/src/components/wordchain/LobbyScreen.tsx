@@ -34,6 +34,11 @@ export default function LobbyScreen() {
   // lỗi pool chưa sẵn sàng.
   const selectedVocabLevel = useWordChainStore((s) => s.selectedVocabLevel);
   const setVocabLevel = useWordChainStore((s) => s.setVocabLevel);
+  // Pha 3: chọn BRACKET cho Đấu hạng + thử lại đúng chế độ khi
+  // POOL_NOT_READY (đấu hạng hay học từ — theo lần vào ván gần nhất).
+  const selectedRankLevel = useWordChainStore((s) => s.selectedRankLevel);
+  const setRankLevel = useWordChainStore((s) => s.setRankLevel);
+  const retryLastGradedJoin = useWordChainStore((s) => s.retryLastGradedJoin);
   const poolInfo = useWordChainStore((s) => s.poolInfo);
   const loadPoolInfo = useWordChainStore((s) => s.loadPoolInfo);
   const socketError = useWordChainStore((s) => s.socketError);
@@ -79,7 +84,7 @@ export default function LobbyScreen() {
             type="button"
             onClick={() => {
               clearSocketError();
-              joinVocabPractice();
+              retryLastGradedJoin();
             }}
             disabled={!connected}
             className="px-4 min-h-[40px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-sm font-medium text-amber-100 transition-colors disabled:opacity-50"
@@ -98,22 +103,66 @@ export default function LobbyScreen() {
 
       {/* Game Modes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {/* Đấu hạng đơn */}
-        <button
-          onClick={joinSoloQueue}
-          disabled={!connected}
-          className="group relative overflow-hidden bg-gradient-to-br from-[rgb(var(--wc-accent-deep-rgb)/0.5)] to-[rgb(var(--wc-accent2-deep-rgb)/0.3)] border border-[rgb(var(--wc-accent-rgb)/0.2)] rounded-2xl p-6 text-left transition-all hover:border-[rgb(var(--wc-accent-rgb)/0.4)] hover:shadow-lg hover:shadow-[rgb(var(--wc-accent-rgb)/0.1)] disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        {/* Đấu hạng đơn — Pha 3 (§4.1/§4.7): thẻ nay là KHỐI như thẻ
+            Học từ mới, chứa hàng chip chọn BRACKET cấp (chỉ ghép với
+            người cùng bracket; RP vẫn một thang chung). KHÔNG có chip
+            C2 (chưa có dữ liệu C2 thật, chốt #2). */}
+        <div className="group relative overflow-hidden bg-gradient-to-br from-[rgb(var(--wc-accent-deep-rgb)/0.5)] to-[rgb(var(--wc-accent2-deep-rgb)/0.3)] border border-[rgb(var(--wc-accent-rgb)/0.2)] rounded-2xl p-6 transition-all hover:border-[rgb(var(--wc-accent-rgb)/0.4)] hover:shadow-lg hover:shadow-[rgb(var(--wc-accent-rgb)/0.1)]">
           <div className="absolute top-0 right-0 w-24 h-24 bg-[rgb(var(--wc-accent-rgb)/0.05)] rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
           <span className="mb-3 block text-[var(--wc-accent-text)]"><IconSwords className="w-8 h-8" /></span>
           <h3 className="text-lg font-bold text-[var(--wc-accent-text-soft)] mb-1">Đấu hạng đơn</h3>
           <p className="text-sm text-gray-400">Ghép trận 5 người, xếp hạng RP (điểm xếp hạng)</p>
-          <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
+
+          <div className="relative mt-4">
+            <p id="rank-level-label" className="text-xs font-semibold text-[var(--wc-accent-text-soft)] mb-1.5">
+              Chọn bracket (gồm mọi cấp dưới)
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rank-level-label">
+              {CEFR_LEVEL_CAPS.map((level) => {
+                const playable = playableFor(level);
+                const selected = selectedRankLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setRankLevel(level)}
+                    className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                      selected
+                        ? 'bg-[rgb(var(--wc-accent-rgb)/0.3)] border-[rgb(var(--wc-accent-rgb)/0.6)] text-white font-bold shadow-sm'
+                        : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-[rgb(var(--wc-accent-rgb)/0.4)] hover:text-white'
+                    }`}
+                  >
+                    {level}
+                    {typeof playable === 'number' && (
+                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-gray-200' : 'text-gray-500'}`}>
+                        {playable.toLocaleString('vi-VN')} từ
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Chỉ ghép với người cùng bracket — thiếu người, bot lấp sân trong cùng bracket. RP tính chung một thang cho mọi bracket.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={joinSoloQueue}
+            disabled={!connected}
+            className="relative mt-4 w-full min-h-[44px] rounded-xl bg-[rgb(var(--wc-accent-rgb)/0.25)] hover:bg-[rgb(var(--wc-accent-rgb)/0.35)] border border-[rgb(var(--wc-accent-rgb)/0.4)] text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Bắt đầu đấu hạng · bracket {selectedRankLevel}
+          </button>
+
+          <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1"><IconClock className="w-3.5 h-3.5" /> 10s/lượt</span>
             <span>·</span>
             <span className="inline-flex items-center gap-1"><IconHeart className="w-3.5 h-3.5 text-red-400" /> 3 mạng</span>
           </div>
-        </button>
+        </div>
 
         {/* Custom Room */}
         <button

@@ -20,6 +20,13 @@
  *      2026-10-24): hạng 4 → delta 0 THEO BẢNG (RP nguyên vẹn),
  *      hạng 5 với RP sẵn có → trừ đúng -5; và preview withRpPreview
  *      khớp từng số với bản ghi DB.
+ *  (f) Pha 3 — thưởng nối chữ hiếm (user chốt 2026-10-24): ván ≥2
+ *      người thật cộng +2 RP/lần sau trần +6 vào ĐÚNG tổng ghi DB,
+ *      preview khớp ghi thật; bot mang số lần hiếm vẫn không có dòng
+ *      RP nào (bot không nhận thưởng).
+ *  (g) ván 1 người thật có nối hiếm → thưởng 0, bảng nhẹ tay nguyên.
+ *  (h) custom_room / vocab_practice mang rareConnections → RP vẫn
+ *      NULL (nối hiếm ở đó chỉ huy hiệu).
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { pool } from '../../db';
@@ -145,7 +152,7 @@ function seedProfile(id: string, over: Partial<FakeProfile> = {}): void {
 
 // ─── Payload ───────────────────────────────────────────────────
 
-function bot(placement: number) {
+function bot(placement: number, rareConnections?: number) {
   return {
     participantId: `p-bot-${placement}`,
     userId: `bot-${placement}`,
@@ -153,10 +160,11 @@ function bot(placement: number) {
     placement,
     wordsCount: 5,
     streak: 2,
+    ...(rareConnections !== undefined ? { rareConnections } : {}),
   };
 }
 
-function human(userId: string, placement: number, wordsCount = 7, streak = 3) {
+function human(userId: string, placement: number, wordsCount = 7, streak = 3, rareConnections?: number) {
   return {
     participantId: `p-${userId}`,
     userId,
@@ -164,6 +172,7 @@ function human(userId: string, placement: number, wordsCount = 7, streak = 3) {
     placement,
     wordsCount,
     streak,
+    ...(rareConnections !== undefined ? { rareConnections } : {}),
   };
 }
 
@@ -330,5 +339,149 @@ describe('saveMatchResult — tích hợp với DB giả có trạng thái', () 
     expect(state.profiles.get('u6')!.rp).toBe(45);
     expect(preview5.rpDelta).toBe(row5.rp_delta);
     expect(preview5.rpDeltaNominal).toBe(-5);
+  });
+
+  it('(f) Pha 3 — ván ≥2 người thật: thưởng nối hiếm cộng vào tổng ghi DB, preview khớp ghi thật, bot không nhận thưởng', async () => {
+    seedProfile('u1', { rp: 100 });
+    seedProfile('u2', { rp: 100 });
+
+    // u1 hạng 2 với 3 lần nối hiếm → +15 (hạng) + 6 (trần thưởng) = +21.
+    // u2 hạng 1 với 1 lần → +30 + 2 = +32. Bot hạng 3 "có" 5 lần nối
+    // hiếm — bot không có RP nên không được ghi dòng nào, không thưởng.
+    const parts = [
+      human('u2', 1, 9, 4, 1),
+      human('u1', 2, 8, 3, 3),
+      bot(3, 5),
+      bot(4),
+      bot(5),
+    ];
+    const preview = withRpPreview(
+      parts.map(p => ({ userId: p.userId, isBot: p.isBot, placement: p.placement, rareConnections: (p as any).rareConnections })),
+      'solo_rank',
+      new Map([['u1', 100], ['u2', 100]])
+    );
+
+    const res = await saveMatchResult(makePayload('m-f1', 'solo_rank', parts));
+    expect(res.status).toBe(201);
+
+    const row1 = wcRowOf('m-f1', 'u1')!;
+    expect(row1.rp_delta).toBe(21);
+    expect(row1.rp_after).toBe(121);
+    expect(state.profiles.get('u1')!.rp).toBe(121);
+
+    const row2 = wcRowOf('m-f1', 'u2')!;
+    expect(row2.rp_delta).toBe(32);
+    expect(row2.rp_after).toBe(132);
+    expect(state.profiles.get('u2')!.rp).toBe(132);
+
+    // Preview (đường match:end) khớp TỪNG SỐ với bản ghi DB.
+    for (const uid of ['u1', 'u2'] as const) {
+      const pv = preview.find(r => r.userId === uid)!;
+      const row = wcRowOf('m-f1', uid)!;
+      expect(pv.rpDelta).toBe(row.rp_delta);
+      expect(pv.rpAfter).toBe(row.rp_after);
+      expect(pv.rpBefore).toBe(row.rp_before);
+    }
+    expect(preview.find(r => r.userId === 'u1')!.rareConnectionRpBonus).toBe(6);
+    expect(preview.find(r => r.userId === 'u2')!.rareConnectionRpBonus).toBe(2);
+
+    // Chỉ 2 dòng người chơi được ghi (2 người thật) — bot không có
+    // dòng RP và preview của bot cũng null cả hai trường hiếm.
+    expect(state.wcPlayers.filter(r => r.session_id === 'm-f1')).toHaveLength(2);
+    const botPreview = preview.find(r => r.userId === 'bot-3')!;
+    expect(botPreview.rareConnections).toBeNull();
+    expect(botPreview.rareConnectionRpBonus).toBeNull();
+  });
+
+  it('(f2) Pha 3 — trần thưởng ở đường GHI THẬT: 10 lần nối hiếm vẫn chỉ +6', async () => {
+    seedProfile('u1', { rp: 100 });
+    seedProfile('u2', { rp: 100 });
+
+    const res = await saveMatchResult(makePayload('m-f2', 'solo_rank', [
+      human('u1', 3, 12, 3, 10), // hạng 3: +5 hạng + 6 trần = +11
+      human('u2', 1, 9, 4, 0),
+      bot(2), bot(4), bot(5),
+    ]));
+    expect(res.status).toBe(201);
+    expect(wcRowOf('m-f2', 'u1')!.rp_delta).toBe(11);
+    expect(wcRowOf('m-f2', 'u1')!.rp_after).toBe(111);
+    expect(state.profiles.get('u1')!.rp).toBe(111);
+  });
+
+  it('(f3) Pha 3 — thưởng hiếm gặp SÀN 0: RP 3 hạng 5 với 3 lần hiếm ghi delta THỰC +3, khớp preview', async () => {
+    seedProfile('u1', { rp: 3 });
+    seedProfile('u2', { rp: 100 });
+
+    const parts = [
+      human('u2', 1, 9, 4, 0),
+      bot(2), bot(3), bot(4),
+      human('u1', 5, 6, 2, 3), // nominal -15 bị sàn kẹp về 0, thưởng +6 → after 6
+    ];
+    const preview = withRpPreview(
+      parts.map(p => ({ userId: p.userId, isBot: p.isBot, placement: p.placement, rareConnections: (p as any).rareConnections })),
+      'solo_rank',
+      new Map([['u1', 3], ['u2', 100]])
+    ).find(r => r.userId === 'u1')!;
+
+    const res = await saveMatchResult(makePayload('m-f3', 'solo_rank', parts));
+    expect(res.status).toBe(201);
+    const row = wcRowOf('m-f3', 'u1')!;
+    expect(row.rp_delta).toBe(3);
+    expect(row.rp_after).toBe(6);
+    expect(state.profiles.get('u1')!.rp).toBe(6);
+    expect(preview.rpDelta).toBe(row.rp_delta);
+    expect(preview.rpAfter).toBe(row.rp_after);
+    expect(preview.rpDeltaNominal).toBe(-15);
+    expect(preview.rareConnectionRpBonus).toBe(6);
+  });
+
+  it('(g) Pha 3 — ván 1 người thật có nối hiếm: thưởng 0, bảng nhẹ tay nguyên trạng, preview khớp', async () => {
+    seedProfile('u6', { rp: 50 });
+
+    const parts = [bot(1), bot(2), bot(3), bot(4), human('u6', 5, 6, 2, 4)];
+    const preview = withRpPreview(
+      parts.map(p => ({ userId: p.userId, isBot: p.isBot, placement: p.placement, rareConnections: (p as any).rareConnections })),
+      'solo_rank',
+      new Map([['u6', 50]])
+    ).find(r => r.userId === 'u6')!;
+    expect(preview.rareConnections).toBe(4);
+    expect(preview.rareConnectionRpBonus).toBe(0);
+
+    const res = await saveMatchResult(makePayload('m-g1', 'solo_rank', parts));
+    expect(res.status).toBe(201);
+    const row = wcRowOf('m-g1', 'u6')!;
+    expect(row.rp_delta).toBe(-5); // bảng nhẹ tay hạng 5, KHÔNG cộng thưởng
+    expect(row.rp_after).toBe(45);
+    expect(state.profiles.get('u6')!.rp).toBe(45);
+    expect(preview.rpDelta).toBe(row.rp_delta);
+  });
+
+  it('(h) Pha 3 — custom_room / vocab_practice mang rareConnections: RP vẫn NULL, nối hiếm chỉ huy hiệu', async () => {
+    seedProfile('u7', { rp: 80 });
+
+    for (const mode of ['custom_room', 'vocab_practice'] as const) {
+      const res = await saveMatchResult(makePayload(`m-h-${mode}`, mode, [
+        human('u7', 1, 9, 4, 3),
+        bot(2), bot(3), bot(4), bot(5),
+      ]));
+      expect(res.status).toBe(201);
+      const row = wcRowOf(`m-h-${mode}`, 'u7')!;
+      expect(row.rp_before).toBeNull();
+      expect(row.rp_delta).toBeNull();
+      expect(row.rp_after).toBeNull();
+      expect(state.profiles.get('u7')!.rp).toBe(80);
+    }
+  });
+
+  it('(h2) validate: rareConnections vượt wordsCount → 422, không ghi gì', async () => {
+    seedProfile('u8', { rp: 10 });
+
+    const res = await saveMatchResult(makePayload('m-h2', 'solo_rank', [
+      human('u8', 1, 2, 1, 3), // 3 lần hiếm > 2 từ đã nối — dữ liệu rác
+      bot(2), bot(3), bot(4), bot(5),
+    ]));
+    expect(res.status).toBe(422);
+    expect(state.profiles.get('u8')!.rp).toBe(10);
+    expect(state.wcPlayers).toHaveLength(0);
   });
 });

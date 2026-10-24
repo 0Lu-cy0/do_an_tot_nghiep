@@ -149,6 +149,13 @@ export function validateParticipants(participants: unknown): ValidationResult {
     if (!Number.isInteger(streak) || streak < 0 || streak > wordsCount) {
       return { valid: false, error: 'streak phải là số nguyên từ 0 đến wordsCount' };
     }
+    // Pha 3: số lần tự nối chữ hiếm của người này (đầu vào RP thưởng
+    // ranked) — tuỳ chọn như isBot, thiếu thì tính 0; có thì phải là
+    // số nguyên trong giới hạn của một ván (không vượt số từ đã nối).
+    const rareConnections = p.rareConnections ?? 0;
+    if (!Number.isInteger(rareConnections) || rareConnections < 0 || rareConnections > wordsCount) {
+      return { valid: false, error: 'rareConnections phải là số nguyên từ 0 đến wordsCount' };
+    }
   }
   return { valid: true };
 }

@@ -102,6 +102,15 @@ export interface MatchResult {
    *  ở 'match:end') — ResultsScreen dùng để phân biệt 0-do-sàn với
    *  0-theo-bảng (hạng 4 ván toàn bot). null khi server không gửi. */
   rpDeltaNominal?: number | null;
+  /** Pha 3: số lần TỰ nối chữ hiếm của CHÍNH người này trong ván
+   *  ranked (server cộng ở 'match:end' cho người thật của ván
+   *  solo_rank; null cho bot / chế độ khác / server cũ). */
+  rareConnections?: number | null;
+  /** Pha 3: RP thưởng nối chữ hiếm của người này sau trần +6
+   *  (+2 RP/lần) — ĐÃ nằm trong rpDelta/rpAfter; ResultsScreen tách
+   *  ra thành dòng giải thích riêng. 0 khi ván không đủ điều kiện
+   *  (chỉ 1 người thật) hoặc không nối hiếm lần nào; null như trên. */
+  rareConnectionRpBonus?: number | null;
 }
 
 export interface ChatMessage {
@@ -294,6 +303,14 @@ interface WordChainState {
   /** Cấp người chơi đã chọn ở sảnh cho Học từ mới (nhớ theo tài khoản). */
   selectedVocabLevel: CefrLevelCap;
   setVocabLevel: (level: CefrLevelCap) => void;
+  /** Pha 3: bracket cấp người chơi đã chọn ở sảnh cho Đấu hạng (nhớ
+   *  theo tài khoản); ghép ván chỉ diễn ra trong bracket này. */
+  selectedRankLevel: CefrLevelCap;
+  setRankLevel: (level: CefrLevelCap) => void;
+  /** Chế độ vào ván theo cấp gần nhất (cho nút "Thử lại" của thông
+   *  báo POOL_NOT_READY thử lại ĐÚNG chế độ vừa bị từ chối). */
+  lastGradedJoinMode: 'solo_rank' | 'vocab_practice' | null;
+  retryLastGradedJoin: () => void;
   /** Số từ theo cấp từ GET /pool-info cho chip ở sảnh; null = chưa nạp/nạp lỗi (ẩn số, vẫn chọn được). */
   poolInfo: { ready: boolean; levels: PoolLevelInfo[] } | null;
   loadPoolInfo: () => Promise<void>;
@@ -492,6 +509,32 @@ function writeStoredRoomLevel(profileId: string | null | undefined, level: CefrL
   }
 }
 
+// ─── Pha 3: bracket ĐẤU HẠNG nhớ theo tài khoản ────────────
+// Cùng mẫu khoá với cấp Học từ mới; chưa từng chọn → A2 (cấp mặc
+// định cho người mới, chốt #7; hàng chọn cấp ở thẻ Đấu hạng, §4.1).
+const RANK_LEVEL_STORAGE_PREFIX = 'wc:rankLevel:';
+
+export function rankLevelStorageKey(profileId: string | null | undefined): string {
+  return `${RANK_LEVEL_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredRankLevel(profileId: string | null | undefined): CefrLevelCap {
+  try {
+    const raw = localStorage.getItem(rankLevelStorageKey(profileId));
+    return isCefrLevelCap(raw) ? raw : 'A2';
+  } catch {
+    return 'A2';
+  }
+}
+
+function writeStoredRankLevel(profileId: string | null | undefined, level: CefrLevelCap): void {
+  try {
+    localStorage.setItem(rankLevelStorageKey(profileId), level);
+  } catch {
+    // Như trên: mất localStorage không chặn vào hàng đợi.
+  }
+}
+
 // Khoá lượt đã tự động xin gợi ý học (matchId + deadline của lượt):
 // mỗi lượt chữ mỏng chỉ tự xin ĐÚNG một lần, tránh xin lặp khi handler
 // chạy lại (resync) trong cùng một lượt. Module-level vì không cần
@@ -651,6 +694,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // Pha 2: trần cấp phòng riêng đã chọn của hồ sơ này (chưa từng
       // chọn → null = Không giới hạn).
       selectedRoomLevel: readStoredRoomLevel(user.id),
+      // Pha 3: bracket đấu hạng đã chọn của hồ sơ này (lần đầu → A2).
+      selectedRankLevel: readStoredRankLevel(user.id),
       ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
     });
 
@@ -749,6 +794,18 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   setVocabLevel: (level) => {
     set({ selectedVocabLevel: level });
     writeStoredVocabLevel(get().user?.id, level);
+  },
+  selectedRankLevel: 'A2',
+  setRankLevel: (level) => {
+    set({ selectedRankLevel: level });
+    writeStoredRankLevel(get().user?.id, level);
+  },
+  lastGradedJoinMode: null,
+  retryLastGradedJoin: () => {
+    // Thông báo POOL_NOT_READY ở sảnh: thử lại đúng chế độ vừa bị từ
+    // chối (mặc định Học từ mới như hành vi Pha 1 khi chưa rõ nguồn).
+    if (get().lastGradedJoinMode === 'solo_rank') get().joinSoloQueue();
+    else get().joinVocabPractice();
   },
   poolInfo: null,
   loadPoolInfo: async () => {
@@ -875,8 +932,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   joinSoloQueue: () => {
     const { socket, user } = get();
     if (!socket || !user) return;
-    socket.emit('queue:join', { userId: user.id, mode: 'solo_rank' });
-    set({ screen: 'queue', gameMode: 'solo_rank' });
+    // Pha 3: gửi kèm BRACKET đã chọn ở sảnh — server xếp vào hàng đợi
+    // của bracket đó và chỉ ghép với người cùng bracket (thiếu/sai →
+    // server tự về A2).
+    socket.emit('queue:join', { userId: user.id, mode: 'solo_rank', levelCap: get().selectedRankLevel });
+    set({ screen: 'queue', gameMode: 'solo_rank', lastGradedJoinMode: 'solo_rank' });
   },
 
   leaveQueue: () => {
@@ -894,7 +954,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // trước đây chỉ emit mà không đổi màn hình nên nút "Học từ mới"
     // bấm như không bấm, người chơi đứng yên ở sảnh tới khi
     // 'match:start' về (hoặc kẹt hẳn nếu sự kiện đó lỗi).
-    set({ screen: 'queue', gameMode: 'vocab_practice' });
+    set({ screen: 'queue', gameMode: 'vocab_practice', lastGradedJoinMode: 'vocab_practice' });
   },
 
   createCustomRoom: () => {
@@ -1262,9 +1322,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // lượt, resync trong cùng lượt không xin lại). Trần 3 gợi ý/ván
       // và luật "chỉ trong lượt của mình" do requestHint + server giữ;
       // hết trần thì thôi, không báo lỗi ầm ĩ.
+      // Pha 3 (§4.5 lớp 2 ở ranked): KHÔNG tự xin ở ván đấu hạng —
+      // gợi ý học tự mở là hành vi của chế độ học; ở ranked gợi ý chỉ
+      // đến khi người chơi chủ động bấm xin (vẫn trần 3/ván ở server).
       const s = get();
       if (
         s.levelCap &&
+        s.gameMode !== 'solo_rank' &&
         s.user &&
         data.userId === s.user.id &&
         typeof data.continuationCount === 'number' &&
@@ -1587,10 +1651,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // ROOM_IN_PROGRESS, NOT_HOST, ALREADY_STARTED, HINT_FAILED.
     socket.on('error', (data: any) => {
       console.error('[WordChain Socket Error]', data);
-      // Pha 1: pool cấp chưa nạp xong mà người chơi đã xin vào Học từ
-      // mới → đừng để họ kẹt ở màn hình chờ: kéo về sảnh, LobbyScreen
-      // đọc socketError.code === 'POOL_NOT_READY' để hiện thông báo
-      // thân thiện kèm nút thử lại.
+      // Pha 1: pool cấp chưa nạp xong mà người chơi đã xin vào ván
+      // theo cấp → đừng để họ kẹt ở màn hình chờ: kéo về sảnh,
+      // LobbyScreen đọc socketError.code === 'POOL_NOT_READY' để hiện
+      // thông báo thân thiện kèm nút thử lại. Pha 3: áp cho CẢ HAI
+      // mode hàng đợi (Học từ mới và Đấu hạng bracket) — cả hai cùng
+      // bị server từ chối sạch bằng mã này khi pool chưa sẵn sàng.
       const poolNotReady = data?.code === 'POOL_NOT_READY';
       set((state) => ({
         socketError: {
@@ -1600,7 +1666,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
               ? data.message
               : 'Đã xảy ra lỗi. Vui lòng thử lại.',
         },
-        ...(poolNotReady && state.screen === 'queue' && state.gameMode === 'vocab_practice'
+        ...(poolNotReady && state.screen === 'queue'
           ? { screen: 'lobby' as Screen }
           : {}),
       }));

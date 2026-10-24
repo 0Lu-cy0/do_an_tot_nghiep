@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { getRankInfo, getRpDelta, calculateNewRp, withRpPreview } from '../../routes/wordchain/rank-system';
+import { getRankInfo, getRpDelta, calculateNewRp, calculateRankRp, getRareConnectionBonus, withRpPreview, RARE_CONNECTION_RP_BONUS, RARE_CONNECTION_RP_BONUS_CAP } from '../../routes/wordchain/rank-system';
 
 describe('Rank System', () => {
   describe('getRankInfo', () => {
@@ -164,6 +164,102 @@ describe('Rank System', () => {
       expect(mine.rpDelta).toBeNull();
       expect(mine.rpAfter).toBeNull();
       expect(mine.rpDeltaNominal).toBeNull();
+      expect(mine.rareConnections).toBeNull();
+      expect(mine.rareConnectionRpBonus).toBeNull();
+    });
+  });
+
+  // Pha 3 — RP THƯỞNG NỐI CHỮ HIẾM ở ranked (user chốt 2026-10-24):
+  // +2 RP/lần TỰ nối chữ hiếm, trần +6 RP/ván/người, cộng SAU bảng
+  // hạng, CHỈ ván solo_rank có ≥2 người thật. calculateRankRp là
+  // nguồn sự thật duy nhất — withRpPreview và saveMatchResult cùng
+  // đi qua nó (ca preview-khớp-ghi-thật ở wordchain-matches-save).
+  describe('thưởng nối chữ hiếm (Pha 3)', () => {
+    const bot = (placement: number) => ({ userId: `bot-${placement}`, isBot: true, placement });
+
+    it('hằng số đúng quyết định đã chốt: +2 RP/lần, trần +6', () => {
+      expect(RARE_CONNECTION_RP_BONUS).toBe(2);
+      expect(RARE_CONNECTION_RP_BONUS_CAP).toBe(6);
+    });
+
+    it('getRareConnectionBonus: 1 lần → +2, 3 lần → +6, 4 lần → vẫn +6 (trần)', () => {
+      expect(getRareConnectionBonus(1, 2)).toBe(2);
+      expect(getRareConnectionBonus(2, 3)).toBe(4);
+      expect(getRareConnectionBonus(3, 2)).toBe(6);
+      expect(getRareConnectionBonus(4, 2)).toBe(6);
+      expect(getRareConnectionBonus(10, 5)).toBe(6);
+      expect(getRareConnectionBonus(0, 2)).toBe(0);
+    });
+
+    it('getRareConnectionBonus: ván 1 người thật / không rõ số người thật → 0 (chống farm với bot)', () => {
+      expect(getRareConnectionBonus(3, 1)).toBe(0);
+      expect(getRareConnectionBonus(3, 0)).toBe(0);
+      expect(getRareConnectionBonus(3)).toBe(0);
+    });
+
+    it('calculateRankRp ván ≥2 người thật: thưởng cộng SAU bảng, nominal giữ nguyên delta hạng', () => {
+      // Hạng 3 (nominal +5), RP 100: 1 lần hiếm → +2; 3 lần → +6; 4 lần → +6 (trần).
+      expect(calculateRankRp(100, 3, 2, 1)).toEqual({ rpDelta: 7, rpAfter: 107, rpDeltaNominal: 5, rareConnectionBonus: 2 });
+      expect(calculateRankRp(100, 3, 2, 3)).toEqual({ rpDelta: 11, rpAfter: 111, rpDeltaNominal: 5, rareConnectionBonus: 6 });
+      expect(calculateRankRp(100, 3, 2, 4)).toEqual({ rpDelta: 11, rpAfter: 111, rpDeltaNominal: 5, rareConnectionBonus: 6 });
+      // Không nối hiếm lần nào → y hệt calculateNewRp.
+      expect(calculateRankRp(100, 3, 2, 0)).toEqual({ rpDelta: 5, rpAfter: 105, rpDeltaNominal: 5, rareConnectionBonus: 0 });
+    });
+
+    it('calculateRankRp ván 1 người thật: có nối hiếm vẫn thưởng 0, bảng nhẹ tay nguyên trạng', () => {
+      expect(calculateRankRp(50, 5, 1, 4)).toEqual({ rpDelta: -5, rpAfter: 45, rpDeltaNominal: -5, rareConnectionBonus: 0 });
+      expect(calculateRankRp(50, 4, 1, 3)).toEqual({ rpDelta: 0, rpAfter: 50, rpDeltaNominal: 0, rareConnectionBonus: 0 });
+    });
+
+    it('calculateRankRp gặp SÀN 0 / delta âm: thưởng cộng vào rpAfter đã kẹp sàn, bất biến before+delta=after giữ nguyên', () => {
+      // RP 3, hạng 5 bảng chuẩn (nominal -15) bị sàn kẹp về 0; 3 lần
+      // nối hiếm +6 → rpAfter 6, delta THỰC +3 (không phải -15+6=-9).
+      const r = calculateRankRp(3, 5, 2, 3);
+      expect(r).toEqual({ rpDelta: 3, rpAfter: 6, rpDeltaNominal: -15, rareConnectionBonus: 6 });
+      expect(3 + r.rpDelta).toBe(r.rpAfter);
+      // RP 0, hạng 5, 1 lần hiếm: sàn giữ phần trừ, thưởng vẫn cộng đủ.
+      expect(calculateRankRp(0, 5, 2, 1)).toEqual({ rpDelta: 2, rpAfter: 2, rpDeltaNominal: -15, rareConnectionBonus: 2 });
+    });
+
+    it('withRpPreview: ván ≥2 người thật mang rareConnections + thưởng theo từng người; BOT luôn null dù đầu vào có số lần', () => {
+      const results = [
+        { userId: 'u1', isBot: false, placement: 2, rareConnections: 3 },
+        { userId: 'u2', isBot: false, placement: 1, rareConnections: 1 },
+        { userId: 'bot-3', isBot: true, placement: 3, rareConnections: 9 },
+        bot(4), bot(5),
+      ];
+      const preview = withRpPreview(results, 'solo_rank', new Map([['u1', 100], ['u2', 100]]));
+      // u1: hạng 2 (+15) + trần thưởng 6 → 121; u2: hạng 1 (+30) + 2 → 132.
+      expect(preview[0]).toMatchObject({ rareConnections: 3, rareConnectionRpBonus: 6, rpDelta: 21, rpAfter: 121, rpDeltaNominal: 15 });
+      expect(preview[1]).toMatchObject({ rareConnections: 1, rareConnectionRpBonus: 2, rpDelta: 32, rpAfter: 132, rpDeltaNominal: 30 });
+      // Bot không có RP: cả hai trường hiếm đều null — bot không nhận thưởng.
+      expect(preview[2].rareConnections).toBeNull();
+      expect(preview[2].rareConnectionRpBonus).toBeNull();
+      expect(preview[2].rpDelta).toBeNull();
+    });
+
+    it('withRpPreview: ván 1 người thật có nối hiếm → hiện số lần nhưng thưởng 0 (FE ghi chú huy hiệu)', () => {
+      const results = [
+        { userId: 'u1', isBot: false, placement: 5, rareConnections: 4 },
+        bot(1), bot(2), bot(3), bot(4),
+      ];
+      const [mine] = withRpPreview(results, 'solo_rank', new Map([['u1', 50]]));
+      expect(mine.rareConnections).toBe(4);
+      expect(mine.rareConnectionRpBonus).toBe(0);
+      expect(mine.rpDelta).toBe(-5); // bảng nhẹ tay nguyên trạng
+      expect(mine.rpAfter).toBe(45);
+    });
+
+    it('withRpPreview: người thật ranked KHÔNG có trường rareConnections (client/harness cũ) → 0 lần, thưởng 0', () => {
+      const results = [
+        { userId: 'u1', isBot: false, placement: 1 },
+        { userId: 'u2', isBot: false, placement: 2 },
+        bot(3), bot(4), bot(5),
+      ];
+      const preview = withRpPreview(results, 'solo_rank', new Map([['u1', 0], ['u2', 0]]));
+      expect(preview[0].rareConnections).toBe(0);
+      expect(preview[0].rareConnectionRpBonus).toBe(0);
+      expect(preview[0].rpDelta).toBe(30);
     });
   });
 });

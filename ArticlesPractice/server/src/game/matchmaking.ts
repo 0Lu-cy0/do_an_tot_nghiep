@@ -17,6 +17,9 @@ interface QueueEntry {
   avatar: string;
   socketId: string;
   joinedAt: number;
+  /** Pha 3 (§4.7/§5): bracket cấp của người chơi — hàng đợi đấu hạng
+   *  tách theo bracket, chỉ ghép người CÙNG bracket vào một ván. */
+  levelCap: CefrLevel;
 }
 
 // ─── Queue Store ────────────────────────────────────────────
@@ -28,9 +31,11 @@ const MATCH_SIZE = 5;
 let queueCheckInterval: ReturnType<typeof setInterval> | null = null;
 
 /**
- * Add a player to the Solo Rank queue
+ * Add a player to the Solo Rank queue, in the bracket they picked
+ * (Pha 3: bracket do client chọn ở sảnh; tầng socket chuẩn hoá về A2
+ * khi thiếu/sai — cấp mặc định người mới, quyết định chốt #7).
  */
-export function joinSoloQueue(userId: string, displayName: string, avatar: string, socketId: string): void {
+export function joinSoloQueue(userId: string, displayName: string, avatar: string, socketId: string, levelCap: CefrLevel): void {
   // Remove if already in queue
   const existingIdx = soloRankQueue.findIndex(q => q.userId === userId);
   if (existingIdx >= 0) {
@@ -43,6 +48,7 @@ export function joinSoloQueue(userId: string, displayName: string, avatar: strin
     avatar,
     socketId,
     joinedAt: Date.now(),
+    levelCap,
   });
 }
 
@@ -72,24 +78,62 @@ export function leaveQueueBySocket(socketId: string): void {
 export type CallbacksFactory = (game: GameState) => GameCallbacks;
 
 /**
+ * Pha 3 (§4.7): chọn bracket sẵn sàng mở ván — bracket có ít nhất
+ * MATCH_SIZE người, hoặc có người chờ lâu nhất (của riêng bracket đó)
+ * đã chờ ≥ MAX_QUEUE_WAIT_MS. Khi nhiều bracket cùng sẵn sàng, bracket
+ * có người chờ lâu nhất được mở trước. KHÔNG bao giờ ghép chéo bracket:
+ * người ở bracket khác không bị kéo vào lấp chỗ — chỗ trống do bot lấp
+ * (bot chơi trong pool của bracket qua game.levelCap).
+ */
+function pickReadyBracket(): CefrLevel | null {
+  const now = Date.now();
+  const byLevel = new Map<CefrLevel, QueueEntry[]>();
+  for (const entry of soloRankQueue) {
+    const list = byLevel.get(entry.levelCap);
+    if (list) list.push(entry);
+    else byLevel.set(entry.levelCap, [entry]);
+  }
+  let best: { level: CefrLevel; oldestJoinedAt: number } | null = null;
+  for (const [level, entries] of byLevel) {
+    // Hàng đợi FIFO toàn cục nên entries[0] là người chờ lâu nhất của bracket.
+    const oldest = entries[0];
+    if (entries.length >= MATCH_SIZE || now - oldest.joinedAt >= MAX_QUEUE_WAIT_MS) {
+      if (!best || oldest.joinedAt < best.oldestJoinedAt) {
+        best = { level, oldestJoinedAt: oldest.joinedAt };
+      }
+    }
+  }
+  return best?.level ?? null;
+}
+
+/** Lấy tối đa MATCH_SIZE người của một bracket (FIFO), xoá khỏi hàng đợi. */
+function takeBracketPlayers(level: CefrLevel): QueueEntry[] {
+  const taken: QueueEntry[] = [];
+  for (let i = soloRankQueue.length - 1; i >= 0 && taken.length < MATCH_SIZE; i--) {
+    if (soloRankQueue[i].levelCap === level) {
+      taken.unshift(soloRankQueue[i]);
+      soloRankQueue.splice(i, 1);
+    }
+  }
+  return taken;
+}
+
+/**
  * Try to create a match from the queue
  * Called periodically or when queue reaches MATCH_SIZE
+ * Pha 3: lặp mở ván theo từng bracket sẵn sàng cho tới khi không còn
+ * bracket nào đủ điều kiện.
  */
 export function tryCreateMatch(makeCallbacks: CallbacksFactory, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {
-  if (soloRankQueue.length === 0) return;
+  for (;;) {
+    const bracket = pickReadyBracket();
+    if (!bracket) return;
 
-  const now = Date.now();
+    const matchPlayers = takeBracketPlayers(bracket);
 
-  // Check if we have enough players OR if oldest player has waited too long
-  const oldestEntry = soloRankQueue[0];
-  const waitedTooLong = (now - oldestEntry.joinedAt) >= MAX_QUEUE_WAIT_MS;
-
-  if (soloRankQueue.length >= MATCH_SIZE || waitedTooLong) {
-    // Take up to MATCH_SIZE players from queue
-    const matchPlayers = soloRankQueue.splice(0, MATCH_SIZE);
-
-    // Create game
-    const game = createGame('solo_rank');
+    // Create game — Pha 3: ván ranked luôn mang trần cấp của bracket,
+    // engine gác cổng theo pool bracket qua game.levelCap (đường Pha 1).
+    const game = createGame('solo_rank', undefined, bracket);
 
     const socketIds: string[] = [];
     for (const entry of matchPlayers) {
@@ -170,4 +214,9 @@ export function stopQueueChecker(): void {
  */
 export function getQueueSize(): number {
   return soloRankQueue.length;
+}
+
+/** Pha 3: số người đang chờ trong một bracket (giám sát/test). */
+export function getQueueSizeForLevel(level: CefrLevel): number {
+  return soloRankQueue.filter(q => q.levelCap === level).length;
 }

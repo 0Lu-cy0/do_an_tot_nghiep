@@ -41,6 +41,17 @@ export default function ResultsScreen() {
     myResult.rpDeltaNominal != null &&
     myResult.rpDeltaNominal < 0;
 
+  // Pha 3: RP THƯỞNG NỐI CHỮ HIẾM (user chốt: +2 RP/lần, trần +6,
+  // chỉ ván ranked ≥2 người thật) — server đã cộng thưởng vào
+  // rpDelta/rpAfter và gửi kèm rareConnections (số lần của CHÍNH
+  // mình) + rareConnectionRpBonus (thưởng sau trần) để tách bạch ở
+  // đây. Có nối hiếm nhưng thưởng = 0 ở ván ranked ⇔ ván chỉ có 1
+  // người thật (điều kiện duy nhất khiến ván ranked không thưởng) —
+  // ghi chú trung thực là lúc đó nối hiếm chỉ tính huy hiệu.
+  const rareBonus = myResult?.rareConnectionRpBonus ?? 0;
+  const rareCount = myResult?.rareConnections ?? 0;
+  const rareBadgeOnly = isRanked && rareCount > 0 && rareBonus === 0 && myResult?.rareConnectionRpBonus != null;
+
   const playerById = new Map(players.map((p) => [p.id, p]));
   const shortenId = (id: string) => (id.length > 10 ? `${id.slice(0, 8)}…` : id);
 
@@ -78,6 +89,17 @@ export default function ResultsScreen() {
         {isRanked && myResult && rpFlooredToZero && (
           <p className="text-xs text-gray-400">
             Hạng {myResult.placement} · +0 RP — điểm trừ ({myResult.rpDeltaNominal} RP) được chặn ở mức sàn 0, RP không thể xuống dưới 0
+          </p>
+        )}
+        {isRanked && myResult && rareBonus > 0 && (
+          <p className="inline-flex items-center gap-1 text-xs font-medium text-amber-300">
+            <IconSparkles className="w-3.5 h-3.5" />
+            +{rareBonus} RP thưởng nối chữ hiếm ({rareCount} lần)
+          </p>
+        )}
+        {rareBadgeOnly && (
+          <p className="text-xs text-gray-400">
+            Bạn nối chữ hiếm {rareCount} lần — ván này chỉ có 1 người thật nên nối chữ hiếm chỉ tính huy hiệu, không cộng RP thưởng
           </p>
         )}
       </div>
@@ -155,7 +177,9 @@ export default function ResultsScreen() {
         <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 space-y-4">
           <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
             <IconBookOpen className="w-4 h-4 text-amber-300" />
-            Tổng kết học từ — phòng cấp {levelCap}
+            {/* Pha 3: ván đấu hạng ghi rõ BRACKET của ván (phòng
+                riêng/Học từ mới giữ chữ "phòng cấp" như Pha 1–2). */}
+            Tổng kết học từ — {isRanked ? `bracket cấp ${levelCap}` : `phòng cấp ${levelCap}`}
           </h3>
           <div className="flex flex-wrap gap-2 text-sm">
             <span className="inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-gray-300">

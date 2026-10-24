@@ -21,6 +21,8 @@ function formatElapsed(totalSeconds: number): string {
 export default function QueueScreen() {
   const leaveQueue = useWordChainStore((s) => s.leaveQueue);
   const gameMode = useWordChainStore((s) => s.gameMode);
+  // Pha 3: bracket đã chọn ở sảnh — hiện rõ đang chờ trong bracket nào.
+  const selectedRankLevel = useWordChainStore((s) => s.selectedRankLevel);
 
   const isVocab = gameMode === 'vocab_practice';
 
@@ -57,7 +59,15 @@ export default function QueueScreen() {
               : 'Ghép 5 người chơi cho ván Đấu hạng đơn'}
           </p>
           {!isVocab && (
-            <p className="text-xs text-gray-400 mt-1">Bot sẽ lấp chỗ trống nếu không đủ người</p>
+            <>
+              {/* Pha 3: bracket là điều kiện ghép ván — nói rõ cho
+                  người chờ biết vì sao chưa ghép được với người ở
+                  bracket khác. */}
+              <p className="text-sm text-[var(--wc-accent-text-soft)] mt-2 font-medium">
+                Bracket cấp {selectedRankLevel} — chỉ ghép với người chơi cùng bracket
+              </p>
+              <p className="text-xs text-gray-400 mt-1">Bot sẽ lấp chỗ trống nếu không đủ người — bot cũng chơi trong bracket này</p>
+            </>
           )}
           {/* P1-12: đồng hồ chờ — trước đây màn hình này không cho biết
               đã chờ bao lâu, rớt socket là quay vô hạn không tín hiệu */}
