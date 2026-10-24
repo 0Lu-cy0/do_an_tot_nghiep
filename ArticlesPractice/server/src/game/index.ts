@@ -11,7 +11,8 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
 import { filterChatMessage, validateChatName, checkChatRateLimit } from './chat';
@@ -74,6 +75,14 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     return callbacks;
   }
 
+  // Pha 1 game theo cấp: chuẩn hoá cấp client gửi trong 'queue:join'.
+  // Chỉ nhận A1..C1 — phòng C2 ẨN tới khi có dữ liệu C2 thật (chốt #2);
+  // thiếu/sai định dạng → A2, cấp mặc định cho người mới (chốt #7).
+  function normalizeLevelCap(raw: unknown): CefrLevel {
+    const value = typeof raw === 'string' ? raw.toUpperCase() : '';
+    return isCefrLevel(value) ? value : 'A2';
+  }
+
   // ─── WC-01: Xác thực JWT ở tầng kết nối ────────────────────
   // Token lấy từ handshake.auth.token hoặc cookie auth_token (backend cấp
   // khi đăng nhập tài khoản). CHÍNH SÁCH MỨC CHẶT: chỉ tài khoản mới chơi
@@ -125,6 +134,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   function createCallbacks(matchSocketRoom: string): GameCallbacks {
     return {
       onTurnStart: (game, playerId, deadline) => {
+        const requiredLetter = getRequiredLetter(game);
         io.to(matchSocketRoom).emit('turn:start', {
           matchId: game.matchId,
           userId: playerId,
@@ -136,7 +146,17 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // phát trước khi từ mở đầu được chèn).
           turnDurationMs: getTurnTime(game.mode),
           serverNow: Date.now(),
-          requiredLetter: getRequiredLetter(game),
+          requiredLetter,
+          // Pha 1 (chỉ ván có cấp): số từ nối tiếp CHƯA DÙNG của chữ yêu
+          // cầu trong pool cấp phòng — FE hiện mức "mỏng" của chữ và biết
+          // khi nào gợi ý học sẽ tự mở (≤ 5).
+          ...(game.levelCap
+            ? {
+                continuationCount: requiredLetter
+                  ? countContinuations(game.levelCap, requiredLetter, game.usedWords)
+                  : 0,
+              }
+            : {}),
         });
       },
       onWordAccepted: (game, playerId, word) => {
@@ -145,6 +165,17 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           userId: playerId,
           word,
           chain: game.wordChain,
+          // Pha 1 (trường cộng thêm): đoạn của từ vừa nối; ở ván có cấp
+          // kèm cấp của từ và cờ nối chữ hiếm (lấy từ chainMeta — callback
+          // này chạy TRƯỚC advanceTurn nên mục cuối chainMeta chính là từ
+          // vừa được nhận).
+          segment: game.chainMeta[game.chainMeta.length - 1]?.segment ?? game.currentSegment,
+          ...(game.levelCap
+            ? {
+                level: lookupSystemWord(word)?.level ?? null,
+                rareConnection: game.chainMeta[game.chainMeta.length - 1]?.rareConnection ?? false,
+              }
+            : {}),
         });
       },
       onLifeLost: (game, playerId, livesRemaining, reason) => {
@@ -169,6 +200,34 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         const player = game.players.find(p => p.id === playerId);
         if (player?.socketId) {
           io.to(player.socketId).emit('hint:reveal', { matchId: game.matchId, words });
+        }
+      },
+      onChainBroken: (game, letter, segment, seedWord) => {
+        // Pha 1 — đứt chuỗi lớp 3: chữ `letter` đã hết từ nối tiếp trong
+        // pool; hệ thống gieo `seedWord` mở đoạn `segment` mới. KHÔNG ai
+        // bị trừ mạng vì sự kiện này — FE hiện thông báo "đứt chuỗi" và
+        // chuyển hiển thị sang đoạn mới.
+        io.to(matchSocketRoom).emit('chain:broken', {
+          matchId: game.matchId,
+          letter,
+          segment,
+          seedWord,
+          chain: game.wordChain,
+        });
+      },
+      onHintRevealGraded: (game, playerId, hints, meta) => {
+        // Pha 1 — gợi ý ở ván có cấp: dùng CHUNG tên sự kiện 'hint:reveal'
+        // nhưng payload giàu hơn — words là mảng { word, meaningVi,
+        // phonetic }, kèm cờ gợi ý học + số nối tiếp của chữ yêu cầu.
+        // Chỉ gửi cho người xin gợi ý như luật cũ.
+        const player = game.players.find(p => p.id === playerId);
+        if (player?.socketId) {
+          io.to(player.socketId).emit('hint:reveal', {
+            matchId: game.matchId,
+            words: hints,
+            learningHint: meta.learningHint,
+            continuationCount: meta.continuationCount,
+          });
         }
       },
       onGameEnd: async (game, results) => {
@@ -197,11 +256,43 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           }
         }
 
-        io.to(matchSocketRoom).emit('match:end', {
+        const endPayload: Record<string, unknown> = {
           matchId: game.matchId,
           results: endResults,
           wordChain: game.wordChain,
-        });
+        };
+        if (game.levelCap) {
+          // Pha 1 — dữ kiện cho màn tổng kết học sau ván: toàn bộ từ đã
+          // chơi (cả của bot và hạt giống hệ thống gieo) kèm cấp + nghĩa;
+          // isNewForPlayer so với tập từ đã gặp chụp lúc bắt đầu ván
+          // (snapshot rỗng/không chụp được → mọi từ coi là mới); và thống
+          // kê ván của người chơi thật cho các huy hiệu (chốt #6: nối chữ
+          // hiếm chỉ là huy hiệu, không chạm RP).
+          const human = game.players.find(p => !p.isBot);
+          endPayload.levelCap = game.levelCap;
+          endPayload.playedWords = game.wordChain.map((word, i) => {
+            const meta = game.chainMeta[i];
+            const entry = lookupSystemWord(word);
+            return {
+              word,
+              level: entry?.level ?? null,
+              meaningVi: entry?.meaningVi ?? null,
+              isNewForPlayer: game.knownWordsSnapshot
+                ? !game.knownWordsSnapshot.has(word)
+                : true,
+              viaLifeline: meta?.viaLifeline ?? false,
+              rareConnection: meta?.rareConnection ?? false,
+              segment: meta?.segment ?? 1,
+            };
+          });
+          endPayload.gradedStats = {
+            chainBreaks: game.chainBreaks,
+            lifelinesUsed: human?.lifelinesUsed ?? 0,
+            rareConnections: human?.rareConnections ?? 0,
+          };
+        }
+
+        io.to(matchSocketRoom).emit('match:end', endPayload);
 
         // Save match results (in-process, with retry)
         await saveMatchResults(game, results);
@@ -385,6 +476,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         socket.emit('match:state', {
           matchId: activeGame.matchId,
           mode: activeGame.mode,
+          // Pha 1: cấp phòng của ván (null ở ván luật cũ)
+          levelCap: activeGame.levelCap,
           roomCode: activeGame.roomCode ?? null,
           wordChain: activeGame.wordChain,
           players: activeGame.players.map(p => ({
@@ -410,6 +503,10 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           turnDurationMs: getTurnTime(activeGame.mode),
           serverNow: Date.now(),
           requiredLetter: getRequiredLetter(activeGame),
+          // Pha 1: resync khôi phục đúng đoạn chuỗi hiện tại + tổng số
+          // lần đứt chuỗi của ván (ván luật cũ luôn là đoạn 1 / 0 lần).
+          currentSegment: activeGame.currentSegment,
+          chainBreaks: activeGame.chainBreaks,
         });
         // P1-11: người chơi vừa quay lại sau mất kết nối — báo cho cả trận
         // để FE gỡ trạng thái "đang mất kết nối" trên thẻ người chơi.
@@ -447,7 +544,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     });
 
     // ── Solo Rank Queue ──
-    socket.on('queue:join', (data: { userId: string; mode: string }) => {
+    socket.on('queue:join', async (data: { userId: string; mode: string; levelCap?: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) {
         socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
@@ -455,12 +552,52 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       }
 
       if (data.mode === 'vocab_practice') {
+        // Pha 1: Học từ mới THEO CẤP — cấp lấy từ data.levelCap do client
+        // gửi (thiếu/sai → A2 qua normalizeLevelCap). Client cũ không gửi
+        // cấp vẫn vào được ván A2 như mặc định đã chốt.
+        const levelCap = normalizeLevelCap(data.levelCap);
+
+        // Pool theo cấp chưa sẵn sàng (đang nạp / nạp lỗi lúc boot): TỪ
+        // CHỐI tạo ván một cách sạch bằng lỗi riêng để FE báo đúng lý do,
+        // đồng thời kích hoạt nạp lại — không tạo ván "không luật", không
+        // ảnh hưởng các chế độ khác.
+        if (!isGradedPoolReady()) {
+          void ensureGradedPoolLoading();
+          socket.emit('error', {
+            code: 'POOL_NOT_READY',
+            message: 'Bộ từ vựng theo cấp đang được nạp, vui lòng thử lại sau ít giây.',
+          });
+          return;
+        }
+
+        // Chụp tập từ người chơi ĐÃ GẶP tại thời điểm bắt đầu ván (bảng
+        // encounter user_vocabularies — saveMatchResult ghi sau mỗi ván)
+        // để payload kết ván tính isNewForPlayer. Đọc lỗi → snapshot
+        // rỗng (mọi từ coi là mới), không chặn ván vì một thống kê phụ.
+        let knownWords = new Set<string>();
+        try {
+          const { rows } = await pool.query(
+            'SELECT word FROM user_vocabularies WHERE profile_id = $1',
+            [userInfo.userId]
+          );
+          knownWords = new Set<string>(
+            (rows as Array<{ word: string }>).map(r => r.word)
+          );
+        } catch (err) {
+          console.error('[Game] Chụp tập từ đã gặp cho ván theo cấp thất bại:', (err as Error).message);
+        }
+
+        // Người chơi đã ngắt kết nối trong lúc chờ truy vấn → không tạo
+        // ván mồ côi (handler disconnect đã chạy qua trước khi ván tồn tại).
+        if (!socket.connected) return;
+
         // Create instant game with 4 bots
         // WC-03: tạo game → vào phòng sự kiện match:${matchId} → callbacks registry
         // → match:start → startGame. Một phòng + một bộ callbacks cho cả trận.
         const game = createVocabPractice(
-          userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id
+          userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap
         );
+        game.knownWordsSnapshot = knownWords;
 
         socket.join(matchRoomOf(game));
         const callbacks = ensureMatchCallbacks(game);
@@ -476,6 +613,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           })),
           wordChain: game.wordChain,
           mode: game.mode,
+          levelCap: game.levelCap,
         });
 
         startGame(game, callbacks);
@@ -602,6 +740,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         })),
         wordChain: game.wordChain,
         mode: game.mode,
+        levelCap: game.levelCap,
       });
 
       startGame(game, callbacks);
@@ -692,6 +831,41 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           word,
           code: result.code ?? 'UNKNOWN',
           message: result.error ?? 'Từ bị từ chối',
+          // Pha 1 (chỉ OUT_OF_LEVEL ở ván có cấp): bài học kèm theo —
+          // cấp thật của từ + nghĩa Việt để FE hiện ngay tại chỗ.
+          ...(result.wordLevel ? { wordLevel: result.wordLevel } : {}),
+          ...(result.code === 'OUT_OF_LEVEL' ? { meaningVi: result.meaningVi ?? null } : {}),
+        });
+      }
+    });
+
+    // ── Phao đổi chữ (Pha 1 — chỉ ván có cấp) ──
+    // Hợp đồng: client emit 'word:lifeline' { matchId, word } — sự kiện
+    // RIÊNG thay vì cờ trong 'word:submit', để luật phao (bỏ qua điều
+    // kiện chữ đầu) không lẫn vào đường nộp thường và log/thống kê tách
+    // bạch. Từ được nhận → cả phòng nhận 'word:accepted' như thường
+    // (chainMeta đã ghi viaLifeline); bị chặn → 'word:rejected' cho
+    // riêng người nộp KÈM viaLifeline: true để FE phân biệt nguồn.
+    socket.on('word:lifeline', (data: { matchId: string; word: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo) return;
+
+      const game = getGameByMatchId(data.matchId);
+      if (!game) return;
+
+      const callbacks = ensureMatchCallbacks(game);
+
+      const word = typeof data.word === 'string' ? data.word : '';
+      const result = submitLifelineWord(game, userInfo.userId, word, callbacks);
+      if (!result.valid) {
+        socket.emit('word:rejected', {
+          matchId: game.matchId,
+          word,
+          code: result.code ?? 'UNKNOWN',
+          message: result.error ?? 'Từ bị từ chối',
+          viaLifeline: true,
+          ...(result.wordLevel ? { wordLevel: result.wordLevel } : {}),
+          ...(result.code === 'OUT_OF_LEVEL' ? { meaningVi: result.meaningVi ?? null } : {}),
         });
       }
     });
@@ -857,6 +1031,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       })),
       wordChain: game.wordChain,
       mode: game.mode,
+      levelCap: game.levelCap,
     });
   }
 
@@ -874,6 +1049,11 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
   // Preload word lists
   preloadWords();
+
+  // Pha 0 game theo cấp: nạp pool CEFR bất đồng bộ (allowlist đóng gói +
+  // word_definitions/word_forms trong DB). Không chặn khởi động; nạp lỗi
+  // chỉ khiến ván theo cấp bị từ chối sạch bằng POOL_NOT_READY.
+  void ensureGradedPoolLoading();
 
   console.log(`[Game] Word Chain đã gắn vào server chính (Socket.IO cùng cổng với API)`);
 

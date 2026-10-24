@@ -5,17 +5,20 @@
  */
 
 import { useState, useRef, useEffect } from 'react';
-import { useWordChainStore } from '../../stores/wordChainStore';
+import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN } from '../../stores/wordChainStore';
 import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
 import ChatPanel from './ChatPanel';
+import WordPopup from '../dictionary/WordPopup';
 import {
   IconBookOpen,
   IconBot,
   IconFlag,
   IconHeart,
+  IconLifeRing,
   IconLightbulb,
   IconLogOut,
+  IconSparkles,
   IconSwords,
   IconUsers,
 } from './icons';
@@ -46,8 +49,30 @@ export default function GameScreen() {
   const socketError = useWordChainStore((s) => s.socketError);
   const presenceByPlayer = useWordChainStore((s) => s.presenceByPlayer);
   const eventFeed = useWordChainStore((s) => s.eventFeed);
+  // Pha 1: trạng thái ván THEO CẤP (levelCap null = ván luật cũ,
+  // toàn bộ bề mặt dưới đây ẩn đi và hành vi giữ nguyên như trước).
+  const levelCap = useWordChainStore((s) => s.levelCap);
+  const chainMeta = useWordChainStore((s) => s.chainMeta);
+  const currentSegment = useWordChainStore((s) => s.currentSegment);
+  const chainBreaks = useWordChainStore((s) => s.chainBreaks);
+  const continuationCount = useWordChainStore((s) => s.continuationCount);
+  const blockedAttemptsThisTurn = useWordChainStore((s) => s.blockedAttemptsThisTurn);
+  const rejectedMeta = useWordChainStore((s) => s.rejectedMeta);
+  const hintEntries = useWordChainStore((s) => s.hintEntries);
+  const hintLearning = useWordChainStore((s) => s.hintLearning);
+  const lifelineArmed = useWordChainStore((s) => s.lifelineArmed);
+  const setLifelineArmed = useWordChainStore((s) => s.setLifelineArmed);
+  const lifelinesUsed = useWordChainStore((s) => s.lifelinesUsed);
+  const submitWordLifelineAction = useWordChainStore((s) => s.submitWordLifeline);
+  const chainBrokenNotice = useWordChainStore((s) => s.chainBrokenNotice);
+  const clearChainBrokenNotice = useWordChainStore((s) => s.clearChainBrokenNotice);
+
+  const graded = levelCap !== null;
 
   const [inputWord, setInputWord] = useState('');
+  // Pha 1: popup nghĩa đầy đủ khi bấm vào một từ trong chuỗi
+  // (WordPopup tự kẹp trong viewport; không dừng đồng hồ lượt).
+  const [wordPopup, setWordPopup] = useState<{ word: string; x: number; y: number } | null>(null);
   // P2-13: hộp xác nhận cho nút "Bỏ ván" — rời giữa chừng là hành động
   // không quay lại được nên không bấm một chạm như trước (trước đây
   // trong trận còn không có lối thoát nào — E12).
@@ -75,6 +100,13 @@ export default function GameScreen() {
     if (!trimmed || !isMyTurn) return;
     // P0-2: KHÔNG xoá ô nhập ngay khi gửi — chỉ xoá khi server chấp nhận
     // (word:accepted). Nếu bị từ chối, từ được giữ nguyên để người chơi sửa.
+    // Pha 1: phao đang bật → lần nộp này đi qua 'word:lifeline' (bỏ
+    // qua điều kiện chữ đầu); tắt chế độ phao ngay sau khi gửi.
+    if (graded && lifelineArmed) {
+      submitWordLifelineAction(trimmed);
+      setLifelineArmed(false);
+      return;
+    }
     submitWordAction(trimmed);
   };
 
@@ -86,6 +118,14 @@ export default function GameScreen() {
     }
     prevPendingRef.current = pendingWord;
   }, [pendingWord, rejectedWord]);
+
+  // Pha 1: banner đứt chuỗi tự tắt sau vài giây (người chơi cũng tắt
+  // tay được); store đã gỡ banner ngay khi có từ nối được sau đứt.
+  useEffect(() => {
+    if (!chainBrokenNotice) return;
+    const t = window.setTimeout(() => clearChainBrokenNotice(), 8000);
+    return () => window.clearTimeout(t);
+  }, [chainBrokenNotice, clearChainBrokenNotice]);
 
   // Lý do từ chối: ƯU TIÊN message nguyên văn từ server qua sự kiện
   // 'word:rejected' (Đợt 2). Chỉ khi sự kiện thật không tới (store giữ
@@ -114,6 +154,19 @@ export default function GameScreen() {
     'INVALID_LENGTH', 'NOT_IN_DICTIONARY', 'WRONG_START_LETTER', 'ALREADY_USED',
   ]);
   const rejectionCostLife = rejectedCode === null || LIFE_LOSS_REJECTION_CODES.has(rejectedCode);
+
+  // Pha 1: hai mã bị chặn theo luật phòng có cấp — KHÔNG trừ mạng,
+  // tối đa 3 lần nộp bị chặn trong một lượt phía server; lần thứ 4
+  // tính như bỏ lượt. Hai mã này hiện PANEL BÀI HỌC riêng thay cho
+  // đoạn chữ đỏ chung; các mã còn lại giữ nguyên bề mặt cũ.
+  const gradedBlocked =
+    graded && (rejectedCode === 'OUT_OF_LEVEL' || rejectedCode === 'NOT_IN_SYSTEM');
+  const blockedAttemptsLeft = Math.max(
+    0,
+    MAX_BLOCKED_ATTEMPTS_PER_TURN - blockedAttemptsThisTurn,
+  );
+  // Chữ yêu cầu đã mỏng: còn ≤ 5 từ nối tiếp chưa dùng trong pool cấp.
+  const thinLetter = graded && continuationCount !== null && continuationCount <= 5;
 
   // Get current turn player info
   const currentPlayer = players.find((p) => p.id === currentTurnUserId);
@@ -165,6 +218,33 @@ export default function GameScreen() {
           )}
         </div>
       </div>
+
+      {/* Pha 1: chỉ báo pool của ván có cấp — cấp phòng, đoạn hiện
+          tại và số lần đứt chuỗi, luôn nhìn thấy được trong ván */}
+      {graded && (
+        <div className="flex items-center gap-2 flex-wrap" aria-label="Thông tin phòng theo cấp">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgb(var(--wc-accent-rgb)/0.12)] border border-[rgb(var(--wc-accent-rgb)/0.3)] px-3 py-1 text-xs font-semibold text-[var(--wc-accent-text)]">
+            <IconBookOpen className="w-3.5 h-3.5" />
+            Phòng cấp {levelCap} — chỉ dùng từ cấp {levelCap} trở xuống
+          </span>
+          {currentSegment > 1 && (
+            <span className="inline-flex items-center rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-xs font-semibold text-amber-300">
+              Đoạn {currentSegment}
+            </span>
+          )}
+          {chainBreaks > 0 && (
+            <span className="inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs text-gray-300">
+              Đã đứt chuỗi {chainBreaks} lần
+            </span>
+          )}
+          {lifelinesUsed > 0 && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-3 py-1 text-xs text-sky-300">
+              <IconLifeRing className="w-3.5 h-3.5" />
+              Đã dùng {lifelinesUsed} phao
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Players Bar */}
       <div className="flex gap-2 overflow-x-auto pb-2">
@@ -270,6 +350,40 @@ export default function GameScreen() {
         </p>
       )}
 
+      {/* Pha 1: banner đứt chuỗi — thông báo TRUNG TÍNH (không phạt,
+          không sắc thái lỗi): chuỗi bắt đầu đoạn mới bằng hạt giống */}
+      {graded && chainBrokenNotice && (
+        <div
+          role="status"
+          className="flex items-start gap-2 rounded-lg border border-sky-500/25 bg-sky-500/10 px-3 py-2 text-sm text-sky-200"
+        >
+          <p className="flex-1">
+            Chuỗi đứt ở chữ “{chainBrokenNotice.letter}” — bắt đầu đoạn {chainBrokenNotice.segment} mới
+            bằng từ hạt giống “{chainBrokenNotice.seedWord}”. Không ai bị phạt.
+          </p>
+          <button
+            type="button"
+            onClick={clearChainBrokenNotice}
+            aria-label="Đóng thông báo đứt chuỗi"
+            className="shrink-0 rounded px-1.5 text-sky-300 hover:text-white"
+          >
+            ✕
+          </button>
+        </div>
+      )}
+
+      {/* Pha 1: cảnh báo chữ mỏng ở lượt của mình — chữ yêu cầu sắp
+          cạn từ nối tiếp trong cấp phòng */}
+      {graded && isMyTurn && thinLetter && (
+        <p
+          role="status"
+          className="rounded-lg border border-amber-500/25 bg-amber-500/10 px-3 py-2 text-sm text-amber-200"
+        >
+          ⚠️ Chữ “{requiredLetter}” chỉ còn {continuationCount} từ nối tiếp trong cấp {levelCap} —
+          cẩn thận! Gợi ý học từ bên dưới sẽ giúp bạn.
+        </p>
+      )}
+
       {/* Word Input */}
       <form onSubmit={handleSubmit} className="flex gap-2">
         <input
@@ -284,7 +398,9 @@ export default function GameScreen() {
           placeholder={currentTurnUserId === null
             ? 'Đang chuẩn bị ván...'
             : isMyTurn
-              ? (requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
+              ? (graded && lifelineArmed
+                ? `Phao đang bật — nhập từ bất kỳ thuộc cấp ${levelCap}...`
+                : requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
               : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
           className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
@@ -307,15 +423,46 @@ export default function GameScreen() {
 
       {/* Lý do từ bị từ chối, hiện ngay dưới ô nhập (message từ server
           qua 'word:rejected'; fallback là suy luận client khi sự kiện
-          thật không tới) */}
-      {rejectedWord && rejectionReason && (
+          thật không tới). Pha 1: hai mã bị chặn của phòng có cấp hiện
+          PANEL BÀI HỌC riêng — nêu rõ luật phòng, nghĩa của từ bị chặn
+          và số lần nộp còn lại, KHÔNG mang sắc thái trừ mạng. */}
+      {rejectedWord && gradedBlocked ? (
+        <div
+          role="alert"
+          className="rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5 text-sm text-amber-100"
+        >
+          {rejectedCode === 'OUT_OF_LEVEL' ? (
+            <p className="font-medium">
+              Từ “{rejectedWord}” thuộc cấp {rejectedMeta?.wordLevel ?? 'cao hơn'} — phòng này tối đa {levelCap}.
+            </p>
+          ) : (
+            <p className="font-medium">
+              {serverRejectionReason ?? 'Từ này chưa có trong bộ từ của hệ thống.'}
+            </p>
+          )}
+          {rejectedMeta?.meaningVi && (
+            <p className="mt-1 text-amber-200/90">
+              Nghĩa của “{rejectedWord}”: {rejectedMeta.meaningVi}
+            </p>
+          )}
+          {rejectedMeta?.viaLifeline && (
+            <p className="mt-1 text-amber-200/90">
+              Phao đổi chữ không dùng được cho từ này — hãy chọn một từ khác.
+            </p>
+          )}
+          <p className="mt-1 text-xs text-amber-200/80">
+            Bị chặn không trừ mạng. Bạn còn {blockedAttemptsLeft} lần nộp trong lượt này
+            (quá {MAX_BLOCKED_ATTEMPTS_PER_TURN} lần bị chặn sẽ tính như bỏ lượt).
+          </p>
+        </div>
+      ) : rejectedWord && rejectionReason ? (
         <p role="alert" className="text-sm text-red-400">
           Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
           {rejectionCostLife
             ? ' Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.'
             : ' Từ vẫn được giữ trong ô để bạn dùng lại.'}
         </p>
-      )}
+      ) : null}
 
       {/* Hints — P2-13 (E10): nút gợi ý KHOÁ khi không phải lượt mình
           (trước đây bấm được ngoài lượt và gợi ý tồn đọng qua lượt;
@@ -330,6 +477,32 @@ export default function GameScreen() {
           Gợi ý ({3 - hintsUsed} lần còn)
         </button>
 
+        {/* Pha 1: phao đổi chữ — bật cho lần nộp TIẾP THEO (bỏ qua
+            điều kiện chữ đầu, vẫn phải thuộc hệ thống + trong cấp).
+            Không giới hạn số phao; số đã dùng hiện ở chỉ báo pool. */}
+        {graded && (
+          <button
+            type="button"
+            onClick={() => setLifelineArmed(!lifelineArmed)}
+            disabled={!isMyTurn || myLives <= 0}
+            aria-pressed={lifelineArmed}
+            className={`px-4 min-h-[40px] inline-flex items-center gap-1.5 border text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
+              lifelineArmed
+                ? 'bg-sky-500/30 border-sky-400/50 text-sky-100 font-semibold'
+                : 'bg-sky-600/15 hover:bg-sky-600/25 border-sky-500/25 text-sky-300'
+            }`}
+          >
+            <IconLifeRing className="w-4 h-4" />
+            Phao đổi chữ{lifelinesUsed > 0 ? ` (đã dùng ${lifelinesUsed})` : ''}
+          </button>
+        )}
+        {graded && lifelineArmed && (
+          <p className="w-full text-xs text-sky-300">
+            Phao đang bật: từ tiếp theo bạn gửi không cần bắt đầu bằng “{requiredLetter}”,
+            nhưng vẫn phải thuộc cấp {levelCap} trở xuống.
+          </p>
+        )}
+
         {hintWords.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-400">Gợi ý:</span>
@@ -338,6 +511,52 @@ export default function GameScreen() {
                 {w}
               </span>
             ))}
+          </div>
+        )}
+
+        {/* Pha 1: gợi ý GIÀU của ván có cấp — từ + phiên âm + nghĩa
+            Việt; khi chữ đang mỏng panel mang khung "Gợi ý học từ"
+            và tự mở lúc tới lượt (store tự xin gợi ý cho lượt đó).
+            Bấm một gợi ý để điền vào ô nhập. */}
+        {hintEntries && hintEntries.length > 0 && (
+          <div
+            className={`w-full rounded-xl border p-3 ${
+              hintLearning
+                ? 'border-amber-500/40 bg-amber-500/[0.08]'
+                : 'border-white/10 bg-white/[0.02]'
+            }`}
+          >
+            <p className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-amber-300">
+              {hintLearning ? (
+                <>
+                  <IconBookOpen className="w-4 h-4" />
+                  Gợi ý học từ — chữ “{requiredLetter}” đang mỏng, học luôn vài từ nối được:
+                </>
+              ) : (
+                <>
+                  <IconSparkles className="w-4 h-4" />
+                  Gợi ý cho chữ “{requiredLetter}”:
+                </>
+              )}
+            </p>
+            <ul className="space-y-1.5">
+              {hintEntries.map((entry) => (
+                <li key={entry.word}>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setInputWord(entry.word);
+                      inputRef.current?.focus();
+                    }}
+                    className="flex w-full flex-wrap items-baseline gap-x-2 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5"
+                  >
+                    <span className="font-semibold text-amber-200">{entry.word}</span>
+                    {entry.phonetic && <span className="text-xs text-gray-400">{entry.phonetic}</span>}
+                    {entry.meaningVi && <span className="text-sm text-gray-300">— {entry.meaningVi}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
           </div>
         )}
 
@@ -355,7 +574,15 @@ export default function GameScreen() {
       <div className="bg-white/[0.02] border border-white/5 rounded-xl p-4">
         <h4 className="text-xs font-medium text-gray-400 mb-2">Chuỗi từ đã nối</h4>
         <div className="max-h-52 sm:max-h-64 overflow-y-auto pr-1">
-          <WordChainDisplay chain={wordChain} />
+          <WordChainDisplay
+            chain={wordChain}
+            chainMeta={graded ? chainMeta : undefined}
+            onOpenWordPopup={
+              graded
+                ? (word, anchor) => setWordPopup({ word, x: anchor.x, y: anchor.y })
+                : undefined
+            }
+          />
         </div>
       </div>
 
@@ -395,6 +622,17 @@ export default function GameScreen() {
         <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-[66vh]" />
       </aside>
       </div>
+
+      {/* Pha 1: popup nghĩa đầy đủ khi bấm vào một từ trong chuỗi —
+          WordPopup tự tải nghĩa qua endpoint lookup sẵn có và tự kẹp
+          trong viewport; mở popup không ảnh hưởng đồng hồ lượt */}
+      {wordPopup && (
+        <WordPopup
+          word={wordPopup.word}
+          position={{ x: wordPopup.x, y: wordPopup.y }}
+          onClose={() => setWordPopup(null)}
+        />
+      )}
 
       {/* P2-13: hộp xác nhận Bỏ ván — rời giữa chừng không hoàn tác
           được nên bắt buộc hai chạm; bấm ra ngoài hoặc "Ở lại ván" để

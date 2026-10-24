@@ -6,7 +6,7 @@
 
 import { useWordChainStore } from '../../stores/wordChainStore';
 import WordChainDisplay from './WordChainDisplay';
-import { IconBot, IconMedal, IconTrophy } from './icons';
+import { IconBookOpen, IconBot, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
 
 export default function ResultsScreen() {
   const user = useWordChainStore((s) => s.user);
@@ -14,6 +14,11 @@ export default function ResultsScreen() {
   const resultWordChain = useWordChainStore((s) => s.resultWordChain);
   const gameMode = useWordChainStore((s) => s.gameMode);
   const returnToLobby = useWordChainStore((s) => s.returnToLobby);
+  // Pha 1: tổng kết học của ván có cấp (null/rỗng ở ván luật cũ).
+  const levelCap = useWordChainStore((s) => s.levelCap);
+  const chainMeta = useWordChainStore((s) => s.chainMeta);
+  const playedWords = useWordChainStore((s) => s.playedWords);
+  const gradedStats = useWordChainStore((s) => s.gradedStats);
   // P0-4: payload match:end chỉ có userId — tên/avatar đối thủ lấy từ danh
   // sách players của trận vừa kết thúc (store chưa dọn khi chuyển results).
   const players = useWordChainStore((s) => s.players);
@@ -137,8 +142,76 @@ export default function ResultsScreen() {
         <h3 className="text-sm font-semibold text-gray-400 mb-3">
           Chuỗi từ ({resultWordChain.length} từ)
         </h3>
-        <WordChainDisplay chain={resultWordChain} />
+        <WordChainDisplay
+          chain={resultWordChain}
+          chainMeta={levelCap ? chainMeta : undefined}
+        />
       </div>
+
+      {/* Pha 1: tổng kết học của ván CÓ CẤP — số liệu hành vi học
+          (đứt chuỗi / phao / nối chữ hiếm) và toàn bộ từ đã gặp kèm
+          nghĩa để ôn lại ngay sau ván */}
+      {levelCap && gradedStats && (
+        <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-4 space-y-4">
+          <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+            <IconBookOpen className="w-4 h-4 text-amber-300" />
+            Tổng kết học từ — phòng cấp {levelCap}
+          </h3>
+          <div className="flex flex-wrap gap-2 text-sm">
+            <span className="inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-gray-300">
+              Đứt chuỗi {gradedStats.chainBreaks} lần
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-3 py-1 text-sky-300">
+              <IconLifeRing className="w-3.5 h-3.5" />
+              Phao đã dùng {gradedStats.lifelinesUsed}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-amber-300">
+              <IconSparkles className="w-3.5 h-3.5" />
+              Nối chữ hiếm {gradedStats.rareConnections}
+            </span>
+          </div>
+
+          {playedWords.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold text-gray-400 mb-2">
+                Từ đã gặp trong ván ({playedWords.length})
+              </h4>
+              <ul className="divide-y divide-white/5">
+                {playedWords.map((entry, i) => (
+                  <li key={`${entry.word}-${i}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2">
+                    <span className="font-semibold text-gray-100">{entry.word}</span>
+                    {entry.level && (
+                      <span className="rounded bg-indigo-500/15 px-1.5 py-px text-[11px] font-bold text-indigo-300 ring-1 ring-indigo-500/25">
+                        {entry.level}
+                      </span>
+                    )}
+                    {entry.isNewForPlayer && (
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-px text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/25">
+                        Mới
+                      </span>
+                    )}
+                    {entry.viaLifeline && (
+                      <span className="inline-flex items-center gap-0.5 text-[11px] text-sky-300">
+                        <IconLifeRing className="w-3 h-3" /> qua phao
+                      </span>
+                    )}
+                    {entry.rareConnection && (
+                      <span className="inline-flex items-center gap-0.5 text-[11px] text-amber-300">
+                        <IconSparkles className="w-3 h-3" /> nối chữ hiếm
+                      </span>
+                    )}
+                    {entry.meaningVi && (
+                      <span className="w-full text-sm text-gray-400 sm:w-auto sm:flex-1">
+                        {entry.meaningVi}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Return to Lobby */}
       <div className="text-center">

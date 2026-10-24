@@ -1,14 +1,199 @@
 /**
  * WordChainDisplay — shows the chain of words played so far
+ *
+ * PHA 1 (ván Học từ mới có cấp): khi được truyền chainMeta +
+ * onOpenWordPopup, mỗi chip thành nút tương tác — hiện nhãn cấp thật
+ * ("river · A1"), huy hiệu nối chữ hiếm, dấu phao đổi chữ, nhãn "Đoạn N"
+ * khi chuỗi đã đứt; rê chuột → tooltip nghĩa nhanh (endpoint lookup sẵn
+ * có, cache trong phiên chơi, vá nhãn cấp còn thiếu qua store), bấm →
+ * GameScreen mở WordPopup nghĩa đầy đủ. Tra nghĩa KHÔNG ghi vết vào hệ
+ * học từ TT-01 và không can thiệp đồng hồ lượt. Ván luật cũ (không
+ * truyền hai prop trên) giữ nguyên chip tĩnh như trước.
  */
+
+import { useEffect, useRef, useState } from 'react';
+import type { ChainWordMeta } from '../../stores/wordChainStore';
+import { lookupWord } from '../../services/dictionary';
+import { useWordChainStore } from '../../stores/wordChainStore';
+import { IconLifeRing, IconSparkles } from './icons';
 
 interface WordChainDisplayProps {
   chain: string[];
   className?: string;
+  /** Meta học song song với chain (cùng chỉ số) — chỉ ván có cấp. */
+  chainMeta?: ChainWordMeta[];
+  /** Mở popup nghĩa đầy đủ cho một từ tại vị trí neo (tọa độ click). */
+  onOpenWordPopup?: (word: string, anchor: { x: number; y: number }) => void;
 }
 
-export default function WordChainDisplay({ chain, className = '' }: WordChainDisplayProps) {
+type TooltipEntry =
+  | { status: 'loading' }
+  | { status: 'ok'; phonetic: string | null; viMeaning: string | null }
+  | { status: 'notfound' };
+
+const NOT_FOUND_LABEL = 'Chưa có nghĩa của từ này trong từ điển';
+
+function GradedChainChip({
+  word,
+  meta,
+  isFirst,
+  isLast,
+  onOpenWordPopup,
+  tooltipCache,
+  ensureTooltip,
+}: {
+  word: string;
+  meta?: ChainWordMeta;
+  isFirst: boolean;
+  isLast: boolean;
+  /** Thiếu prop này (màn kết quả) → chip tĩnh có trang trí, không tra cứu. */
+  onOpenWordPopup?: (word: string, anchor: { x: number; y: number }) => void;
+  tooltipCache: Map<string, TooltipEntry>;
+  ensureTooltip: (word: string) => void;
+}) {
+  const [hovered, setHovered] = useState(false);
+  const hoverTimer = useRef<number | null>(null);
+  const entry = tooltipCache.get(word);
+  const interactive = !!onOpenWordPopup;
+
+  const handleEnter = () => {
+    if (!interactive) return;
+    ensureTooltip(word);
+    // Trì hoãn mở tooltip một nhịp để lướt qua chuỗi không nhấp nháy.
+    hoverTimer.current = window.setTimeout(() => setHovered(true), 200);
+  };
+  const handleLeave = () => {
+    if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    setHovered(false);
+  };
+  useEffect(
+    () => () => {
+      if (hoverTimer.current) window.clearTimeout(hoverTimer.current);
+    },
+    [],
+  );
+
+  const chipClassName = `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-medium transition-all ${
+    interactive ? 'cursor-pointer hover:ring-1 hover:ring-white/25' : ''
+  }
+    ${isLast
+      ? 'bg-[rgb(var(--wc-accent-rgb)/0.2)] text-[var(--wc-accent-text-soft)] border border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
+      : isFirst
+        ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
+        : 'bg-white/5 text-gray-300 border border-white/10'
+    }
+  `;
+  const decorations = (
+    <>
+      <span>{word}</span>
+      {meta?.level && (
+        <span className="text-[10px] font-bold tracking-wide opacity-80">· {meta.level}</span>
+      )}
+      {meta?.rareConnection && (
+        <span className="inline-flex items-center" title="Nối chữ hiếm">
+          <IconSparkles className="w-3.5 h-3.5 text-amber-400" />
+          <span className="sr-only">Nối chữ hiếm</span>
+        </span>
+      )}
+      {meta?.viaLifeline && (
+        <span className="inline-flex items-center" title="Từ qua phao đổi chữ">
+          <IconLifeRing className="w-3.5 h-3.5 text-sky-400" />
+          <span className="sr-only">Từ qua phao đổi chữ</span>
+        </span>
+      )}
+    </>
+  );
+
+  return (
+    <span className="relative inline-flex">
+      {interactive ? (
+        <button
+          type="button"
+          onClick={(e) => onOpenWordPopup(word, { x: e.clientX, y: e.clientY })}
+          onMouseEnter={handleEnter}
+          onMouseLeave={handleLeave}
+          onFocus={handleEnter}
+          onBlur={handleLeave}
+          aria-label={`Từ ${word}${meta?.level ? `, cấp ${meta.level}` : ''}. Bấm để xem nghĩa.`}
+          className={chipClassName}
+        >
+          {decorations}
+        </button>
+      ) : (
+        <span className={chipClassName}>{decorations}</span>
+      )}
+      {interactive && hovered && (
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute bottom-full left-1/2 z-30 mb-1.5 block w-max max-w-[230px] -translate-x-1/2 rounded-lg bg-slate-900 px-3 py-2 text-left text-xs leading-relaxed text-white shadow-lg ring-1 ring-white/15"
+        >
+          {!entry || entry.status === 'loading' ? (
+            <span className="text-slate-300">Đang tra nghĩa…</span>
+          ) : entry.status === 'notfound' ? (
+            <span>{NOT_FOUND_LABEL}</span>
+          ) : (
+            <span className="block">
+              <span className="font-semibold">{word}</span>
+              {entry.phonetic && <span className="ml-1.5 text-slate-300">{entry.phonetic}</span>}
+              {entry.viMeaning ? (
+                <span className="mt-0.5 block text-slate-100">{entry.viMeaning}</span>
+              ) : (
+                <span className="mt-0.5 block text-slate-300">{NOT_FOUND_LABEL}</span>
+              )}
+            </span>
+          )}
+        </span>
+      )}
+    </span>
+  );
+}
+
+export default function WordChainDisplay({ chain, className = '', chainMeta, onOpenWordPopup }: WordChainDisplayProps) {
+  const patchChainWordLevel = useWordChainStore((s) => s.patchChainWordLevel);
+
+  // Cache tra nghĩa nhanh trong PHIÊN chơi (component sống suốt ván):
+  // từ đã tra không gọi lại endpoint. Phiên bản state chỉ để ép render
+  // lại khi một lượt tra hoàn tất.
+  const tooltipCacheRef = useRef<Map<string, TooltipEntry>>(new Map());
+  const [, setCacheVersion] = useState(0);
+
+  const ensureTooltip = (word: string) => {
+    const cache = tooltipCacheRef.current;
+    if (cache.has(word)) return;
+    cache.set(word, { status: 'loading' });
+    lookupWord(word)
+      .then((outcome) => {
+        if (outcome.status === 'success') {
+          const result = outcome.result;
+          const vi =
+            result.definitions.find((d) => d.meaning_vi)?.meaning_vi ??
+            result.definitions[0]?.meaning_vi ??
+            result.definitions[0]?.meaning_en ??
+            null;
+          cache.set(word, { status: 'ok', phonetic: result.phonetic, viMeaning: vi });
+          // Vá nhãn cấp còn thiếu trên chip bằng cấp thật của từ điển.
+          if (result.cefr_level) patchChainWordLevel(word, result.cefr_level);
+        } else if (outcome.status === 'notfound') {
+          cache.set(word, { status: 'notfound' });
+        } else {
+          // Lỗi mạng: không cache để lần rê chuột sau thử lại.
+          cache.delete(word);
+        }
+        setCacheVersion((v) => v + 1);
+      })
+      .catch(() => {
+        cache.delete(word);
+        setCacheVersion((v) => v + 1);
+      });
+  };
+
   if (chain.length === 0) return null;
+
+  // Có chainMeta = ván có cấp (chip có nhãn cấp/đoạn); có thêm
+  // onOpenWordPopup = đang trong ván (chip tương tác + tra nghĩa).
+  const graded = chainMeta !== undefined;
+  const segmentOf = (i: number) => chainMeta?.[i]?.segment ?? 1;
+  const hasMultipleSegments = graded && chain.some((_, i) => segmentOf(i) > 1);
 
   return (
     <div className={`flex flex-wrap gap-1.5 items-center ${className}`}>
@@ -16,21 +201,39 @@ export default function WordChainDisplay({ chain, className = '' }: WordChainDis
         const isFirst = i === 0;
         const isLast = i === chain.length - 1;
         const lastChar = word.charAt(word.length - 1).toUpperCase();
+        const segmentBreak = hasMultipleSegments && i > 0 && segmentOf(i) !== segmentOf(i - 1);
 
         return (
           <span key={`${word}-${i}`} className="flex items-center gap-0.5">
-            <span
-              className={`inline-block px-2.5 py-1 rounded-lg text-sm font-medium transition-all
-                ${isLast
-                  ? 'bg-[rgb(var(--wc-accent-rgb)/0.2)] text-[var(--wc-accent-text-soft)] border border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
-                  : isFirst
-                    ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
-                    : 'bg-white/5 text-gray-300 border border-white/10'
-                }
-              `}
-            >
-              {word}
-            </span>
+            {hasMultipleSegments && (isFirst || segmentBreak) && (
+              <span className="mr-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-300 ring-1 ring-amber-500/25">
+                Đoạn {segmentOf(i)}
+              </span>
+            )}
+            {graded ? (
+              <GradedChainChip
+                word={word}
+                meta={chainMeta?.[i]}
+                isFirst={isFirst}
+                isLast={isLast}
+                onOpenWordPopup={onOpenWordPopup}
+                tooltipCache={tooltipCacheRef.current}
+                ensureTooltip={ensureTooltip}
+              />
+            ) : (
+              <span
+                className={`inline-block px-2.5 py-1 rounded-lg text-sm font-medium transition-all
+                  ${isLast
+                    ? 'bg-[rgb(var(--wc-accent-rgb)/0.2)] text-[var(--wc-accent-text-soft)] border border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
+                    : isFirst
+                      ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
+                      : 'bg-white/5 text-gray-300 border border-white/10'
+                  }
+                `}
+              >
+                {word}
+              </span>
+            )}
             {!isLast && (
               <span className="text-xs text-gray-600 mx-0.5">
                 <span className="inline-block w-4 h-4 rounded-full bg-white/5 text-center leading-4 text-[10px] font-bold text-[var(--wc-accent-text)]">

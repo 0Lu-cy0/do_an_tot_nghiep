@@ -46,7 +46,9 @@ if (existsSync(gameSrcDir)) {
   let gameCopied = 0;
   for (const entry of readdirSync(gameSrcDir)) {
     const from = path.join(gameSrcDir, entry);
-    if (entry.endsWith('.txt') && statSync(from).isFile()) {
+    // .json: cefr-allowlist.json — allowlist cấp CEFR của game theo cấp (Pha 0),
+    // gradedPool.ts đọc cạnh mã biên dịch giống words.txt.
+    if ((entry.endsWith('.txt') || entry.endsWith('.json')) && statSync(from).isFile()) {
       copyFileSync(from, path.join(gameDestDir, entry));
       gameCopied += 1;
     }

@@ -6,6 +6,7 @@
 
 import { createBot } from './bot';
 import { createGame, addPlayer, fillWithBots, startGame, type GameState, type GameCallbacks } from './game';
+import type { CefrLevel } from './gradedPool';
 import { registerGame } from './room';
 
 // ─── Types ──────────────────────────────────────────────────
@@ -121,14 +122,17 @@ export function tryCreateMatch(makeCallbacks: CallbacksFactory, onMatchCreated: 
  * WC-03: chỉ TẠO và đăng ký game, KHÔNG startGame — caller gắn socket vào
  * phòng sự kiện của trận, tạo callbacks qua registry rồi mới startGame,
  * để mọi sự kiện cả trận đi về đúng một phòng duy nhất.
+ * Pha 1 game theo cấp: `levelCap` là cấp phòng do client chọn — mặc định
+ * A2 khi client không gửi (cấp mặc định cho người mới, quyết định chốt #7).
  */
 export function createVocabPractice(
   userId: string,
   displayName: string,
   avatar: string,
-  socketId: string
+  socketId: string,
+  levelCap: CefrLevel = 'A2'
 ): GameState {
-  const game = createGame('vocab_practice');
+  const game = createGame('vocab_practice', undefined, levelCap);
 
   addPlayer(game, userId, displayName, avatar, false, socketId);
 

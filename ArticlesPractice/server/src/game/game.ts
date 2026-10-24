@@ -6,7 +6,16 @@
 
 import { createId } from '@paralleldrive/cuid2';
 import { isValidWord, findWordsStartingWith } from './words';
-import { botSelectWord, getBotDelay, shouldBotFail, type BotPlayer } from './bot';
+import { botSelectWord, botSelectGradedWord, getBotDelay, getGradedBotDelay, shouldBotFail, type BotPlayer } from './bot';
+import {
+  lookupSystemWord,
+  poolEntriesFor,
+  countContinuations,
+  pickRichSeed,
+  levelIndex,
+  type CefrLevel,
+  type PoolEntry,
+} from './gradedPool';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -24,6 +33,8 @@ export interface Player {
   hintsUsed: number;
   streak: number;       // current consecutive correct words
   bestStreak: number;
+  lifelinesUsed: number;    // Pha 1 game theo cấp: số lần dùng phao đổi chữ trong ván (chỉ tính ở ván có cấp)
+  rareConnections: number;  // Pha 1 game theo cấp: số lần tự nối chữ hiếm trong ván (chỉ huy hiệu, không cộng RP)
 }
 
 export type GameMode = 'solo_rank' | 'custom_room' | 'vocab_practice';
@@ -45,6 +56,32 @@ export interface GameState {
   ended: boolean;
   startedAt: Date;
   eliminationOrder: number;  // next placement number for eliminated players
+  // ── Game theo cấp CEFR (Pha 1) — chỉ ván vocab_practice Pha 1 mới có levelCap ──
+  levelCap: CefrLevel | null;      // cấp phòng; null = ván luật cũ (words.txt)
+  currentSegment: number;          // đoạn chuỗi hiện tại (tăng khi đứt chuỗi lớp 3), bắt đầu từ 1
+  chainBreaks: number;             // số lần đứt chuỗi trong ván
+  blockedAttempts: number;         // số lần nộp bị chặn (NOT_IN_SYSTEM/OUT_OF_LEVEL) trong LƯỢT hiện tại
+  hintUsedThisTurn: boolean;       // lượt hiện tại đã dùng gợi ý chưa (điều kiện "nối chữ hiếm" tự lực)
+  chainMeta: ChainWordMeta[];      // metadata song song 1-1 với wordChain (hạt giống/phao/chữ hiếm/đoạn)
+  knownWordsSnapshot: Set<string> | null; // tập từ người chơi đã gặp, chụp lúc bắt đầu ván (tính isNewForPlayer)
+}
+
+/**
+ * Metadata của từng từ trong chuỗi — mảng song song 1-1 với wordChain.
+ * playerId null = từ hệ thống gieo (hạt giống mở ván / gieo lại sau đứt chuỗi).
+ */
+export interface ChainWordMeta {
+  playerId: string | null;
+  viaLifeline: boolean;
+  rareConnection: boolean;
+  segment: number;
+}
+
+/** Một gợi ý ở ván có cấp: từ kèm nghĩa + phiên âm để FE hiển thị thành bài học. */
+export interface GradedHint {
+  word: string;
+  meaningVi: string | null;
+  phonetic: string | null;
 }
 
 // ─── Constants ──────────────────────────────────────────────
@@ -56,6 +93,14 @@ const VOCAB_TURN_TIME = 15_000;   // 15s for Vocab Practice
 const MAX_PLAYERS = 5;
 const MAX_WORD_CHAIN_LENGTH = 500;
 const TURN_GRACE_MS = 250; // WC-13: ân hạn trễ mạng khi kiểm tra deadline lúc nộp từ
+// Pha 1 game theo cấp (quyết định chốt #1): mỗi lượt tối đa 3 lần nộp bị chặn
+// (NOT_IN_SYSTEM / OUT_OF_LEVEL) mà không trừ mạng; lần chặn thứ 4 trong cùng
+// một lượt xử lý như bỏ lượt (trừ mạng như timeout).
+const MAX_BLOCKED_ATTEMPTS_PER_TURN = 3;
+// Pha 1 game theo cấp (§4.5 lớp 2): chữ yêu cầu còn ≤ 5 từ nối tiếp chưa dùng
+// = "chữ hiếm/nguy hiểm" — gợi ý ở chữ này là gợi ý học; tự nối được (không
+// dùng gợi ý, không dùng phao) thì ghi nhận nối chữ hiếm.
+const RARE_CONTINUATION_THRESHOLD = 5;
 
 // Starting words for new games
 const STARTING_WORDS = [
@@ -72,6 +117,16 @@ export interface GameCallbacks {
   onPlayerEliminated: (game: GameState, playerId: string, placement: number) => void;
   onHintReveal: (game: GameState, playerId: string, words: [string, string]) => void;
   onGameEnd: (game: GameState, results: MatchResult[]) => void;
+  // ── Tuỳ chọn — chỉ ván có cấp mới phát; harness cũ không khai vẫn chạy ──
+  /** Đứt chuỗi lớp 3: chữ `letter` hết từ nối tiếp → đã gieo `seedWord` mở đoạn `segment` mới, không ai bị phạt. */
+  onChainBroken?: (game: GameState, letter: string, segment: number, seedWord: string) => void;
+  /** Gợi ý ở ván có cấp: ứng viên kèm nghĩa/phiên âm + cờ gợi ý học (chữ yêu cầu mỏng). */
+  onHintRevealGraded?: (
+    game: GameState,
+    playerId: string,
+    hints: GradedHint[],
+    meta: { learningHint: boolean; continuationCount: number }
+  ) => void;
 }
 
 /** Lý do mất mạng — kèm theo sự kiện life:lost để FE hiện feed sự kiện (P1-11). */
@@ -81,7 +136,14 @@ export type LifeLostReason = 'timeout' | 'invalid_word';
  * Mã từ chối từ (P1-11/word:rejected): submitWord trả kèm để tầng socket
  * phát sự kiện 'word:rejected' { code, message } cho đúng người nộp.
  * Ba mã đầu KHÔNG trừ mạng (ván kết thúc / chưa tới lượt / quá hạn lượt —
- * WC-13); bốn mã sau đều qua loseLife nên trừ 1 mạng.
+ * WC-13); các mã luật cũ sau đó đều qua loseLife nên trừ 1 mạng.
+ * Pha 1 game theo cấp cộng hai mã KHÔNG trừ mạng (chỉ xuất hiện ở ván có
+ * cấp): NOT_IN_SYSTEM (hệ thống không có từ này trong bộ từ vựng — thay
+ * NOT_IN_DICTIONARY làm luật ở ván có cấp) và OUT_OF_LEVEL (từ thuộc cấp
+ * cao hơn cấp phòng; kết quả mang thêm wordLevel + meaningVi làm bài học).
+ * Hai mã này đi qua bộ đếm chặn theo lượt: lần chặn thứ 4 trong một lượt
+ * mới trừ mạng (xem MAX_BLOCKED_ATTEMPTS_PER_TURN). LIFELINE_UNAVAILABLE
+ * chỉ dành cho đường phao đổi chữ ở ván không có cấp.
  */
 export type WordRejectionCode =
   | 'GAME_ENDED'
@@ -90,7 +152,21 @@ export type WordRejectionCode =
   | 'INVALID_LENGTH'
   | 'NOT_IN_DICTIONARY'
   | 'WRONG_START_LETTER'
-  | 'ALREADY_USED';
+  | 'ALREADY_USED'
+  | 'NOT_IN_SYSTEM'
+  | 'OUT_OF_LEVEL'
+  | 'LIFELINE_UNAVAILABLE';
+
+/** Kết quả một lần nộp từ (đường thường hoặc đường phao). */
+export interface SubmitWordResult {
+  valid: boolean;
+  error?: string;
+  code?: WordRejectionCode;
+  /** OUT_OF_LEVEL: cấp thật của từ vừa nộp (bài học §4.3). */
+  wordLevel?: CefrLevel;
+  /** OUT_OF_LEVEL: nghĩa Việt của từ vừa nộp (bài học §4.3). */
+  meaningVi?: string | null;
+}
 
 export interface MatchResult {
   participantId: string;
@@ -103,8 +179,11 @@ export interface MatchResult {
 
 /**
  * Create a new game state
+ * `levelCap` (Pha 1 game theo cấp): chỉ truyền cho vocab_practice khi
+ * client chọn cấp; solo_rank/custom_room không truyền → null → luật cũ
+ * words.txt nguyên vẹn (tương thích ngược tuyệt đối).
  */
-export function createGame(mode: GameMode, roomCode?: string): GameState {
+export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLevel | null): GameState {
   return {
     matchId: createId(),
     mode,
@@ -122,6 +201,13 @@ export function createGame(mode: GameMode, roomCode?: string): GameState {
     ended: false,
     startedAt: new Date(),
     eliminationOrder: MAX_PLAYERS,
+    levelCap: levelCap ?? null,
+    currentSegment: 1,
+    chainBreaks: 0,
+    blockedAttempts: 0,
+    hintUsedThisTurn: false,
+    chainMeta: [],
+    knownWordsSnapshot: null,
   };
 }
 
@@ -143,6 +229,8 @@ export function addPlayer(game: GameState, id: string, displayName: string, avat
     hintsUsed: 0,
     streak: 0,
     bestStreak: 0,
+    lifelinesUsed: 0,
+    rareConnections: 0,
   };
   game.players.push(player);
   return player;
@@ -239,6 +327,26 @@ export function getCurrentPlayer(game: GameState): Player | null {
 }
 
 /**
+ * Điểm DUY NHẤT ghi một từ vào chuỗi: wordChain + usedWords + chainMeta
+ * luôn đi cùng nhau — dùng cho hạt giống mở ván, từ được chấp nhận và từ
+ * gieo lại sau đứt chuỗi, để payload kết ván không bao giờ lệch chỉ số.
+ */
+function pushChainWord(
+  game: GameState,
+  word: string,
+  meta: { playerId: string | null; viaLifeline?: boolean; rareConnection?: boolean }
+): void {
+  game.wordChain.push(word);
+  game.usedWords.add(word);
+  game.chainMeta.push({
+    playerId: meta.playerId,
+    viaLifeline: meta.viaLifeline ?? false,
+    rareConnection: meta.rareConnection ?? false,
+    segment: game.currentSegment,
+  });
+}
+
+/**
  * Start the game
  */
 export function startGame(game: GameState, callbacks: GameCallbacks): void {
@@ -247,10 +355,19 @@ export function startGame(game: GameState, callbacks: GameCallbacks): void {
   // WC-11: hạng loại tính theo SỐ NGƯỜI THẬT của trận, không hardcode MAX_PLAYERS
   game.eliminationOrder = game.players.length;
 
-  // Pick a random starting word
-  const startWord = STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
-  game.wordChain.push(startWord);
-  game.usedWords.add(startWord);
+  // Từ mở đầu: ván có cấp lấy hạt giống "vùng giàu" từ pool của cấp phòng
+  // (chữ kết thúc có ≥100 từ nối tiếp trong pool — §4.5 lớp 1 phòng ngừa
+  // chữ chết) thay cho danh sách cứng; ván luật cũ giữ danh sách cứng.
+  // Pool chưa sẵn sàng ở ván có cấp đã bị chặn từ tầng tạo ván
+  // (POOL_NOT_READY) — nhánh lui về từ cứng ở đây chỉ là an toàn cuối.
+  let startWord: string;
+  if (game.levelCap) {
+    const seed = pickRichSeed(game.levelCap, game.usedWords);
+    startWord = seed ? seed.word : STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
+  } else {
+    startWord = STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
+  }
+  pushChainWord(game, startWord, { playerId: null });
 
   // Start first turn
   startNextTurn(game, callbacks);
@@ -280,6 +397,32 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
     return;
   }
 
+  // Pha 1 — chữ chết lớp 3 (§4.5): ở ván có cấp, chữ yêu cầu không còn từ
+  // nối tiếp chưa dùng trong pool → KHÔNG phạt người sắp giữ lượt (không
+  // trừ mạng, không đụng streak): tăng số đoạn, gieo hạt giống vùng giàu
+  // làm từ mở đoạn mới, phát onChainBroken, rồi mới chốt lượt như thường.
+  // Chỉ xử lý MỘT lần tại đây — hạt giống vùng giàu theo định nghĩa còn
+  // nối tiếp; pool cạn hẳn (không còn từ chưa dùng nào) thì kết ván.
+  if (game.levelCap && game.wordChain.length > 0) {
+    const requiredLetter = getLastLetter(game);
+    if (requiredLetter && countContinuations(game.levelCap, requiredLetter, game.usedWords) === 0) {
+      const seed = pickRichSeed(game.levelCap, game.usedWords);
+      if (!seed) {
+        endGame(game, callbacks);
+        return;
+      }
+      game.currentSegment++;
+      game.chainBreaks++;
+      pushChainWord(game, seed.word, { playerId: null });
+      callbacks.onChainBroken?.(game, requiredLetter, game.currentSegment, seed.word);
+    }
+  }
+
+  // Bộ đếm theo lượt luôn làm mới khi một lượt bắt đầu — kể cả lượt lặp
+  // lại của cùng một người sau khi mất mạng (loseLife → startNextTurn).
+  game.blockedAttempts = 0;
+  game.hintUsedThisTurn = false;
+
   // WC-09: chốt người giữ lượt theo id; WC-13: cấp turnId mới cho lượt này
   game.currentPlayerId = player.id;
   game.currentTurnIndex = game.players.findIndex(p => p.id === player.id);
@@ -302,7 +445,8 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   // If bot's turn, schedule bot move
   if (player.isBot) {
     if (game.botTimer) clearTimeout(game.botTimer);
-    const delay = getBotDelay();
+    // Ván có cấp: độ trễ trả lời theo cấp phòng (A1/A2 nới 2,5–6s — bot.ts)
+    const delay = game.levelCap ? getGradedBotDelay(game.levelCap) : getBotDelay();
     game.botTimer = setTimeout(() => {
       if (game.ended || game.currentTurnId !== turnId) return;
       handleBotTurn(game, player, callbacks);
@@ -311,21 +455,152 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
 }
 
 /**
- * Handle a word submission from a player
+ * Cổng lượt dùng chung cho đường nộp thường và đường phao đổi chữ: ván
+ * còn chạy, đúng người giữ lượt, chưa quá deadline (ân hạn WC-13). Cả ba
+ * mã ở đây đều KHÔNG trừ mạng.
  */
-export function submitWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): { valid: boolean; error?: string; code?: WordRejectionCode } {
-  if (game.ended) return { valid: false, error: 'Ván đã kết thúc', code: 'GAME_ENDED' };
+function turnGate(
+  game: GameState,
+  playerId: string
+): { player: Player } | { rejection: SubmitWordResult } {
+  if (game.ended) return { rejection: { valid: false, error: 'Ván đã kết thúc', code: 'GAME_ENDED' } };
 
   const player = getCurrentPlayer(game);
   if (!player || player.id !== playerId) {
-    return { valid: false, error: 'Không phải lượt của bạn', code: 'NOT_YOUR_TURN' };
+    return { rejection: { valid: false, error: 'Không phải lượt của bạn', code: 'NOT_YOUR_TURN' } };
   }
 
   // WC-13: quá deadline (+250ms ân hạn trễ mạng) thì từ bị bỏ qua, KHÔNG trừ mạng —
   // việc trừ mạng khi hết giờ thuộc về turn timer của đúng lượt đó.
   if (game.turnDeadline > 0 && Date.now() > game.turnDeadline + TURN_GRACE_MS) {
-    return { valid: false, error: 'Đã hết thời gian của lượt này', code: 'TURN_EXPIRED' };
+    return { rejection: { valid: false, error: 'Đã hết thời gian của lượt này', code: 'TURN_EXPIRED' } };
   }
+
+  return { player };
+}
+
+/**
+ * Ghi nhận một lần nộp bị chặn ở ván có cấp (NOT_IN_SYSTEM / OUT_OF_LEVEL,
+ * quyết định chốt #1): lần chặn 1–3 trong một lượt chỉ bị từ chối, đồng hồ
+ * lượt vẫn chạy tiếp; lần chặn thứ 4 xử lý như bỏ lượt — trừ mạng qua
+ * loseLife như timeout. Hàm này không tự tạo rejection: caller vẫn trả mã
+ * của chính lần nộp đó để người nộp biết vì sao.
+ */
+function registerBlockedAttempt(game: GameState, player: Player, callbacks: GameCallbacks): void {
+  game.blockedAttempts++;
+  if (game.blockedAttempts > MAX_BLOCKED_ATTEMPTS_PER_TURN) {
+    loseLife(game, player, callbacks);
+  }
+}
+
+/**
+ * Kiểm tra hệ thống/cấp cho một từ ở ván có cấp (dùng chung đường thường
+ * và đường phao). Thứ tự: NOT_IN_SYSTEM → OUT_OF_LEVEL → luật chữ x.
+ * Qua hết thì trả entry của từ; bị chặn thì trả rejection (đã qua bộ đếm).
+ */
+function checkSystemWord(
+  game: GameState,
+  player: Player,
+  sanitized: string,
+  callbacks: GameCallbacks
+): { entry: PoolEntry } | { rejection: SubmitWordResult } {
+  const cap = game.levelCap!;
+  const entry = lookupSystemWord(sanitized);
+
+  if (!entry) {
+    // Đầu vào dữ liệu cho TT-06 (từ điển tự lớn dần) sau này: ghi log phía
+    // server, ẩn danh theo ván — không kèm danh tính người chơi.
+    console.log(`[GradedGame] NOT_IN_SYSTEM match=${game.matchId} cap=${cap} word="${sanitized}"`);
+    registerBlockedAttempt(game, player, callbacks);
+    return {
+      rejection: {
+        valid: false,
+        error: 'Hệ thống chưa có từ này trong bộ từ vựng theo cấp',
+        code: 'NOT_IN_SYSTEM',
+      },
+    };
+  }
+
+  if (levelIndex(entry.level) > levelIndex(cap)) {
+    registerBlockedAttempt(game, player, callbacks);
+    return {
+      rejection: {
+        valid: false,
+        error: `Từ "${sanitized}" thuộc cấp ${entry.level} — cao hơn cấp ${cap} của phòng này`,
+        code: 'OUT_OF_LEVEL',
+        wordLevel: entry.level,
+        meaningVi: entry.meaningVi,
+      },
+    };
+  }
+
+  if (sanitized.endsWith('x')) {
+    // Có trong hệ thống và đúng cấp, nhưng kết thúc bằng 'x': pool chơi
+    // được đã loại mọi từ như vậy (không từ nào nối tiếp được chữ x —
+    // chốt #5) nên bị chặn tại đây bằng mã NOT_IN_SYSTEM kèm giải thích.
+    registerBlockedAttempt(game, player, callbacks);
+    return {
+      rejection: {
+        valid: false,
+        error: 'Từ kết thúc bằng chữ "x" không được dùng — hệ thống không có từ nào nối tiếp được chữ x',
+        code: 'NOT_IN_SYSTEM',
+      },
+    };
+  }
+
+  return { entry };
+}
+
+/**
+ * Điểm DUY NHẤT chấp nhận một từ vào chuỗi (đường thường + đường phao):
+ * dọn timer, ghi chuỗi + metadata, tính nối chữ hiếm, cộng thống kê,
+ * phát onWordAccepted rồi chuyển lượt.
+ */
+function acceptWord(
+  game: GameState,
+  player: Player,
+  word: string,
+  callbacks: GameCallbacks,
+  opts: { viaLifeline: boolean }
+): void {
+  if (game.turnTimer) clearTimeout(game.turnTimer);
+  if (game.botTimer) clearTimeout(game.botTimer);
+
+  // Nối chữ hiếm (§4.5 lớp 2): chỉ ván có cấp, chỉ người thật TỰ nối —
+  // không qua phao, lượt này chưa dùng gợi ý — vào một chữ yêu cầu mà số
+  // nối tiếp chưa dùng ≤ ngưỡng. Đếm TRƯỚC khi ghi từ (từ vừa nộp cũng
+  // nằm trong số nối tiếp đó). Chỉ huy hiệu, KHÔNG cộng RP (chốt #6).
+  let rareConnection = false;
+  if (game.levelCap && !player.isBot && !opts.viaLifeline && !game.hintUsedThisTurn) {
+    const requiredLetter = getLastLetter(game);
+    if (
+      requiredLetter &&
+      countContinuations(game.levelCap, requiredLetter, game.usedWords) <= RARE_CONTINUATION_THRESHOLD
+    ) {
+      rareConnection = true;
+    }
+  }
+
+  pushChainWord(game, word, { playerId: player.id, viaLifeline: opts.viaLifeline, rareConnection });
+  player.wordsCount++;
+  player.streak++;
+  player.bestStreak = Math.max(player.bestStreak, player.streak);
+  if (rareConnection) player.rareConnections++;
+  if (opts.viaLifeline) player.lifelinesUsed++;
+
+  callbacks.onWordAccepted(game, player.id, word);
+
+  // Move to next player
+  advanceTurn(game, callbacks);
+}
+
+/**
+ * Handle a word submission from a player
+ */
+export function submitWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): SubmitWordResult {
+  const gate = turnGate(game, playerId);
+  if ('rejection' in gate) return gate.rejection;
+  const player = gate.player;
 
   // Sanitize input (SR-04)
   const sanitized = word.toLowerCase().trim().replace(/[^a-z]/g, '');
@@ -336,8 +611,14 @@ export function submitWord(game: GameState, playerId: string, word: string, call
     return { valid: false, error: 'Từ phải từ 2-24 ký tự', code: 'INVALID_LENGTH' };
   }
 
-  // Check word exists in wordlist
-  if (!isValidWord(sanitized)) {
+  if (game.levelCap) {
+    // Ván có cấp: words.txt không còn là luật — luật là pool theo cấp.
+    // Thứ tự kiểm (thiết kế §4.3): định dạng → NOT_IN_SYSTEM →
+    // OUT_OF_LEVEL → WRONG_START_LETTER → ALREADY_USED.
+    const sys = checkSystemWord(game, player, sanitized, callbacks);
+    if ('rejection' in sys) return sys.rejection;
+  } else if (!isValidWord(sanitized)) {
+    // Check word exists in wordlist
     loseLife(game, player, callbacks);
     return { valid: false, error: 'Từ không có trong từ điển', code: 'NOT_IN_DICTIONARY' };
   }
@@ -356,19 +637,47 @@ export function submitWord(game: GameState, playerId: string, word: string, call
   }
 
   // ✅ Word is valid!
-  if (game.turnTimer) clearTimeout(game.turnTimer);
-  if (game.botTimer) clearTimeout(game.botTimer);
+  acceptWord(game, player, sanitized, callbacks, { viaLifeline: false });
 
-  game.wordChain.push(sanitized);
-  game.usedWords.add(sanitized);
-  player.wordsCount++;
-  player.streak++;
-  player.bestStreak = Math.max(player.bestStreak, player.streak);
+  return { valid: true };
+}
 
-  callbacks.onWordAccepted(game, player.id, sanitized);
+/**
+ * Phao đổi chữ (Pha 1 — chỉ ván có cấp, tức vocab_practice theo cấp): người
+ * giữ lượt nộp MỘT từ bất kỳ thuộc pool của cấp phòng và chưa dùng, BỎ QUA
+ * điều kiện chữ đầu. Vẫn kiểm NOT_IN_SYSTEM / OUT_OF_LEVEL (qua bộ đếm chặn
+ * như đường thường) và ALREADY_USED (trừ mạng như luật thường). Ở
+ * vocab_practice KHÔNG giới hạn số lần; mỗi lần thành công cộng vào thống
+ * kê lifelinesUsed của người chơi trong ván. Nối bằng phao không tính là
+ * nối chữ hiếm (không phải tự lực nối chữ khó).
+ */
+export function submitLifelineWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): SubmitWordResult {
+  if (!game.levelCap) {
+    return { valid: false, error: 'Phao đổi chữ chỉ có ở chế độ Học từ mới theo cấp', code: 'LIFELINE_UNAVAILABLE' };
+  }
 
-  // Move to next player
-  advanceTurn(game, callbacks);
+  const gate = turnGate(game, playerId);
+  if ('rejection' in gate) return gate.rejection;
+  const player = gate.player;
+
+  // Sanitize input (SR-04) — cùng luật định dạng với đường thường
+  const sanitized = word.toLowerCase().trim().replace(/[^a-z]/g, '');
+
+  if (sanitized.length < 2 || sanitized.length > 24) {
+    loseLife(game, player, callbacks);
+    return { valid: false, error: 'Từ phải từ 2-24 ký tự', code: 'INVALID_LENGTH' };
+  }
+
+  const sys = checkSystemWord(game, player, sanitized, callbacks);
+  if ('rejection' in sys) return sys.rejection;
+
+  // Bỏ qua kiểm chữ đầu — chỉ còn kiểm trùng
+  if (game.usedWords.has(sanitized)) {
+    loseLife(game, player, callbacks);
+    return { valid: false, error: 'Từ đã được sử dụng', code: 'ALREADY_USED' };
+  }
+
+  acceptWord(game, player, sanitized, callbacks, { viaLifeline: true });
 
   return { valid: true };
 }
@@ -395,6 +704,45 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
   const lastLetter = getLastLetter(game);
   if (!lastLetter) return { success: false, error: 'Không thể gợi ý lúc này' };
 
+  if (game.levelCap) {
+    // Ván có cấp (§4.7): ứng viên lấy từ POOL của cấp phòng, mỗi ứng viên
+    // kèm meaningVi + phonetic. Chữ yêu cầu còn ≤ ngưỡng nối tiếp chưa
+    // dùng → payload được đánh dấu là gợi ý học (learningHint) để FE tự
+    // mở khung học; nối sau khi đã xem gợi ý không tính nối chữ hiếm.
+    const cap = game.levelCap;
+    const entries = poolEntriesFor(cap, lastLetter).filter(e => !game.usedWords.has(e.word));
+    if (entries.length < 1) {
+      return { success: false, error: 'Không còn từ gợi ý trong bộ từ vựng của cấp này' };
+    }
+    const firstIdx = Math.floor(Math.random() * entries.length);
+    const picked: PoolEntry[] = [entries[firstIdx]];
+    if (entries.length > 1) {
+      let secondIdx = Math.floor(Math.random() * (entries.length - 1));
+      if (secondIdx >= firstIdx) secondIdx++;
+      picked.push(entries[secondIdx]);
+    }
+    const hints: GradedHint[] = picked.map(e => ({
+      word: e.word,
+      meaningVi: e.meaningVi,
+      phonetic: e.phonetic,
+    }));
+    const continuationCount = countContinuations(cap, lastLetter, game.usedWords);
+
+    player.hintsUsed++;
+    game.hintUsedThisTurn = true;
+
+    if (callbacks.onHintRevealGraded) {
+      callbacks.onHintRevealGraded(game, playerId, hints, {
+        learningHint: continuationCount <= RARE_CONTINUATION_THRESHOLD,
+        continuationCount,
+      });
+    } else {
+      // Caller/harness không khai callback graded → lui về payload cũ
+      callbacks.onHintReveal(game, playerId, [hints[0].word, hints[1]?.word ?? hints[0].word]);
+    }
+    return { success: true };
+  }
+
   // Find 2 valid words that haven't been used
   const candidates = findWordsStartingWith(lastLetter, false)
     .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12);
@@ -410,6 +758,7 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
   const hints: [string, string] = [candidates[firstIdx], candidates[secondIdx]];
 
   player.hintsUsed++;
+  game.hintUsedThisTurn = true;
 
   // FR-04: hint does NOT cost a life or RP
   callbacks.onHintReveal(game, playerId, hints);
@@ -464,6 +813,15 @@ function handleTimeout(game: GameState, player: Player, callbacks: GameCallbacks
   loseLife(game, player, callbacks, 'timeout');
 }
 
+/** Số từ thuộc đoạn chuỗi hiện tại — bot dùng để biết mình còn trong "10 lượt đầu của đoạn" hay đã qua. */
+function getCurrentSegmentLength(game: GameState): number {
+  let n = 0;
+  for (const meta of game.chainMeta) {
+    if (meta.segment === game.currentSegment) n++;
+  }
+  return n;
+}
+
 function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): void {
   if (game.ended || bot.eliminated) return;
 
@@ -479,7 +837,10 @@ function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): 
   const lastLetter = getLastLetter(game);
   if (!lastLetter) return;
 
-  const word = botSelectWord(lastLetter, game.usedWords);
+  // Ván có cấp: bot chỉ được chơi từ trong pool của cấp phòng (bot.ts)
+  const word = game.levelCap
+    ? botSelectGradedWord(game.levelCap, lastLetter, game.usedWords, getCurrentSegmentLength(game))
+    : botSelectWord(lastLetter, game.usedWords);
 
   if (!word) {
     // No valid word found — bot loses a life

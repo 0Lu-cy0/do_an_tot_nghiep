@@ -59,6 +59,11 @@ export interface MatchStateSnapshot {
   requiredLetter?: string | null;
   turnDurationMs?: number;
   serverNow?: number;
+  /** Pha 1 (chỉ ván có cấp): cấp phòng + đoạn chuỗi hiện tại + số lần
+   *  đứt chuỗi — server cũ / ván luật cũ không gửi (levelCap = null). */
+  levelCap?: string | null;
+  currentSegment?: number;
+  chainBreaks?: number;
 }
 
 /**
@@ -93,6 +98,95 @@ export interface ChatMessage {
   from: { id: string; displayName: string; avatar: string };
   message: string;
   ts: number;
+}
+
+// ─── Pha 1: ván Học từ mới THEO CẤP CEFR ────────────────────
+// Chỉ áp cho ván vocab_practice có cấp (levelCap != null). Ván luật cũ
+// (solo_rank / phòng riêng ở pha này) không có các trường dưới đây
+// trong payload — handler luôn đọc kiểu cộng thêm, thiếu thì giữ
+// mặc định trung tính.
+
+export type CefrLevelCap = 'A1' | 'A2' | 'B1' | 'B2' | 'C1';
+
+export const CEFR_LEVEL_CAPS: CefrLevelCap[] = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+export function isCefrLevelCap(value: unknown): value is CefrLevelCap {
+  return typeof value === 'string' && (CEFR_LEVEL_CAPS as string[]).includes(value);
+}
+
+/** Meta học của MỘT từ trong chuỗi, song song theo chỉ số với wordChain. */
+export interface ChainWordMeta {
+  word: string;
+  /** Đoạn chuỗi (1-based) — chuỗi đứt thì đoạn mới bắt đầu. */
+  segment: number;
+  /** Cấp thật của từ; null khi chưa rõ (hạt giống/resync — tra nghĩa sẽ vá). */
+  level: string | null;
+  /** Nối được chữ thuộc nhóm nguy hiểm/mỏng mà không dùng gợi ý. */
+  rareConnection: boolean;
+  /** Từ được chơi qua phao đổi chữ. */
+  viaLifeline: boolean;
+}
+
+/**
+ * Căn lại mảng meta theo chuỗi server vừa gửi: giữ meta đã biết ở
+ * đúng chỉ số khi từ khớp; chỉ số cuối dùng meta của sự kiện (nếu
+ * truyền vào); các chỉ số chưa từng thấy sự kiện 'word:accepted'
+ * (từ hạt giống hệ thống gieo — chỉ lộ diện trong chain đầy đủ) nhận
+ * placeholder trung tính. Trả mảng CÙNG độ dài với chain.
+ */
+export function alignChainMeta(
+  prev: ChainWordMeta[],
+  chain: string[],
+  lastMeta?: Partial<Omit<ChainWordMeta, 'word'>>,
+  fallbackSegment = 1,
+): ChainWordMeta[] {
+  return chain.map((word, i) => {
+    if (i === chain.length - 1 && lastMeta) {
+      return {
+        word,
+        segment: lastMeta.segment ?? prev[i]?.segment ?? fallbackSegment,
+        level: lastMeta.level ?? prev[i]?.level ?? null,
+        rareConnection: lastMeta.rareConnection ?? prev[i]?.rareConnection ?? false,
+        viaLifeline: lastMeta.viaLifeline ?? prev[i]?.viaLifeline ?? false,
+      };
+    }
+    if (prev[i] && prev[i].word === word) return prev[i];
+    return { word, segment: fallbackSegment, level: null, rareConnection: false, viaLifeline: false };
+  });
+}
+
+/** Một ứng viên gợi ý ở ván có cấp: từ + nghĩa + phiên âm (§4.5 lớp 2). */
+export interface GradedHintWord {
+  word: string;
+  meaningVi: string | null;
+  phonetic: string | null;
+}
+
+/** Một dòng của playedWords trong 'match:end' của ván có cấp. */
+export interface PlayedWordEntry {
+  word: string;
+  level: string | null;
+  meaningVi: string | null;
+  isNewForPlayer: boolean;
+  viaLifeline: boolean;
+  rareConnection: boolean;
+  segment: number;
+}
+
+/** Thống kê học của ván có cấp (số của người chơi thật) ở 'match:end'. */
+export interface GradedMatchStats {
+  chainBreaks: number;
+  lifelinesUsed: number;
+  rareConnections: number;
+}
+
+/** Một cấp trong GET /api/wordchain/pool-info (số luỹ tiến tới cấp đó). */
+export interface PoolLevelInfo {
+  level: string;
+  lemmas: number;
+  totalWithForms: number;
+  removedX: number;
+  playable: number;
 }
 
 export interface MatchHistoryItem {
@@ -182,6 +276,44 @@ interface WordChainState {
   gameMode: string | null;
   hintsUsed: number;
   hintWords: string[];
+
+  // ── Pha 1: trạng thái ván THEO CẤP (chỉ có nghĩa khi levelCap != null)
+  /** Cấp phòng của ván hiện tại; null = ván luật cũ. */
+  levelCap: CefrLevelCap | null;
+  /** Cấp người chơi đã chọn ở sảnh cho Học từ mới (nhớ theo tài khoản). */
+  selectedVocabLevel: CefrLevelCap;
+  setVocabLevel: (level: CefrLevelCap) => void;
+  /** Số từ theo cấp từ GET /pool-info cho chip ở sảnh; null = chưa nạp/nạp lỗi (ẩn số, vẫn chọn được). */
+  poolInfo: { ready: boolean; levels: PoolLevelInfo[] } | null;
+  loadPoolInfo: () => Promise<void>;
+  /** Đoạn chuỗi hiện tại (1-based) và tổng số lần đứt chuỗi trong ván. */
+  currentSegment: number;
+  chainBreaks: number;
+  /** Meta học song song với wordChain (cùng chỉ số). */
+  chainMeta: ChainWordMeta[];
+  /** Vá nhãn cấp cho một từ trong chuỗi sau khi tra nghĩa thành công. */
+  patchChainWordLevel: (word: string, level: string | null) => void;
+  /** Số từ nối tiếp CHƯA DÙNG của chữ yêu cầu trong pool cấp phòng (turn:start / hint:reveal); null = chưa rõ / ván luật cũ. */
+  continuationCount: number | null;
+  /** Số lần nộp bị chặn (NOT_IN_SYSTEM / OUT_OF_LEVEL) trong lượt hiện tại — client đếm, reset mỗi turn:start. Trần server: 3/lượt. */
+  blockedAttemptsThisTurn: number;
+  /** Bài học kèm theo lần từ chối gần nhất: cấp thật của từ, nghĩa Việt, có qua phao không. */
+  rejectedMeta: { wordLevel: string | null; meaningVi: string | null; viaLifeline: boolean } | null;
+  /** Gợi ý giàu (ván có cấp): ứng viên kèm nghĩa; hintLearning = khung "Gợi ý học từ" (chữ mỏng). */
+  hintEntries: GradedHintWord[] | null;
+  hintLearning: boolean;
+  /** Phao đổi chữ: đang bật cho lần nộp tiếp theo hay không + từ đang chờ phán quyết qua phao + số phao ĐÃ dùng thành công. */
+  lifelineArmed: boolean;
+  setLifelineArmed: (armed: boolean) => void;
+  pendingLifelineWord: string | null;
+  lifelinesUsed: number;
+  submitWordLifeline: (word: string) => void;
+  /** Thông báo đứt chuỗi gần nhất (banner trong ván); null = không hiện. */
+  chainBrokenNotice: { letter: string; segment: number; seedWord: string } | null;
+  clearChainBrokenNotice: () => void;
+  /** Kết ván có cấp: toàn bộ từ đã chơi kèm meta + thống kê học. */
+  playedWords: PlayedWordEntry[];
+  gradedStats: GradedMatchStats | null;
 
   // Nộp từ: từ đang chờ server phán quyết và từ vừa bị từ chối.
   // Đợt 2: server phát 'word:rejected' { code, message } riêng cho người
@@ -287,6 +419,42 @@ function cancelDisconnectGrace() {
 // duyệt của người dùng.
 const LEGACY_ACCOUNT_PROFILE_ID_KEY = 'app:accountProfileId';
 const LEGACY_ACCOUNT_PROFILE_FOR_KEY = 'app:accountProfileFor';
+
+// ─── Pha 1: cấp Học từ mới nhớ theo tài khoản ───────────────
+// Khoá chứa id hồ sơ game (mỗi tài khoản một lựa chọn riêng); thiếu
+// hoặc sai giá trị → mặc định A2 theo §4.1 kèm dòng hướng dẫn ở sảnh.
+const VOCAB_LEVEL_STORAGE_PREFIX = 'wc:vocabLevel:';
+
+export function vocabLevelStorageKey(profileId: string | null | undefined): string {
+  return `${VOCAB_LEVEL_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredVocabLevel(profileId: string | null | undefined): CefrLevelCap {
+  try {
+    const raw = localStorage.getItem(vocabLevelStorageKey(profileId));
+    return isCefrLevelCap(raw) ? raw : 'A2';
+  } catch {
+    return 'A2';
+  }
+}
+
+function writeStoredVocabLevel(profileId: string | null | undefined, level: CefrLevelCap): void {
+  try {
+    localStorage.setItem(vocabLevelStorageKey(profileId), level);
+  } catch {
+    // localStorage không khả dụng (chế độ riêng tư…) — lựa chọn chỉ
+    // sống trong phiên, không chặn chơi.
+  }
+}
+
+// Khoá lượt đã tự động xin gợi ý học (matchId + deadline của lượt):
+// mỗi lượt chữ mỏng chỉ tự xin ĐÚNG một lần, tránh xin lặp khi handler
+// chạy lại (resync) trong cùng một lượt. Module-level vì không cần
+// reactive — GameScreen chỉ đọc kết quả qua hintEntries.
+let lastAutoHintTurnKey: string | null = null;
+
+/** Trần lần nộp bị chặn trong một lượt phía server (game.ts). */
+export const MAX_BLOCKED_ATTEMPTS_PER_TURN = 3;
 
 async function apiGet(path: string) {
   return fetch(`${API_BASE}${path}`, { credentials: 'include' });
@@ -432,6 +600,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     set({
       user,
       matchHistory: data.matchHistory || [],
+      // Pha 1: cấp Học từ mới đã chọn của ĐÚNG tài khoản/hồ sơ này
+      // (lần đầu → A2 theo §4.1).
+      selectedVocabLevel: readStoredVocabLevel(user.id),
       ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
     });
 
@@ -523,11 +694,62 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   gameMode: null,
   hintsUsed: 0,
   hintWords: [],
+
+  // Pha 1: trạng thái ván theo cấp — giá trị trung tính ban đầu.
+  levelCap: null,
+  selectedVocabLevel: 'A2',
+  setVocabLevel: (level) => {
+    set({ selectedVocabLevel: level });
+    writeStoredVocabLevel(get().user?.id, level);
+  },
+  poolInfo: null,
+  loadPoolInfo: async () => {
+    try {
+      const res = await apiGet('/pool-info');
+      if (!res.ok) return; // 503 POOL_NOT_READY / lỗi — ẩn số, vẫn chọn cấp được
+      const data = await res.json();
+      if (data && Array.isArray(data.levels)) {
+        set({ poolInfo: { ready: data.ready !== false, levels: data.levels } });
+      }
+    } catch {
+      // Nạp số pool lỗi không chặn chọn cấp hay vào ván.
+    }
+  },
+  currentSegment: 1,
+  chainBreaks: 0,
+  chainMeta: [],
+  patchChainWordLevel: (word, level) => {
+    if (!level) return;
+    set((state) => {
+      let changed = false;
+      const chainMeta = state.chainMeta.map((m) => {
+        if (m.word === word && m.level !== level) {
+          changed = true;
+          return { ...m, level };
+        }
+        return m;
+      });
+      return changed ? { chainMeta } : {};
+    });
+  },
+  continuationCount: null,
+  blockedAttemptsThisTurn: 0,
+  rejectedMeta: null,
+  hintEntries: null,
+  hintLearning: false,
+  lifelineArmed: false,
+  setLifelineArmed: (armed) => set({ lifelineArmed: armed }),
+  pendingLifelineWord: null,
+  lifelinesUsed: 0,
+  chainBrokenNotice: null,
+  clearChainBrokenNotice: () => set({ chainBrokenNotice: null }),
+  playedWords: [],
+  gradedStats: null,
   pendingWord: null,
   rejectedWord: null,
   rejectedCode: null,
   rejectionReason: null,
-  clearRejectedWord: () => set({ rejectedWord: null, rejectedCode: null, rejectionReason: null }),
+  clearRejectedWord: () => set({ rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null }),
   presenceByPlayer: {},
   eventFeed: null,
 
@@ -612,7 +834,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   joinVocabPractice: () => {
     const { socket, user } = get();
     if (!socket || !user) return;
-    socket.emit('queue:join', { userId: user.id, mode: 'vocab_practice' });
+    // Pha 1: gửi kèm cấp đã chọn ở sảnh (server thiếu/sai → tự về A2).
+    socket.emit('queue:join', { userId: user.id, mode: 'vocab_practice', levelCap: get().selectedVocabLevel });
     // P1-13 (E9): chuyển NGAY sang màn hình chờ như joinSoloQueue —
     // trước đây chỉ emit mà không đổi màn hình nên nút "Học từ mới"
     // bấm như không bấm, người chơi đứng yên ở sảnh tới khi
@@ -664,8 +887,20 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // Giữ từ ở trạng thái chờ phán quyết: GameScreen chỉ xoá ô nhập khi
     // 'word:accepted' xác nhận, và giữ nguyên từ để sửa khi bị từ chối
     // ('word:rejected' từ server, hoặc fallback suy luận ở life:lost).
-    set({ pendingWord: word, rejectedWord: null, rejectedCode: null, rejectionReason: null, socketError: null });
+    set({ pendingWord: word, pendingLifelineWord: null, rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null, socketError: null });
     socket.emit('word:submit', { matchId, word });
+  },
+
+  submitWordLifeline: (word) => {
+    const { socket, matchId } = get();
+    if (!socket || !matchId) return;
+    // Pha 1: phao đổi chữ đi qua sự kiện RIÊNG 'word:lifeline' (server
+    // bỏ qua điều kiện chữ đầu, vẫn kiểm hệ thống/cấp). pendingWord dùng
+    // chung cơ chế chờ phán quyết với đường thường; pendingLifelineWord
+    // để 'word:accepted' biết từ này qua phao (payload accepted không
+    // mang cờ phao) và để đếm số phao đã dùng.
+    set({ pendingWord: word, pendingLifelineWord: word, rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null, socketError: null });
+    socket.emit('word:lifeline', { matchId, word });
   },
 
   requestHint: () => {
@@ -727,7 +962,24 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       presenceByPlayer: {},
       eventFeed: null,
       socketError: null,
+      // Pha 1: dọn sạch trạng thái theo cấp của ván trước.
+      levelCap: null,
+      currentSegment: 1,
+      chainBreaks: 0,
+      chainMeta: [],
+      continuationCount: null,
+      blockedAttemptsThisTurn: 0,
+      rejectedMeta: null,
+      hintEntries: null,
+      hintLearning: false,
+      lifelineArmed: false,
+      pendingLifelineWord: null,
+      lifelinesUsed: 0,
+      chainBrokenNotice: null,
+      playedWords: [],
+      gradedStats: null,
     });
+    lastAutoHintTurnKey = null;
     // Refresh user profile
     get().loadUser();
   },
@@ -752,6 +1004,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('match:start', (data: any) => {
+      lastAutoHintTurnKey = null;
       set({
         screen: 'game',
         matchId: data.matchId,
@@ -778,6 +1031,23 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         presenceByPlayer: {},
         eventFeed: null,
         socketError: null,
+        // Pha 1: cấp phòng từ payload (null ở ván luật cũ); mọi bộ đếm
+        // học về mốc đầu ván — đoạn 1, chưa đứt chuỗi lần nào.
+        levelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
+        currentSegment: 1,
+        chainBreaks: 0,
+        chainMeta: [],
+        continuationCount: null,
+        blockedAttemptsThisTurn: 0,
+        rejectedMeta: null,
+        hintEntries: null,
+        hintLearning: false,
+        lifelineArmed: false,
+        pendingLifelineWord: null,
+        lifelinesUsed: 0,
+        chainBrokenNotice: null,
+        playedWords: [],
+        gradedStats: null,
       });
     });
 
@@ -790,6 +1060,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     socket.on('match:state', (data: MatchStateSnapshot) => {
       const user = get().user;
       const me = user ? data.players.find((p) => p.id === user.id) : undefined;
+      // Pha 1: khôi phục meta chuỗi theo chỉ số — meta đã biết giữ
+      // nguyên, từ chưa rõ nhận placeholder; từ cuối thuộc đoạn hiện
+      // tại theo snapshot (định nghĩa của currentSegment phía server).
+      const snapshotSegment = typeof data.currentSegment === 'number' ? data.currentSegment : 1;
+      const alignedMeta = alignChainMeta(get().chainMeta, data.wordChain || [], undefined, 1);
+      if (alignedMeta.length > 0 && snapshotSegment > 1) {
+        alignedMeta[alignedMeta.length - 1] = {
+          ...alignedMeta[alignedMeta.length - 1],
+          segment: snapshotSegment,
+        };
+      }
       set({
         lastMatchState: data,
         screen: 'game',
@@ -820,6 +1101,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           ? { hintsUsed: data.hintsUsed }
           : {}),
         ...(me ? { myLives: me.lives } : {}),
+        // Pha 1: khôi phục cấp phòng/đoạn/số đứt chuỗi từ snapshot.
+        // Snapshot của ván luật cũ mang levelCap = null tường minh;
+        // server cũ không gửi trường thì giữ nguyên trạng thái.
+        ...(data.levelCap !== undefined
+          ? { levelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null }
+          : {}),
+        currentSegment: snapshotSegment,
+        ...(typeof data.chainBreaks === 'number'
+          ? { chainBreaks: data.chainBreaks }
+          : {}),
+        chainMeta: alignedMeta,
       });
     });
 
@@ -850,21 +1142,60 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           // P2-13 (E10): gợi ý thuộc về lượt trước — đổi lượt là xoá,
           // tránh gợi ý cũ (theo chữ cái cuối cũ) nằm lại gây hiểu nhầm.
           hintWords: [],
+          hintEntries: null,
+          hintLearning: false,
+          // Pha 1: lượt mới → bộ đếm lần nộp bị chặn về 0; số nối tiếp
+          // của chữ yêu cầu lấy từ payload (ván có cấp); phao đang bật
+          // của lượt trước không rò sang lượt của người khác.
+          blockedAttemptsThisTurn: 0,
+          ...(typeof data.continuationCount === 'number'
+            ? { continuationCount: data.continuationCount }
+            : {}),
+          ...(data.userId !== state.user?.id ? { lifelineArmed: false } : {}),
           // Ghi nhận của Đội Kiểm chứng Đợt 1: lượt đã sang NGƯỜI KHÁC thì
           // từ đang chờ của mình không còn được phán quyết nữa — xoá
           // pendingWord để một life:lost muộn (hết giờ ở lượt sau) không
           // bị gán nhầm cho từ đang chờ cũ.
           ...(data.userId !== state.user?.id && state.pendingWord
-            ? { pendingWord: null }
+            ? { pendingWord: null, pendingLifelineWord: null }
             : {}),
         };
       });
+
+      // Pha 1 (§4.5 lớp 2): tới lượt MÌNH ở ván có cấp mà chữ yêu cầu
+      // đã mỏng (còn ≤ 5 từ nối tiếp chưa dùng) → tự xin gợi ý học
+      // ĐÚNG một lần cho lượt này (khoá theo matchId + deadline của
+      // lượt, resync trong cùng lượt không xin lại). Trần 3 gợi ý/ván
+      // và luật "chỉ trong lượt của mình" do requestHint + server giữ;
+      // hết trần thì thôi, không báo lỗi ầm ĩ.
+      const s = get();
+      if (
+        s.levelCap &&
+        s.user &&
+        data.userId === s.user.id &&
+        typeof data.continuationCount === 'number' &&
+        data.continuationCount <= 5 &&
+        s.hintsUsed < 3 &&
+        s.myLives > 0
+      ) {
+        const turnKey = `${data.matchId ?? s.matchId ?? ''}:${data.deadline ?? ''}`;
+        if (lastAutoHintTurnKey !== turnKey) {
+          lastAutoHintTurnKey = turnKey;
+          s.requestHint();
+        }
+      }
     });
 
     socket.on('word:accepted', (data: any) => {
       set((state) => {
         const presenceByPlayer = { ...state.presenceByPlayer };
         delete presenceByPlayer[data.userId];
+        const isMine = !!state.user && data.userId === state.user.id;
+        // Pha 1: từ này có qua phao của CHÍNH mình không — payload
+        // accepted không mang cờ phao, chỉ người nộp mới biết (qua
+        // pendingLifelineWord). Từ qua phao được tính là đã dùng phao
+        // thành công tại đây (khớp lifelinesUsed phía server).
+        const viaLifeline = isMine && state.pendingLifelineWord !== null && data.word === state.pendingLifelineWord;
         return {
           wordChain: data.chain,
           // Chuỗi đầy đủ do server gửi → chữ cái bắt buộc mới suy từ
@@ -874,6 +1205,27 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           // Chuỗi vừa đổi → chữ cái yêu cầu đổi → gợi ý đang hiện (nếu
           // có) không còn đúng nữa, xoá ngay thay vì chờ đổi lượt (P2-13).
           hintWords: [],
+          hintEntries: null,
+          hintLearning: false,
+          // Pha 1: căn meta theo chuỗi mới — chỉ số cuối dùng meta của
+          // sự kiện (đoạn/cấp/hiếm/phao); các chỉ số trước (kể cả hạt
+          // giống lần đầu lộ diện) giữ meta đã biết hoặc placeholder.
+          chainMeta: alignChainMeta(state.chainMeta, data.chain || [], {
+            segment: typeof data.segment === 'number' ? data.segment : undefined,
+            level: typeof data.level === 'string' ? data.level : undefined,
+            rareConnection: data.rareConnection === true,
+            viaLifeline,
+          }, state.currentSegment),
+          ...(typeof data.segment === 'number' ? { currentSegment: data.segment } : {}),
+          // Đã có từ nối được sau đứt chuỗi → banner đứt chuỗi cũ hết
+          // thời — gỡ để không che ván đang chạy.
+          chainBrokenNotice: null,
+          ...(viaLifeline
+            ? { lifelinesUsed: state.lifelinesUsed + 1, pendingLifelineWord: null, lifelineArmed: false }
+            : {}),
+          ...(isMine && state.pendingLifelineWord && data.word !== state.pendingLifelineWord
+            ? { pendingLifelineWord: null }
+            : {}),
           // Từ của mình được chấp nhận → hết trạng thái chờ, GameScreen
           // theo đó mới xoá ô nhập.
           ...(state.pendingWord && data.userId === get().user?.id && data.word === state.pendingWord
@@ -909,7 +1261,44 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         rejectionReason:
           typeof data?.message === 'string' && data.message ? data.message : state.rejectionReason,
         pendingWord: null,
+        pendingLifelineWord: null,
+        // Pha 1: bài học kèm theo (chỉ ván có cấp, chỉ OUT_OF_LEVEL mới
+        // có wordLevel/meaningVi; đường phao có viaLifeline: true).
+        rejectedMeta: {
+          wordLevel: typeof data?.wordLevel === 'string' ? data.wordLevel : null,
+          meaningVi: typeof data?.meaningVi === 'string' ? data.meaningVi : null,
+          viaLifeline: data?.viaLifeline === true,
+        },
+        // Pha 1: đếm lần nộp bị chặn trong lượt — CHỈ hai mã bị chặn
+        // theo luật phòng (server đếm đúng hai mã này, trần 3/lượt);
+        // các mã trừ mạng thật (sai chữ đầu/đã dùng/độ dài) không tính.
+        ...(data?.code === 'NOT_IN_SYSTEM' || data?.code === 'OUT_OF_LEVEL'
+          ? { blockedAttemptsThisTurn: state.blockedAttemptsThisTurn + 1 }
+          : {}),
       }));
+    });
+
+    // Pha 1: đứt chuỗi lớp 3 — chữ yêu cầu cạn từ nối tiếp trong pool,
+    // server đã gieo hạt giống mở đoạn mới, KHÔNG ai bị trừ mạng. Sự
+    // kiện phát từ startNextTurn, TRƯỚC 'turn:start' của lượt mới.
+    socket.on('chain:broken', (data: any) => {
+      set((state) => {
+        const segment = typeof data?.segment === 'number' ? data.segment : state.currentSegment + 1;
+        const chain: string[] = Array.isArray(data?.chain) ? data.chain : state.wordChain;
+        return {
+          wordChain: chain,
+          requiredLetter: lastLetterOfChain(chain),
+          currentSegment: segment,
+          chainBreaks: state.chainBreaks + 1,
+          chainMeta: alignChainMeta(state.chainMeta, chain, { segment }, state.currentSegment),
+          chainBrokenNotice: {
+            letter: typeof data?.letter === 'string' ? data.letter.toUpperCase() : '',
+            segment,
+            seedWord: typeof data?.seedWord === 'string' ? data.seedWord : '',
+          },
+          eventFeed: `Chuỗi đứt ở chữ ${typeof data?.letter === 'string' ? data.letter.toUpperCase() : ''} — bắt đầu đoạn ${segment} bằng từ “${typeof data?.seedWord === 'string' ? data.seedWord : ''}”, không ai bị phạt`,
+        };
+      });
     });
 
     socket.on('life:lost', (data: any) => {
@@ -999,10 +1388,33 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     });
 
     socket.on('hint:reveal', (data: any) => {
-      set((state) => ({
-        hintWords: data.words,
-        hintsUsed: state.hintsUsed + 1,
-      }));
+      set((state) => {
+        // Pha 1: ván có cấp trả words dạng ĐỐI TƯỢNG { word, meaningVi,
+        // phonetic } + cờ gợi ý học; ván luật cũ trả mảng chuỗi. Phân
+        // biệt theo phần tử đầu để hai bề mặt hiển thị không lẫn nhau.
+        const first = Array.isArray(data.words) ? data.words[0] : undefined;
+        if (first && typeof first === 'object') {
+          return {
+            hintEntries: (data.words as any[]).map((w) => ({
+              word: String(w.word ?? ''),
+              meaningVi: typeof w.meaningVi === 'string' ? w.meaningVi : null,
+              phonetic: typeof w.phonetic === 'string' ? w.phonetic : null,
+            })),
+            hintWords: [],
+            hintLearning: data.learningHint === true,
+            ...(typeof data.continuationCount === 'number'
+              ? { continuationCount: data.continuationCount }
+              : {}),
+            hintsUsed: state.hintsUsed + 1,
+          };
+        }
+        return {
+          hintWords: data.words,
+          hintEntries: null,
+          hintLearning: false,
+          hintsUsed: state.hintsUsed + 1,
+        };
+      });
     });
 
     socket.on('match:end', (data: any) => {
@@ -1010,6 +1422,16 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         results: data.results,
         resultWordChain: data.wordChain,
         pendingWord: null,
+        pendingLifelineWord: null,
+        // Pha 1: dữ kiện học của ván có cấp cho màn kết quả; ván luật
+        // cũ không có hai trường này → giữ mảng rỗng / null.
+        ...(Array.isArray(data.playedWords)
+          ? { playedWords: data.playedWords as PlayedWordEntry[] }
+          : {}),
+        ...(data.gradedStats && typeof data.gradedStats === 'object'
+          ? { gradedStats: data.gradedStats as GradedMatchStats }
+          : {}),
+        ...(isCefrLevelCap(data.levelCap) ? { levelCap: data.levelCap } : {}),
         // P2-13: người chơi đã rời ván sớm (leaveMatch) đang ở sảnh —
         // 'match:end' muộn của ván đã bỏ KHÔNG giật màn hình sang kết
         // quả; kết quả ván vẫn xem lại được ở Lịch sử trong Hồ sơ.
@@ -1065,7 +1487,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // ROOM_IN_PROGRESS, NOT_HOST, ALREADY_STARTED, HINT_FAILED.
     socket.on('error', (data: any) => {
       console.error('[WordChain Socket Error]', data);
-      set({
+      // Pha 1: pool cấp chưa nạp xong mà người chơi đã xin vào Học từ
+      // mới → đừng để họ kẹt ở màn hình chờ: kéo về sảnh, LobbyScreen
+      // đọc socketError.code === 'POOL_NOT_READY' để hiện thông báo
+      // thân thiện kèm nút thử lại.
+      const poolNotReady = data?.code === 'POOL_NOT_READY';
+      set((state) => ({
         socketError: {
           code: typeof data?.code === 'string' ? data.code : 'UNKNOWN',
           message:
@@ -1073,7 +1500,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
               ? data.message
               : 'Đã xảy ra lỗi. Vui lòng thử lại.',
         },
-      });
+        ...(poolNotReady && state.screen === 'queue' && state.gameMode === 'vocab_practice'
+          ? { screen: 'lobby' as Screen }
+          : {}),
+      }));
     });
   },
 }));

@@ -170,6 +170,23 @@ export function IconLightbulb({ className = 'w-5 h-5' }: IconProps) {
   );
 }
 
+/**
+ * Phao đổi chữ (Pha 1 theo cấp): vòng phao cứu sinh — vòng tròn ngoài,
+ * vòng trong và 4 nan. Dùng ở nút "Phao đổi chữ" và dấu hiệu từ qua phao.
+ */
+export function IconLifeRing({ className = 'w-5 h-5' }: IconProps) {
+  return (
+    <Svg className={className}>
+      <circle cx="12" cy="12" r="10" />
+      <circle cx="12" cy="12" r="4" />
+      <path d="m4.93 4.93 4.24 4.24" />
+      <path d="m14.83 9.17 4.24-4.24" />
+      <path d="m14.83 14.83 4.24 4.24" />
+      <path d="m9.17 14.83-4.24 4.24" />
+    </Svg>
+  );
+}
+
 export function IconChat({ className = 'w-5 h-5' }: IconProps) {
   return (
     <Svg className={className}>

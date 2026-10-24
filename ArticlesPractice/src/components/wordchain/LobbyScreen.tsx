@@ -5,7 +5,7 @@
  */
 
 import { useEffect } from 'react';
-import { useWordChainStore } from '../../stores/wordChainStore';
+import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
 import RankBadge from './RankBadge';
 import ChatPanel from './ChatPanel';
 import {
@@ -30,12 +30,24 @@ export default function LobbyScreen() {
   const leaderboardError = useWordChainStore((s) => s.leaderboardError);
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
   const connected = useWordChainStore((s) => s.connected);
+  // Pha 1: chọn cấp cho Học từ mới + số từ theo cấp (pool-info) +
+  // lỗi pool chưa sẵn sàng.
+  const selectedVocabLevel = useWordChainStore((s) => s.selectedVocabLevel);
+  const setVocabLevel = useWordChainStore((s) => s.setVocabLevel);
+  const poolInfo = useWordChainStore((s) => s.poolInfo);
+  const loadPoolInfo = useWordChainStore((s) => s.loadPoolInfo);
+  const socketError = useWordChainStore((s) => s.socketError);
+  const clearSocketError = useWordChainStore((s) => s.clearSocketError);
 
   useEffect(() => {
     loadLeaderboard();
-  }, [loadLeaderboard]);
+    loadPoolInfo();
+  }, [loadLeaderboard, loadPoolInfo]);
 
   if (!user) return null;
+
+  const playableFor = (level: string) =>
+    poolInfo?.levels.find((l) => l.level === level)?.playable;
 
   return (
     <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-6">
@@ -51,6 +63,38 @@ export default function LobbyScreen() {
           </div>
         </div>
       </div>
+
+      {/* Pha 1: pool theo cấp chưa nạp xong phía server — store đã
+          kéo người chơi từ màn chờ về sảnh khi gặp POOL_NOT_READY;
+          ở đây hiện thông báo thân thiện kèm nút thử lại */}
+      {socketError?.code === 'POOL_NOT_READY' && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3"
+        >
+          <p className="flex-1 text-sm text-amber-200">
+            Bộ từ theo cấp đang được nạp trên máy chủ nên chưa vào ván được. Bạn thử lại sau ít giây nhé!
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              clearSocketError();
+              joinVocabPractice();
+            }}
+            disabled={!connected}
+            className="px-4 min-h-[40px] rounded-lg bg-amber-500/20 hover:bg-amber-500/30 border border-amber-500/30 text-sm font-medium text-amber-100 transition-colors disabled:opacity-50"
+          >
+            Thử lại
+          </button>
+          <button
+            type="button"
+            onClick={clearSocketError}
+            className="px-3 min-h-[40px] rounded-lg text-sm text-amber-200/80 hover:text-amber-100 transition-colors"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
 
       {/* Game Modes */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -90,12 +134,13 @@ export default function LobbyScreen() {
 
         {/* Vocab Practice — P1-13: định vị thành đường vào cho NGƯỜI
             MỚI (học luật bằng cách chơi thử với bot) thay vì chỉ là một
-            chế độ ngang hàng khó hiểu với người lần đầu vào game */}
-        <button
-          onClick={joinVocabPractice}
-          disabled={!connected}
-          className="group relative overflow-hidden bg-gradient-to-br from-amber-900/50 to-orange-900/30 border border-amber-500/20 rounded-2xl p-6 text-left transition-all hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+            chế độ ngang hàng khó hiểu với người lần đầu vào game.
+            Pha 1: thẻ nay là KHỐI chứa hàng chip chọn cấp CEFR (phòng
+            chỉ nhận từ thuộc cấp đã chọn trở xuống, luỹ tiến) + nút
+            bắt đầu riêng — chip là nút bấm thật có aria-pressed, cấp
+            đã chọn được nhớ theo tài khoản. KHÔNG có chip C2 (chưa có
+            dữ liệu C2 thật). */}
+        <div className="group relative overflow-hidden bg-gradient-to-br from-amber-900/50 to-orange-900/30 border border-amber-500/20 rounded-2xl p-6 transition-all hover:border-amber-500/40 hover:shadow-lg hover:shadow-amber-500/10">
           <div className="absolute top-0 right-0 w-24 h-24 bg-amber-500/5 rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
           <span className="mb-3 block text-amber-300"><IconBookOpen className="w-8 h-8" /></span>
           <h3 className="text-lg font-bold text-amber-300 mb-1">Học từ mới</h3>
@@ -103,12 +148,57 @@ export default function LobbyScreen() {
           <p className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded-full px-2.5 py-1">
             <IconSparkles className="w-3.5 h-3.5" /> Mới chơi? Bắt đầu tại đây
           </p>
-          <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
+
+          <div className="relative mt-4">
+            <p id="vocab-level-label" className="text-xs font-semibold text-amber-200/90 mb-1.5">
+              Chọn cấp phòng (gồm mọi cấp dưới)
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="vocab-level-label">
+              {CEFR_LEVEL_CAPS.map((level) => {
+                const playable = playableFor(level);
+                const selected = selectedVocabLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setVocabLevel(level)}
+                    className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                      selected
+                        ? 'bg-amber-500/30 border-amber-400/60 text-amber-100 font-bold shadow-sm'
+                        : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-amber-500/40 hover:text-amber-200'
+                    }`}
+                  >
+                    {level}
+                    {typeof playable === 'number' && (
+                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-amber-200' : 'text-gray-500'}`}>
+                        {playable.toLocaleString('vi-VN')} từ
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Mới bắt đầu? A1–A2. Khá vững? B1 trở lên.
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={joinVocabPractice}
+            disabled={!connected}
+            className="relative mt-4 w-full min-h-[44px] rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-500/40 text-amber-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Bắt đầu học từ mới · cấp {selectedVocabLevel}
+          </button>
+
+          <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1"><IconClock className="w-3.5 h-3.5" /> 15s/lượt</span>
             <span>·</span>
             <span>Không tính RP</span>
           </div>
-        </button>
+        </div>
       </div>
 
       {/* P1-13 (E8): khối luật chơi 3 dòng — trước đây luật không có ở
