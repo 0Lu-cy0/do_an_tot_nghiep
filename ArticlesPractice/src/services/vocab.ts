@@ -63,6 +63,25 @@ export interface VocabStats {
   week: Array<{ date: string; ms: number }>;
 }
 
+export interface VocabProgressLevel {
+  level: string;
+  /** Tổng số từ của cấp trong dataset. */
+  total: number;
+  /** Số từ của cấp người học đã có thẻ. */
+  seen: number;
+  /** Trong số đã gặp: đang học (chưa thuộc). */
+  learning: number;
+  mastered: number;
+  /** Đã đến hạn ôn. */
+  due: number;
+}
+
+export interface VocabProgress {
+  levels: VocabProgressLevel[];
+  totals: { seen: number; mastered: number; dueToday: number };
+  weekActivity: Array<{ date: string; itemsDone: number; sessions: number }>;
+}
+
 export interface WordDefinitionEntry {
   pos?: string;
   meaning_en?: string;
@@ -276,6 +295,10 @@ export async function getToday(): Promise<VocabToday> {
 
 export async function getStats(): Promise<VocabStats> {
   return vocabFetch<VocabStats>('/api/vocab/stats');
+}
+
+export async function getProgress(): Promise<VocabProgress> {
+  return vocabFetch<VocabProgress>('/api/vocab/progress');
 }
 
 // ─── Phiên học ──────────────────────────────────────────────

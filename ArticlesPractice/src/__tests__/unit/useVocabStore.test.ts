@@ -21,6 +21,7 @@ vi.mock('../../services/vocab', () => {
     VocabApiError,
     getToday: vi.fn(),
     getStats: vi.fn(),
+    getProgress: vi.fn(),
     getVocabSettings: vi.fn(),
     updateVocabSettings: vi.fn(),
     createSession: vi.fn(),

@@ -10,10 +10,19 @@ import type { SessionSources, VocabBook } from '../services/vocab';
  * thẻ Hôm nay (từ GET /today), chọn nguồn cho phiên mới (chips CEFR
  * + bài của chính người học → sources của POST /sessions), cài đặt
  * nhanh (PUT /settings), tóm tắt các sổ và khối thói quen học
- * (GET /stats). Tiến độ học sống ở server — trang này chỉ đọc.
+ * (GET /stats). Đợt 4 thêm khối bản đồ tiến độ theo cấp
+ * (GET /progress). Tiến độ học sống ở server — trang này chỉ đọc.
  */
 
-const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'];
+// Cấp học liệu thật chỉ A1–C1: dataset không có từ C2, nên khối chọn
+// nguồn không hiện chip C2 (khớp section Học từ vựng ở Cài đặt).
+const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
+
+/** Lọc cấp từ settings về đúng A1–C1 (settings cũ có thể chứa C2). */
+function sanitizeLevels(levels: string[] | undefined | null): string[] {
+  const filtered = (levels ?? []).filter((l) => CEFR_LEVELS.includes(l));
+  return filtered.length > 0 ? filtered : [...CEFR_LEVELS];
+}
 
 interface RecentArticle {
   id: string;
@@ -25,10 +34,12 @@ export default function LearnPage() {
   const today = useVocabStore((s) => s.today);
   const settings = useVocabStore((s) => s.settings);
   const stats = useVocabStore((s) => s.stats);
+  const progress = useVocabStore((s) => s.progress);
   const loading = useVocabStore((s) => s.loading);
   const error = useVocabStore((s) => s.error);
   const loadToday = useVocabStore((s) => s.loadToday);
   const loadStats = useVocabStore((s) => s.loadStats);
+  const loadProgress = useVocabStore((s) => s.loadProgress);
   const loadSettings = useVocabStore((s) => s.loadSettings);
   const updateSettings = useVocabStore((s) => s.updateSettings);
   const startSession = useVocabStore((s) => s.startSession);
@@ -41,8 +52,9 @@ export default function LearnPage() {
   useEffect(() => {
     void loadToday();
     void loadStats();
+    void loadProgress();
     void loadSettings();
-  }, [loadToday, loadStats, loadSettings]);
+  }, [loadToday, loadStats, loadProgress, loadSettings]);
 
   // Bài gần đây của chính người học — nguồn "từ trong bài của tôi".
   useEffect(() => {
@@ -70,10 +82,10 @@ export default function LearnPage() {
     };
   }, []);
 
-  const activeLevels = pickedLevels ?? settings?.cefrLevels ?? CEFR_LEVELS.slice(0, 5);
+  const activeLevels = pickedLevels ?? sanitizeLevels(settings?.cefrLevels);
   const toggleLevel = (level: string) => {
     setPickedLevels((prev) => {
-      const base = prev ?? settings?.cefrLevels ?? CEFR_LEVELS.slice(0, 5);
+      const base = prev ?? sanitizeLevels(settings?.cefrLevels);
       if (base.includes(level)) {
         return base.length > 1 ? base.filter((l) => l !== level) : base;
       }
@@ -108,6 +120,9 @@ export default function LearnPage() {
   };
 
   const maxWeekMs = stats ? Math.max(1, ...stats.week.map((d) => d.ms)) : 1;
+  const maxActivityItems = progress
+    ? Math.max(1, ...progress.weekActivity.map((d) => d.itemsDone))
+    : 1;
 
   const bookCards: Array<{ book: VocabBook; label: string; count: number; hint: string }> = today
     ? [
@@ -466,6 +481,108 @@ export default function LearnPage() {
                     </div>
                   ))}
                 </div>
+              </>
+            )}
+          </section>
+
+          {/* ── Bản đồ tiến độ theo cấp (đợt 4) ─────────── */}
+          <section
+            aria-label="Bản đồ tiến độ"
+            className="rounded-2xl border border-white/10 bg-[#111122] p-6 lg:col-span-2"
+          >
+            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+              Bản đồ tiến độ
+            </h2>
+            {!progress ? (
+              <p className="mt-4 text-sm text-white/50">Chưa có dữ liệu tiến độ.</p>
+            ) : (
+              <>
+                <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Đã gặp</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {progress.totals.seen} từ
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Đã thuộc</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {progress.totals.mastered} từ
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Đến hạn hôm nay</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {progress.totals.dueToday} từ
+                    </dd>
+                  </div>
+                </dl>
+
+                <div className="mt-5 space-y-4">
+                  {progress.levels.map((lvl) => {
+                    const seenPct = lvl.total > 0 ? (lvl.seen / lvl.total) * 100 : 0;
+                    const masteredPct = lvl.total > 0 ? (lvl.mastered / lvl.total) * 100 : 0;
+                    return (
+                      <div key={lvl.level}>
+                        <div className="flex flex-wrap items-baseline justify-between gap-x-3 text-sm">
+                          <span className="font-semibold text-white">{lvl.level}</span>
+                          <span className="text-white/50">
+                            Đã gặp {lvl.seen}/{lvl.total} · Đã thuộc {lvl.mastered}
+                            {lvl.due > 0 ? ` · Đến hạn ${lvl.due}` : ''}
+                          </span>
+                        </div>
+                        <div
+                          className="relative mt-1.5 h-2.5 overflow-hidden rounded-full bg-white/10"
+                          role="progressbar"
+                          aria-valuenow={lvl.seen}
+                          aria-valuemin={0}
+                          aria-valuemax={lvl.total}
+                          aria-label={`Cấp ${lvl.level}: đã gặp ${lvl.seen} trên ${lvl.total} từ, đã thuộc ${lvl.mastered}`}
+                        >
+                          <div
+                            className="h-full rounded-full bg-violet-500/60"
+                            style={{ width: `${seenPct}%` }}
+                          />
+                          <div
+                            className="absolute inset-y-0 left-0 rounded-full bg-emerald-400"
+                            style={{ width: `${masteredPct}%` }}
+                          />
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-6">
+                  <div className="text-sm text-white/70">Hoạt động 7 ngày gần nhất</div>
+                  <div
+                    className="mt-3 flex h-24 items-end gap-2"
+                    role="img"
+                    aria-label={`Số từ học xong 7 ngày gần nhất: ${progress.weekActivity
+                      .map((d) => `${weekdayLabel(d.date)} ${d.itemsDone} từ trong ${d.sessions} phiên`)
+                      .join(', ')}`}
+                  >
+                    {progress.weekActivity.map((day) => (
+                      <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
+                        <div className="flex h-16 w-full items-end">
+                          <div
+                            className={`w-full rounded-t-md ${day.itemsDone > 0 ? 'bg-indigo-400/80' : 'bg-white/5'}`}
+                            style={{
+                              height: `${Math.max(day.itemsDone > 0 ? 10 : 4, (day.itemsDone / maxActivityItems) * 100)}%`,
+                            }}
+                            title={`${day.date}: ${day.itemsDone} từ trong ${day.sessions} phiên`}
+                          />
+                        </div>
+                        <span className="text-[11px] text-white/45">{weekdayLabel(day.date)}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <p className="mt-4 text-xs text-white/40">
+                  Phần đậm màu xanh là số từ đã thuộc trong mỗi cấp. Cấp của một phần từ vựng
+                  do máy gán và sẽ được chuẩn hoá ở một đợt riêng.
+                </p>
               </>
             )}
           </section>

@@ -17,6 +17,7 @@ import { create } from 'zustand';
 import {
   getToday as apiGetToday,
   getStats as apiGetStats,
+  getProgress as apiGetProgress,
   getVocabSettings as apiGetSettings,
   updateVocabSettings as apiUpdateSettings,
   createSession as apiCreateSession,
@@ -33,6 +34,7 @@ import {
   type VocabSessionPayload,
   type VocabSettings,
   type VocabStats,
+  type VocabProgress,
   type VocabToday,
 } from '../services/vocab';
 
@@ -100,6 +102,7 @@ interface VocabState {
   today: VocabToday | null;
   settings: VocabSettings | null;
   stats: VocabStats | null;
+  progress: VocabProgress | null;
   session: VocabSessionInfo | null;
   items: VocabSessionItem[];
   /** Số lần gõ sai của stage hiện tại do client đếm (chỉ stage gõ dùng). */
@@ -112,6 +115,7 @@ interface VocabState {
 
   loadToday: () => Promise<void>;
   loadStats: () => Promise<void>;
+  loadProgress: () => Promise<void>;
   loadSettings: () => Promise<void>;
   updateSettings: (patch: Partial<VocabSettings>) => Promise<boolean>;
   startSession: (sources?: SessionSources) => Promise<VocabSessionPayload | null>;
@@ -139,6 +143,7 @@ export const useVocabStore = create<VocabState>((set, get) => ({
   today: null,
   settings: null,
   stats: null,
+  progress: null,
   loading: false,
   ...initialSessionState,
 
@@ -158,6 +163,16 @@ export const useVocabStore = create<VocabState>((set, get) => ({
     } catch {
       // Thống kê là khối phụ — lỗi thì ẩn khối, không chặn trang.
       set({ stats: null });
+    }
+  },
+
+  loadProgress: async () => {
+    try {
+      const progress = await apiGetProgress();
+      set({ progress });
+    } catch {
+      // Bản đồ tiến độ là khối phụ — lỗi thì ẩn khối, không chặn trang.
+      set({ progress: null });
     }
   },
 

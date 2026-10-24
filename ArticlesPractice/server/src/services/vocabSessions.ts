@@ -1,8 +1,9 @@
 /**
- * Vocab sessions — TT-01 Đợt 2: phiên học + lịch cố định (bước 1).
- * Thiết kế: TT01-TT05-THIET-KE-TRIEN-KHAI.md mục 3.3–3.5, 3.7,
- * 4.1–4.2, 4.4, 5. Lên lịch qua interface applyReviewOutcome của
- * vocabScheduler (bước 1 = lịch cố định; đợt 4 thay ruột FSRS).
+ * Vocab sessions — TT-01 Đợt 2: phiên học. Thiết kế:
+ * TT01-TT05-THIET-KE-TRIEN-KHAI.md mục 3.3–3.5, 3.7, 4.1–4.2,
+ * 4.4, 5. Lên lịch qua interface applyReviewOutcome của
+ * vocabScheduler (đợt 2 = lịch cố định bước 1; đợt 4 đã thay ruột
+ * bằng FSRS — file này không đổi).
  *
  * Nguyên tắc giữ nguyên từ đợt 1: mọi hàm trả { status, body };
  * danh tính chỉ từ authenticateProfile (profileId); ghi nhiều bảng
@@ -314,6 +315,161 @@ export async function getStats(profileId: string): Promise<VocabServiceResult> {
     return { status: 200, body: buildStatsPayload(rows, saigonToday()) };
   } catch (err) {
     console.error('[Vocab] getStats error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
+// ─── Bản đồ tiến độ theo cấp (đợt 4 — DX-07, mục 3.7) ──────
+
+/** Các cấp có học liệu thật trong dataset (bộ gốc + lô mở rộng đều A1–C1). */
+export const PROGRESS_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'] as const;
+
+export interface ProgressLevel {
+  level: string;
+  /** Tổng số từ của cấp trong word_definitions. */
+  total: number;
+  /** Số từ của cấp người học đã có thẻ. */
+  seen: number;
+  /** Trong số đã gặp: đang ở trạng thái học (NEW/LEARNING/REVIEWING). */
+  learning: number;
+  mastered: number;
+  /** Đã đến hạn ôn (due_at <= now, chưa thuộc). */
+  due: number;
+}
+
+export interface VocabProgressPayload {
+  levels: ProgressLevel[];
+  totals: { seen: number; mastered: number; dueToday: number };
+  weekActivity: Array<{ date: string; itemsDone: number; sessions: number }>;
+}
+
+interface ProgressLevelRow {
+  level: string;
+  total: number;
+  seen: number;
+  learning: number;
+  mastered: number;
+  due: number;
+}
+
+interface ProgressActivityRow {
+  study_date: string;
+  items_done: number;
+  sessions: number;
+}
+
+/**
+ * Dựng payload /progress từ các dòng truy vấn thô. Hàm thuần để
+ * test không cần DB: levels luôn đủ A1–C1 theo đúng thứ tự (cấp
+ * thiếu dòng → 0), weekActivity luôn đủ 7 ngày kết thúc ở `today`
+ * (Asia/Saigon), ngày không hoạt động lấp 0.
+ */
+export function buildProgressPayload(
+  levelRows: ProgressLevelRow[],
+  totalsRow: { seen: number; mastered: number; due_today: number } | null,
+  activityRows: ProgressActivityRow[],
+  today: string
+): VocabProgressPayload {
+  const byLevel = new Map(levelRows.map((r) => [r.level, r]));
+  const levels: ProgressLevel[] = PROGRESS_LEVELS.map((level) => {
+    const r = byLevel.get(level);
+    return {
+      level,
+      total: Number(r?.total) || 0,
+      seen: Number(r?.seen) || 0,
+      learning: Number(r?.learning) || 0,
+      mastered: Number(r?.mastered) || 0,
+      due: Number(r?.due) || 0,
+    };
+  });
+
+  const byDate = new Map(activityRows.map((r) => [r.study_date, r]));
+  const weekActivity: VocabProgressPayload['weekActivity'] = [];
+  const baseMs = new Date(`${today}T00:00:00Z`).getTime();
+  for (let back = 6; back >= 0; back--) {
+    const key = new Date(baseMs - back * 86400000).toISOString().slice(0, 10);
+    const r = byDate.get(key);
+    weekActivity.push({
+      date: key,
+      itemsDone: Number(r?.items_done) || 0,
+      sessions: Number(r?.sessions) || 0,
+    });
+  }
+
+  return {
+    levels,
+    totals: {
+      seen: Number(totalsRow?.seen) || 0,
+      mastered: Number(totalsRow?.mastered) || 0,
+      dueToday: Number(totalsRow?.due_today) || 0,
+    },
+    weekActivity,
+  };
+}
+
+/**
+ * GET /api/vocab/progress — bản đồ tiến độ theo cấp: mỗi cấp đối
+ * chiếu tổng từ của dataset (word_definitions.cefr_level) với thẻ
+ * của người học (user_vocabularies liên kết theo word), cộng hoạt
+ * động 7 ngày gần nhất từ phiên/item. Lưu ý trung thực cho UI: cấp
+ * của lô mở rộng là cấp máy gán, chưa qua đợt chuẩn hoá CEFR riêng.
+ */
+export async function getProgress(profileId: string): Promise<VocabServiceResult> {
+  try {
+    const today = saigonToday();
+    const weekStart = new Date(new Date(`${today}T00:00:00Z`).getTime() - 6 * 86400000)
+      .toISOString()
+      .slice(0, 10);
+
+    const levelsRes = await pool.query(
+      `SELECT wd.cefr_level AS level,
+              COUNT(*)::int AS total,
+              COUNT(uv.word)::int AS seen,
+              COUNT(uv.word) FILTER (WHERE uv.learning_state IN ('NEW', 'LEARNING', 'REVIEWING'))::int AS learning,
+              COUNT(uv.word) FILTER (WHERE uv.learning_state = 'MASTERED')::int AS mastered,
+              COUNT(uv.word) FILTER (WHERE uv.due_at IS NOT NULL AND uv.due_at <= now()
+                                       AND uv.learning_state <> 'MASTERED')::int AS due
+         FROM word_definitions wd
+         LEFT JOIN user_vocabularies uv
+           ON uv.word = wd.word AND uv.profile_id = $1
+        WHERE wd.cefr_level = ANY($2::text[])
+        GROUP BY wd.cefr_level`,
+      [profileId, [...PROGRESS_LEVELS]]
+    );
+
+    const totalsRes = await pool.query(
+      `SELECT COUNT(*)::int AS seen,
+              COUNT(*) FILTER (WHERE learning_state = 'MASTERED')::int AS mastered,
+              COUNT(*) FILTER (WHERE due_at IS NOT NULL AND due_at <= now()
+                                 AND learning_state <> 'MASTERED')::int AS due_today
+         FROM user_vocabularies
+        WHERE profile_id = $1`,
+      [profileId]
+    );
+
+    const activityRes = await pool.query(
+      `SELECT s.study_date::text AS study_date,
+              COUNT(DISTINCT s.id)::int AS sessions,
+              COUNT(i.id) FILTER (WHERE i.status = 'done')::int AS items_done
+         FROM vocab_study_sessions s
+         LEFT JOIN vocab_session_items i ON i.session_id = s.id
+        WHERE s.profile_id = $1 AND s.study_date >= $2::date AND s.study_date <= $3::date
+        GROUP BY s.study_date
+        ORDER BY s.study_date ASC`,
+      [profileId, weekStart, today]
+    );
+
+    return {
+      status: 200,
+      body: buildProgressPayload(
+        levelsRes.rows as ProgressLevelRow[],
+        (totalsRes.rows[0] as { seen: number; mastered: number; due_today: number }) ?? null,
+        activityRes.rows as ProgressActivityRow[],
+        today
+      ),
+    };
+  } catch (err) {
+    console.error('[Vocab] getProgress error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
   }
 }
@@ -1042,7 +1198,8 @@ export async function submitItemResult(
         [item.id, now]
       );
     } else {
-      // Chốt hạng ngay khi item xong (mục 2.3) + lên lịch bước 1.
+      // Chốt hạng ngay khi item xong (mục 2.3) + lên lịch FSRS
+      // qua applyReviewOutcome (đợt 4; bước 1 là lịch cố định).
       // Ghi đè tự kiểm tra áp từ self_rating ĐÃ LƯU (migration 023)
       // cho mọi item_kind — không chỉ rating của request chốt.
       const grade = gradeWithSelfRating(gradeFromWrongTimes(filteredWrong, settings), storedRating);

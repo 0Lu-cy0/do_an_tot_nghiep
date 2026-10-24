@@ -1,5 +1,5 @@
 /**
- * Test hợp đồng Đợt 2 của /api/vocab (TT-01 phiên học + lịch cố định):
+ * Test hợp đồng Đợt 2 của /api/vocab (TT-01 phiên học):
  *
  * - Thuật toán trộn gói (mục 5): thứ tự ưu tiên review → lookup →
  *   hay sai → bài của user → CEFR; trần ôn = liều × ratio; loại trừ
@@ -13,8 +13,9 @@
  *   không tính vào hạng nhưng cộng wrong_total, chốt grade khi done,
  *   ghi đè identify (Biết → ≥Good, Không biết → Again) — từ migration
  *   023 áp cả cho item review nhờ self_rating ĐÃ LƯU trên item, kèm
- *   duration_ms cộng dồn qua các stage; lịch cố định 0/1/2+ sai →
- *   +7/+3/+1 ngày,
+ *   duration_ms cộng dồn qua các stage; hạn ôn do FSRS quyết định từ
+ *   đợt 4 (đợt 2 là lịch cố định +7/+3/+1 — các kỳ vọng hạn ở đây đã
+ *   đổi sang khoảng FSRS đo thật, khai báo ở báo cáo đợt 4),
  *   thuộc tự động sau 3 lần gặp liên tiếp 0 sai, vòng làm lại một
  *   vòng follow → spell cho item có sai, complete còn item → 409.
  * - GET /sessions/:id khôi phục học dở đúng position/stage/wrong_times;
@@ -28,7 +29,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { Request, Response } from 'express';
 import { pool } from '../../db';
 import { signToken } from '../../auth/jwt';
-import { gradeFromWrongTimes, fixedIntervalDays } from '../../services/vocabScheduler';
+import { gradeFromWrongTimes } from '../../services/vocabScheduler';
 import { stageChainFor, saigonToday } from '../../services/vocabSessions';
 
 vi.mock('../../db', () => ({
@@ -63,8 +64,22 @@ function daysFromNow(n: number): Date {
   return new Date(Date.now() + n * DAY);
 }
 
-function approxDays(due: unknown): number {
-  return Math.round((new Date(due as any).getTime() - Date.now()) / DAY);
+/**
+ * Hạn FSRS (đợt 4) kiểm theo KHOẢNG, không khóa số cứng: thư viện
+ * bật fuzz nên hạn của thẻ Review dao động quanh khoảng danh định
+ * (đo thật: thẻ mới Good → 2 ngày, Easy → 10 ngày; Again/Hard ở
+ * bước học trong ngày → tính theo phút, xem expectDueWithinMinutes).
+ */
+function expectDueInDays(due: unknown, minDays: number, maxDays: number): void {
+  const days = (new Date(due as any).getTime() - Date.now()) / DAY;
+  expect(days).toBeGreaterThanOrEqual(minDays);
+  expect(days).toBeLessThanOrEqual(maxDays);
+}
+
+function expectDueWithinMinutes(due: unknown, maxMinutes: number): void {
+  const ms = new Date(due as any).getTime() - Date.now();
+  expect(ms).toBeGreaterThan(0);
+  expect(ms).toBeLessThanOrEqual(maxMinutes * 60 * 1000);
 }
 
 // ─── Từ điển giả ──────────────────────────────────────────────
@@ -118,6 +133,13 @@ interface FakeCard {
   due_at: Date | null;
   last_review_at: Date | null;
   mastered_at: Date | null;
+  // Cột FSRS (migration 022) — đợt 4 scheduler đọc/ghi đủ bộ này.
+  fsrs_state: number;
+  stability: number | null;
+  difficulty: number | null;
+  lapses: number;
+  elapsed_days: number;
+  learning_steps: number;
 }
 
 interface FakeEvent {
@@ -182,6 +204,9 @@ interface FakeLog {
   exercise_type: string | null;
   review_time: Date;
   seq: number;
+  // Snapshot FSRS sau lần ôn (đợt 4 ghi thật; log seed cũ để trống).
+  stability_after?: number | null;
+  difficulty_after?: number | null;
 }
 
 interface FakeState {
@@ -232,6 +257,12 @@ function seedCard(state: FakeState, partial: Partial<FakeCard> & { word: string 
     due_at: null,
     last_review_at: null,
     mastered_at: null,
+    fsrs_state: 0,
+    stability: null,
+    difficulty: null,
+    lapses: 0,
+    elapsed_days: 0,
+    learning_steps: 0,
     ...partial,
   };
   state.cards.set(`${card.profile_id}|${card.word}`, card);
@@ -288,6 +319,12 @@ function createFakeQuery(state: FakeState) {
         due_at: null,
         last_review_at: null,
         mastered_at: null,
+        fsrs_state: 0,
+        stability: null,
+        difficulty: null,
+        lapses: 0,
+        elapsed_days: 0,
+        learning_steps: 0,
         ...init,
       };
       state.cards.set(key, card);
@@ -725,11 +762,24 @@ function createFakeQuery(state: FakeState) {
     }
 
     // ── scheduler: thẻ + nhật ký ──
-    if (/SELECT id, learning_state, due_at, reps FROM user_vocabularies/.test(sql)) {
+    if (/SELECT id, learning_state, fsrs_state, stability, difficulty, due_at/.test(sql)) {
       const card = getCard(state, params[1], params[0]);
       return {
         rows: card
-          ? [{ id: card.id, learning_state: card.learning_state, due_at: card.due_at, reps: card.reps }]
+          ? [{
+              id: card.id,
+              learning_state: card.learning_state,
+              fsrs_state: card.fsrs_state,
+              stability: card.stability,
+              difficulty: card.difficulty,
+              due_at: card.due_at,
+              last_review_at: card.last_review_at,
+              reps: card.reps,
+              lapses: card.lapses,
+              elapsed_days: card.elapsed_days,
+              scheduled_days: card.scheduled_days,
+              learning_steps: card.learning_steps,
+            }]
           : [],
       };
     }
@@ -759,11 +809,13 @@ function createFakeQuery(state: FakeState) {
         session_id: params[8],
         exercise_type: params[9],
         review_time: params[2],
+        stability_after: params[12],
+        difficulty_after: params[13],
         seq: ++state.seq,
       });
       return { rows: [] };
     }
-    if (/UPDATE user_vocabularies/.test(sql) && /reps = \$3/.test(sql)) {
+    if (/UPDATE user_vocabularies/.test(sql) && /fsrs_state = \$7/.test(sql)) {
       const card = [...state.cards.values()].find((c) => c.id === params[0]);
       if (card) {
         card.learning_state = params[1];
@@ -771,7 +823,13 @@ function createFakeQuery(state: FakeState) {
         card.scheduled_days = params[3];
         card.due_at = params[4];
         card.last_review_at = params[5];
-        if (params[6]) card.mastered_at = params[5];
+        card.fsrs_state = params[6];
+        card.stability = params[7];
+        card.difficulty = params[8];
+        card.lapses = params[9];
+        card.elapsed_days = params[10];
+        card.learning_steps = params[11];
+        if (params[12]) card.mastered_at = params[5];
       }
       return { rows: [] };
     }
@@ -989,12 +1047,12 @@ function setSettings(partial: Partial<typeof DEFAULT_SETTINGS_ROW>): void {
 }
 
 // ═══════════════════════════════════════════════════════════════
-// Hàm thuần: hạng / lịch cố định / chuỗi dạng bài / ngày học
+// Hàm thuần: hạng / chuỗi dạng bài / ngày học
 // ═══════════════════════════════════════════════════════════════
 
-describe('gradeFromWrongTimes + fixedIntervalDays (mục 2.3/2.4)', () => {
+describe('gradeFromWrongTimes (mục 2.3)', () => {
   const th = { easyMaxWrong: 0, goodMaxWrong: 3, hardMaxWrong: 6 };
-  it('biên hạng theo ngưỡng mặc định', () => {
+  it('biên hạng theo ngưỡng mặc định: 0/1/3/4/6/7 sai → Easy/Good/Good/Hard/Hard/Again', () => {
     expect(gradeFromWrongTimes(0, th)).toBe(4);
     expect(gradeFromWrongTimes(1, th)).toBe(3);
     expect(gradeFromWrongTimes(3, th)).toBe(3);
@@ -1002,12 +1060,9 @@ describe('gradeFromWrongTimes + fixedIntervalDays (mục 2.3/2.4)', () => {
     expect(gradeFromWrongTimes(6, th)).toBe(2);
     expect(gradeFromWrongTimes(7, th)).toBe(1);
   });
-  it('lịch cố định: 0 sai → 7 ngày, 1 sai → 3 ngày, từ 2 sai → 1 ngày', () => {
-    expect(fixedIntervalDays(0)).toBe(7);
-    expect(fixedIntervalDays(1)).toBe(3);
-    expect(fixedIntervalDays(2)).toBe(1);
-    expect(fixedIntervalDays(9)).toBe(1);
-  });
+  // Lịch ôn từ đợt 4 là FSRS (ts-fsrs) — hành vi hạn theo hạng kiểm
+  // ở vocab-scheduler.test.ts (cardFromRow/applyGrade) và qua
+  // nextDueAt trong các luồng phiên dưới đây.
 });
 
 describe('stageChainFor (mục 4.2)', () => {
@@ -1325,7 +1380,7 @@ describe('POST /api/vocab/sessions — trộn gói', () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe('luồng học một item lookup (chuỗi đầy đủ + vòng làm lại)', () => {
-  it('follow sai không vào hạng nhưng cộng wrong_total; chốt Good ở 1 sai đã lọc → +3 ngày; làm lại 1 vòng rồi complete', async () => {
+  it('follow sai không vào hạng nhưng cộng wrong_total; chốt Good ở 1 sai đã lọc → hạn FSRS của thẻ mới; làm lại 1 vòng rồi complete', async () => {
     setSettings({ new_per_day: 1 });
     seedEvent(state, { word: 'simmer', sentence: 'Let it simmer.' });
     const session = await createSessionOk();
@@ -1356,15 +1411,21 @@ describe('luồng học một item lookup (chuỗi đầy đủ + vòng làm l�
     r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
     expect(r.body.item.stage).toBe('identify');
     r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, durationMs: 4000 });
-    // Đã lọc = 1 → Good (3), lịch +3 ngày; hạng chốt ngay, không chờ cuối phiên
+    // Đã lọc = 1 → Good (3); hạn do FSRS quyết: thẻ mới Good → ≈2 ngày
+    // (đợt 2 lịch cố định là +3); hạng chốt ngay, không chờ cuối phiên
     expect(r.body.item).toMatchObject({ status: 'done', grade: 3, gradeLabel: 'Good' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(3);
+    expectDueInDays(r.body.item.nextDueAt, 1, 4);
     const card = getCard(state, 'simmer')!;
     expect(card.learning_state).toBe('LEARNING');
     expect(card.reps).toBe(1);
-    expect(approxDays(card.due_at)).toBe(3);
+    expectDueInDays(card.due_at, 1, 4);
+    // FSRS đã khởi tạo trên thẻ + snapshot ghi vào log (đợt 4)
+    expect(card.stability).toBeGreaterThan(0);
+    expect(card.fsrs_state).toBe(2);
     expect(state.logs).toHaveLength(1);
     expect(state.logs[0]).toMatchObject({ grade: 3, wrong_times: 1, exercise_type: 'identify' });
+    expect(state.logs[0].stability_after).toBeGreaterThan(0);
+    expect(state.logs[0].difficulty_after).toBeGreaterThan(0);
 
     // Có sai đã lọc → mở vòng làm lại đúng 1 vòng follow → spell
     expect(r.body.retryItems).toEqual([item.id]);
@@ -1405,13 +1466,16 @@ describe('chuỗi stage theo item_kind và audio', () => {
     expect(r.body.item).toMatchObject({ stage: 'spell', wrongTimes: 4 });
     r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
     // Đã lọc 4 (đáng Hard) nhưng self_rating 'know' ĐÃ LƯU ở identify
-    // ép tối thiểu Good theo 2.3 (migration 023); lịch vẫn theo số sai
-    // đã lọc ≥2 → +1 ngày; thẻ đã có lịch → REVIEWING, reps 2→3
+    // ép tối thiểu Good theo 2.3 (migration 023); hạn do FSRS quyết
+    // theo HẠNG ĐÃ CHỐT (Good): thẻ tiền-FSRS (stability NULL) được
+    // khởi tạo như thẻ mới → ≈2 ngày (đợt 2: lịch theo số sai, +1);
+    // thẻ đã có lịch → REVIEWING, reps 2→3
     expect(r.body.item).toMatchObject({ status: 'done', grade: 3, gradeLabel: 'Good' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(1);
+    expectDueInDays(r.body.item.nextDueAt, 1, 4);
     const card = getCard(state, 'dog')!;
     expect(card.learning_state).toBe('REVIEWING');
     expect(card.reps).toBe(3);
+    expect(card.stability).toBeGreaterThan(0);
   });
 
   it('từ không có audio: chuỗi bỏ listen (follow → spell → identify)', async () => {
@@ -1424,9 +1488,10 @@ describe('chuỗi stage theo item_kind và audio', () => {
     r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 2 });
     expect(r.body.item.stage).toBe('identify');
     r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0 });
-    // 2 sai đã lọc: hạng Good theo ngưỡng (≤3) nhưng lịch ≥2 sai chỉ +1 ngày
+    // 2 sai đã lọc → Good theo ngưỡng (≤3); FSRS theo hạng Good của
+    // thẻ mới → ≈2 ngày (đợt 2 lịch cố định theo số sai là +1 ngày)
     expect(r.body.item).toMatchObject({ status: 'done', grade: 3, gradeLabel: 'Good' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(1);
+    expectDueInDays(r.body.item.nextDueAt, 1, 4);
   });
 });
 
@@ -1442,32 +1507,33 @@ describe('grade biên + ghi đè identify (item new/lookup — identify là stag
     return { session, item };
   }
 
-  it('0 sai đã lọc → Easy (4), hạn +7 ngày', async () => {
+  it('0 sai đã lọc → Easy (4), hạn FSRS của thẻ mới (≈10 ngày)', async () => {
     const { session, item } = await runCleanUntilIdentify('apple', 0);
     const r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0 });
     expect(r.body.item).toMatchObject({ status: 'done', grade: 4, gradeLabel: 'Easy' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(7);
+    // Fuzz của FSRS (enable_fuzz=true) làm hạn Easy thẻ mới dao động ~6–11 ngày quanh danh định — biên dưới nới xuống 5 để test không flake theo lượt chạy.
+    expectDueInDays(r.body.item.nextDueAt, 5, 14);
   });
 
-  it('7 sai đã lọc → Again (1), hạn +1 ngày', async () => {
+  it('7 sai đã lọc → Again (1), hạn ở bước học trong ngày (10 phút)', async () => {
     const { session, item } = await runCleanUntilIdentify('govern', 7);
     const r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0 });
     expect(r.body.item).toMatchObject({ status: 'done', grade: 1, gradeLabel: 'Again' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(1);
+    expectDueWithinMinutes(r.body.item.nextDueAt, 30);
   });
 
-  it('"Biết" nâng hạng lên tối thiểu Good dù 5 sai (lịch vẫn theo số sai: +1 ngày)', async () => {
+  it('"Biết" nâng hạng lên tối thiểu Good dù 5 sai (hạn FSRS theo hạng Good)', async () => {
     const { session, item } = await runCleanUntilIdentify('govern', 5);
     const r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, selfRating: 'know' });
     expect(r.body.item).toMatchObject({ status: 'done', grade: 3, gradeLabel: 'Good' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(1);
+    expectDueInDays(r.body.item.nextDueAt, 1, 4);
   });
 
-  it('"Không biết" → Again bất kể 0 sai, và tính thêm 1 sai đã lọc vào lịch (+3 ngày)', async () => {
+  it('"Không biết" → Again bất kể 0 sai (hạn ở bước học 10 phút), và tính thêm 1 sai đã lọc', async () => {
     const { session, item } = await runCleanUntilIdentify('ancient', 0);
     const r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, selfRating: 'dontknow' });
     expect(r.body.item).toMatchObject({ status: 'done', grade: 1, gradeLabel: 'Again' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(3);
+    expectDueWithinMinutes(r.body.item.nextDueAt, 30);
     expect(state.logs[0].wrong_times).toBe(1);
   });
 
@@ -1491,7 +1557,7 @@ describe('grade biên + ghi đè identify (item new/lookup — identify là stag
 });
 
 describe('migration 023 — self_rating đã lưu + duration_ms cộng dồn (item review)', () => {
-  it('"Không biết" ở identify (stage đầu) được lưu và ép Again ở stage cuối; due +1 ngày', async () => {
+  it('"Không biết" ở identify (stage đầu) được lưu và ép Again ở stage cuối; hạn ở bước học lại 10 phút', async () => {
     setSettings({ new_per_day: 1 });
     seedCard(state, { word: 'dog', learning_state: 'REVIEWING', reps: 2, due_at: daysFromNow(-1) });
     const session = await createSessionOk();
@@ -1508,10 +1574,11 @@ describe('migration 023 — self_rating đã lưu + duration_ms cộng dồn (it
     expect(r.body.item).toMatchObject({ stage: 'spell', wrongTimes: 2 });
     r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0, durationMs: 3000 });
     // Không ghi đè thì đã lọc 2 → Good; self_rating ĐÃ LƯU ép Again
-    // (mục 2.3); lịch theo số sai đã lọc ≥2 → +1 ngày (mục 2.4).
+    // (mục 2.3); FSRS cho Again ở thẻ (đang được khởi tạo từ tiền-FSRS)
+    // → bước học lại 10 phút trong ngày (đợt 2 lịch cố định là +1 ngày).
     expect(r.body.item).toMatchObject({ status: 'done', grade: 1, gradeLabel: 'Again' });
-    expect(approxDays(r.body.item.nextDueAt)).toBe(1);
-    expect(approxDays(getCard(state, 'dog')!.due_at)).toBe(1);
+    expectDueWithinMinutes(r.body.item.nextDueAt, 30);
+    expectDueWithinMinutes(getCard(state, 'dog')!.due_at, 30);
     expect(state.logs).toHaveLength(1);
     expect(state.logs[0]).toMatchObject({ grade: 1, wrong_times: 2 });
     expect(sessionItems(state, session.id)[0].duration_ms).toBe(6000);

@@ -18,7 +18,7 @@
  *   POST /api/vocab/words/:word/favorite              — Lưu/bỏ lưu (3.7)
  *   POST /api/vocab/words/:word/mastered              — Đã thuộc/bỏ thuộc (3.7)
  *   POST /api/vocab/words/:word/enqueue               — vào hàng đợi ôn (3.7)
- * GET /api/vocab/progress là Đợt 4 — chưa có ở đây.
+ *   GET  /api/vocab/progress                          — bản đồ tiến độ theo cấp (3.7, đợt 4)
  * Logic nằm ở services/vocab.ts + services/vocabSessions.ts (trả
  * { status, body } như tiền lệ wordchainMatches); route chỉ chuyển tiếp.
  */
@@ -36,6 +36,7 @@ import {
 import {
   getToday,
   getStats,
+  getProgress,
   createSession,
   getSession,
   submitItemResult,
@@ -53,6 +54,11 @@ router.get('/today', authenticateProfile, async (req: Request, res: Response) =>
 
 router.get('/stats', authenticateProfile, async (req: Request, res: Response) => {
   const result = await getStats(req.profileId!);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/progress', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getProgress(req.profileId!);
   res.status(result.status).json(result.body);
 });
 

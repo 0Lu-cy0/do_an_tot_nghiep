@@ -3,7 +3,9 @@
  * Test LearnPage (TT-01 đợt 3) — các trạng thái của thẻ "Hôm nay" từ
  * GET /today: có phiên đang mở (Học tiếp đúng vị trí), chưa có phiên
  * (số ôn đến hạn + ghi chú từ vừa tra chờ + Bắt đầu), đã hoàn thành
- * (phiên phụ); khối thói quen học từ GET /stats. API vocab được mock
+ * (phiên phụ); khối thói quen học từ GET /stats. Đợt 4 thêm: khối
+ * bản đồ tiến độ từ GET /progress (thanh theo cấp, cấp rỗng không
+ * vỡ) và khối chọn nguồn không còn chip C2. API vocab được mock
  * ở tầng service; điều hướng kiểm bằng route giả của trang phiên.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -28,6 +30,7 @@ vi.mock('../../services/vocab', () => {
     VocabApiError,
     getToday: vi.fn(),
     getStats: vi.fn(),
+    getProgress: vi.fn(),
     getVocabSettings: vi.fn(),
     updateVocabSettings: vi.fn(),
     createSession: vi.fn(),
@@ -51,6 +54,26 @@ const SETTINGS = {
   goodMaxWrong: 3,
   hardMaxWrong: 6,
   cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1'],
+};
+
+const PROGRESS = {
+  levels: [
+    { level: 'A1', total: 1077, seen: 100, learning: 80, mastered: 20, due: 3 },
+    { level: 'A2', total: 1243, seen: 40, learning: 35, mastered: 5, due: 0 },
+    { level: 'B1', total: 2166, seen: 0, learning: 0, mastered: 0, due: 0 },
+    { level: 'B2', total: 0, seen: 0, learning: 0, mastered: 0, due: 0 },
+    { level: 'C1', total: 906, seen: 2, learning: 2, mastered: 0, due: 1 },
+  ],
+  totals: { seen: 142, mastered: 25, dueToday: 4 },
+  weekActivity: [
+    { date: '2026-10-18', itemsDone: 0, sessions: 0 },
+    { date: '2026-10-19', itemsDone: 12, sessions: 1 },
+    { date: '2026-10-20', itemsDone: 0, sessions: 0 },
+    { date: '2026-10-21', itemsDone: 30, sessions: 2 },
+    { date: '2026-10-22', itemsDone: 5, sessions: 1 },
+    { date: '2026-10-23', itemsDone: 0, sessions: 0 },
+    { date: '2026-10-24', itemsDone: 15, sessions: 1 },
+  ],
 };
 
 let container: HTMLDivElement;
@@ -96,6 +119,7 @@ beforeEach(() => {
     today: null,
     settings: null,
     stats: null,
+    progress: null,
     session: null,
     items: [],
     stageWrong: 0,
@@ -110,6 +134,7 @@ beforeEach(() => {
     vi.fn(async () => ({ ok: true, json: async () => [] }))
   );
   api.getVocabSettings.mockResolvedValue(SETTINGS);
+  api.getProgress.mockResolvedValue(PROGRESS);
   api.getStats.mockResolvedValue({
     todayMs: 300000,
     totalMs: 3600000,
@@ -217,5 +242,83 @@ describe('LearnPage — thẻ Hôm nay', () => {
     expect(container.textContent).toContain('4 ngày');
     expect(container.textContent).toContain('1 giờ');
     expect(container.textContent).toContain('5 phút');
+  });
+});
+
+describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
+  beforeEach(() => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: null,
+      dueCount: 4,
+      lookupPending: 0,
+      todaySession: null,
+      counts: { learning: 117, mastered: 25, saved: 0, wrong: 9 },
+    });
+  });
+
+  it('hiện thanh theo cấp với đã gặp/đã thuộc + totals từ /progress', async () => {
+    await renderLearn();
+
+    expect(container.textContent).toContain('Bản đồ tiến độ');
+    // Totals
+    expect(container.textContent).toContain('142 từ');
+    expect(container.textContent).toContain('25 từ');
+    expect(container.textContent).toContain('4 từ');
+    // Hàng cấp A1: đã gặp 100/1077, đã thuộc 20, đến hạn 3
+    expect(container.textContent).toContain('Đã gặp 100/1077 · Đã thuộc 20 · Đến hạn 3');
+    const barA1 = container.querySelector('[role="progressbar"][aria-label^="Cấp A1"]');
+    expect(barA1).toBeTruthy();
+    expect(barA1?.getAttribute('aria-valuenow')).toBe('100');
+    expect(barA1?.getAttribute('aria-valuemax')).toBe('1077');
+    const fills = barA1?.querySelectorAll('div');
+    expect((fills?.[0] as HTMLElement)?.style.width).toBe(`${(100 / 1077) * 100}%`);
+    expect((fills?.[1] as HTMLElement)?.style.width).toBe(`${(20 / 1077) * 100}%`);
+    // Hoạt động tuần có trong aria-label của biểu đồ
+    const chart = container.querySelector('[role="img"][aria-label^="Số từ học xong"]');
+    expect(chart?.getAttribute('aria-label')).toContain('30 từ trong 2 phiên');
+  });
+
+  it('cấp rỗng (total = 0) render không vỡ, không NaN', async () => {
+    await renderLearn();
+
+    const barB2 = container.querySelector('[role="progressbar"][aria-label^="Cấp B2"]');
+    expect(barB2).toBeTruthy();
+    expect(barB2?.getAttribute('aria-valuemax')).toBe('0');
+    const fills = barB2?.querySelectorAll('div');
+    expect((fills?.[0] as HTMLElement)?.style.width).toBe('0%');
+    expect(container.textContent).not.toContain('NaN');
+    expect(container.textContent).toContain('Đã gặp 0/0 · Đã thuộc 0');
+  });
+
+  it('khối chọn nguồn KHÔNG còn chip C2 và sources gửi đi không chứa C2 dù settings có', async () => {
+    api.getVocabSettings.mockResolvedValue({ ...SETTINGS, cefrLevels: ['A1', 'C2'] });
+    api.createSession.mockResolvedValue({
+      session: { id: 'sess-noc2', studyDate: '2026-10-24', status: 'in_progress', newQuota: 15, reviewQuota: 30, totalItems: 15, currentPosition: 0 },
+      items: [],
+    });
+
+    await renderLearn();
+
+    const group = container.querySelector('[role="group"][aria-label="Chọn cấp CEFR"]');
+    expect(group).toBeTruthy();
+    const chipTexts = [...(group?.querySelectorAll('button') ?? [])].map((b) => b.textContent);
+    expect(chipTexts).toEqual(['A1', 'A2', 'B1', 'B2', 'C1']);
+
+    const btn = findButton('Bắt đầu phiên học');
+    await act(async () => {
+      btn.click();
+    });
+    const [sources] = api.createSession.mock.calls[0];
+    expect(sources.cefrLevels).toEqual(['A1']);
+  });
+
+  it('/progress lỗi → khối tiến độ hiện trạng thái trống, trang vẫn dùng được', async () => {
+    api.getProgress.mockRejectedValue(new Error('mạng hỏng'));
+
+    await renderLearn();
+
+    expect(container.textContent).toContain('Chưa có dữ liệu tiến độ.');
+    expect(container.textContent).toContain('Từ ôn đến hạn');
   });
 });

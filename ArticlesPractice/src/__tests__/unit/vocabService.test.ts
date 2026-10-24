@@ -6,6 +6,7 @@ import {
   enqueueWord,
   getToday,
   getStats,
+  getProgress,
   getVocabSettings,
   updateVocabSettings,
   createSession,
@@ -153,6 +154,24 @@ describe('API phiên học (đợt 3)', () => {
 
     expect(stats.totalDays).toBe(2);
     expect(String(fetchMock.mock.calls[0][0])).toBe('/api/vocab/stats');
+  });
+
+  it('getProgress GET /api/vocab/progress (đợt 4)', async () => {
+    const fetchMock = mockFetchOnce({
+      status: 200,
+      body: {
+        levels: [{ level: 'A1', total: 1077, seen: 3, learning: 2, mastered: 1, due: 1 }],
+        totals: { seen: 3, mastered: 1, dueToday: 1 },
+        weekActivity: [{ date: '2026-10-24', itemsDone: 5, sessions: 1 }],
+      },
+    });
+
+    const progress = await getProgress();
+
+    expect(progress.levels[0]).toMatchObject({ level: 'A1', total: 1077, seen: 3 });
+    expect(progress.totals.dueToday).toBe(1);
+    expect(progress.weekActivity[0].itemsDone).toBe(5);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/vocab/progress');
   });
 
   it('getVocabSettings / updateVocabSettings đúng method + body', async () => {
