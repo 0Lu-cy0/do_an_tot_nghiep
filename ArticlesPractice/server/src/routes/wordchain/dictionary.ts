@@ -334,6 +334,71 @@ export async function resolveHeadword(word: string): Promise<string | null> {
   return resolved ? resolved.word : null;
 }
 
+/**
+ * TT-02 đợt 1: resolve headword theo LÔ cho chi tiết lỗi của một
+ * attempt (tối đa 200 từ phân biệt) — cùng ngữ nghĩa resolveHeadword
+ * ở trên (headword có mục riêng luôn thắng; không có thì biến hình
+ * qua word_forms, lemma đầu tiên theo thứ tự priority có mục thật
+ * thắng) nhưng chỉ 3 truy vấn cho cả lô thay vì N+1 theo từng từ.
+ * Từ không resolve được → null trong Map (ngoài dataset/chưa có
+ * mục — dòng lỗi vẫn được ghi, chỉ thiếu headword).
+ */
+export async function resolveHeadwords(words: string[]): Promise<Map<string, string | null>> {
+  const resolved = new Map<string, string | null>();
+  const unique = [...new Set(words)];
+  for (const w of unique) resolved.set(w, null);
+  if (unique.length === 0) return resolved;
+
+  const directRes = await pool.query(
+    'SELECT word FROM word_definitions WHERE word = ANY($1::text[])',
+    [unique]
+  );
+  const directHits = new Set<string>(directRes.rows.map((r: any) => r.word as string));
+  for (const w of unique) {
+    if (directHits.has(w)) resolved.set(w, w);
+  }
+
+  const misses = unique.filter((w) => !directHits.has(w));
+  if (misses.length === 0) return resolved;
+
+  // Ứng viên biến hình của các từ trượt — lỗi DB (vd DB chưa có
+  // bảng word_forms) nuốt như lookupFormCandidates: coi như không
+  // có ứng viên, không làm hỏng luồng ghi attempt.
+  let formRows: Array<{ form: string; lemma: string }> = [];
+  try {
+    const formRes = await pool.query(
+      'SELECT form, lemma FROM word_forms WHERE form = ANY($1::text[]) AND lemma <> form ORDER BY priority ASC',
+      [misses]
+    );
+    formRows = formRes.rows;
+  } catch (err) {
+    console.error('[Dictionary] word_forms batch lookup error:', (err as Error).message);
+    return resolved;
+  }
+
+  const lemmasByForm = new Map<string, string[]>();
+  const allLemmas = new Set<string>();
+  for (const row of formRows) {
+    const arr = lemmasByForm.get(row.form) ?? [];
+    if (!arr.includes(row.lemma)) arr.push(row.lemma);
+    lemmasByForm.set(row.form, arr);
+    allLemmas.add(row.lemma);
+  }
+  if (allLemmas.size === 0) return resolved;
+
+  const lemmaRes = await pool.query(
+    'SELECT word FROM word_definitions WHERE word = ANY($1::text[])',
+    [[...allLemmas]]
+  );
+  const lemmaHits = new Set<string>(lemmaRes.rows.map((r: any) => r.word as string));
+
+  for (const w of misses) {
+    const winner = (lemmasByForm.get(w) ?? []).find((lemma) => lemmaHits.has(lemma));
+    if (winner) resolved.set(w, winner);
+  }
+  return resolved;
+}
+
 async function saveCache(word: string, phonetic: string | null, audioUrl: string | null, definitions: WordDefinition[]): Promise<void> {
   await pool.query(
     `INSERT INTO word_definitions (word, phonetic, audio_url, definitions, source, cached_at)
@@ -397,7 +462,9 @@ function getGroqClient(): ChatClient {
   if (!groqClient) {
     // WC-07: giới hạn thời gian chờ + số lần retry.
     // Client theo provider đang chọn (LLM_PROVIDER) — xem pipeline/llm.ts.
-    groqClient = createChatClient({ timeout: 10_000, maxRetries: 1 });
+    // DX-31: gắn nhãn purpose 'dictionary' để bộ đếm lời gọi LLM
+    // trong llm.ts tách được dòng quota của đường tra từ này.
+    groqClient = createChatClient({ timeout: 10_000, maxRetries: 1, purpose: 'dictionary' });
   }
   return groqClient;
 }

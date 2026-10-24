@@ -159,6 +159,11 @@ function sessionPayload(session: any) {
     reviewQuota: session.review_quota,
     totalItems: session.total_items,
     currentPosition: session.current_position,
+    // TT-02 đợt 4: FE cần đối chiếu phiên vừa tạo/trả về có phải
+    // phiên drill vừa yêu cầu không (kind/diagnosisId/patternIndex)
+    // để phân biệt "vào thẳng lượt luyện" với "bị chặn mềm bởi một
+    // phiên mở khác". Cộng thuần, không đổi trường cũ.
+    sourceConfig: session.source_config ?? null,
   };
 }
 
@@ -219,9 +224,14 @@ export async function getToday(profileId: string): Promise<VocabServiceResult> {
       };
     }
 
+    // Phiên drill của TT-02 KHÔNG tính là "phiên hôm nay" ở đây:
+    // nó là lượt luyện thêm theo mẫu lỗi, không phải phiên chính —
+    // tính vào sẽ báo sai "đã hoàn thành phiên hôm nay" ở trang
+    // Học từ trong khi người học chưa hề học phiên chính.
     const todayRes = await pool.query(
       `SELECT id, status FROM vocab_study_sessions
         WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
+          AND COALESCE(source_config ->> 'kind', '') <> 'error_drill'
         ORDER BY completed_at DESC
         LIMIT 1`,
       [profileId, today]
@@ -495,6 +505,12 @@ interface SessionSources {
   includeFamilyOf?: string;
   /** Nguồn theo thẻ kỳ thi/học thuật (lớp thẻ): khoá thẻ đã validate. */
   tags?: string[];
+  /**
+   * Nguồn drill của TT-02 (thiết kế mục 5.2): luyện theo một mẫu
+   * lỗi của bản chẩn đoán đã lưu — server tự đọc drillWords từ
+   * typing_error_diagnoses, client không gửi danh sách từ.
+   */
+  diagnosisPattern?: { diagnosisId: string; patternIndex: number };
 }
 
 function validateSessionBody(
@@ -562,6 +578,26 @@ function validateSessionBody(
       if (!tags.includes(t)) tags.push(t);
     }
     sources.tags = tags;
+  }
+  if (s.diagnosisPattern !== undefined && s.diagnosisPattern !== null) {
+    // Chỉ validate HÌNH THỨC ở tầng này (UUID + số nguyên không
+    // âm). Tồn tại/thuộc sở hữu/tầm của patternIndex được kiểm tra
+    // trong transaction của createSession (cần đọc bản chẩn đoán).
+    const dp = s.diagnosisPattern;
+    if (typeof dp !== 'object' || Array.isArray(dp)) {
+      return { valid: false, error: 'diagnosisPattern phải là một đối tượng { diagnosisId, patternIndex }' };
+    }
+    const d = dp as Record<string, unknown>;
+    if (typeof d.diagnosisId !== 'string' || !UUID_RE.test(d.diagnosisId)) {
+      return { valid: false, error: 'diagnosisPattern.diagnosisId phải là UUID của bản chẩn đoán' };
+    }
+    if (!Number.isInteger(d.patternIndex) || (d.patternIndex as number) < 0) {
+      return { valid: false, error: 'diagnosisPattern.patternIndex phải là số nguyên không âm' };
+    }
+    sources.diagnosisPattern = {
+      diagnosisId: d.diagnosisId as string,
+      patternIndex: d.patternIndex as number,
+    };
   }
   return { valid: true, sources };
 }
@@ -805,11 +841,100 @@ export async function createSession(profileId: string, body: unknown): Promise<V
     const settings = await ensureSettingsRow(client, profileId);
     const today = saigonToday();
 
+    // ── Đường drill của TT-02 (thiết kế mục 5.2) ──────────────
+    // Phiên luyện theo MỘT mẫu lỗi của bản chẩn đoán ĐÃ LƯU: server
+    // tự đọc drillWords từ typing_error_diagnoses của chính
+    // profile — client không gửi danh sách từ. Phiên drill không
+    // trừ liều mới/ôn (quota = 0 cả hai), không qua trộn gói 5
+    // nhóm, tạo được kể cả khi phiên chính hôm nay đã hoàn thành.
+    // Bất biến một-phiên-mở đã xử lý ở trên (có phiên mở thì
+    // createSession trả phiên đó trước khi tới đây — chặn mềm).
+    // Mọi sai lệch về chẩn đoán/mẫu đều là 422 VALIDATION_ERROR
+    // theo chỉ đạo đợt 4 (thiết kế 5.2 từng gợi ý 404 cho chẩn
+    // đoán lạ — đợt 4 chốt thống nhất 422 như mọi lỗi dữ liệu vào
+    // của endpoint này; ghi nhận ở TT02-CHECKPOINT mục đợt 4).
+    if (sources.diagnosisPattern) {
+      const { diagnosisId, patternIndex } = sources.diagnosisPattern;
+      const diagRes = await client.query(
+        `SELECT id, result FROM typing_error_diagnoses
+          WHERE id = $1 AND profile_id = $2 AND status = 'ready'`,
+        [diagnosisId, profileId]
+      );
+      if (diagRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Không tìm thấy bản chẩn đoán lỗi gõ để luyện');
+      }
+      const result = diagRes.rows[0].result as any;
+      const patterns = Array.isArray(result?.patterns) ? result.patterns : [];
+      const pattern = patterns[patternIndex];
+      if (!pattern || typeof pattern !== 'object') {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Mẫu lỗi không tồn tại trong bản chẩn đoán này');
+      }
+      // drillWords đã được validate thuộc dataset từ lúc sinh chẩn
+      // đoán (đợt 2/3); ở đây chỉ làm sạch phòng thủ: chuỗi không
+      // rỗng, khử trùng giữ thứ tự (từ bằng chứng trước), trần 10.
+      const drillWords: string[] = [];
+      for (const w of Array.isArray(pattern.drillWords) ? pattern.drillWords : []) {
+        if (typeof w === 'string' && w.trim() !== '' && !drillWords.includes(w)) {
+          drillWords.push(w);
+        }
+        if (drillWords.length >= 10) break;
+      }
+      if (drillWords.length < 3) {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Mẫu lỗi này chưa đủ từ để tạo lượt luyện');
+      }
+
+      const drillSessionId = uuidv4();
+      const drillSourceConfig = {
+        cefrLevels: sources.cefrLevels ?? settings.cefrLevels,
+        articleIds: sources.articleIds ?? null,
+        includeLookup: sources.includeLookup,
+        includeFamilyOf: sources.includeFamilyOf ?? null,
+        tags: sources.tags ?? null,
+        supplementary: false,
+        kind: 'error_drill',
+        diagnosisId,
+        patternIndex,
+        patternCode: typeof pattern.code === 'string' ? pattern.code : null,
+      };
+      await client.query(
+        `INSERT INTO vocab_study_sessions
+           (id, profile_id, study_date, status, new_quota, review_quota, source_config, current_position, total_items)
+         VALUES ($1, $2, $3::date, 'in_progress', 0, 0, $4, 0, $5)`,
+        [drillSessionId, profileId, today, JSON.stringify(drillSourceConfig), drillWords.length]
+      );
+      for (let idx = 0; idx < drillWords.length; idx++) {
+        await client.query(
+          `INSERT INTO vocab_session_items
+             (id, session_id, profile_id, word, item_kind, position, stage, status, sentence, article_id)
+           VALUES ($1, $2, $3, $4, 'drill', $5, 'follow', $6, NULL, NULL)`,
+          [
+            uuidv4(),
+            drillSessionId,
+            profileId,
+            drillWords[idx],
+            idx,
+            idx === 0 ? 'in_progress' : 'pending',
+          ]
+        );
+      }
+      await client.query('COMMIT');
+
+      const drillRow = await loadSessionRow(pool, drillSessionId);
+      return { status: 201, body: await buildSessionPayload(pool, drillRow) };
+    }
+
     // Đã hoàn thành một phiên hôm nay → phiên phụ: liều mới = 0,
-    // chỉ nhận từ đến hạn mới + lookup mới (mục 4.1).
+    // chỉ nhận từ đến hạn mới + lookup mới (mục 4.1). Phiên DRILL
+    // của TT-02 bị loại khỏi bộ đếm này: hoàn thành một lượt luyện
+    // mẫu lỗi không được biến phiên chính kế tiếp thành phiên phụ
+    // (đó chính là "trừ liều ngày" mà thiết kế cấm).
     const completedRes = await client.query(
       `SELECT COUNT(*)::int AS n FROM vocab_study_sessions
-        WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'`,
+        WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
+          AND COALESCE(source_config ->> 'kind', '') <> 'error_drill'`,
       [profileId, today]
     );
     const isSupplementary = (completedRes.rows[0].n as number) > 0;
@@ -1082,6 +1207,9 @@ const STAGE_SET = ['follow', 'listen', 'spell', 'identify'];
 const SELF_RATINGS = ['know', 'dontknow', 'mastered'];
 
 function sourceForItem(item: any): string {
+  // TT-02: item drill ghi nguồn 'error_drill' để thẻ từ phân biệt
+  // được từ đến từ lượt luyện mẫu lỗi (thiết kế mục 5.2).
+  if (item.item_kind === 'drill') return 'error_drill';
   if (item.item_kind === 'lookup') return 'lookup';
   if (item.article_id) return 'article';
   return 'cefr';

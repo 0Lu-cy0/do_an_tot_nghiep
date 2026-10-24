@@ -13,6 +13,9 @@ import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, checkOwnership } from '../middleware/auth';
 import { idempotentReplay } from '../middleware/idempotency';
 import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
+import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
+import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
+import { resolveHeadwords } from './wordchain/dictionary';
 import { pool } from '../db';
 
 const router = Router();
@@ -466,6 +469,54 @@ router.get('/stats/summary', authenticateProfile, async (req: Request, res: Resp
 });
 
 /**
+ * GET /api/practice/stats/error-diagnosis  (TT-02 đợt 2)
+ * Trạng thái chẩn đoán mẫu lỗi gõ của profile hiện tại — KHÔNG
+ * sinh gì mới, KHÔNG gọi LLM: cổng dữ liệu tính tươi từ chi tiết
+ * lỗi theo từ (attempt_word_errors) + bản chẩn đoán 'ready' mới
+ * nhất đã lưu (nếu có) kèm cờ stale. Chưa đủ dữ liệu vẫn là 200
+ * với status 'insufficient' và bộ đếm tiến độ thật — đó là trạng
+ * thái nghiệp vụ, không phải lỗi (hợp đồng mục 4.1 của thiết kế).
+ *
+ * VỊ TRÍ ROUTE: cùng nhóm /stats/* — phải đứng TRƯỚC GET
+ * /:articleId như /stats/summary.
+ */
+router.get('/stats/error-diagnosis', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const state = await getDiagnosisState(req.profileId!);
+    res.json(state);
+  } catch (err: unknown) {
+    console.error('[Practice Route] GET /stats/error-diagnosis error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy trạng thái chẩn đoán lỗi gõ' } });
+  }
+});
+
+/**
+ * POST /api/practice/stats/error-diagnosis  (TT-02 đợt 2 + 3)
+ * Sinh chẩn đoán THEO SỰ KIỆN (user bấm nút). Body tuỳ chọn:
+ * { "force": boolean } — force = true bỏ qua cache của kỳ hiện
+ * tại và sinh lại. Đã có bản ready cho (cửa sổ, kỳ) hiện tại →
+ * trả cache (200, cached: true), không sinh lại. Chưa đủ dữ
+ * liệu → 200 'insufficient' (không lưu gì). Đủ dữ liệu → AI
+ * trước (prompt tt02-v1, đợt 3), LLM hỏng/sai hợp đồng thì rơi
+ * về chẩn đoán THUẦN LUẬT của đợt 2 cùng schema — lỗi LLM
+ * không bao giờ thành lỗi cho user.
+ */
+router.post('/stats/error-diagnosis', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (body.force !== undefined && typeof body.force !== 'boolean') {
+    res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'force phải là giá trị boolean' } });
+    return;
+  }
+  try {
+    const outcome = await generateDiagnosis(req.profileId!, body.force === true);
+    res.status(outcome.httpStatus).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /stats/error-diagnosis error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể sinh chẩn đoán lỗi gõ' } });
+  }
+});
+
+/**
  * GET /api/practice/:articleId
  * Response: PracticeData JSON
  */
@@ -610,15 +661,72 @@ router.post('/:articleId/attempts', authenticateProfile, async (req: Request, re
       return;
     }
 
-    const attemptId = uuidv4();
-    const result = await pool.query(
-      `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
-       RETURNING id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at`,
-      [attemptId, profileId, articleId, parsedAccuracy, parsedDuration, parsedWpm, parsedTotalWords, parsedCorrectWords, parsedWrongWords, parsedPunctuationMode]
-    );
+    // TT-02 đợt 1: chi tiết lỗi theo từ (migration 025) — trường
+    // TUỲ CHỌN cộng thêm; client cũ không gửi → attempt ghi như cũ,
+    // không dòng chi tiết. Validate chặt theo hợp đồng mục 2.3 của
+    // bản thiết kế: sai bất kỳ → 422 cho TOÀN BỘ attempt (kể cả khi
+    // các trường tổng hợp đều hợp lệ), không ghi nửa vời.
+    let wordErrorEntries: AttemptWordErrorEntry[] = [];
+    if (req.body.wordErrors !== undefined) {
+      const validated = validateWordErrors(req.body.wordErrors);
+      if (!validated.ok) {
+        res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: validated.error } });
+        return;
+      }
+      wordErrorEntries = validated.entries;
+    }
 
-    res.status(201).json(result.rows[0]);
+    const attemptId = uuidv4();
+    const insertAttemptSql = `INSERT INTO article_attempts (id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, now())
+       RETURNING id, profile_id, article_id, accuracy, duration_seconds, words_per_minute, total_words, correct_words, wrong_words, punctuation_mode, created_at`;
+    const attemptParams = [attemptId, profileId, articleId, parsedAccuracy, parsedDuration, parsedWpm, parsedTotalWords, parsedCorrectWords, parsedWrongWords, parsedPunctuationMode];
+
+    if (wordErrorEntries.length === 0) {
+      // Đường cũ nguyên vẹn: một INSERT là đủ (tự nó đã nguyên tử).
+      const result = await pool.query(insertAttemptSql, attemptParams);
+      res.status(201).json(result.rows[0]);
+      return;
+    }
+
+    // Có chi tiết lỗi: resolve headword theo lô (từ điển nội bộ,
+    // không gọi API ngoài), rồi ghi attempt + chi tiết trong MỘT
+    // transaction — attempt không bao giờ tồn tại ở trạng thái "đã
+    // ghi tổng hợp nhưng mất chi tiết" do lỗi giữa chừng.
+    const headwords = await resolveHeadwords(wordErrorEntries.map((e) => e.word));
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      const result = await client.query(insertAttemptSql, attemptParams);
+      const detailValues: unknown[] = [];
+      const detailRowsSql: string[] = [];
+      wordErrorEntries.forEach((entry, i) => {
+        const base = i * 8;
+        detailRowsSql.push(`($${base + 1}, $${base + 2}, $${base + 3}, $${base + 4}, $${base + 5}, $${base + 6}, $${base + 7}, $${base + 8})`);
+        detailValues.push(
+          attemptId,
+          profileId,
+          articleId,
+          entry.word,
+          headwords.get(entry.word) ?? null,
+          entry.typedSample,
+          entry.errorPositions,
+          entry.occurrences
+        );
+      });
+      await client.query(
+        `INSERT INTO attempt_word_errors (attempt_id, profile_id, article_id, word, headword, typed_sample, error_positions, occurrences)
+         VALUES ${detailRowsSql.join(', ')}`,
+        detailValues
+      );
+      await client.query('COMMIT');
+      res.status(201).json(result.rows[0]);
+    } catch (err) {
+      await client.query('ROLLBACK').catch(() => { /* kết nối đã hỏng — không còn gì để rollback */ });
+      throw err;
+    } finally {
+      client.release();
+    }
   } catch (err: unknown) {
     console.error('[Practice Route] POST /attempts error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lưu lượt luyện tập' } });

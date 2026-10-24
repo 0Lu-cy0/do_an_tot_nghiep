@@ -1,7 +1,8 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import type { Stats, PracticeMode, PracticeData } from '../types';
+import type { Stats, PracticeMode, PracticeData, Segment } from '../types';
 import { useTypingEngine } from '../hooks/useTypingEngine';
+import { extractWordErrors } from '../utils/extractWordErrors';
 import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { useSettings } from '../hooks/useSettings';
@@ -372,7 +373,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   }, [data.audioUrl, resumeSegmentIndex]);
 
   // Handle practice complete
-  const handleComplete = useCallback((s: Stats) => {
+  const handleComplete = useCallback((s: Stats, segments?: Segment[]) => {
     setStats(s);
     clearInterval(elapsedTimerRef.current);
     // Đợt 2 (P0-1): ghi lượt luyện lên server để trang Thống kê có dữ liệu
@@ -381,6 +382,10 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     // lấy từ Stats.timeSpent (thời gian buổi, giây) do engine tính.
     if (!attemptRecordedRef.current) {
       attemptRecordedRef.current = true;
+      // TT-02 đợt 1: trích chi tiết lỗi theo từ từ segments chốt mà
+      // engine trao kèm — rỗng thì BỎ trường khỏi body (server hiểu
+      // là attempt không có chi tiết, tương thích ngược hoàn toàn).
+      const wordErrors = segments ? extractWordErrors(segments, sessionPunctuationMode) : [];
       void fetch(`/api/practice/${encodeURIComponent(data.id)}/attempts`, {
         method: 'POST',
         credentials: 'include',
@@ -396,6 +401,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           // thống kê về sau phân biệt được hai thước đo khắt khe khác
           // nhau (trang Thống kê chưa đổi đợt này — chỉ lưu dữ liệu).
           punctuationMode: sessionPunctuationMode,
+          ...(wordErrors.length > 0 ? { wordErrors } : {}),
         }),
       }).catch(() => {
         // Bỏ qua: mất một attempt không được ảnh hưởng buổi luyện.

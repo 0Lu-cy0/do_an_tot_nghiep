@@ -15,7 +15,7 @@ import { runMigrations } from './db/migrate';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { authenticateProfile, checkOwnership } from './middleware/auth';
-import { geminiKeyPoolStatus } from './pipeline/llm';
+import { geminiKeyPoolStatus, llmUsageStatus } from './pipeline/llm';
 
 // ─── Check external dependencies ────────────────────────────
 function checkDependencies() {
@@ -218,8 +218,16 @@ app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: e
 
 // Health check — geminiKeys là tóm tắt trạng thái pool key Gemini
 // (chỉ số đếm total/available/cooling, không chứa giá trị key).
+// llmUsage là bộ đếm DX-31: lời gọi LLM trong ngày Pacific hiện tại,
+// tách theo purpose (chỉ số đếm — bộ đếm sống trong bộ nhớ tiến trình,
+// restart là về 0; xem pipeline/llm.ts).
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString(), geminiKeys: geminiKeyPoolStatus() });
+  res.json({
+    status: 'ok',
+    timestamp: new Date().toISOString(),
+    geminiKeys: geminiKeyPoolStatus(),
+    llmUsage: llmUsageStatus(),
+  });
 });
 
 // 404 handler

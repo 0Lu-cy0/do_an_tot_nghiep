@@ -113,7 +113,7 @@ export interface VocabTagsResponse {
   tags: VocabTag[];
 }
 
-export type VocabItemKind = 'new' | 'review' | 'lookup';
+export type VocabItemKind = 'new' | 'review' | 'lookup' | 'drill';
 export type StudyStageName = 'follow' | 'listen' | 'spell' | 'identify';
 export type VocabItemStatus = 'pending' | 'in_progress' | 'done' | 'skipped';
 
@@ -135,6 +135,20 @@ export interface VocabSessionItem {
   card: VocabCard | null;
 }
 
+/**
+ * source_config của phiên như server lưu (chỉ các trường FE cần
+ * đối chiếu; phần còn lại để mở). TT-02 đợt 4 cộng cho phiên drill:
+ * kind 'error_drill' + diagnosisId + patternIndex + patternCode.
+ */
+export interface VocabSessionSourceConfig {
+  kind?: string;
+  diagnosisId?: string;
+  patternIndex?: number;
+  patternCode?: string;
+  supplementary?: boolean;
+  [key: string]: unknown;
+}
+
 export interface VocabSessionInfo {
   id: string;
   studyDate: string;
@@ -143,6 +157,7 @@ export interface VocabSessionInfo {
   reviewQuota: number;
   totalItems: number;
   currentPosition: number;
+  sourceConfig?: VocabSessionSourceConfig | null;
 }
 
 export interface VocabSessionPayload {
@@ -157,6 +172,12 @@ export interface SessionSources {
   includeFamilyOf?: string;
   /** Khoá thẻ kỳ thi/học thuật muốn ưu tiên trong nhóm lấp đầy (lớp thẻ). */
   tags?: string[];
+  /**
+   * Nguồn drill của TT-02: luyện theo một mẫu lỗi trong bản chẩn
+   * đoán đã lưu — server tự đọc danh sách từ từ bản chẩn đoán,
+   * client không gửi từ thô.
+   */
+  diagnosisPattern?: { diagnosisId: string; patternIndex: number };
 }
 
 export type SelfRating = 'know' | 'dontknow' | 'mastered';

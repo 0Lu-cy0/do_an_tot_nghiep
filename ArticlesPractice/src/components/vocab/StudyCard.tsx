@@ -23,6 +23,7 @@ export const KIND_LABELS: Record<string, string> = {
   new: 'Từ mới',
   review: 'Từ ôn',
   lookup: 'Từ đã tra',
+  drill: 'Luyện mẫu lỗi',
 };
 
 interface StudyCardProps {

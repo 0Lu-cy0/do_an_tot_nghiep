@@ -9,7 +9,11 @@ interface TypingEngineOptions {
   /** PM-01: chế độ "Gõ cả dấu câu" đã chốt tại thời điểm mở bài. */
   punctuationMode?: boolean;
   onSegmentChange?: (segmentIndex: number) => void;
-  onComplete?: (stats: Stats) => void;
+  // TT-02 đợt 1: callback nhận kèm `segments` CHỐT tại thời điểm
+  // hoàn thành (đọc từ stateRef — nguồn authoritative đồng bộ,
+  // không phải state React chưa kịp render) để trang trích chi
+  // tiết lỗi theo từ đúng lúc này; consumer cũ bỏ qua tham số hai.
+  onComplete?: (stats: Stats, segments: Segment[]) => void;
   onCorrectKey?: () => void;
   onWrongKey?: () => void;
 }
@@ -822,7 +826,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     };
 
     commit({ ...stateRef.current, isEnd: true });
-    onComplete?.(stats);
+    onComplete?.(stats, stateRef.current.segments);
   }, [clearProgress, onComplete, articleId, getElapsedSeconds, commit]);
 
   finishPracticeRef.current = finishPractice;

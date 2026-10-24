@@ -169,5 +169,14 @@ export async function runMigrations(): Promise<void> {
   const wordTagsSql = readMigration('024_word_tags.sql');
   await pool.query(wordTagsSql);
 
+  // Migration 025: TT-02 AI Gia sư lỗi gõ — bảng chi tiết lỗi theo
+  // từ của attempt (attempt_word_errors) + bảng cache chẩn đoán
+  // (typing_error_diagnoses) + nới CHECK item_kind của phiên học
+  // thêm 'drill' cho lượt luyện từ chẩn đoán; idempotent:
+  // CREATE TABLE/INDEX IF NOT EXISTS + khối nới CHECK chỉ chạy
+  // khi định nghĩa hiện tại chưa chứa 'drill'
+  const typingErrorDiagnosisSql = readMigration('025_typing_error_diagnosis.sql');
+  await pool.query(typingErrorDiagnosisSql);
+
   console.log('[DB] Migrations applied');
 }

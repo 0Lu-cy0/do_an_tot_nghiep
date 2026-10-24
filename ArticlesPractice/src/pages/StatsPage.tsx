@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 
 // Hợp đồng với backend (Đợt 2, P0-1): GET /api/practice/stats/summary
 // trả tổng hợp mọi lượt luyện đã ghi của profile hiện tại.
@@ -170,6 +171,11 @@ export default function StatsPage() {
                 </div>
               )}
             </div>
+
+            {/* TT-02 (thiết kế mục 6): panel "AI nhận xét" ngay dưới thẻ
+                Độ chính xác — lớp diễn giải đứng trên số thô. Panel tự
+                fetch riêng; lỗi của nó không ảnh hưởng thống kê này. */}
+            <ErrorDiagnosisPanel />
 
             {/* Tổng số từ đã gõ kèm đúng/sai */}
             <div className="grid grid-cols-3 gap-3 mb-3">

@@ -30,8 +30,10 @@ export interface ParseTextOptions {
  * ngoặc kép đóng. Ngoặc kép chỉ gộp khi dính liền cuối từ (đúng vị trí
  * của ngoặc đóng); ngoặc mở đứng sau khoảng trắng vẫn là symbol riêng
  * và tiếp tục được auto-skip ở cả hai chế độ — quyết định PM-01.
+ * Export để extractWordErrors (TT-02) bóc đúng cùng một tập ký tự khi
+ * làm khoá lỗi — một nguồn sự thật duy nhất cho "dấu câu gộp".
  */
-const SENTENCE_PUNCTUATION = new Set([',', '.', '?', '!', ':', ';', '"']);
+export const SENTENCE_PUNCTUATION = new Set([',', '.', '?', '!', ':', ';', '"']);
 
 type RawToken = { word: string; start: number; end: number; type: WordType };
 

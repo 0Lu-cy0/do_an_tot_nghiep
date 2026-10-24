@@ -330,7 +330,13 @@ function withGroqFailover(primary: ChatClient, fallback: ChatClient): ChatClient
 }
 
 /** Tạo client chat theo provider đang chọn — xem ghi chú đầu file. */
-export function createChatClient(opts: { timeout: number; maxRetries: number }): ChatClient {
+export function createChatClient(opts: {
+  timeout: number;
+  maxRetries: number;
+  /** Nhãn chức năng cho bộ đếm DX-31 (mục dưới); điểm gọi cũ không truyền → 'pipeline'. */
+  purpose?: LlmPurpose;
+}): ChatClient {
+  const purpose = opts.purpose ?? 'pipeline';
   if (llmProvider() === 'gemini') {
     // Client chính là CẢ pool key Gemini (xoay vòng khi 429 — xem
     // createGeminiPoolClient); thiếu key thì hàm đó ném lỗi rõ ràng.
@@ -338,11 +344,197 @@ export function createChatClient(opts: { timeout: number; maxRetries: number }):
     // Có key Groq thì bọc thêm lớp dự phòng tự chuyển (xem withGroqFailover);
     // thiếu key Groq thì dùng Gemini trần như cũ.
     const groqKey = process.env.GROQ_API_KEY;
-    if (!groqKey) return primary;
+    if (!groqKey) return withUsageCounting(primary, purpose);
     const fallback = new Groq({ apiKey: groqKey, timeout: opts.timeout, maxRetries: opts.maxRetries });
-    return withGroqFailover(primary, fallback);
+    return withUsageCounting(withGroqFailover(primary, fallback), purpose);
   }
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY không được để trống trong .env');
-  return new Groq({ apiKey, timeout: opts.timeout, maxRetries: opts.maxRetries });
+  return withUsageCounting(
+    new Groq({ apiKey, timeout: opts.timeout, maxRetries: opts.maxRetries }),
+    purpose,
+  );
+}
+
+// ─── DX-31 TỐI THIỂU: bộ đếm lời gọi LLM theo ngày (TT-02 đợt 2) ────────
+//
+// Điều kiện vận hành của spec tinh gọn (mục 3, DX-31): từ chức năng AI
+// thứ hai trở đi dùng chung key free, phải NHÌN THẤY được dòng chảy
+// quota. Bản tối thiểu này chỉ ĐẾM, không chặn:
+//
+// - Điểm đếm duy nhất: mọi client sinh từ createChatClient đều được
+//   bọc withUsageCounting — một "lời gọi" = một lần create() logic qua
+//   client đó (xoay key/failover bên trong tính là MỘT lời gọi).
+// - Cửa sổ: NGÀY PACIFIC (America/Los_Angeles) — khớp mốc reset quota
+//   ngày của Gemini free (cùng logic của msUntilNextPacificMidnight);
+//   cửa sổ tự lăn khi ngày Pacific đổi, không cần job dọn.
+// - Đếm: tổng lời gọi, thành công/lỗi/429, và prompt/completion token
+//   cộng từ response.usage KHI provider trả về (không trả → hai đếm
+//   token giữ null, vẫn đếm lời gọi). Tách theo purpose:
+//   'pipeline' (tạo bài + mọi điểm gọi cũ), 'dictionary' (tra từ game),
+//   'diagnosis' (TT-02 đợt 3).
+// - Ngưỡng cảnh báo: env LLM_DAILY_CALL_WARN, mặc định 800 lời
+//   gọi/ngày. Vượt ngưỡng → console.error ĐÚNG MỘT LẦN mỗi ngày
+//   Pacific. CHỈ LOG — không chặn cứng lời gọi nào (chặn thuộc về
+//   từng chức năng: TT-02 đã tự giới hạn bằng cache theo kỳ).
+// - Lưu TRONG BỘ NHỚ tiến trình (như geminiCooldownUntil): RESTART
+//   LÀ MẤT SỐ ĐẾM — giới hạn đã biết và chấp nhận cho bản tối thiểu;
+//   bền hoá bằng bảng DB là việc sau, ngoài phạm vi đợt này.
+// - Phơi qua GET /health (khoá llmUsage): chỉ số đếm, không dữ kiện
+//   nhạy cảm.
+
+export type LlmPurpose = 'pipeline' | 'dictionary' | 'diagnosis';
+
+export interface LlmUsageBucket {
+  calls: number;
+  succeeded: number;
+  failed: number;
+  rateLimited: number;
+  /** Tổng prompt token từ response.usage; null = chưa lời gọi nào báo usage. */
+  promptTokens: number | null;
+  /** Tổng completion token từ response.usage; null như trên. */
+  completionTokens: number | null;
+}
+
+const LLM_PURPOSES: readonly LlmPurpose[] = ['pipeline', 'dictionary', 'diagnosis'];
+
+function emptyUsageBucket(): LlmUsageBucket {
+  return { calls: 0, succeeded: 0, failed: 0, rateLimited: 0, promptTokens: null, completionTokens: null };
+}
+
+function freshUsageByPurpose(): Record<LlmPurpose, LlmUsageBucket> {
+  return { pipeline: emptyUsageBucket(), dictionary: emptyUsageBucket(), diagnosis: emptyUsageBucket() };
+}
+
+let llmUsageDayKey = '';
+let llmUsageByPurpose: Record<LlmPurpose, LlmUsageBucket> = freshUsageByPurpose();
+let llmUsageWarnedDayKey = '';
+
+/** Khoá ngày Pacific 'YYYY-MM-DD' của một mốc thời gian (mốc reset quota Gemini). */
+function pacificDayKey(nowMs: number): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: 'America/Los_Angeles',
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+    }).format(new Date(nowMs));
+  } catch {
+    // Intl lỗi (rất hiếm): rơi về ngày UTC — cửa sổ vẫn lăn theo ngày.
+    return new Date(nowMs).toISOString().slice(0, 10);
+  }
+}
+
+/** Lăn cửa sổ đếm khi ngày Pacific đã đổi (bộ đếm cũ thuộc về hôm qua). */
+function rollLlmUsageWindow(nowMs: number): void {
+  const key = pacificDayKey(nowMs);
+  if (key !== llmUsageDayKey) {
+    llmUsageDayKey = key;
+    llmUsageByPurpose = freshUsageByPurpose();
+  }
+}
+
+function totalUsageCalls(): number {
+  return LLM_PURPOSES.reduce((sum, p) => sum + llmUsageByPurpose[p].calls, 0);
+}
+
+/** Ngưỡng cảnh báo lời gọi/ngày: env LLM_DAILY_CALL_WARN, mặc định 800. */
+function llmDailyCallWarnThreshold(): number {
+  const raw = Number(process.env.LLM_DAILY_CALL_WARN);
+  return Number.isFinite(raw) && raw > 0 ? Math.floor(raw) : 800;
+}
+
+/** Vượt ngưỡng → log cảnh báo đúng một lần mỗi ngày Pacific. KHÔNG chặn lời gọi. */
+function maybeWarnLlmUsage(): void {
+  const threshold = llmDailyCallWarnThreshold();
+  const total = totalUsageCalls();
+  if (total > threshold && llmUsageWarnedDayKey !== llmUsageDayKey) {
+    llmUsageWarnedDayKey = llmUsageDayKey;
+    console.error(
+      `[LLM] DX-31: tổng lời gọi LLM ngày ${llmUsageDayKey} (giờ Pacific) đã vượt ngưỡng cảnh báo ${threshold} (hiện ${total}) — chỉ cảnh báo, không chặn lời gọi.`,
+    );
+  }
+}
+
+/**
+ * Chạy một lời gọi LLM qua bộ đếm: tăng đếm TRƯỚC khi gọi (lời gọi
+ * hỏng vẫn tốn quota phía provider), phân loại kết quả sau khi xong.
+ * Lỗi ném lại nguyên vẹn cho lớp trên xử lý như cũ.
+ */
+async function trackLlmCall<T>(purpose: LlmPurpose, call: () => Promise<T>): Promise<T> {
+  rollLlmUsageWindow(Date.now());
+  const bucket = llmUsageByPurpose[purpose];
+  bucket.calls++;
+  maybeWarnLlmUsage();
+  try {
+    const result = await call();
+    bucket.succeeded++;
+    const usage = (result as any)?.usage;
+    if (usage && typeof usage === 'object') {
+      if (typeof usage.prompt_tokens === 'number' && Number.isFinite(usage.prompt_tokens)) {
+        bucket.promptTokens = (bucket.promptTokens ?? 0) + usage.prompt_tokens;
+      }
+      if (typeof usage.completion_tokens === 'number' && Number.isFinite(usage.completion_tokens)) {
+        bucket.completionTokens = (bucket.completionTokens ?? 0) + usage.completion_tokens;
+      }
+    }
+    return result;
+  } catch (err) {
+    bucket.failed++;
+    if (isRateLimitError(err)) bucket.rateLimited++;
+    throw err;
+  }
+}
+
+/** Bọc client bằng bộ đếm DX-31 — xem ghi chú đầu mục. */
+function withUsageCounting(client: ChatClient, purpose: LlmPurpose): ChatClient {
+  return {
+    chat: {
+      completions: {
+        create: (params: any) =>
+          trackLlmCall(purpose, () => client.chat.completions.create(params)),
+      },
+    },
+  };
+}
+
+export interface LlmUsageStatus extends LlmUsageBucket {
+  /** Ngày Pacific hiện tại của cửa sổ đếm ('YYYY-MM-DD'). */
+  date: string;
+  byPurpose: Record<LlmPurpose, LlmUsageBucket>;
+}
+
+/**
+ * Tóm tắt bộ đếm DX-31 cho /health — chỉ số đếm, không dữ kiện nhạy
+ * cảm. Tổng ở tầng trên là cộng dồn của byPurpose.
+ */
+export function llmUsageStatus(nowMs: number = Date.now()): LlmUsageStatus {
+  rollLlmUsageWindow(nowMs);
+  const total = emptyUsageBucket();
+  for (const p of LLM_PURPOSES) {
+    const b = llmUsageByPurpose[p];
+    total.calls += b.calls;
+    total.succeeded += b.succeeded;
+    total.failed += b.failed;
+    total.rateLimited += b.rateLimited;
+    if (b.promptTokens !== null) total.promptTokens = (total.promptTokens ?? 0) + b.promptTokens;
+    if (b.completionTokens !== null) total.completionTokens = (total.completionTokens ?? 0) + b.completionTokens;
+  }
+  const snapshot = (b: LlmUsageBucket): LlmUsageBucket => ({ ...b });
+  return {
+    date: llmUsageDayKey,
+    ...total,
+    byPurpose: {
+      pipeline: snapshot(llmUsageByPurpose.pipeline),
+      dictionary: snapshot(llmUsageByPurpose.dictionary),
+      diagnosis: snapshot(llmUsageByPurpose.diagnosis),
+    },
+  };
+}
+
+/** Chỉ dùng cho test: xoá toàn bộ bộ đếm DX-31. */
+export function _resetLlmUsage(): void {
+  llmUsageDayKey = '';
+  llmUsageByPurpose = freshUsageByPurpose();
+  llmUsageWarnedDayKey = '';
 }
