@@ -392,7 +392,7 @@ export default function GameScreen() {
           Chat dùng được cho cả người đang chơi lẫn khán giả đã bị
           loại (banner bị loại + nút về sảnh nằm ở cột chơi). */}
       <aside className="w-full shrink-0 lg:w-[340px] lg:sticky lg:top-4 lg:self-start" aria-label="Trò chuyện trong trận">
-        <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-[calc(100vh-2rem)]" />
+        <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-[66vh]" />
       </aside>
       </div>
 

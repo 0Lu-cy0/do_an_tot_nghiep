@@ -57,8 +57,8 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
       </div>
 
       {/* Messages — co giãn theo chiều cao panel do className của
-          nơi dùng quyết định (cột chat phải trong trận stretch theo
-          vùng chơi, sảnh 250px, mobile trong trận 180px): flex-1 +
+          nơi dùng quyết định (trong trận: cột chat ghim sticky, cao
+          66vh trên desktop, 180px trên mobile; sảnh 250px): flex-1 +
           min-h-0 để vùng này nhận phần cao còn lại và cuộn nội bộ,
           ô nhập luôn ghim ở đáy panel */}
       <div ref={scrollRef} className="flex-1 min-h-0 overflow-y-auto p-2 space-y-1">
