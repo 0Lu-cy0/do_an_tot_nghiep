@@ -122,13 +122,14 @@ export default function GameScreen() {
     <div className="max-w-[var(--container-wide)] mx-auto p-4">
       {/* Bố cục trận (theo yêu cầu + bản vẽ của user, 2026-10-23): từ
           lg trở lên CHIA HAI CỘT — trái là phần chơi, phải là khung
-          chat bề rộng cố định 340px, cao theo vùng chơi, để vừa chơi
-          vừa trò chuyện mà không phải cuộn xuống chat; dưới lg xếp
-          chồng như cũ (chơi trên, chat dưới). Khung màn trận nới lên
-          bậc --container-wide (72rem) trong thang container của app
-          để cột chơi không bị bóp khi thêm cột chat; các màn game
+          chat bề rộng cố định 340px, chiều cao cố định theo viewport
+          và dính (sticky) để đứng yên một chỗ khi cột chơi dài ra,
+          không còn bị kéo theo chiều cao cột chơi như trước; dưới lg
+          xếp chồng như cũ (chơi trên, chat dưới). Khung màn trận nới
+          lên bậc --container-wide (72rem) trong thang container của
+          app để cột chơi không bị bóp khi thêm cột chat; các màn game
           khác vẫn giữ --wc-container-wide (64rem). */}
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-stretch">
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       <div className="flex-1 min-w-0 space-y-4">
       {/* Game Header — P2-3: icon chế độ dùng SVG theo bảng ký hiệu
           chung của module (kiếm = Đấu hạng, sách = Học từ mới, nhóm
@@ -380,15 +381,18 @@ export default function GameScreen() {
 
       {/* Chat trong trận (P1-15): kênh 'room' — phòng riêng định tuyến
           theo roomCode, đấu hạng/học từ mới theo matchId. Đặt ở CỘT
-          PHẢI trên desktop: aside stretch theo chiều cao của hàng
-          flex nên cột chat cao bằng vùng chơi, tin nhắn cuộn nội bộ
-          trong cột và ô nhập chat ghim ở đáy cột (ChatPanel là flex
-          column, vùng tin nhắn flex-1 min-h-0). Dưới lg cột chat xếp
-          chồng dưới phần chơi với chiều cao cố định 180px như trước.
+          PHẢI trên desktop: aside dính (sticky) với chiều cao cố định
+          theo viewport (100vh trừ khoảng thở trên/dưới), KHÔNG còn
+          stretch theo chiều cao cột chơi — chuỗi từ dài thêm hay banner
+          bị loại cao thêm cũng không kéo khung chat dài theo nữa, ô
+          nhập luôn đứng yên ở đáy khung. Tin nhắn cuộn nội bộ trong
+          cột và ô nhập chat ghim ở đáy cột (ChatPanel là flex column,
+          vùng tin nhắn flex-1 min-h-0). Dưới lg cột chat xếp chồng
+          dưới phần chơi với chiều cao cố định 180px như trước.
           Chat dùng được cho cả người đang chơi lẫn khán giả đã bị
           loại (banner bị loại + nút về sảnh nằm ở cột chơi). */}
-      <aside className="w-full shrink-0 lg:w-[340px]" aria-label="Trò chuyện trong trận">
-        <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-full" />
+      <aside className="w-full shrink-0 lg:w-[340px] lg:sticky lg:top-4 lg:self-start" aria-label="Trò chuyện trong trận">
+        <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-[calc(100vh-2rem)]" />
       </aside>
       </div>
 
