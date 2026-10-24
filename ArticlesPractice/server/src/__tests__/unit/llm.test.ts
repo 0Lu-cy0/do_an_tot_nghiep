@@ -8,6 +8,10 @@ const groqCtorCalls: any[] = [];
 const openaiCtorCalls: any[] = [];
 const groqCreateMock = vi.fn();
 const openaiCreateMock = vi.fn();
+// Handler create() riêng theo TỪNG key Gemini (cho test pool): instance
+// OpenAI nào mang apiKey có trong map này thì dùng handler của nó, còn
+// lại dùng openaiCreateMock chung như trước.
+const openaiCreateByKey = new Map<string, any>();
 vi.mock('groq-sdk', () => ({
   default: class MockGroq {
     constructor(opts: any) {
@@ -20,14 +24,33 @@ vi.mock('openai', () => ({
   default: class MockOpenAI {
     constructor(opts: any) {
       openaiCtorCalls.push(opts);
+      (this as any).__apiKey = opts?.apiKey;
     }
-    chat = { completions: { create: openaiCreateMock } };
+    chat = {
+      completions: {
+        create: (params: any) => {
+          const perKey = openaiCreateByKey.get((this as any).__apiKey ?? '');
+          return (perKey ?? openaiCreateMock)(params);
+        },
+      },
+    };
   },
 }));
 
-import { llmProvider, chatModel, createChatClient, isRateLimitError, quotaRetryDelayMs } from '../../pipeline/llm';
+import {
+  llmProvider,
+  chatModel,
+  createChatClient,
+  isRateLimitError,
+  quotaRetryDelayMs,
+  parseGeminiApiKeys,
+  geminiKeyPoolStatus,
+  geminiKeyCooldownMs,
+  isDailyQuotaError,
+  _resetGeminiKeyCooldowns,
+} from '../../pipeline/llm';
 
-const ENV_KEYS = ['LLM_PROVIDER', 'GROQ_API_KEY', 'GROQ_CHAT_MODEL', 'GEMINI_API_KEY', 'GEMINI_MODEL'] as const;
+const ENV_KEYS = ['LLM_PROVIDER', 'GROQ_API_KEY', 'GROQ_CHAT_MODEL', 'GEMINI_API_KEY', 'GEMINI_API_KEYS', 'GEMINI_MODEL'] as const;
 const saved: Record<string, string | undefined> = {};
 
 describe('llm — chọn provider/model/client qua env', () => {
@@ -36,6 +59,8 @@ describe('llm — chọn provider/model/client qua env', () => {
     openaiCtorCalls.length = 0;
     groqCreateMock.mockReset();
     openaiCreateMock.mockReset();
+    openaiCreateByKey.clear();
+    _resetGeminiKeyCooldowns();
     for (const k of ENV_KEYS) {
       saved[k] = process.env[k];
       delete process.env[k];
@@ -186,5 +211,143 @@ describe('llm — chọn provider/model/client qua env', () => {
     process.env.GEMINI_API_KEY = 'gemini-key-test';
     const c2 = createChatClient({ timeout: 1000, maxRetries: 1 });
     expect(typeof c2.chat.completions.create).toBe('function');
+  });
+
+  // ─── Pool key Gemini (GEMINI_API_KEYS) ──────────────────────────────
+
+  it('parseGeminiApiKeys: tách dấu phẩy, trim, bỏ rỗng, khử trùng', () => {
+    expect(parseGeminiApiKeys({ GEMINI_API_KEYS: ' k1, k2,,k1,  k3 ' } as any)).toEqual(['k1', 'k2', 'k3']);
+  });
+
+  it('parseGeminiApiKeys: list rỗng/toàn dấu phẩy → lui về GEMINI_API_KEY; không có cả hai → []', () => {
+    expect(parseGeminiApiKeys({ GEMINI_API_KEYS: ' , ,', GEMINI_API_KEY: ' solo ' } as any)).toEqual(['solo']);
+    expect(parseGeminiApiKeys({ GEMINI_API_KEYS: '', GEMINI_API_KEY: 'solo' } as any)).toEqual(['solo']);
+    expect(parseGeminiApiKeys({} as any)).toEqual([]);
+  });
+
+  it('GEMINI_API_KEYS thắng GEMINI_API_KEY: tạo đúng số client theo list đã khử trùng, status total khớp', () => {
+    process.env.LLM_PROVIDER = 'gemini';
+    process.env.GEMINI_API_KEY = 'key-don';
+    process.env.GEMINI_API_KEYS = 'pool-a, pool-b, pool-a';
+    createChatClient({ timeout: 1000, maxRetries: 1 });
+    expect(openaiCtorCalls.map((c: any) => c.apiKey)).toEqual(['pool-a', 'pool-b']);
+    expect(geminiKeyPoolStatus()).toEqual({ total: 2, available: 2, cooling: 0 });
+  });
+
+  it('chỉ GEMINI_API_KEY (chưa đặt GEMINI_API_KEYS): pool đúng 1 key, status total=1 available=1', () => {
+    process.env.LLM_PROVIDER = 'gemini';
+    process.env.GEMINI_API_KEY = 'gemini-key-test';
+    expect(parseGeminiApiKeys()).toEqual(['gemini-key-test']);
+    expect(geminiKeyPoolStatus()).toEqual({ total: 1, available: 1, cooling: 0 });
+  });
+
+  it('trạng thái pool khi không có key Gemini nào: total 0', () => {
+    expect(geminiKeyPoolStatus()).toEqual({ total: 0, available: 0, cooling: 0 });
+  });
+
+  it('pool: key đầu dính 429 (rate ngắn) → chuyển NGAY sang key kế trong cùng request; log chỉ có số thứ tự, không có giá trị key', async () => {
+    process.env.LLM_PROVIDER = 'gemini';
+    delete process.env.GROQ_API_KEY; // tắt failover để quan sát thuần pool
+    process.env.GEMINI_API_KEYS = 'pool-secret-a,pool-secret-b';
+    const errRpm: any = new Error('Rate limit reached');
+    errRpm.status = 429;
+    errRpm.headers = { 'retry-after': '30' };
+    const callA = vi.fn().mockRejectedValue(errRpm);
+    const callB = vi.fn().mockResolvedValue({ choices: [{ message: { content: 'từ key B' } }] });
+    openaiCreateByKey.set('pool-secret-a', callA);
+    openaiCreateByKey.set('pool-secret-b', callB);
+
+    const errSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      const client = createChatClient({ timeout: 1000, maxRetries: 1 });
+      const r = await client.chat.completions.create({ model: 'm', messages: [] });
+      expect(r.choices[0].message.content).toBe('từ key B');
+      expect(callA).toHaveBeenCalledTimes(1);
+      expect(callB).toHaveBeenCalledTimes(1);
+      expect(geminiKeyPoolStatus()).toEqual({ total: 2, available: 1, cooling: 1 });
+      const logged = errSpy.mock.calls.flat().join(' ');
+      expect(logged).toContain('key #1');
+      expect(logged).not.toContain('pool-secret-a');
+      expect(logged).not.toContain('pool-secret-b');
+    } finally {
+      errSpy.mockRestore();
+    }
+  });
+
+  it('pool: MỌI key đều 429 → lớp failover chuyển sang Groq như cũ; status cooling = total', async () => {
+    process.env.LLM_PROVIDER = 'gemini';
+    process.env.GEMINI_API_KEYS = 'pool-a,pool-b';
+    const err429: any = new Error('429 quota exceeded');
+    err429.status = 429;
+    const callA = vi.fn().mockRejectedValue(err429);
+    const callB = vi.fn().mockRejectedValue(err429);
+    openaiCreateByKey.set('pool-a', callA);
+    openaiCreateByKey.set('pool-b', callB);
+    groqCreateMock.mockResolvedValue({ choices: [{ message: { content: 'từ Groq' } }] });
+
+    const client = createChatClient({ timeout: 1000, maxRetries: 1 });
+    const r = await client.chat.completions.create({ model: 'm', messages: [] });
+    expect(r.choices[0].message.content).toBe('từ Groq');
+    expect(callA).toHaveBeenCalledTimes(1);
+    expect(callB).toHaveBeenCalledTimes(1);
+    expect(geminiKeyPoolStatus()).toEqual({ total: 2, available: 0, cooling: 2 });
+  });
+
+  it('pool: hết thời gian nguội thì key được dùng lại theo thứ tự đầu pool', async () => {
+    process.env.LLM_PROVIDER = 'gemini';
+    delete process.env.GROQ_API_KEY;
+    process.env.GEMINI_API_KEYS = 'pool-a,pool-b';
+    const errRpm: any = new Error('Rate limit reached');
+    errRpm.status = 429;
+    errRpm.headers = { 'retry-after': '30' };
+    const callA = vi
+      .fn()
+      .mockRejectedValueOnce(errRpm)
+      .mockResolvedValue({ choices: [{ message: { content: 'từ key A' } }] });
+    const callB = vi.fn().mockResolvedValue({ choices: [{ message: { content: 'từ key B' } }] });
+    openaiCreateByKey.set('pool-a', callA);
+    openaiCreateByKey.set('pool-b', callB);
+
+    const nowSpy = vi.spyOn(Date, 'now');
+    try {
+      const t0 = Date.now();
+      nowSpy.mockImplementation(() => t0);
+      const client = createChatClient({ timeout: 1000, maxRetries: 1 });
+      const r1 = await client.chat.completions.create({ model: 'm', messages: [] });
+      expect(r1.choices[0].message.content).toBe('từ key B'); // A đang nguội 30s
+      expect(geminiKeyPoolStatus()).toEqual({ total: 2, available: 1, cooling: 1 });
+      nowSpy.mockImplementation(() => t0 + 31_000);
+      expect(geminiKeyPoolStatus()).toEqual({ total: 2, available: 2, cooling: 0 });
+      const r2 = await client.chat.completions.create({ model: 'm', messages: [] });
+      expect(r2.choices[0].message.content).toBe('từ key A'); // hết nguội → quay lại key đầu
+      expect(callA).toHaveBeenCalledTimes(2);
+      expect(callB).toHaveBeenCalledTimes(1);
+    } finally {
+      nowSpy.mockRestore();
+    }
+  });
+
+  it('geminiKeyCooldownMs: Retry-After thắng cho rate ngắn; 429 trần → 60s; "retry in Xs" được đọc; quota ngày → nguội dài', () => {
+    const rpm: any = new Error('Rate limit reached');
+    rpm.status = 429;
+    rpm.headers = { 'retry-after': '45' };
+    expect(geminiKeyCooldownMs(rpm)).toBe(45_000);
+
+    const bare: any = new Error('429 Too Many Requests');
+    bare.status = 429;
+    expect(geminiKeyCooldownMs(bare)).toBe(60_000);
+
+    const retryInMsg: any = new Error('429 Please retry in 12.5s');
+    expect(geminiKeyCooldownMs(retryInMsg)).toBe(12_500);
+
+    const daily: any = new Error('Resource has been exhausted (e.g. check quota)');
+    daily.status = 429;
+    const ms = geminiKeyCooldownMs(daily);
+    // Nguội tới mốc reset ngày Pacific: luôn trong (30s, 24h] và khác hẳn mức 60s của rate ngắn.
+    expect(ms).toBeGreaterThanOrEqual(30_000);
+    expect(ms).toBeLessThanOrEqual(86_400_000);
+
+    expect(isDailyQuotaError(new Error('GenerateRequestsPerDay quota exceeded'))).toBe(true);
+    expect(isDailyQuotaError(bare)).toBe(false);
   });
 });

@@ -14,6 +14,7 @@ import { runMigrations } from './db/migrate';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { authenticateProfile, checkOwnership } from './middleware/auth';
+import { geminiKeyPoolStatus } from './pipeline/llm';
 
 // ─── Check external dependencies ────────────────────────────
 function checkDependencies() {
@@ -213,9 +214,10 @@ app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: e
   }
 });
 
-// Health check
+// Health check — geminiKeys là tóm tắt trạng thái pool key Gemini
+// (chỉ số đếm total/available/cooling, không chứa giá trị key).
 app.get('/health', (_req, res) => {
-  res.json({ status: 'ok', timestamp: new Date().toISOString() });
+  res.json({ status: 'ok', timestamp: new Date().toISOString(), geminiKeys: geminiKeyPoolStatus() });
 });
 
 // 404 handler
