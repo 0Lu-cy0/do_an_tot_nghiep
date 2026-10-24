@@ -31,6 +31,7 @@ vi.mock('../../services/vocab', () => {
     getToday: vi.fn(),
     getStats: vi.fn(),
     getProgress: vi.fn(),
+    getTags: vi.fn(),
     getVocabSettings: vi.fn(),
     updateVocabSettings: vi.fn(),
     createSession: vi.fn(),
@@ -73,6 +74,15 @@ const PROGRESS = {
     { date: '2026-10-22', itemsDone: 5, sessions: 1 },
     { date: '2026-10-23', itemsDone: 0, sessions: 0 },
     { date: '2026-10-24', itemsDone: 15, sessions: 1 },
+  ],
+};
+
+const TAGS_RESPONSE = {
+  tags: [
+    { key: 'cambridge', label: 'Cambridge', description: 'Từ vựng kỳ thi Cambridge PET (B1) và FCE (B2)', wordCount: 2521 },
+    { key: 'business', label: 'Thương mại', description: 'Từ vựng kỳ thi Cambridge Business Preliminary (B1)', wordCount: 2145 },
+    { key: 'academic', label: 'Học thuật', description: 'Từ vựng học thuật OPAL (Oxford Academic Word List)', wordCount: 1230 },
+    { key: 'ielts', label: 'IELTS', description: 'Họ từ học thuật AWL (Coxhead, 2000) — nền tảng từ vựng IELTS Academic', wordCount: 524 },
   ],
 };
 
@@ -120,6 +130,9 @@ beforeEach(() => {
     settings: null,
     stats: null,
     progress: null,
+    tagCatalog: null,
+    tagCatalogStatus: 'idle',
+    selectedTags: [],
     session: null,
     items: [],
     stageWrong: 0,
@@ -134,6 +147,7 @@ beforeEach(() => {
     vi.fn(async () => ({ ok: true, json: async () => [] }))
   );
   api.getVocabSettings.mockResolvedValue(SETTINGS);
+  api.getTags.mockResolvedValue(TAGS_RESPONSE);
   api.getProgress.mockResolvedValue(PROGRESS);
   api.getStats.mockResolvedValue({
     todayMs: 300000,
@@ -320,5 +334,113 @@ describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
 
     expect(container.textContent).toContain('Chưa có dữ liệu tiến độ.');
     expect(container.textContent).toContain('Từ ôn đến hạn');
+  });
+});
+
+describe('LearnPage — lớp thẻ kỳ thi (nguồn theo thẻ)', () => {
+  beforeEach(() => {
+    api.getToday.mockResolvedValue({
+      date: '2026-10-24',
+      openSession: null,
+      dueCount: 5,
+      lookupPending: 0,
+      todaySession: null,
+      counts: { learning: 40, mastered: 3, saved: 5, wrong: 7 },
+    });
+  });
+
+  it('hiện khối thẻ với đủ 4 chip kèm nhãn + số từ từ /tags', async () => {
+    await renderLearn();
+
+    expect(container.textContent).toContain('Theo kỳ thi & chủ đề');
+    const group = container.querySelector('[role="group"][aria-label="Chọn thẻ kỳ thi và chủ đề"]');
+    expect(group).toBeTruthy();
+    const chips = [...(group?.querySelectorAll('button') ?? [])];
+    expect(chips).toHaveLength(4);
+    expect(chips[0].textContent).toContain('Cambridge');
+    expect(chips[0].textContent).toContain(`${(2521).toLocaleString('vi-VN')} từ`);
+    expect(chips[1].textContent).toContain('Thương mại');
+    expect(chips[2].textContent).toContain('Học thuật');
+    expect(chips[3].textContent).toContain('IELTS');
+    expect(chips.every((c) => c.getAttribute('aria-pressed') === 'false')).toBe(true);
+  });
+
+  it('chọn thẻ → tạo phiên gửi sources.tags đúng các khoá đã chọn, bỏ chọn thì mất khỏi payload', async () => {
+    api.createSession.mockResolvedValue({
+      session: { id: 'sess-tags', studyDate: '2026-10-24', status: 'in_progress', newQuota: 15, reviewQuota: 30, totalItems: 15, currentPosition: 0 },
+      items: [],
+    });
+
+    await renderLearn();
+
+    const ieltsChip = findButton('IELTS');
+    const businessChip = findButton('Thương mại');
+    await act(async () => {
+      ieltsChip.click();
+    });
+    await act(async () => {
+      businessChip.click();
+    });
+    expect(ieltsChip.getAttribute('aria-pressed')).toBe('true');
+    expect(useVocabStore.getState().selectedTags).toEqual(['ielts', 'business']);
+
+    // Bỏ chọn IELTS → chỉ còn business
+    await act(async () => {
+      ieltsChip.click();
+    });
+    expect(useVocabStore.getState().selectedTags).toEqual(['business']);
+
+    const btn = findButton('Bắt đầu phiên học');
+    await act(async () => {
+      btn.click();
+    });
+
+    expect(api.createSession).toHaveBeenCalledTimes(1);
+    const [sources] = api.createSession.mock.calls[0];
+    expect(sources).toMatchObject({ includeLookup: true, tags: ['business'] });
+    expect(container.textContent).toContain('TRANG PHIÊN HỌC');
+  });
+
+  it('không chọn thẻ nào → payload tạo phiên KHÔNG có trường tags', async () => {
+    api.createSession.mockResolvedValue({
+      session: { id: 'sess-notags', studyDate: '2026-10-24', status: 'in_progress', newQuota: 15, reviewQuota: 30, totalItems: 15, currentPosition: 0 },
+      items: [],
+    });
+
+    await renderLearn();
+
+    const btn = findButton('Bắt đầu phiên học');
+    await act(async () => {
+      btn.click();
+    });
+
+    const [sources] = api.createSession.mock.calls[0];
+    expect(sources).not.toHaveProperty('tags');
+  });
+
+  it('/tags lỗi → ẩn hẳn khối thẻ, các nguồn cũ vẫn hoạt động', async () => {
+    api.getTags.mockRejectedValue(new Error('mạng hỏng'));
+    api.createSession.mockResolvedValue({
+      session: { id: 'sess-fallback', studyDate: '2026-10-24', status: 'in_progress', newQuota: 15, reviewQuota: 30, totalItems: 15, currentPosition: 0 },
+      items: [],
+    });
+
+    await renderLearn();
+
+    expect(container.textContent).not.toContain('Theo kỳ thi & chủ đề');
+    expect(
+      container.querySelector('[role="group"][aria-label="Chọn thẻ kỳ thi và chủ đề"]')
+    ).toBeNull();
+    // Nguồn CEFR vẫn còn và tạo phiên được, không kèm tags
+    expect(
+      container.querySelector('[role="group"][aria-label="Chọn cấp CEFR"]')
+    ).toBeTruthy();
+    const btn = findButton('Bắt đầu phiên học');
+    await act(async () => {
+      btn.click();
+    });
+    const [sources] = api.createSession.mock.calls[0];
+    expect(sources).not.toHaveProperty('tags');
+    expect(container.textContent).toContain('TRANG PHIÊN HỌC');
   });
 });

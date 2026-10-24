@@ -14,6 +14,7 @@ import {
   submitItemResult,
   completeSession,
   getWords,
+  getTags,
   VocabApiError,
 } from '../../services/vocab';
 
@@ -215,6 +216,17 @@ describe('API phiên học (đợt 3)', () => {
     expect(JSON.parse(String(init.body))).toEqual({});
   });
 
+  it('createSession truyền sources.tags (lớp thẻ) nguyên vẹn vào body', async () => {
+    const fetchMock = mockFetchOnce({ status: 201, body: { session: { id: 's1' }, items: [] } });
+
+    await createSession({ cefrLevels: ['B1'], includeLookup: true, tags: ['ielts', 'academic'] });
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(JSON.parse(String(init.body))).toEqual({
+      sources: { cefrLevels: ['B1'], includeLookup: true, tags: ['ielts', 'academic'] },
+    });
+  });
+
   it('getSession GET đúng đường dẫn', async () => {
     const fetchMock = mockFetchOnce({ status: 200, body: { session: { id: 's1' }, items: [] } });
 
@@ -284,6 +296,34 @@ describe('API phiên học (đợt 3)', () => {
       message: 'Chưa có từ nào để học với nguồn đã chọn',
     });
     await expect(createSession()).rejects.toBeInstanceOf(VocabApiError);
+  });
+});
+
+describe('getTags (lớp thẻ kỳ thi)', () => {
+  it('GET /api/vocab/tags kèm credentials và trả danh mục thẻ', async () => {
+    const fetchMock = mockFetchOnce({
+      status: 200,
+      body: {
+        tags: [
+          { key: 'cambridge', label: 'Cambridge', description: 'Cambridge PET/FCE', wordCount: 2521 },
+          { key: 'ielts', label: 'IELTS', description: 'AWL', wordCount: 524 },
+        ],
+      },
+    });
+
+    const res = await getTags();
+
+    expect(res.tags).toHaveLength(2);
+    expect(res.tags[0]).toMatchObject({ key: 'cambridge', label: 'Cambridge', wordCount: 2521 });
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/vocab/tags');
+    expect(init.credentials).toBe('include');
+  });
+
+  it('lỗi server → ném VocabApiError (store tự nuốt và ẩn khối thẻ)', async () => {
+    mockFetchOnce({ status: 500, body: { error: { code: 'INTERNAL_ERROR', message: 'x' } } });
+
+    await expect(getTags()).rejects.toBeInstanceOf(VocabApiError);
   });
 });
 

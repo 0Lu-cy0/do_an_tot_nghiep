@@ -28,6 +28,7 @@ import {
   type GradeValue,
   type Queryable,
 } from './vocabScheduler';
+import { WORD_TAG_KEYS, isWordTagKey } from './wordTags';
 
 // ─── Ngày học + chuỗi dạng bài ──────────────────────────────
 
@@ -105,12 +106,16 @@ export interface WordCardPayload {
   cefr_level: string | null;
   family_root: string | null;
   forms: string[];
+  /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ — word_tags), sắp theo key. */
+  tags: string[];
 }
 
 /**
  * Lấy thẻ hiển thị cho nhiều từ trong MỘT truy vấn — đúng hình dạng
  * response lookup hiện tại (mục 3.1): word, phonetic, audioUrl,
- * definitions, cefr_level, family_root, forms.
+ * definitions, cefr_level, family_root, forms. Đợt lớp thẻ cộng thêm
+ * `tags` (mảng khoá thẻ từ word_tags, gộp ngay trong cùng truy vấn
+ * bằng subquery để không đổi số truy vấn của các luồng hiện có).
  */
 export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map<string, WordCardPayload>> {
   const cards = new Map<string, WordCardPayload>();
@@ -122,7 +127,10 @@ export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map
                FROM (SELECT DISTINCT ON (wf.form) wf.form, wf.priority
                        FROM word_forms wf
                       WHERE wf.lemma = wd.word AND wf.form <> wd.word
-                      ORDER BY wf.form, wf.priority) AS s) AS forms_list
+                      ORDER BY wf.form, wf.priority) AS s) AS forms_list,
+            (SELECT COALESCE(json_agg(t.tag ORDER BY t.tag), '[]'::json)
+               FROM word_tags t
+              WHERE t.word = wd.word) AS tags_list
        FROM word_definitions wd
       WHERE wd.word = ANY($1::text[])`,
     [words]
@@ -136,6 +144,7 @@ export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map
       cefr_level: row.cefr_level ?? null,
       family_root: row.family_root ?? null,
       forms: Array.isArray(row.forms_list) ? row.forms_list : [],
+      tags: Array.isArray(row.tags_list) ? row.tags_list : [],
     });
   }
   return cards;
@@ -484,6 +493,8 @@ interface SessionSources {
   articleIds?: string[];
   includeLookup: boolean;
   includeFamilyOf?: string;
+  /** Nguồn theo thẻ kỳ thi/học thuật (lớp thẻ): khoá thẻ đã validate. */
+  tags?: string[];
 }
 
 function validateSessionBody(
@@ -538,6 +549,19 @@ function validateSessionBody(
       return { valid: false, error: 'includeFamilyOf phải là một từ' };
     }
     sources.includeFamilyOf = s.includeFamilyOf;
+  }
+  if (s.tags !== undefined) {
+    if (!Array.isArray(s.tags) || s.tags.length === 0) {
+      return { valid: false, error: `tags phải là mảng không rỗng gồm các thẻ: ${WORD_TAG_KEYS.join(', ')}` };
+    }
+    const tags: string[] = [];
+    for (const t of s.tags) {
+      if (!isWordTagKey(t)) {
+        return { valid: false, error: `tags phải là mảng không rỗng gồm các thẻ: ${WORD_TAG_KEYS.join(', ')}` };
+      }
+      if (!tags.includes(t)) tags.push(t);
+    }
+    sources.tags = tags;
   }
   return { valid: true, sources };
 }
@@ -902,7 +926,8 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       }
     }
 
-    // Nhóm 5 — từ mới theo cấp CEFR (họ từ chèn đầu nhóm nếu có).
+    // Nhóm 5 — từ mới theo cấp CEFR (họ từ chèn đầu nhóm nếu có;
+    // tiểu nguồn THẺ chèn tiếp theo, trước truy vấn lấp đầy theo cấp).
     if (!isSupplementary && remainingNew > 0) {
       if (sources.includeFamilyOf) {
         const familyWords = await pickFamilyWords(
@@ -915,6 +940,34 @@ export async function createSession(profileId: string, body: unknown): Promise<V
         for (const w of familyWords) {
           picked.push({ word: w, kind: 'new', sentence: null, articleId: null });
           selected.add(w);
+          remainingNew -= 1;
+        }
+      }
+      // Tiểu nguồn thẻ (lớp thẻ kỳ thi/học thuật): cùng bản chất với
+      // cefrLevels/includeFamilyOf — đều là tiêu chí chọn TỪ MỚI nên
+      // cùng sống ở Nhóm 5. Ý định tường minh của người học (chọn thẻ)
+      // thắng đường lấp đầy chung theo cấp nhưng nhường các nguồn cá
+      // nhân ở Nhóm 1–4 và họ từ (yêu cầu sâu vào một từ cụ thể).
+      // Ngữ nghĩa liều giữ nguyên: trừ liều mới, chỉ từ chưa gặp.
+      if (remainingNew > 0 && sources.tags && sources.tags.length > 0) {
+        const tagRes = await client.query(
+          `SELECT wd.word FROM word_definitions wd
+            WHERE EXISTS (SELECT 1 FROM word_tags wt
+                           WHERE wt.word = wd.word AND wt.tag = ANY($1::text[]))
+              AND NOT EXISTS (SELECT 1 FROM user_vocabularies uv
+                               WHERE uv.profile_id = $2 AND uv.word = wd.word)
+              AND NOT (wd.word = ANY($3::text[]))
+            ORDER BY CASE wd.cefr_level
+                       WHEN 'A1' THEN 1 WHEN 'A2' THEN 2 WHEN 'B1' THEN 3
+                       WHEN 'B2' THEN 4 WHEN 'C1' THEN 5 WHEN 'C2' THEN 6
+                       ELSE 7 END,
+                     wd.word ASC
+            LIMIT $4`,
+          [sources.tags, profileId, [...selected], remainingNew]
+        );
+        for (const row of tagRes.rows) {
+          picked.push({ word: row.word, kind: 'new', sentence: null, articleId: null });
+          selected.add(row.word);
           remainingNew -= 1;
         }
       }
@@ -953,6 +1006,7 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       articleIds: sources.articleIds ?? null,
       includeLookup: sources.includeLookup,
       includeFamilyOf: sources.includeFamilyOf ?? null,
+      tags: sources.tags ?? null,
       supplementary: isSupplementary,
     };
     await client.query(
@@ -1448,7 +1502,10 @@ export async function listWords(
               (SELECT d ->> 'meaning_vi'
                  FROM jsonb_array_elements(wd.definitions) AS d
                 WHERE NULLIF(d ->> 'meaning_vi', '') IS NOT NULL
-                LIMIT 1) AS meaning_vi
+                LIMIT 1) AS meaning_vi,
+              (SELECT COALESCE(json_agg(t.tag ORDER BY t.tag), '[]'::json)
+                 FROM word_tags t
+                WHERE t.word = wd.word) AS tags_list
          FROM user_vocabularies uv
          JOIN word_definitions wd ON wd.word = uv.word
         WHERE uv.profile_id = $1 AND ${def.where}
@@ -1467,6 +1524,7 @@ export async function listWords(
             phonetic: r.phonetic ?? null,
             cefr_level: r.cefr_level ?? null,
             meaning_vi: r.meaning_vi ?? null,
+            tags: Array.isArray(r.tags_list) ? r.tags_list : [],
           },
           learningState: r.learning_state,
           isSaved: r.is_saved === true,

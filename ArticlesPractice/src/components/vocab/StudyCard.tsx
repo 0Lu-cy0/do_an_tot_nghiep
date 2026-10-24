@@ -1,5 +1,6 @@
 import StudyTypingStage from './StudyTypingStage';
 import StudyIdentifyStage from './StudyIdentifyStage';
+import WordTagChips from './WordTagChips';
 import type { SelfRating, VocabSessionItem } from '../../services/vocab';
 
 /**
@@ -55,6 +56,12 @@ export default function StudyCard({
           </span>
         )}
       </div>
+
+      {(item.card?.tags?.length ?? 0) > 0 && (
+        <div className="-mt-3 mb-5 flex flex-wrap justify-center">
+          <WordTagChips tags={item.card?.tags} />
+        </div>
+      )}
 
       {item.stage === 'identify' ? (
         <StudyIdentifyStage item={item} submitting={submitting} onSubmit={onIdentifySubmit} />

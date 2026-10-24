@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import WordLookup from '../components/WordLookup';
+import WordTagChips from '../components/vocab/WordTagChips';
 import { CefrBadge } from '../components/dictionary/DictionaryExtras';
 import type { CefrLevel } from '../types';
 import {
@@ -278,6 +279,7 @@ export default function WordBookPage() {
                     </button>
 
                     <span className="ml-auto flex flex-wrap items-center gap-1.5">
+                      <WordTagChips tags={item.card.tags} />
                       <span className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 text-xs text-white/65">
                         {STATE_LABELS[item.learningState] ?? item.learningState}
                       </span>

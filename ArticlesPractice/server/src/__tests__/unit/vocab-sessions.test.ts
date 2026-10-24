@@ -1749,6 +1749,7 @@ describe('GET /api/vocab/words — các sổ', () => {
       phonetic: '/bəˈnɑː.nə/',
       cefr_level: 'A1',
       meaning_vi: 'quả chuối',
+      tags: [],
     });
   });
 

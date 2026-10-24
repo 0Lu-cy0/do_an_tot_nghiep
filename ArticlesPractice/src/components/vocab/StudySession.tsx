@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
+import WordTagChips from './WordTagChips';
 import {
   pickCurrentItem,
   sessionSummary,
@@ -78,6 +79,11 @@ function WordListRows({
                   {item.card?.phonetic ?? ''}
                   {meaning ? ` · ${meaning}` : ''}
                 </span>
+                {(item.card?.tags?.length ?? 0) > 0 && (
+                  <span className="mt-1 block">
+                    <WordTagChips tags={item.card?.tags} />
+                  </span>
+                )}
               </span>
             </button>
           </li>
@@ -485,6 +491,11 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 <div className="font-mono text-xl font-bold text-white">{viewing.word}</div>
                 {viewing.card?.phonetic && (
                   <div className="mt-0.5 font-mono text-sm text-emerald-400/85">{viewing.card.phonetic}</div>
+                )}
+                {(viewing.card?.tags?.length ?? 0) > 0 && (
+                  <div className="mt-2">
+                    <WordTagChips tags={viewing.card?.tags} />
+                  </div>
                 )}
               </div>
               <button

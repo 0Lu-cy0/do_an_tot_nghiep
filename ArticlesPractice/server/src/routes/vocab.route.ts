@@ -19,7 +19,8 @@
  *   POST /api/vocab/words/:word/mastered              — Đã thuộc/bỏ thuộc (3.7)
  *   POST /api/vocab/words/:word/enqueue               — vào hàng đợi ôn (3.7)
  *   GET  /api/vocab/progress                          — bản đồ tiến độ theo cấp (3.7, đợt 4)
- * Logic nằm ở services/vocab.ts + services/vocabSessions.ts (trả
+ *   GET  /api/vocab/tags                              — danh mục thẻ kỳ thi/học thuật + số từ (đợt lớp thẻ)
+ * Logic nằm ở services/vocab.ts + services/vocabSessions.ts + services/wordTags.ts (trả
  * { status, body } như tiền lệ wordchainMatches); route chỉ chuyển tiếp.
  */
 
@@ -44,6 +45,7 @@ import {
   abandonSession,
   listWords,
 } from '../services/vocabSessions';
+import { getTags } from '../services/wordTags';
 
 const router = Router();
 
@@ -59,6 +61,11 @@ router.get('/stats', authenticateProfile, async (req: Request, res: Response) =>
 
 router.get('/progress', authenticateProfile, async (req: Request, res: Response) => {
   const result = await getProgress(req.profileId!);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/tags', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getTags();
   res.status(result.status).json(result.body);
 });
 

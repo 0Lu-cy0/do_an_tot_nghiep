@@ -22,6 +22,7 @@ vi.mock('../../services/vocab', () => {
     getToday: vi.fn(),
     getStats: vi.fn(),
     getProgress: vi.fn(),
+    getTags: vi.fn(),
     getVocabSettings: vi.fn(),
     updateVocabSettings: vi.fn(),
     createSession: vi.fn(),
@@ -65,6 +66,7 @@ function makeItem(overrides: Partial<VocabSessionItem> = {}): VocabSessionItem {
       cefr_level: 'B2',
       family_root: null,
       forms: [],
+      tags: [],
     },
     ...overrides,
   };

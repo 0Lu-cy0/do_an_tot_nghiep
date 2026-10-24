@@ -1,0 +1,1054 @@
+{"surface": "Adjective", "key": "adjective", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Adverb", "key": "adverb", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grammar", "key": "grammar", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Noun", "key": "noun", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Paragraph", "key": "paragraph", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plural / Singular", "key": "plural / singular", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Present", "key": "present", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pronunciation", "key": "pronunciation", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Regular / Irregular", "key": "regular / irregular", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sentence", "key": "sentence", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spelling", "key": "spelling", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Text", "key": "text", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Verb", "key": "verb", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Vocabulary", "key": "vocabulary", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Word", "key": "word", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Aloud", "key": "aloud", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Alphabet", "key": "alphabet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Answer", "key": "answer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ask", "key": "ask", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ask for", "key": "ask for", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Box", "key": "box", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Break", "key": "break", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Check", "key": "check", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Choose", "key": "choose", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Class", "key": "class", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Compare", "key": "compare", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Complete", "key": "complete", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Conversation", "key": "conversation", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Correct (adj/ v)", "key": "correct (adj/ v)", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Course", "key": "course", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dictionary", "key": "dictionary", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Describe", "key": "describe", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Discuss", "key": "discuss", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Exercise", "key": "exercise", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Exam", "key": "exam", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "False", "key": "false", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Form", "key": "form", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Group", "key": "group", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Information", "key": "information", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Interview", "key": "interview", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Journal", "key": "journal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Language", "key": "language", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lesson", "key": "lesson", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Library", "key": "library", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "List", "key": "list", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Listen", "key": "listen", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Match", "key": "match", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mean", "key": "mean", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Meaning", "key": "meaning", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Order", "key": "order", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Page", "key": "page", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pair", "key": "pair", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Partner", "key": "partner", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Practice", "key": "practice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Practise", "key": "practise", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Project", "key": "project", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Question (n)", "key": "question (n)", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Quiz", "key": "quiz", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Read", "key": "read", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Repeat (v)", "key": "repeat (v)", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Speak", "key": "speak", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spell", "key": "spell", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Subject", "key": "subject", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Study", "key": "study", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Talk (v)", "key": "talk (v)", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Test", "key": "test", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "True", "key": "true", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Unit", "key": "unit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "University", "key": "university", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Write", "key": "write", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Writing", "key": "writing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wrong", "key": "wrong", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "About", "key": "about", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Above", "key": "above", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Across", "key": "across", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "After", "key": "after", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "At", "key": "at", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Back", "key": "back", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Before", "key": "before", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Behind", "key": "behind", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Between", "key": "between", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Centre", "key": "centre", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Down", "key": "down", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "For", "key": "for", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "From", "key": "from", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Front", "key": "front", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "In", "key": "in", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Near", "key": "near", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Of", "key": "of", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Off", "key": "off", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "On", "key": "on", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Opposite", "key": "opposite", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Out", "key": "out", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Over", "key": "over", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Past", "key": "past", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "To", "key": "to", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Under", "key": "under", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Until", "key": "until", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Up", "key": "up", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "With", "key": "with", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "And", "key": "and", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Because", "key": "because", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "But", "key": "but", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Finally", "key": "finally", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "First", "key": "first", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Next", "key": "next", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Or", "key": "or", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "So", "key": "so", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Add", "key": "add", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Agree", "key": "agree", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Arrange", "key": "arrange", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Arrive", "key": "arrive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Become", "key": "become", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Begin", "key": "begin", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Believe", "key": "believe", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Borrow", "key": "borrow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Break", "key": "break", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bring", "key": "bring", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Call", "key": "call", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Call back", "key": "call back", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Carry", "key": "carry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Celebrate", "key": "celebrate", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Come", "key": "come", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Collect", "key": "collect", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Catch", "key": "catch", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Change", "key": "change", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Clean", "key": "clean", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Climb", "key": "climb", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Close", "key": "close", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cry", "key": "cry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cut", "key": "cut", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Decide", "key": "decide", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "End", "key": "end", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Enter", "key": "enter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fail", "key": "fail", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fall", "key": "fall", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Feel", "key": "feel", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Find", "key": "find", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Finish", "key": "finish", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Follow", "key": "follow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Forget", "key": "forget", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Give", "key": "give", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Go", "key": "go", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grow", "key": "grow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Happen", "key": "happen", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hear", "key": "hear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Help", "key": "help", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hit", "key": "hit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hold", "key": "hold", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hope", "key": "hope", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Improve", "key": "improve", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Introduce", "key": "introduce", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Keep", "key": "keep", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Kill", "key": "kill", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Kiss", "key": "kiss", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Know", "key": "know", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Laugh", "key": "laugh", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Learn", "key": "learn", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Leave", "key": "leave", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lend", "key": "lend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Look at", "key": "look at", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Look after", "key": "look after", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Look for", "key": "look for", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Look like", "key": "look like", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lose", "key": "lose", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Miss", "key": "miss", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mix", "key": "mix", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Move", "key": "move", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Need", "key": "need", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Notice", "key": "notice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Offer", "key": "offer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Open", "key": "open", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Organize", "key": "organize", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Paint", "key": "paint", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pass", "key": "pass", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Prepare", "key": "prepare", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pull", "key": "pull", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Put", "key": "put", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Reach", "key": "reach", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Receive", "key": "receive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Record", "key": "record", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Remember", "key": "remember", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Repair", "key": "repair", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Return", "key": "return", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Run", "key": "run", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Say", "key": "say", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "See", "key": "see", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Send", "key": "send", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Share", "key": "share", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shout", "key": "shout", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Show", "key": "show", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spend", "key": "spend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sit", "key": "sit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sleep", "key": "sleep", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Smoke", "key": "smoke", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Start", "key": "start", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Stop", "key": "stop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Steal", "key": "steal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Teach", "key": "teach", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tell", "key": "tell", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Think", "key": "think", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Try", "key": "try", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Understand", "key": "understand", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Use", "key": "use", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wait", "key": "wait", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wake up", "key": "wake up", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Walk", "key": "walk", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Want", "key": "want", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wash", "key": "wash", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Watch", "key": "watch", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Win", "key": "win", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Worry", "key": "worry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Adult", "key": "adult", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Adventure", "key": "adventure", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Advice", "key": "advice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Amount", "key": "amount", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bag", "key": "bag", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ball", "key": "ball", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bridge", "key": "bridge", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Character", "key": "character", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Channel", "key": "channel", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Coin", "key": "coin", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Colleague", "key": "colleague", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Corner", "key": "corner", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Costume", "key": "costume", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Crowd", "key": "crowd", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Earth", "key": "earth", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Engine", "key": "engine", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Experience", "key": "experience", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fan", "key": "fan", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flag", "key": "flag", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flower", "key": "flower", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Glasses", "key": "glasses", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gentleman", "key": "gentleman", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Guest", "key": "guest", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Guest house", "key": "guest house", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gym", "key": "gym", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Habit", "key": "habit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Height", "key": "height", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hospital", "key": "hospital", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Illness", "key": "illness", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Invitation", "key": "invitation", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lady", "key": "lady", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Letter", "key": "letter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lie", "key": "lie", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Life", "key": "life", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Key", "key": "key", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Member", "key": "member", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Memory stick", "key": "memory stick", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Middle", "key": "middle", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Moon", "key": "moon", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Oil", "key": "oil", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Opinion", "key": "opinion", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Part", "key": "part", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Passenger", "key": "passenger", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "People", "key": "people", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Person", "key": "person", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Petrol", "key": "petrol", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Phone", "key": "phone", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mobile Phone", "key": "mobile phone", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Smartphone", "key": "smartphone", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plant", "key": "plant", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pocket", "key": "pocket", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Public transport", "key": "public transport", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Prize", "key": "prize", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Problem", "key": "problem", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Receipt", "key": "receipt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Salary", "key": "salary", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Seat", "key": "seat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Seatbelt", "key": "seatbelt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Scarf", "key": "scarf", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Speed", "key": "speed", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Stamp", "key": "stamp", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Staff", "key": "staff", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Team", "key": "team", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "(Tennis) Court", "key": "(tennis) court", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thing", "key": "thing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tree", "key": "tree", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Toy", "key": "toy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Umbrella", "key": "umbrella", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "View", "key": "view", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "War / Peace", "key": "war / peace", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Winner", "key": "winner", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Afraid", "key": "afraid", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Amazing", "key": "amazing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Angry", "key": "angry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Attractive", "key": "attractive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Awful", "key": "awful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bad", "key": "bad", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Beautiful", "key": "beautiful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Big", "key": "big", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bored", "key": "bored", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boring", "key": "boring", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Blonde", "key": "blonde", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Busy", "key": "busy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Calm", "key": "calm", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Careful", "key": "careful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cheap", "key": "cheap", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Clean", "key": "clean", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Clear", "key": "clear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Clever", "key": "clever", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Close", "key": "close", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Closed", "key": "closed", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cold", "key": "cold", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Colorful", "key": "colorful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Comfortable", "key": "comfortable", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Uncomfortable", "key": "uncomfortable", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Crazy", "key": "crazy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Crowded", "key": "crowded", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Daily", "key": "daily", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dangerous", "key": "dangerous", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Delicious", "key": "delicious", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Different", "key": "different", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Difficult", "key": "difficult", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dirty", "key": "dirty", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Double", "key": "double", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dry", "key": "dry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Easy", "key": "easy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Empty", "key": "empty", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Excellent", "key": "excellent", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Excited – exciting", "key": "excited – exciting", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Expensive", "key": "expensive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Famous", "key": "famous", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fantastic", "key": "fantastic", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Far", "key": "far", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fast", "key": "fast", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fat", "key": "fat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Favourite", "key": "favourite", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Foreign", "key": "foreign", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Free", "key": "free", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fresh", "key": "fresh", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Friendly", "key": "friendly", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Unfriendly", "key": "unfriendly", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Full", "key": "full", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Funny", "key": "funny", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Generous", "key": "generous", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Good", "key": "good", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Great", "key": "great", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Happy", "key": "happy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Unhappy", "key": "unhappy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hard", "key": "hard", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hardworking", "key": "hardworking", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Heavy", "key": "heavy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "High", "key": "high", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Horrible", "key": "horrible", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hot", "key": "hot", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hungry", "key": "hungry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thirsty", "key": "thirsty", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ill = sick", "key": "ill = sick", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Important", "key": "important", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Interested – interesting", "key": "interested – interesting", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Intelligent", "key": "intelligent", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Large", "key": "large", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Last", "key": "last", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Late", "key": "late", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lazy", "key": "lazy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Light", "key": "light", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Little", "key": "little", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Long", "key": "long", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Loud", "key": "loud", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lovely", "key": "lovely", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Low", "key": "low", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lucky", "key": "lucky", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Medium", "key": "medium", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Messy", "key": "messy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Modern", "key": "modern", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "National", "key": "national", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Negative", "key": "negative", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "New", "key": "new", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nice", "key": "nice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Noisy", "key": "noisy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Old", "key": "old", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Online", "key": "online", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Organized", "key": "organized", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Perfect", "key": "perfect", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pleased", "key": "pleased", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Polite", "key": "polite", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Poor", "key": "poor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Popular", "key": "popular", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Positive", "key": "positive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Possible", "key": "possible", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Private", "key": "private", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Quiet", "key": "quiet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Quite", "key": "quite", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Real", "key": "real", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ready", "key": "ready", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Retired", "key": "retired", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rich", "key": "rich", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Round", "key": "round", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sad", "key": "sad", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Safe", "key": "safe", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Same", "key": "same", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Short", "key": "short", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Simple", "key": "simple", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Slim", "key": "slim", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Slow", "key": "slow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Small", "key": "small", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spare", "key": "spare", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Special", "key": "special", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Strong", "key": "strong", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Successful", "key": "successful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Surprising", "key": "surprising", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tall", "key": "tall", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Terrible", "key": "terrible", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thin", "key": "thin", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tidy", "key": "tidy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tired", "key": "tired", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Top", "key": "top", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ugly", "key": "ugly", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Usual", "key": "usual", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Unusual", "key": "unusual", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Useful", "key": "useful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Weak", "key": "weak", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wet", "key": "wet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wonderful", "key": "wonderful", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Worried", "key": "worried", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Young", "key": "young", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Abroad", "key": "abroad", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Actually", "key": "actually", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Alone", "key": "alone", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Again", "key": "again", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ago", "key": "ago", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Also", "key": "also", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Always", "key": "always", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Asleep", "key": "asleep", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Awake", "key": "awake", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Especially", "key": "especially", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hardly ever", "key": "hardly ever", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Here", "key": "here", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Never", "key": "never", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Often", "key": "often", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Only", "key": "only", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Outside", "key": "outside", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Inside", "key": "inside", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Perhaps", "key": "perhaps", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Probably", "key": "probably", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rarely", "key": "rarely", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Really", "key": "really", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Seldom", "key": "seldom", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sometimes", "key": "sometimes", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Soon", "key": "soon", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Still", "key": "still", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Then", "key": "then", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Together", "key": "together", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Usually", "key": "usually", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Very", "key": "very", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Well", "key": "well", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Address", "key": "address", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Age", "key": "age", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Apartment", "key": "apartment", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Birthday", "key": "birthday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Born", "key": "born", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boy", "key": "boy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boyfriend", "key": "boyfriend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "City", "key": "city", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Capital", "key": "capital", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Country", "key": "country", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Email", "key": "email", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Friend", "key": "friend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Girlfriend", "key": "girlfriend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Girl", "key": "girl", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Live", "key": "live", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Man / Men", "key": "man / men", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Woman / women", "key": "woman / women", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Married", "key": "married", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Single", "key": "single", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nationality", "key": "nationality", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Phone number", "key": "phone number", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Name", "key": "name", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Personal", "key": "personal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Student", "key": "student", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Surname", "key": "surname", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Aunt", "key": "aunt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Brother", "key": "brother", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Child", "key": "child", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cousin", "key": "cousin", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Couple", "key": "couple", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Daughter", "key": "daughter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Father (Dad)", "key": "father (dad)", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Family", "key": "family", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grandmother", "key": "grandmother", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grandchild", "key": "grandchild", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grandfather", "key": "grandfather", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grandparents", "key": "grandparents", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grandson", "key": "grandson", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Granddaughter", "key": "granddaughter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Husband", "key": "husband", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Kid", "key": "kid", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mother", "key": "mother", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mother-in-law", "key": "mother-in-law", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Father-in-law", "key": "father-in-law", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nephew", "key": "nephew", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Niece", "key": "niece", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Parents", "key": "parents", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Relatives", "key": "relatives", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sister", "key": "sister", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Son", "key": "son", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Uncle", "key": "uncle", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Twin", "key": "twin", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wife", "key": "wife", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Afternoon / Noon", "key": "afternoon / noon", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Century", "key": "century", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Christmas", "key": "christmas", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "O’clock", "key": "o'clock", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Date", "key": "date", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Day", "key": "day", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Evening", "key": "evening", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Everyday", "key": "everyday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Future", "key": "future", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hour", "key": "hour", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Midday", "key": "midday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Midnight", "key": "midnight", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Minute", "key": "minute", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Moment", "key": "moment", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Morning", "key": "morning", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Night", "key": "night", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Now", "key": "now", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Time", "key": "time", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Today", "key": "today", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tomorrow", "key": "tomorrow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tonight", "key": "tonight", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Week", "key": "week", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Weekend", "key": "weekend", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Year", "key": "year", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Yesterday", "key": "yesterday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Early", "key": "early", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Late", "key": "late", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "April", "key": "april", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "August", "key": "august", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "December", "key": "december", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "February", "key": "february", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "January", "key": "january", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "June", "key": "june", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "July", "key": "july", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "March", "key": "march", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "May", "key": "may", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Month", "key": "month", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "November", "key": "november", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "October", "key": "october", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "September", "key": "september", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Autumn", "key": "autumn", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Season", "key": "season", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spring", "key": "spring", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Summer", "key": "summer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Winter", "key": "winter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Friday", "key": "friday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Monday", "key": "monday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Saturday", "key": "saturday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sunday", "key": "sunday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thursday", "key": "thursday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tuesday", "key": "tuesday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wednesday", "key": "wednesday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ankle", "key": "ankle", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Arm", "key": "arm", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Beard", "key": "beard", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Body", "key": "body", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ear", "key": "ear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Eye", "key": "eye", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Face", "key": "face", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Foot/ Feet", "key": "foot/ feet", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Finger", "key": "finger", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hair", "key": "hair", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hand", "key": "hand", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Head", "key": "head", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Heart", "key": "heart", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Leg", "key": "leg", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lips", "key": "lips", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Neck", "key": "neck", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nose", "key": "nose", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Toe", "key": "toe", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tooth", "key": "tooth", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Teeth", "key": "teeth", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "(Health) Care", "key": "(health) care", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fit", "key": "fit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flu", "key": "flu", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Headache", "key": "headache", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Health", "key": "health", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Healthy", "key": "healthy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Unhealthy", "key": "unhealthy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Medicine", "key": "medicine", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Patient", "key": "patient", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sore throat", "key": "sore throat", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Temperature", "key": "temperature", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "(Doctor) Appointment", "key": "(doctor) appointment", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Animal", "key": "animal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bear", "key": "bear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bird", "key": "bird", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cat", "key": "cat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chicken", "key": "chicken", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cow", "key": "cow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dog", "key": "dog", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Duck", "key": "duck", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Elephant", "key": "elephant", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fish", "key": "fish", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Horse", "key": "horse", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Insect", "key": "insect", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Parrot", "key": "parrot", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pet", "key": "pet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pig", "key": "pig", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sheep", "key": "sheep", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Accountant", "key": "accountant", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Actor", "key": "actor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Actress", "key": "actress", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Artist", "key": "artist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Author", "key": "author", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flight attendant", "key": "flight attendant", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Baker", "key": "baker", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Baker’s", "key": "baker's", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Butcher", "key": "butcher", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Butcher’s", "key": "butcher's", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Career", "key": "career", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Comedian", "key": "comedian", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Coach", "key": "coach", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dancer", "key": "dancer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Designer", "key": "designer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Director", "key": "director", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Electrician", "key": "electrician", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Farmer", "key": "farmer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hairdresser", "key": "hairdresser", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Guard", "key": "guard", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "(Tour) Guide", "key": "(tour) guide", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Librarian", "key": "librarian", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Manager", "key": "manager", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Musician", "key": "musician", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Occupation", "key": "occupation", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Official", "key": "official", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Painter", "key": "painter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Photographer", "key": "photographer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Player", "key": "player", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plumber", "key": "plumber", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Poet", "key": "poet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Politician", "key": "politician", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Police officer", "key": "police officer", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Player", "key": "player", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Reporter", "key": "reporter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Scientist", "key": "scientist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shop assistant", "key": "shop assistant", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tailor", "key": "tailor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Waiter", "key": "waiter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Waitress", "key": "waitress", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Writer", "key": "writer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fashion Model", "key": "fashion model", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bank", "key": "bank", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Banker", "key": "banker", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boss", "key": "boss", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Business", "key": "business", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Businessman", "key": "businessman", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Businesswoman", "key": "businesswoman", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chef", "key": "chef", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chemist", "key": "chemist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Company", "key": "company", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dentist", "key": "dentist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Detective", "key": "detective", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Doctor", "key": "doctor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Driver", "key": "driver", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Earn", "key": "earn", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Engineer", "key": "engineer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Engineering", "key": "engineering", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Factory", "key": "factory", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fisherman", "key": "fisherman", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gardener", "key": "gardener", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Job", "key": "job", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Journalist", "key": "journalist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lawyer", "key": "lawyer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nurse", "key": "nurse", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Office", "key": "office", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pilot", "key": "pilot", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "President", "key": "president", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Professor", "key": "professor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Singer", "key": "singer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Teacher", "key": "teacher", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Work", "key": "work", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Worker", "key": "worker", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Apple", "key": "apple", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Beans", "key": "beans", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Beef", "key": "beef", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Biscuit", "key": "biscuit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boil", "key": "boil", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bottle", "key": "bottle", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bowl", "key": "bowl", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bread", "key": "bread", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Breakfast", "key": "breakfast", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Butter", "key": "butter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Eat", "key": "eat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cereal", "key": "cereal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cheese", "key": "cheese", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chips", "key": "chips", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chocolate", "key": "chocolate", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Chop", "key": "chop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Coffee", "key": "coffee", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cook", "key": "cook", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dessert", "key": "dessert", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dinner", "key": "dinner", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Drink", "key": "drink", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cake", "key": "cake", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Egg", "key": "egg", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Food", "key": "food", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fruit", "key": "fruit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fry", "key": "fry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Garlic", "key": "garlic", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grape", "key": "grape", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Honey", "key": "honey", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Jam", "key": "jam", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Juice", "key": "juice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lemonade", "key": "lemonade", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lunch", "key": "lunch", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Meal", "key": "meal", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Meat", "key": "meat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Menu", "key": "menu", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Milk", "key": "milk", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mushroom", "key": "mushroom", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Olive", "key": "olive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Onion", "key": "onion", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Orange", "key": "orange", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Order", "key": "order", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pasta", "key": "pasta", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pepper", "key": "pepper", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Potato", "key": "potato", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Restaurant", "key": "restaurant", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rice", "key": "rice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Salad", "key": "salad", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Salt", "key": "salt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sauce", "key": "sauce", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Soup", "key": "soup", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sugar", "key": "sugar", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tea", "key": "tea", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Toast", "key": "toast", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tomato", "key": "tomato", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Vegetable", "key": "vegetable", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Water", "key": "water", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bath", "key": "bath", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bathroom", "key": "bathroom", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bed", "key": "bed", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bedroom", "key": "bedroom", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Building", "key": "building", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Carpet", "key": "carpet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ceiling", "key": "ceiling", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Computer", "key": "computer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cooker", "key": "cooker", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cottage", "key": "cottage", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Countryside", "key": "countryside", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cup", "key": "cup", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cupboard", "key": "cupboard", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dining room", "key": "dining room", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dishwasher", "key": "dishwasher", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Door", "key": "door", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Elevator – Lift", "key": "elevator – lift", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Farm", "key": "farm", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Field", "key": "field", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flat", "key": "flat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Floor", "key": "floor", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fork", "key": "fork", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fridge", "key": "fridge", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Furniture", "key": "furniture", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Garden", "key": "garden", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gate", "key": "gate", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Glass", "key": "glass", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Grass", "key": "grass", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hill", "key": "hill", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Home", "key": "home", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "House", "key": "house", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Kitchen", "key": "kitchen", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Knife", "key": "knife", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lamp", "key": "lamp", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Laptop", "key": "laptop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Light", "key": "light", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Living room", "key": "living room", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mirror", "key": "mirror", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Neighbour", "key": "neighbour", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Oven", "key": "oven", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Park", "key": "park", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plate", "key": "plate", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rent", "key": "rent", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "River", "key": "river", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Room", "key": "room", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shelf", "key": "shelf", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shower", "key": "shower", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sink", "key": "sink", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Spoon", "key": "spoon", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Table", "key": "table", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Town Square", "key": "town square", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Downstairs", "key": "downstairs", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Upstairs", "key": "upstairs", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wall", "key": "wall", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Washing Machine", "key": "washing machine", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Window", "key": "window", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Black", "key": "black", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Blue", "key": "blue", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Brown", "key": "brown", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Colour", "key": "colour", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Green", "key": "green", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pink", "key": "pink", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Purple", "key": "purple", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Red", "key": "red", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "White", "key": "white", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Yellow", "key": "yellow", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Count", "key": "count", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Eight", "key": "eight", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Eleven", "key": "eleven", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Five", "key": "five", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Four", "key": "four", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fourth", "key": "fourth", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hundred", "key": "hundred", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Billion", "key": "billion", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Million", "key": "million", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nine", "key": "nine", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Number", "key": "number", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "One", "key": "one", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Quarter", "key": "quarter", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Second", "key": "second", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Seven", "key": "seven", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Six", "key": "six", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ten", "key": "ten", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Third", "key": "third", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thousand", "key": "thousand", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Three", "key": "three", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Twelve", "key": "twelve", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Twenty", "key": "twenty", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Twice", "key": "twice", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Two", "key": "two", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Zero", "key": "zero", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Buy", "key": "buy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cash", "key": "cash", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Clothes", "key": "clothes", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Coat", "key": "coat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cost", "key": "cost", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dress", "key": "dress", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Earring", "key": "earring", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gift / Present", "key": "gift / present", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Gloves", "key": "gloves", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hat", "key": "hat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Jacket", "key": "jacket", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Jeans", "key": "jeans", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Jewellery", "key": "jewellery", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Jumper", "key": "jumper", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Leather", "key": "leather", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Market", "key": "market", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Money", "key": "money", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Packet", "key": "packet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pay", "key": "pay", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Price", "key": "price", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sell", "key": "sell", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shirt", "key": "shirt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shoes", "key": "shoes", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shop", "key": "shop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Shopping", "key": "shopping", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Skirt", "key": "skirt", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Socks", "key": "socks", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Suit", "key": "suit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tie", "key": "tie", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Trousers", "key": "trousers", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Try on", "key": "try on", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wear", "key": "wear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cloud / Cloudy", "key": "cloud / cloudy", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Foggy", "key": "foggy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Forecast", "key": "forecast", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rain / Rainy", "key": "rain / rainy", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sky", "key": "sky", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Storm / Stormy", "key": "storm / stormy", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sun", "key": "sun", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sunny", "key": "sunny", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sunshine", "key": "sunshine", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Warm", "key": "warm", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Weather", "key": "weather", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Wind / Windy", "key": "wind / windy", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Snow / Snowy", "key": "snow / snowy", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "East", "key": "east", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Left", "key": "left", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Right", "key": "right", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Location", "key": "location", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "North", "key": "north", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "South", "key": "south", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "West", "key": "west", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Activity", "key": "activity", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Art", "key": "art", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Art gallery", "key": "art gallery", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Basketball", "key": "basketball", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bowling", "key": "bowling", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Camp", "key": "camp", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cinema", "key": "cinema", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Club", "key": "club", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Concert", "key": "concert", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Cycling / cycle", "key": "cycling / cycle", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dancing", "key": "dancing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dislike", "key": "dislike", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dive", "key": "dive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Drama", "key": "drama", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Draw", "key": "draw", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Enjoy", "key": "enjoy", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Festival", "key": "festival", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Film", "key": "film", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fishing", "key": "fishing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Football", "key": "football", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Game", "key": "game", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "History", "key": "history", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hobby", "key": "hobby", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hate", "key": "hate", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Instrument", "key": "instrument", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Like", "key": "like", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Love", "key": "love", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Magazine", "key": "magazine", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Meet", "key": "meet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Movie", "key": "movie", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Music", "key": "music", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Musical", "key": "musical", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "News", "key": "news", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Newspaper", "key": "newspaper", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Party", "key": "party", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Piano", "key": "piano", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Picture", "key": "picture", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Play", "key": "play", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Poem", "key": "poem", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pop", "key": "pop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Prefer", "key": "prefer", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pub", "key": "pub", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Romantic", "key": "romantic", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Running", "key": "running", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sailing", "key": "sailing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sing", "key": "sing", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Song", "key": "song", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sport", "key": "sport", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Story", "key": "story", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Swim", "key": "swim", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Swimming", "key": "swimming", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Television – TV", "key": "television – tv", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tennis", "key": "tennis", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Theatre", "key": "theatre", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Watch", "key": "watch", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Air", "key": "air", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Airline", "key": "airline", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Airport", "key": "airport", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Beach", "key": "beach", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bicycle", "key": "bicycle", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Boat", "key": "boat", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bookshop", "key": "bookshop", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bill", "key": "bill", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bus", "key": "bus", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Car", "key": "car", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Desert", "key": "desert", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Drive", "key": "drive", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Fly", "key": "fly", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Flight", "key": "flight", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Forest", "key": "forest", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Holiday", "key": "holiday", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hotel", "key": "hotel", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get on", "key": "get on", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get off", "key": "get off", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "International", "key": "international", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Island", "key": "island", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Journey", "key": "journey", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Lake", "key": "lake", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Luggage", "key": "luggage", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Map", "key": "map", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Motorbike", "key": "motorbike", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Mountain", "key": "mountain", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Museum", "key": "museum", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pack", "key": "pack", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Palace", "key": "palace", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Passport", "key": "passport", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Place", "key": "place", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plan", "key": "plan", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Plane", "key": "plane", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Planet", "key": "planet", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Platform", "key": "platform", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Swimming Pool", "key": "swimming pool", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Post Office", "key": "post office", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Railway", "key": "railway", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Relax", "key": "relax", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Rest", "key": "rest", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ride", "key": "ride", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Road", "key": "road", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sea", "key": "sea", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Seaside", "key": "seaside", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ship", "key": "ship", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Space", "key": "space", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Station", "key": "station", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Stay", "key": "stay", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Street", "key": "street", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Taxi", "key": "taxi", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tent", "key": "tent", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Ticket", "key": "ticket", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Tourist", "key": "tourist", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Town", "key": "town", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Traffic", "key": "traffic", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Traffic Signs", "key": "traffic signs", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Traffic Lights", "key": "traffic lights", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Train", "key": "train", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Travel", "key": "travel", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Trip", "key": "trip", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Underground", "key": "underground", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Village", "key": "village", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Visit", "key": "visit", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Way", "key": "way", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "World", "key": "world", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get up", "key": "get up", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get married", "key": "get married", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get home", "key": "get home", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get a bus/train/taxi", "key": "get a bus/train/taxi", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get ready", "key": "get ready", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get e-mails", "key": "get e-mails", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get wet", "key": "get wet", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get well soon", "key": "get well soon", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get bored", "key": "get bored", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get tired", "key": "get tired", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Get a job", "key": "get a job", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have an idea", "key": "have an idea", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have lunch", "key": "have lunch", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have breakfast", "key": "have breakfast", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have dinner", "key": "have dinner", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have fun", "key": "have fun", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have a nice time", "key": "have a nice time", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have a problem", "key": "have a problem", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have a rest", "key": "have a rest", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have a shower", "key": "have a shower", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Have a walk", "key": "have a walk", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do the housework", "key": "do the housework", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do the washing", "key": "do the washing", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do the cleaning", "key": "do the cleaning", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do the cooking", "key": "do the cooking", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do homework", "key": "do homework", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Do sports", "key": "do sports", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Keep in touch", "key": "keep in touch", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Make a mistake", "key": "make a mistake", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Make the bed", "key": "make the bed", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Make friends", "key": "make friends", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Take off", "key": "take off", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Take a long time", "key": "take a long time", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Take an exam / a test", "key": "take an exam / a test", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Take photos", "key": "take photos", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Take a taxi/bus", "key": "take a taxi/bus", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Turn right", "key": "turn right", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Turn left", "key": "turn left", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "On the left", "key": "on the left", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "On the right", "key": "on the right", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Bye", "key": "bye", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Dear", "key": "dear", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Excuse me", "key": "excuse me", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "I'm fine", "key": "i'm fine", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Goodbye", "key": "goodbye", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Hello", "key": "hello", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Nice to meet you", "key": "nice to meet you", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Merry Christmas", "key": "merry christmas", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "OK", "key": "ok", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Certainly", "key": "certainly", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Pardon me!", "key": "pardon me", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Please", "key": "please", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sorry", "key": "sorry", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Sure", "key": "sure", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thanks", "key": "thanks", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Thank you", "key": "thank you", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Welcome", "key": "welcome", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Congratulations", "key": "congratulations", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "See you later", "key": "see you later", "pos": null, "kind": "phrase", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}
+{"surface": "Let’s …", "key": "let's", "pos": null, "kind": "word", "evidence_type": "band", "evidence_level": "A1-A2", "source_id": "a1a2-list", "extra": {}}

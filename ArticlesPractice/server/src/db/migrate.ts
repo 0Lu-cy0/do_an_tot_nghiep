@@ -161,5 +161,13 @@ export async function runMigrations(): Promise<void> {
   const vocabSessionItemStateSql = readMigration('023_vocab_session_item_state.sql');
   await pool.query(vocabSessionItemStateSql);
 
+  // Migration 024: Lớp thẻ kỳ thi/học thuật cho từ điển —
+  // word_definitions.cefr_suggested (cờ cấp gợi ý của lô mở rộng,
+  // nền cho đợt áp bằng chứng) + bảng word_tags (word, tag, source)
+  // làm trục lọc học theo kỳ thi; idempotent: DO block +
+  // ADD COLUMN IF NOT EXISTS + CREATE TABLE/INDEX IF NOT EXISTS
+  const wordTagsSql = readMigration('024_word_tags.sql');
+  await pool.query(wordTagsSql);
+
   console.log('[DB] Migrations applied');
 }

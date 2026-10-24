@@ -97,6 +97,20 @@ export interface VocabCard {
   cefr_level: string | null;
   family_root: string | null;
   forms: string[];
+  /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ — GET /tags giữ danh mục nhãn). */
+  tags: string[];
+}
+
+/** Một thẻ trong danh mục lớp thẻ (GET /api/vocab/tags). */
+export interface VocabTag {
+  key: string;
+  label: string;
+  description: string;
+  wordCount: number;
+}
+
+export interface VocabTagsResponse {
+  tags: VocabTag[];
 }
 
 export type VocabItemKind = 'new' | 'review' | 'lookup';
@@ -141,6 +155,8 @@ export interface SessionSources {
   articleIds?: string[];
   includeLookup?: boolean;
   includeFamilyOf?: string;
+  /** Khoá thẻ kỳ thi/học thuật muốn ưu tiên trong nhóm lấp đầy (lớp thẻ). */
+  tags?: string[];
 }
 
 export type SelfRating = 'know' | 'dontknow' | 'mastered';
@@ -183,6 +199,8 @@ export interface VocabBookItem {
     phonetic: string | null;
     cefr_level: string | null;
     meaning_vi: string | null;
+    /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ). */
+    tags: string[];
   };
   learningState: string;
   isSaved: boolean;
@@ -299,6 +317,17 @@ export async function getStats(): Promise<VocabStats> {
 
 export async function getProgress(): Promise<VocabProgress> {
   return vocabFetch<VocabProgress>('/api/vocab/progress');
+}
+
+// ─── Lớp thẻ kỳ thi/học thuật ───────────────────────────────
+
+/**
+ * Danh mục thẻ (GET /api/vocab/tags) — nguồn nhãn + số từ duy nhất
+ * cho trục lọc ở trang Học từ và chip thẻ trên các bề mặt từ vựng.
+ * Server luôn trả đủ 4 thẻ theo thứ tự cố định.
+ */
+export async function getTags(): Promise<VocabTagsResponse> {
+  return vocabFetch<VocabTagsResponse>('/api/vocab/tags');
 }
 
 // ─── Phiên học ──────────────────────────────────────────────

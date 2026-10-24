@@ -18,6 +18,7 @@ import {
   getToday as apiGetToday,
   getStats as apiGetStats,
   getProgress as apiGetProgress,
+  getTags as apiGetTags,
   getVocabSettings as apiGetSettings,
   updateVocabSettings as apiUpdateSettings,
   createSession as apiCreateSession,
@@ -35,6 +36,7 @@ import {
   type VocabSettings,
   type VocabStats,
   type VocabProgress,
+  type VocabTag,
   type VocabToday,
 } from '../services/vocab';
 
@@ -98,11 +100,18 @@ function errorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+export type TagCatalogStatus = 'idle' | 'loading' | 'ready' | 'error';
+
 interface VocabState {
   today: VocabToday | null;
   settings: VocabSettings | null;
   stats: VocabStats | null;
   progress: VocabProgress | null;
+  /** Danh mục thẻ kỳ thi/học thuật (GET /tags) — nguồn nhãn duy nhất cho chip thẻ. */
+  tagCatalog: VocabTag[] | null;
+  tagCatalogStatus: TagCatalogStatus;
+  /** Khoá thẻ người học đã chọn làm nguồn phiên mới (không persist). */
+  selectedTags: string[];
   session: VocabSessionInfo | null;
   items: VocabSessionItem[];
   /** Số lần gõ sai của stage hiện tại do client đếm (chỉ stage gõ dùng). */
@@ -116,6 +125,8 @@ interface VocabState {
   loadToday: () => Promise<void>;
   loadStats: () => Promise<void>;
   loadProgress: () => Promise<void>;
+  loadTags: () => Promise<void>;
+  toggleTag: (key: string) => void;
   loadSettings: () => Promise<void>;
   updateSettings: (patch: Partial<VocabSettings>) => Promise<boolean>;
   startSession: (sources?: SessionSources) => Promise<VocabSessionPayload | null>;
@@ -144,6 +155,9 @@ export const useVocabStore = create<VocabState>((set, get) => ({
   settings: null,
   stats: null,
   progress: null,
+  tagCatalog: null,
+  tagCatalogStatus: 'idle',
+  selectedTags: [],
   loading: false,
   ...initialSessionState,
 
@@ -174,6 +188,29 @@ export const useVocabStore = create<VocabState>((set, get) => ({
       // Bản đồ tiến độ là khối phụ — lỗi thì ẩn khối, không chặn trang.
       set({ progress: null });
     }
+  },
+
+  loadTags: async () => {
+    const { tagCatalogStatus } = get();
+    if (tagCatalogStatus === 'loading' || tagCatalogStatus === 'ready') return;
+    set({ tagCatalogStatus: 'loading' });
+    try {
+      const res = await apiGetTags();
+      const tags = Array.isArray(res?.tags) ? res.tags : [];
+      set({ tagCatalog: tags, tagCatalogStatus: 'ready' });
+    } catch {
+      // Lớp thẻ là trục phụ — lỗi thì các bề mặt ẩn khối/chip thẻ,
+      // không chặn luồng học chính (cùng tiền lệ loadStats/loadProgress).
+      set({ tagCatalog: null, tagCatalogStatus: 'error' });
+    }
+  },
+
+  toggleTag: (key) => {
+    set((s) => ({
+      selectedTags: s.selectedTags.includes(key)
+        ? s.selectedTags.filter((k) => k !== key)
+        : [...s.selectedTags, key],
+    }));
   },
 
   loadSettings: async () => {

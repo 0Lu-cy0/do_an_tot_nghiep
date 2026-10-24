@@ -34,6 +34,7 @@ import gzip
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import threading
@@ -466,6 +467,69 @@ def family_clear(words: list[str]) -> dict:
             "missing": len(words) - present}
 
 
+# --------------------------------------------------------------------------
+# Đợt ÁP BẰNG CHỨNG + LỚP THẺ (2026-10-24) — chạy các script trong
+# data-pipeline/ NGUYÊN VẸN bằng subprocess (đúng mẫu _run_load), với
+# DATABASE_URL dựng từ PG_* env. Cấu trúc data-pipeline/ giữ nguyên đường
+# dẫn tương đối mà hai script kỳ vọng (supplementary-sources/scripts/...).
+# --------------------------------------------------------------------------
+PIPELINE_SCRIPTS = os.path.join(BASE_DIR, "data-pipeline",
+                                "supplementary-sources", "scripts")
+_script_jobs: dict = {}
+_script_lock = threading.Lock()
+
+
+def _fakehome() -> str:
+    """HOME giả cho load_word_tags.py: script đó nạp loader qua đường dẫn
+    tuyệt đối ~/workspace/do_an_tot_nghiep_local/ArticlesPractice/server/
+    scripts/load-dictionary.py — dựng đúng đường dẫn đó bằng bản sao
+    nguyên vẹn load_dictionary.py có sẵn trong dict-tools (sha256 khớp
+    server/scripts/load-dictionary.py, xem README)."""
+    home = os.path.join(JOB_DIR, "fakehome")
+    dest_dir = os.path.join(home, "workspace", "do_an_tot_nghiep_local",
+                            "ArticlesPractice", "server", "scripts")
+    os.makedirs(dest_dir, exist_ok=True)
+    shutil.copyfile(os.path.join(BASE_DIR, "load_dictionary.py"),
+                    os.path.join(dest_dir, "load-dictionary.py"))
+    return home
+
+
+def _run_script_job(key: str, argv: list) -> None:
+    env = dict(os.environ)
+    env["DATABASE_URL"] = database_url()
+    env["HOME"] = _fakehome()
+    with _script_lock:
+        _script_jobs[key] = {"status": "running", "started_at": time.time(),
+                             "finished_at": None, "returncode": None,
+                             "stdout_tail": "", "stderr_tail": ""}
+    try:
+        proc = subprocess.run(argv, capture_output=True, text=True,
+                              timeout=1800, env=env)
+        with _script_lock:
+            _script_jobs[key].update({
+                "status": "done", "finished_at": time.time(),
+                "returncode": proc.returncode,
+                "stdout_tail": (proc.stdout or "")[-6000:],
+                "stderr_tail": (proc.stderr or "")[-2000:]})
+        log(f"script job {key} finished rc={proc.returncode}")
+    except Exception as e:  # noqa: BLE001
+        with _script_lock:
+            _script_jobs[key].update({
+                "status": "error", "finished_at": time.time(),
+                "stdout_tail": f"{type(e).__name__}: {e}"})
+        log(f"script job {key} error: {type(e).__name__}")
+
+
+def _start_script_job(key: str, script: str, args: list) -> bool:
+    with _script_lock:
+        if _script_jobs.get(key, {}).get("status") == "running":
+            return False
+    argv = [sys.executable, os.path.join(PIPELINE_SCRIPTS, script), *args]
+    threading.Thread(target=_run_script_job, args=(key, argv),
+                     daemon=True).start()
+    return True
+
+
 def words_sample(words: list[str]) -> dict:
     out: dict = {}
     with _pg() as conn, conn.cursor() as cur:
@@ -529,6 +593,10 @@ class Handler(BaseHTTPRequestHandler):
             with _state_lock:
                 job = dict(_load_job)
             return self._send(200, job)
+        if self.path == "/jobs/pipeline-status":
+            with _script_lock:
+                jobs = dict(_script_jobs)
+            return self._send(200, {"jobs": jobs})
         return self._send(404, {"error": "not_found"})
 
     def do_POST(self):  # noqa: N802
@@ -580,6 +648,25 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))
+            if self.path in ("/jobs/evidence-mark-suggested",
+                             "/jobs/evidence-apply", "/jobs/tags-apply"):
+                # Đọc body trước khi trả response (bài học 501 — như
+                # /jobs/family-clear).
+                self._body_json()
+                jobs = {
+                    "/jobs/evidence-mark-suggested":
+                        ("evidence-mark", "apply_evidence.py",
+                         ["--mark-suggested"]),
+                    "/jobs/evidence-apply":
+                        ("evidence-apply", "apply_evidence.py", ["--apply"]),
+                    "/jobs/tags-apply":
+                        ("tags-apply", "load_word_tags.py", ["--apply"]),
+                }
+                key, script, args = jobs[self.path]
+                if not _start_script_job(key, script, args):
+                    return self._send(409, {"error": "job_running",
+                                            "job": key})
+                return self._send(202, {"started": True, "job": key})
             return self._send(404, {"error": "not_found"})
         except Exception as e:  # noqa: BLE001 — trả lỗi có cấu trúc, không lộ env
             log(f"handler error on {self.path}: {type(e).__name__}: {e}")

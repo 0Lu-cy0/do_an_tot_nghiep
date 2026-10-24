@@ -73,6 +73,7 @@ function makeItem(overrides: Partial<VocabSessionItem> = {}): VocabSessionItem {
       cefr_level: 'B2',
       family_root: null,
       forms: ['simmers', 'simmered', 'simmering'],
+      tags: [],
     },
     ...overrides,
   };

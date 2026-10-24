@@ -40,6 +40,10 @@ export default function LearnPage() {
   const loadToday = useVocabStore((s) => s.loadToday);
   const loadStats = useVocabStore((s) => s.loadStats);
   const loadProgress = useVocabStore((s) => s.loadProgress);
+  const loadTags = useVocabStore((s) => s.loadTags);
+  const tagCatalog = useVocabStore((s) => s.tagCatalog);
+  const selectedTags = useVocabStore((s) => s.selectedTags);
+  const toggleTag = useVocabStore((s) => s.toggleTag);
   const loadSettings = useVocabStore((s) => s.loadSettings);
   const updateSettings = useVocabStore((s) => s.updateSettings);
   const startSession = useVocabStore((s) => s.startSession);
@@ -53,8 +57,9 @@ export default function LearnPage() {
     void loadToday();
     void loadStats();
     void loadProgress();
+    void loadTags();
     void loadSettings();
-  }, [loadToday, loadStats, loadProgress, loadSettings]);
+  }, [loadToday, loadStats, loadProgress, loadTags, loadSettings]);
 
   // Bài gần đây của chính người học — nguồn "từ trong bài của tôi".
   useEffect(() => {
@@ -104,6 +109,7 @@ export default function LearnPage() {
       cefrLevels: activeLevels,
       includeLookup: true,
       ...(pickedArticleIds.length > 0 ? { articleIds: pickedArticleIds } : {}),
+      ...(selectedTags.length > 0 ? { tags: selectedTags } : {}),
     };
     const payload = await startSession(sources);
     if (payload) navigate(`/learn/session/${payload.session.id}`);
@@ -326,6 +332,41 @@ export default function LearnPage() {
                   </p>
                 )}
               </div>
+
+              {tagCatalog && tagCatalog.length > 0 && (
+                <div className="mt-5">
+                  <div className="mb-2 text-sm text-white/70">Theo kỳ thi &amp; chủ đề</div>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn thẻ kỳ thi và chủ đề">
+                    {tagCatalog.map((tag) => {
+                      const active = selectedTags.includes(tag.key);
+                      return (
+                        <button
+                          key={tag.key}
+                          type="button"
+                          onClick={() => toggleTag(tag.key)}
+                          aria-pressed={active}
+                          title={tag.description}
+                          className={`flex min-h-[44px] items-baseline gap-1.5 rounded-lg border px-3 py-2 text-sm font-semibold transition-colors ${
+                            active
+                              ? 'border-sky-400/60 bg-sky-500/20 text-sky-100'
+                              : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/80'
+                          }`}
+                        >
+                          {tag.label}
+                          <span className={`text-xs font-medium ${active ? 'text-sky-200/80' : 'text-white/40'}`}>
+                            {tag.wordCount.toLocaleString('vi-VN')} từ
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <p className="mt-2 text-xs text-white/40">
+                    {selectedTags.length > 0
+                      ? 'Phiên mới sẽ ưu tiên lấp từ mới chưa gặp mang thẻ đã chọn khi còn chỗ trong liều từ mới.'
+                      : 'Chọn một hay nhiều thẻ để phiên ưu tiên từ mới thuộc kỳ thi/chủ đề đó; bỏ trống thì phiên lấy từ như thường lệ.'}
+                  </p>
+                </div>
+              )}
             </section>
 
             <section
