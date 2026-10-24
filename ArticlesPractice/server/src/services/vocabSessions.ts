@@ -334,6 +334,39 @@ interface PickedItem {
 }
 
 /**
+ * Từ chức năng bị loại khỏi ứng viên nguồn bài (nhóm 4): chúng CÓ
+ * mặt trong word_definitions nên nếu chỉ sắp theo tần suất, gói
+ * phiên sẽ toàn mạo từ/đại từ/giới từ/trợ động từ ("the, it, to,
+ * is, and...") — vô giá trị để học (phát hiện qua smoke live đợt 2).
+ * Chỉ áp cho nguồn bài; các nguồn khác không đổi.
+ */
+const ARTICLE_STOPWORDS = new Set<string>([
+  // Mạo từ
+  'a', 'an', 'the',
+  // Đại từ nhân xưng / sở hữu / phản thân + chỉ định / nghi vấn
+  'i', 'you', 'he', 'she', 'it', 'we', 'they',
+  'me', 'him', 'her', 'us', 'them',
+  'my', 'your', 'his', 'its', 'our', 'their',
+  'myself', 'himself', 'herself', 'itself',
+  'this', 'that', 'these', 'those',
+  'who', 'which', 'what',
+  // Giới từ phổ biến
+  'in', 'on', 'at', 'to', 'from', 'by', 'for', 'with', 'of',
+  'into', 'over', 'under', 'after', 'before', 'between',
+  'through', 'during', 'about', 'off', 'up', 'down', 'out',
+  // Liên từ
+  'and', 'or', 'but', 'so', 'if', 'as', 'because', 'when', 'while',
+  // be / have / do + trợ động từ khuyết thiếu
+  'be', 'am', 'is', 'are', 'was', 'were', 'been', 'being',
+  'have', 'has', 'had',
+  'do', 'does', 'did',
+  'will', 'would', 'shall', 'should', 'can', 'could',
+  'may', 'might', 'must',
+  // Từ nối/phủ định tối cơ bản khác
+  'not', 'just', 'there', 'here', 'where', 'why', 'how',
+]);
+
+/**
  * Nhóm 4 (mục 5.1.4): từ trong các bài của chính người học. Cấu
  * trúc lưu đã xác minh: segments là BẢNG RIÊNG (segments.text theo
  * article_id), practice_articles có profile_id (012) — trích trực
@@ -433,7 +466,10 @@ async function pickArticleWords(
   const cardWords = new Set<string>(cardRes.rows.map((r: any) => r.word));
 
   return [...freq.entries()]
-    .filter(([w]) => !cardWords.has(w) && !selected.has(w) && !doneToday.has(w))
+    .filter(
+      ([w]) =>
+        !ARTICLE_STOPWORDS.has(w) && !cardWords.has(w) && !selected.has(w) && !doneToday.has(w)
+    )
     .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
     .slice(0, limit)
     .map(([w]) => ({

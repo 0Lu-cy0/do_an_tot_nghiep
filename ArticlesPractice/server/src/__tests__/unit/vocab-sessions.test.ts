@@ -1108,6 +1108,42 @@ describe('POST /api/vocab/sessions — trộn gói', () => {
     expect(body.totalItems).toBe(2);
   });
 
+  it('nguồn bài: từ chức năng có trong từ điển vẫn bị loại, từ nội dung giữ đúng thứ tự tần suất', async () => {
+    setSettings({ new_per_day: 3 });
+    // Production: từ chức năng CÓ trong word_definitions — chính là
+    // điều kiện làm lộ lỗi gói toàn "the/it/to/is" qua smoke live.
+    for (const w of ['the', 'is', 'and', 'it', 'to']) {
+      state.dict.set(w, {
+        phonetic: null,
+        audio_url: null,
+        definitions: def(w),
+        cefr_level: 'A1',
+        family_root: null,
+      });
+    }
+    state.articles.set(ARTICLE_ID, {
+      id: ARTICLE_ID,
+      profile_id: PROF,
+      created_at: 1,
+      segments: [
+        { text: 'The story is the govern and the govern rules.', sort_order: 0 },
+        { text: 'It is time to govern the ancient land and cancel it.', sort_order: 1 },
+      ],
+    });
+    const body = await createSessionOk();
+    // Tần suất thô: the×4, govern×3, is×2, and×2, it×2, ancient×1,
+    // cancel×1, to×1 — sau khi lọc từ chức năng chỉ còn từ nội dung,
+    // vẫn sắp tần suất giảm dần (ancient/cancel hoà 1 → bảng chữ cái).
+    expect(body.items.map((i: any) => i.word)).toEqual(['govern', 'ancient', 'cancel']);
+    expect(body.items.map((i: any) => i.word)).not.toContain('the');
+    expect(body.items[0]).toMatchObject({
+      kind: 'new',
+      sentence: 'The story is the govern and the govern rules.',
+      articleId: ARTICLE_ID,
+    });
+    expect(body.totalItems).toBe(3);
+  });
+
   it('includeFamilyOf: từ cùng họ chưa học chèn đầu nhóm CEFR', async () => {
     setSettings({ new_per_day: 3 });
     const body = await createSessionOk({ sources: { includeFamilyOf: 'action' } });
