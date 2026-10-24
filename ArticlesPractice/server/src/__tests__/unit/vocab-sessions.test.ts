@@ -3,7 +3,8 @@
  *
  * - Thuật toán trộn gói (mục 5): thứ tự ưu tiên review → lookup →
  *   hay sai → bài của user → CEFR; trần ôn = liều × ratio; loại trừ
- *   MASTERED / đã học xong hôm nay / trùng trong phiên; phiên phụ
+ *   MASTERED / đã học xong hôm nay / hay sai đã có log ôn hôm nay /
+ *   trùng trong phiên; phiên phụ
  *   sau khi đã hoàn thành một phiên trong ngày (liều mới = 0).
  * - POST /sessions lần hai trả phiên đang mở (200); gói rỗng → 409
  *   EMPTY_PACKAGE.
@@ -179,6 +180,7 @@ interface FakeLog {
   result: string | null;
   session_id: string | null;
   exercise_type: string | null;
+  review_time: Date;
   seq: number;
 }
 
@@ -702,10 +704,18 @@ function createFakeQuery(state: FakeState) {
     }
     if (/SELECT word FROM user_vocabularies/.test(sql) && /wrong_total > 0/.test(sql)) {
       const now = Date.now();
+      // NOT EXISTS log ôn trong ngày (Asia/Saigon) — params[1] là
+      // ngày học hiện tại dạng 'YYYY-MM-DD' do service truyền vào.
+      const reviewedToday = new Set(
+        state.logs
+          .filter((l) => l.review_time && saigonToday(l.review_time) === params[1])
+          .map((l) => l.vocabulary_id)
+      );
       const rows = cardsOf(params[0])
         .filter((c) => c.wrong_total > 0 && c.learning_state !== 'MASTERED')
         .filter((c) => !c.due_at || c.due_at.getTime() > now)
         .filter((c) => c.reps === 0 || c.learning_state === 'LEARNING')
+        .filter((c) => !reviewedToday.has(c.id))
         .sort((a, b) => b.wrong_total - a.wrong_total || (a.word < b.word ? -1 : 1))
         .map((c) => ({ word: c.word }));
       return { rows };
@@ -748,6 +758,7 @@ function createFakeQuery(state: FakeState) {
         result: params[3],
         session_id: params[8],
         exercise_type: params[9],
+        review_time: params[2],
         seq: ++state.seq,
       });
       return { rows: [] };
@@ -1198,6 +1209,57 @@ describe('POST /api/vocab/sessions — trộn gói', () => {
     expect(state.events.find((e) => e.word === 'cat')?.consumed).toBe(true);
   });
 
+  it('nhóm hay sai: từ vừa chốt hạng hôm nay bị loại, từ chỉ có log ôn hôm qua vẫn vào gói', async () => {
+    setSettings({ new_per_day: 2 });
+    // Đúng ca smoke live: 'simmer' vừa học xong sáng nay (Good, hạn
+    // +3 ngày, wrong_total = 1) — có log ôn NGÀY HÔM NAY nên không
+    // được chui lại vào phiên mới cùng ngày qua nhóm hay sai.
+    const simmer = seedCard(state, {
+      word: 'simmer',
+      wrong_total: 1,
+      reps: 1,
+      learning_state: 'LEARNING',
+      due_at: daysFromNow(3),
+    });
+    state.logs.push({
+      vocabulary_id: simmer.id,
+      game_type: 'study',
+      wrong_times: 1,
+      grade: 3,
+      result: 'good',
+      session_id: 'sess-sang-nay',
+      exercise_type: 'identify',
+      review_time: new Date(),
+      seq: ++state.seq,
+    });
+    // 'actor' hay sai thật sự: log ôn gần nhất là HÔM QUA → vẫn vào.
+    const actor = seedCard(state, {
+      word: 'actor',
+      wrong_total: 5,
+      reps: 1,
+      learning_state: 'LEARNING',
+      due_at: daysFromNow(2),
+    });
+    state.logs.push({
+      vocabulary_id: actor.id,
+      game_type: 'study',
+      wrong_times: 2,
+      grade: 2,
+      result: 'hard',
+      session_id: 'sess-hom-qua',
+      exercise_type: 'spell',
+      review_time: daysFromNow(-1),
+      seq: ++state.seq,
+    });
+
+    const body = await createSessionOk();
+    const words = body.items.map((i: any) => i.word);
+    expect(words).not.toContain('simmer');
+    // actor vào bằng nhóm hay sai; liều còn lại lấp bằng CEFR (apple)
+    expect(body.items[0]).toMatchObject({ word: 'actor', kind: 'new' });
+    expect(words).toEqual(['actor', 'apple']);
+  });
+
   it('gói rỗng → 409 EMPTY_PACKAGE và không tạo phiên/event nào bị tiêu thụ', async () => {
     setSettings({ cefr_levels: ['C2'] }); // từ điển giả không có từ C2
     const r = await call('post', '/sessions', { body: {} });
@@ -1499,8 +1561,8 @@ describe('thuộc tự động (mục 2.5 bước 1)', () => {
     setSettings({ new_per_day: 1 });
     const card = seedCard(state, { word: 'ancient', learning_state: 'LEARNING', reps: 2, due_at: daysFromNow(-1) });
     state.logs.push(
-      { vocabulary_id: card.id, game_type: 'study', wrong_times: 0, grade: 4, result: 'easy', session_id: 's-old-1', exercise_type: 'identify', seq: 901 },
-      { vocabulary_id: card.id, game_type: 'study', wrong_times: 0, grade: 4, result: 'easy', session_id: 's-old-2', exercise_type: 'identify', seq: 902 }
+      { vocabulary_id: card.id, game_type: 'study', wrong_times: 0, grade: 4, result: 'easy', session_id: 's-old-1', exercise_type: 'identify', review_time: daysFromNow(-9), seq: 901 },
+      { vocabulary_id: card.id, game_type: 'study', wrong_times: 0, grade: 4, result: 'easy', session_id: 's-old-2', exercise_type: 'identify', review_time: daysFromNow(-4), seq: 902 }
     );
     const session = await createSessionOk();
     const item = session.items[0];

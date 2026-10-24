@@ -642,15 +642,23 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       remainingNew -= 1;
     }
 
-    // Nhóm 3 — từ hay sai chưa thuộc (tính vào liều mới).
+    // Nhóm 3 — từ hay sai chưa thuộc (tính vào liều mới). Loại trừ
+    // thêm: từ đã có log ôn trong NGÀY HỌC HIỆN TẠI (ngày Asia/Saigon
+    // của review_time khớp saigonToday) — từ vừa được chốt hạng hôm
+    // nay mà học lại ngay cùng ngày sẽ phá lịch ôn vừa sinh.
     if (!isSupplementary && remainingNew > 0) {
       const wrongRes = await client.query(
         `SELECT word FROM user_vocabularies
           WHERE profile_id = $1 AND wrong_total > 0 AND learning_state <> 'MASTERED'
             AND (due_at IS NULL OR due_at > now())
             AND (reps = 0 OR learning_state = 'LEARNING')
+            AND NOT EXISTS (
+              SELECT 1 FROM vocabulary_reviews vr
+               WHERE vr.vocabulary_id = user_vocabularies.id
+                 AND (vr.review_time AT TIME ZONE 'Asia/Saigon')::date = $2::date
+            )
           ORDER BY wrong_total DESC, word ASC`,
-        [profileId]
+        [profileId, today]
       );
       for (const row of wrongRes.rows) {
         if (remainingNew <= 0) break;
