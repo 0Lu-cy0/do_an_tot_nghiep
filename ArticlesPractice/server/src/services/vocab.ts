@@ -1,0 +1,345 @@
+/**
+ * Vocab service — TT-01 (học từ vựng) + TT-05 (tra–ôn liền mạch), Đợt 1.
+ * Thiết kế: TT01-TT05-THIET-KE-TRIEN-KHAI.md mục 3.2, 3.6, 3.7.
+ *
+ * Phạm vi đợt 1 (chỉ cài thật 3 nhóm hành vi):
+ *   - Cấu hình học theo tài khoản (vocab_study_settings): đọc (tạo mặc
+ *     định lười) + cập nhật từng phần có validate.
+ *   - Ghi vết tra cứu (TT-05): resolve token về headword bằng đúng
+ *     pipeline của lookup hiện có, upsert thẻ user_vocabularies và
+ *     ghi/gộp event trong vocab_lookup_events.
+ *   - Đặt/bỏ Lưu từ (favorite): is_saved trên cùng bảng thẻ.
+ * Phiên học (sessions/today/words/progress) là Đợt 2 — không có ở đây.
+ *
+ * Mọi hàm trả { status, body } đúng hợp đồng lỗi của dự án:
+ *   200/201 body phẳng · 404 NOT_FOUND · 422 VALIDATION_ERROR ·
+ *   500 INTERNAL_ERROR — route chỉ việc chép sang res.
+ */
+
+import { randomUUID as uuidv4 } from 'node:crypto';
+import { pool } from '../db';
+import { normalizeLookupToken } from '../routes/wordchain/validation';
+import { resolveHeadword } from '../routes/wordchain/dictionary';
+
+export interface VocabServiceResult {
+  status: number;
+  body: any;
+}
+
+function errorResult(status: number, code: string, message: string): VocabServiceResult {
+  return { status, body: { error: { code, message } } };
+}
+
+// ─── Cấu hình học (mục 3.2) ─────────────────────────────────
+
+export interface VocabSettings {
+  newPerDay: number;
+  reviewRatio: number;
+  easyMaxWrong: number;
+  goodMaxWrong: number;
+  hardMaxWrong: number;
+  cefrLevels: string[];
+}
+
+const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+
+function rowToSettings(row: any): VocabSettings {
+  return {
+    newPerDay: row.new_per_day,
+    reviewRatio: row.review_ratio,
+    easyMaxWrong: row.easy_max_wrong,
+    goodMaxWrong: row.good_max_wrong,
+    hardMaxWrong: row.hard_max_wrong,
+    cefrLevels: Array.isArray(row.cefr_levels) ? row.cefr_levels : [],
+  };
+}
+
+/** Đọc cấu hình; chưa có dòng thì tạo mặc định (upsert lười) rồi đọc. */
+export async function getSettings(profileId: string): Promise<VocabServiceResult> {
+  try {
+    await pool.query(
+      `INSERT INTO vocab_study_settings (profile_id) VALUES ($1)
+       ON CONFLICT (profile_id) DO NOTHING`,
+      [profileId]
+    );
+    const result = await pool.query(
+      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels
+         FROM vocab_study_settings WHERE profile_id = $1`,
+      [profileId]
+    );
+    if (result.rows.length === 0) {
+      return errorResult(500, 'INTERNAL_ERROR', 'Không đọc được cấu hình học');
+    }
+    return { status: 200, body: rowToSettings(result.rows[0]) };
+  } catch (err) {
+    console.error('[Vocab] getSettings error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
+type SettingsPatchResult =
+  | { valid: true; patch: Partial<VocabSettings> }
+  | { valid: false; error: string };
+
+/** Validate thuần phần thân PUT settings — chỉ nhận các trường đã biết. */
+export function validateSettingsPatch(body: unknown): SettingsPatchResult {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return { valid: false, error: 'Dữ liệu cấu hình không hợp lệ' };
+  }
+  const b = body as Record<string, unknown>;
+  const patch: Partial<VocabSettings> = {};
+
+  if (b.newPerDay !== undefined) {
+    if (!Number.isInteger(b.newPerDay) || (b.newPerDay as number) < 1 || (b.newPerDay as number) > 100) {
+      return { valid: false, error: 'newPerDay phải là số nguyên từ 1 đến 100' };
+    }
+    patch.newPerDay = b.newPerDay as number;
+  }
+  if (b.reviewRatio !== undefined) {
+    if (!Number.isInteger(b.reviewRatio) || (b.reviewRatio as number) < 0 || (b.reviewRatio as number) > 10) {
+      return { valid: false, error: 'reviewRatio phải là số nguyên từ 0 đến 10' };
+    }
+    patch.reviewRatio = b.reviewRatio as number;
+  }
+  const wrongFields: Array<['easyMaxWrong' | 'goodMaxWrong' | 'hardMaxWrong', string]> = [
+    ['easyMaxWrong', 'easyMaxWrong'],
+    ['goodMaxWrong', 'goodMaxWrong'],
+    ['hardMaxWrong', 'hardMaxWrong'],
+  ];
+  for (const [field] of wrongFields) {
+    if (b[field] !== undefined) {
+      if (!Number.isInteger(b[field]) || (b[field] as number) < 0) {
+        return { valid: false, error: `${field} phải là số nguyên không âm` };
+      }
+      patch[field] = b[field] as number;
+    }
+  }
+  if (b.cefrLevels !== undefined) {
+    if (!Array.isArray(b.cefrLevels) || b.cefrLevels.length === 0) {
+      return { valid: false, error: 'cefrLevels phải là mảng không rỗng gồm các cấp A1, A2, B1, B2, C1, C2' };
+    }
+    const levels: string[] = [];
+    for (const lv of b.cefrLevels) {
+      if (typeof lv !== 'string' || !(CEFR_LEVELS as readonly string[]).includes(lv)) {
+        return { valid: false, error: 'cefrLevels phải là mảng không rỗng gồm các cấp A1, A2, B1, B2, C1, C2' };
+      }
+      if (!levels.includes(lv)) levels.push(lv);
+    }
+    patch.cefrLevels = levels;
+  }
+
+  return { valid: true, patch };
+}
+
+/** Cập nhật cấu hình: validate từng trường, rồi validate ngưỡng trên bản đã gộp với cấu hình hiện tại. */
+export async function updateSettings(profileId: string, body: unknown): Promise<VocabServiceResult> {
+  const validated = validateSettingsPatch(body);
+  if (!validated.valid) {
+    return errorResult(422, 'VALIDATION_ERROR', validated.error);
+  }
+
+  try {
+    const currentRes = await getSettings(profileId);
+    if (currentRes.status !== 200) return currentRes;
+    const merged: VocabSettings = { ...(currentRes.body as VocabSettings), ...validated.patch };
+
+    if (!(merged.easyMaxWrong <= merged.goodMaxWrong && merged.goodMaxWrong <= merged.hardMaxWrong)) {
+      return errorResult(422, 'VALIDATION_ERROR', 'Ngưỡng sai phải thỏa easyMaxWrong <= goodMaxWrong <= hardMaxWrong');
+    }
+
+    await pool.query(
+      `UPDATE vocab_study_settings
+          SET new_per_day = $2, review_ratio = $3, easy_max_wrong = $4,
+              good_max_wrong = $5, hard_max_wrong = $6, cefr_levels = $7,
+              updated_at = now()
+        WHERE profile_id = $1`,
+      [
+        profileId,
+        merged.newPerDay,
+        merged.reviewRatio,
+        merged.easyMaxWrong,
+        merged.goodMaxWrong,
+        merged.hardMaxWrong,
+        merged.cefrLevels,
+      ]
+    );
+    return { status: 200, body: merged };
+  } catch (err) {
+    console.error('[Vocab] updateSettings error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
+// ─── Resolve token → headword (dùng chung lookups + favorite) ──
+
+/**
+ * Chạy normalizeLookupToken rồi thử từng ứng viên qua pipeline resolve
+ * nội bộ của dictionary (headword thắng → biến hình qua word_forms).
+ * Trả headword hoặc null khi không ứng viên nào có mục thật.
+ */
+async function resolveTokenToHeadword(raw: unknown): Promise<
+  | { ok: true; headword: string; tokenRaw: string }
+  | { ok: false; error: string }
+> {
+  const norm = normalizeLookupToken(raw);
+  if (!norm.ok) return { ok: false, error: norm.error };
+  for (const candidate of norm.candidates) {
+    const headword = await resolveHeadword(candidate);
+    if (headword) {
+      return { ok: true, headword, tokenRaw: (raw as string).trim() };
+    }
+  }
+  return { ok: false, error: 'NOT_FOUND' };
+}
+
+// ─── Ghi vết tra cứu TT-05 (mục 3.6) ────────────────────────
+
+const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/**
+ * Ghi nhận một lượt tra THÀNH CÔNG: upsert thẻ (source 'lookup',
+ * encounter +1) + ghi event vào hàng đợi; event chưa consumed của
+ * cùng một từ thì gộp (cập nhật ngữ cảnh/mốc mới nhất), không thêm dòng.
+ * Không resolve được headword → 404 và không ghi gì.
+ */
+export async function recordLookup(profileId: string, body: unknown): Promise<VocabServiceResult> {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) {
+    return errorResult(422, 'VALIDATION_ERROR', 'Dữ liệu tra cứu không hợp lệ');
+  }
+  const b = body as Record<string, unknown>;
+
+  // Ngữ cảnh bài/câu: tuỳ chọn, nhưng đã gửi thì phải đúng kiểu —
+  // article_id là UUID trong DB, giá trị rác sẽ thành lỗi 500 ở tầng PG.
+  let articleId: string | null = null;
+  if (b.articleId !== undefined && b.articleId !== null) {
+    if (typeof b.articleId !== 'string' || !UUID_RE.test(b.articleId)) {
+      return errorResult(422, 'VALIDATION_ERROR', 'articleId không hợp lệ');
+    }
+    articleId = b.articleId;
+  }
+  let segmentIndex: number | null = null;
+  if (b.segmentIndex !== undefined && b.segmentIndex !== null) {
+    if (!Number.isInteger(b.segmentIndex) || (b.segmentIndex as number) < 0) {
+      return errorResult(422, 'VALIDATION_ERROR', 'segmentIndex phải là số nguyên không âm');
+    }
+    segmentIndex = b.segmentIndex as number;
+  }
+  let sentence: string | null = null;
+  if (b.sentence !== undefined && b.sentence !== null) {
+    if (typeof b.sentence !== 'string' || b.sentence.length > 10000) {
+      return errorResult(422, 'VALIDATION_ERROR', 'sentence phải là chuỗi tối đa 10000 ký tự');
+    }
+    sentence = b.sentence;
+  }
+
+  let resolved: Awaited<ReturnType<typeof resolveTokenToHeadword>>;
+  try {
+    resolved = await resolveTokenToHeadword(b.word);
+  } catch (err) {
+    console.error('[Vocab] recordLookup resolve error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  if (!resolved.ok) {
+    if (resolved.error === 'NOT_FOUND') {
+      return errorResult(404, 'NOT_FOUND', 'Không tìm thấy từ trong từ điển');
+    }
+    return errorResult(422, 'VALIDATION_ERROR', resolved.error);
+  }
+  const headword = resolved.headword;
+
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (err) {
+    console.error('[Vocab] recordLookup connect error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+
+  try {
+    await client.query('BEGIN');
+
+    await client.query(
+      `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source)
+       VALUES ($1, $2, $3, 'NEW', 0, false, 1, now(), 'lookup')
+       ON CONFLICT (profile_id, word) DO UPDATE SET
+         encounter_count = user_vocabularies.encounter_count + 1,
+         last_encountered_at = now(),
+         source = 'lookup'`,
+      [uuidv4(), profileId, headword]
+    );
+
+    const pending = await client.query(
+      `SELECT id FROM vocab_lookup_events
+        WHERE profile_id = $1 AND word = $2 AND consumed = false
+        ORDER BY looked_up_at DESC
+        LIMIT 1`,
+      [profileId, headword]
+    );
+    if (pending.rows.length > 0) {
+      await client.query(
+        `UPDATE vocab_lookup_events
+            SET token_raw = $2, article_id = $3, segment_index = $4,
+                sentence = $5, looked_up_at = now()
+          WHERE id = $1`,
+        [pending.rows[0].id, resolved.tokenRaw, articleId, segmentIndex, sentence]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO vocab_lookup_events (id, profile_id, word, token_raw, article_id, segment_index, sentence)
+         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+        [uuidv4(), profileId, headword, resolved.tokenRaw, articleId, segmentIndex, sentence]
+      );
+    }
+
+    await client.query('COMMIT');
+    return { status: 201, body: { queued: true, word: headword } };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[Vocab] recordLookup error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  } finally {
+    client.release();
+  }
+}
+
+// ─── Lưu / bỏ lưu từ (mục 3.7 — favorite) ───────────────────
+
+/**
+ * Đặt is_saved cho một từ: resolve param về headword như lookups;
+ * chưa có thẻ thì tạo mới với source 'manual'. Từ không có trong
+ * từ điển → 404, không ghi gì (FK word → word_definitions).
+ */
+export async function setFavorite(profileId: string, rawWord: unknown, body: unknown): Promise<VocabServiceResult> {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof (body as any).saved !== 'boolean') {
+    return errorResult(422, 'VALIDATION_ERROR', 'saved phải là boolean');
+  }
+  const saved = (body as { saved: boolean }).saved;
+
+  let resolved: Awaited<ReturnType<typeof resolveTokenToHeadword>>;
+  try {
+    resolved = await resolveTokenToHeadword(rawWord);
+  } catch (err) {
+    console.error('[Vocab] setFavorite resolve error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  if (!resolved.ok) {
+    if (resolved.error === 'NOT_FOUND') {
+      return errorResult(404, 'NOT_FOUND', 'Không tìm thấy từ trong từ điển');
+    }
+    return errorResult(422, 'VALIDATION_ERROR', resolved.error);
+  }
+
+  try {
+    await pool.query(
+      `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source)
+       VALUES ($1, $2, $3, 'NEW', 0, $4, 1, now(), 'manual')
+       ON CONFLICT (profile_id, word) DO UPDATE SET
+         is_saved = EXCLUDED.is_saved`,
+      [uuidv4(), profileId, resolved.headword, saved]
+    );
+    return { status: 200, body: { word: resolved.headword, saved } };
+  } catch (err) {
+    console.error('[Vocab] setFavorite error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}

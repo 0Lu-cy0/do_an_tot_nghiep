@@ -2,11 +2,16 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigationViewEffects, useWordNavigation } from '../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './dictionary/DictionaryExtras';
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
+import { recordLookup, setWordSaved, type LookupContext } from '../services/vocab';
 
 interface WordLookupProps {
   word: string | null;
   position: { x: number; y: number } | null;
   onClose: () => void;
+  /** TT-05: ngữ cảnh lượt tra (bài/đoạn/câu gốc) do PracticePage truyền.
+   * Có context thì popup tự ghi vết tra khi tra thành công; không có
+   * (vd mở từ StatsPanel) thì chỉ tra như cũ. */
+  context?: LookupContext | null;
 }
 
 interface PronunciationButtonProps {
@@ -61,13 +66,46 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
   );
 }
 
-export default function WordLookup({ word, position, onClose }: WordLookupProps) {
+export default function WordLookup({ word, position, onClose, context }: WordLookupProps) {
   const nav = useWordNavigation(word);
   const popoverRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
 
   useNavigationViewEffects(word, nav.currentWord, contentRef, titleRef);
+
+  // TT-05: ghi vết tra vào hàng đợi ôn — chỉ cho TỪ GỐC được bấm (điều
+  // hướng nội bộ trong popup không sinh vết mới), đúng một lần cho mỗi
+  // (từ, bài, đoạn); recordLookup tự nuốt lỗi nên không chặn UI.
+  const recordedKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!context || !word) return;
+    if (nav.status !== 'success' || !nav.result) return;
+    if (nav.currentWord !== word) return;
+    const key = `${word}|${context.articleId ?? ''}|${context.segmentIndex ?? ''}`;
+    if (recordedKeyRef.current === key) return;
+    recordedKeyRef.current = key;
+    void recordLookup(word, context);
+  }, [context, word, nav.status, nav.result, nav.currentWord]);
+
+  // Nút Lưu từ (DX-03): trạng thái lấy từ chính response của endpoint
+  // favorite sau mỗi lần ghi; mở từ mới thì trở về chưa-lưu (đợt 1 chưa
+  // có endpoint đọc trạng thái thẻ — phần đọc sổ thuộc đợt 2).
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const resultWord = nav.result?.word ?? null;
+  useEffect(() => {
+    setSaved(false);
+    setSaving(false);
+  }, [resultWord]);
+
+  const handleToggleSaved = async () => {
+    if (!resultWord || saving) return;
+    setSaving(true);
+    const next = await setWordSaved(resultWord, !saved);
+    if (next !== null) setSaved(next);
+    setSaving(false);
+  };
 
   // Close on Escape — đóng hẳn popup bất kể ngăn xếp điều hướng sâu bao nhiêu
   useEffect(() => {
@@ -231,6 +269,22 @@ export default function WordLookup({ word, position, onClose }: WordLookupProps)
             )}
 
             <FormsChips forms={result.forms} />
+
+            {/* Lưu từ vào sổ (DX-03/TT-05): ghi qua /api/vocab favorite,
+                trạng thái hiển thị lấy từ response sau khi ghi. */}
+            <button
+              onClick={handleToggleSaved}
+              disabled={saving}
+              aria-pressed={saved}
+              className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${
+                saved
+                  ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                  : 'border-white/10 bg-white/5 text-white/80 hover:border-white/20 hover:bg-white/10'
+              }`}
+            >
+              <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+              <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
+            </button>
           </div>
         )}
       </div>

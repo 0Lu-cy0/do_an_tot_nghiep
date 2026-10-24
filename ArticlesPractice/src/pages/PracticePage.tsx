@@ -267,6 +267,14 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   const [stats, setStats] = useState<Stats | null>(null);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
+  // TT-05: ngữ cảnh của lượt tra hiện tại (bài/đoạn/câu gốc) — TypingArea
+  // gửi kèm khi bấm từ; WordLookup dùng để ghi vết tra sau khi tra
+  // thành công. Đóng popup là xoá kèm.
+  const [lookupContext, setLookupContext] = useState<{
+    articleId: string | null;
+    segmentIndex: number | null;
+    sentence: string | null;
+  } | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Impl-11 (FE-05 phần trang): thông báo lỗi âm thanh từ useAudio.onError —
@@ -497,15 +505,26 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     };
   }, [audio, settingsOpen]);
 
-  // Word lookup
-  const handleWordClick = useCallback((word: string, event: React.MouseEvent) => {
+  // Word lookup — TT-05: nhận kèm ngữ cảnh câu từ TypingArea để popup
+  // ghi vết tra (từ + bài + câu gốc) khi tra thành công.
+  const handleWordClick = useCallback((
+    word: string,
+    event: React.MouseEvent,
+    context?: { segmentIndex: number; sentence: string },
+  ) => {
     setLookupWord(word);
     setLookupPosition({ x: event.clientX, y: event.clientY });
-  }, []);
+    setLookupContext({
+      articleId: data.id,
+      segmentIndex: context?.segmentIndex ?? null,
+      sentence: context?.sentence ?? null,
+    });
+  }, [data.id]);
 
   const closeLookup = useCallback(() => {
     setLookupWord(null);
     setLookupPosition(null);
+    setLookupContext(null);
   }, []);
 
   // P2-5 (Đợt 4): đóng popup tra từ khi CÂU LUYỆN thay đổi. Popup neo
@@ -809,6 +828,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         word={lookupWord}
         position={lookupPosition}
         onClose={closeLookup}
+        context={lookupContext}
       />
 
       <SettingsPanel

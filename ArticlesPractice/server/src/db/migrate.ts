@@ -145,5 +145,13 @@ export async function runMigrations(): Promise<void> {
   const attemptPunctuationModeSql = readMigration('021_attempt_punctuation_mode.sql');
   await pool.query(attemptPunctuationModeSql);
 
+  // Migration 022: Nền học từ vựng TT-01 + ghi vết tra cứu TT-05 —
+  // mở rộng user_vocabularies (cột FSRS/sổ) + vocabulary_reviews (cột
+  // nhật ký FSRS), tạo vocab_study_sessions / vocab_session_items /
+  // vocab_lookup_events / vocab_study_settings (idempotent: DO block +
+  // ADD COLUMN IF NOT EXISTS + CREATE TABLE/INDEX IF NOT EXISTS)
+  const vocabStudyFsrsSql = readMigration('022_vocab_study_fsrs.sql');
+  await pool.query(vocabStudyFsrsSql);
+
   console.log('[DB] Migrations applied');
 }

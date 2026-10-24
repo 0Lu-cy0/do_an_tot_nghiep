@@ -2,6 +2,13 @@ import { useCallback, useEffect, useRef } from 'react';
 import type { Segment, Word, PracticeMode } from '../types';
 import TypingWord from './TypingWord';
 
+/** Ngữ cảnh tra từ (TT-05): câu chứa từ vừa bấm, để PracticePage ghi
+ * vết tra kèm đúng câu gốc. Cộng thêm thuần tuý vào chữ ký cũ. */
+export interface WordClickContext {
+  segmentIndex: number;
+  sentence: string;
+}
+
 interface TypingAreaProps {
   segments: Segment[];
   segmentIndex: number;
@@ -11,7 +18,7 @@ interface TypingAreaProps {
   isEnd: boolean;
   mode: PracticeMode;
   showTranslation: boolean;
-  onWordClick: (word: string, event: React.MouseEvent) => void;
+  onWordClick: (word: string, event: React.MouseEvent, context: WordClickContext) => void;
   allowHoverTip: boolean;
 }
 
@@ -138,7 +145,7 @@ export default function TypingArea({
                       word={word}
                       isActive={active}
                       isDictation={mode === 'dictation'}
-                      onClick={onWordClick}
+                      onClick={(w, e) => onWordClick(w, e, { segmentIndex: si, sentence: segment.text })}
                     />
                     {/* Active word bottom highlight */}
                     {active && !isSpace && word.type === 'word' && (

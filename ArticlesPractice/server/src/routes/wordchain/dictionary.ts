@@ -319,6 +319,21 @@ async function resolveInflectedForm(word: string): Promise<LookupResult | null> 
   };
 }
 
+/**
+ * TT-05 (ghi vết tra cứu): resolve một token về HEADWORD có mục thật
+ * trong word_definitions, chỉ bằng dữ liệu nội bộ — headword có mục
+ * riêng luôn thắng; không có thì thử đường biến hình qua word_forms.
+ * KHÔNG gọi API ngoài và KHÔNG tốn rate limit (khác lookupWord): hàm
+ * này chỉ chạy SAU khi lượt tra chính đã thành công, để biết thẻ học
+ * phải neo vào từ điển danh nào. Không resolve được → null.
+ */
+export async function resolveHeadword(word: string): Promise<string | null> {
+  const cached = await lookupCache(word);
+  if (cached) return cached.word;
+  const resolved = await resolveInflectedForm(word);
+  return resolved ? resolved.word : null;
+}
+
 async function saveCache(word: string, phonetic: string | null, audioUrl: string | null, definitions: WordDefinition[]): Promise<void> {
   await pool.query(
     `INSERT INTO word_definitions (word, phonetic, audio_url, definitions, source, cached_at)

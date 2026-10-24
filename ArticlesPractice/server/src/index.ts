@@ -10,6 +10,7 @@ import { attachWordChainGame } from './game/index';
 import practiceRoute from './routes/practice.route';
 import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
+import vocabRouter from './routes/vocab.route';
 import { runMigrations } from './db/migrate';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
@@ -108,6 +109,7 @@ fs.mkdirSync(tempDir, { recursive: true });
 app.use('/api/auth', authRouter);
 app.use('/api/practice', practiceRoute);
 app.use('/api/wordchain', wordchainRouter);
+app.use('/api/vocab', vocabRouter);
 
 // ─── Audio proxy: stream MinIO files through backend ────────
 // Handles requests like /api/audio/dictation-app/{articleId}/full_audio.wav
