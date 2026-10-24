@@ -329,6 +329,82 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     useWordChainStore.getState().patchChainWordLevel('river', 'A1');
     expect(useWordChainStore.getState().chainMeta[0].level).toBe('A1');
   });
+
+  it("'turn:start' lượt đầu kèm openingWord/openingLevel → dựng đầu chuỗi [hạt giống] kèm nhãn cấp; accepted sau đó GIỮ cấp hạt giống", () => {
+    startGradedMatch(handlers);
+    fire(handlers, 'turn:start', {
+      matchId: 'm1', userId: 'u1', deadline: 999, requiredLetter: 'r',
+      continuationCount: 120, openingWord: 'river', openingLevel: 'A1',
+    });
+    let s = useWordChainStore.getState();
+    expect(s.wordChain).toEqual(['river']);
+    expect(s.chainMeta).toEqual([
+      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false },
+    ]);
+
+    // Trước đợt vá, hạt giống chỉ lộ diện ở 'word:accepted' đầu tiên
+    // với placeholder cấp null. Nay meta đã biết ở turn:start được
+    // alignChainMeta giữ nguyên khi chuỗi đầy đủ về.
+    fire(handlers, 'word:accepted', {
+      matchId: 'm1', userId: 'bot1', word: 'ran', chain: ['river', 'ran'],
+      segment: 1, level: 'A1', rareConnection: false,
+    });
+    s = useWordChainStore.getState();
+    expect(s.chainMeta[0]).toMatchObject({ word: 'river', level: 'A1' });
+    expect(s.chainMeta[1]).toMatchObject({ word: 'ran', level: 'A1' });
+  });
+
+  it("openingWord bị BỎ QUA khi chuỗi local đã có từ (không ghi đè chuỗi đang chơi)", () => {
+    startGradedMatch(handlers);
+    fire(handlers, 'turn:start', {
+      matchId: 'm1', userId: 'u1', deadline: 999, requiredLetter: 'r',
+      continuationCount: 120, openingWord: 'river', openingLevel: 'A1',
+    });
+    // Lượt sau mà payload vẫn còn openingWord (server lạ/lỗi) → chuỗi
+    // đang chơi giữ nguyên, không dựng lại từ đầu.
+    fire(handlers, 'turn:start', {
+      matchId: 'm1', userId: 'bot1', deadline: 1000, requiredLetter: 'n',
+      openingWord: 'zebra', openingLevel: 'B2',
+    });
+    const s = useWordChainStore.getState();
+    expect(s.wordChain).toEqual(['river']);
+    expect(s.chainMeta[0]).toMatchObject({ word: 'river', level: 'A1' });
+  });
+
+  it("'match:state' kèm chainMeta → meta lấy nguyên từ server; KHÔNG kèm → đường placeholder như cũ", () => {
+    startGradedMatch(handlers);
+    fire(handlers, 'match:state', {
+      matchId: 'm1', mode: 'vocab_practice', roomCode: null,
+      wordChain: ['river', 'ran'],
+      players: [ME, BOT],
+      currentPlayerId: 'u1', deadline: 1234,
+      requiredLetter: 'n', levelCap: 'A2', currentSegment: 1, chainBreaks: 0,
+      chainMeta: [
+        { level: 'A1', rareConnection: false, viaLifeline: false, segment: 1 },
+        { level: 'A1', rareConnection: true, viaLifeline: true, segment: 1 },
+      ],
+    });
+    let s = useWordChainStore.getState();
+    expect(s.chainMeta).toEqual([
+      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false },
+      { word: 'ran', segment: 1, level: 'A1', rareConnection: true, viaLifeline: true },
+    ]);
+
+    // Snapshot KHÔNG kèm chainMeta (server cũ): chỉ số đã biết giữ
+    // nguyên, chỉ số mới nhận placeholder cấp null như trước đợt vá.
+    fire(handlers, 'match:state', {
+      matchId: 'm1', mode: 'vocab_practice', roomCode: null,
+      wordChain: ['river', 'ran', 'nap'],
+      players: [ME, BOT],
+      currentPlayerId: 'u1', deadline: 1235,
+      requiredLetter: 'p', levelCap: 'A2', currentSegment: 1, chainBreaks: 0,
+    });
+    s = useWordChainStore.getState();
+    expect(s.chainMeta[0]).toMatchObject({ word: 'river', level: 'A1' });
+    expect(s.chainMeta[2]).toEqual({
+      word: 'nap', segment: 1, level: null, rareConnection: false, viaLifeline: false,
+    });
+  });
 });
 
 describe('LobbyScreen — chọn cấp Học từ mới (Pha 1)', () => {

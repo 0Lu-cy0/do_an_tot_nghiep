@@ -155,6 +155,18 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
                 continuationCount: requiredLetter
                   ? countContinuations(game.levelCap, requiredLetter, game.usedWords)
                   : 0,
+                // Vá hạt giống (chỉ lượt ĐẦU TIÊN của ván): 'match:start'
+                // phát trước khi startGame chèn hạt giống nên snapshot
+                // đầu của FE có chuỗi rỗng — kèm luôn từ mở đầu + cấp
+                // của nó (tra từ pool, cùng nguồn với trường 'level' ở
+                // 'word:accepted') để FE dựng đầu chuỗi kèm nhãn cấp
+                // ngay từ đầu ván thay vì chờ 'word:accepted' đầu tiên.
+                ...(game.currentTurnId === 1 && game.wordChain.length > 0
+                  ? {
+                      openingWord: game.wordChain[0],
+                      openingLevel: lookupSystemWord(game.wordChain[0])?.level ?? null,
+                    }
+                  : {}),
               }
             : {}),
         });
@@ -507,6 +519,23 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // lần đứt chuỗi của ván (ván luật cũ luôn là đoạn 1 / 0 lần).
           currentSegment: activeGame.currentSegment,
           chainBreaks: activeGame.chainBreaks,
+          // Vá hạt giống (chỉ ván có cấp): meta ĐẦY ĐỦ của chuỗi để
+          // resync dựng lại nhãn cấp/huy hiệu cho MỌI từ — kể cả hạt
+          // giống mở ván và từ gieo lại sau đứt chuỗi (trước đây resync
+          // chỉ dựng được placeholder, cấp của hạt giống luôn null).
+          // Mảng song song 1-1 với wordChain: cấp tra từ pool
+          // (chainMeta nội bộ không lưu cấp), các cờ/đoạn lấy từ
+          // chainMeta của ván. Ván luật cũ KHÔNG thêm trường này.
+          ...(activeGame.levelCap
+            ? {
+                chainMeta: activeGame.wordChain.map((word, i) => ({
+                  level: lookupSystemWord(word)?.level ?? null,
+                  rareConnection: activeGame.chainMeta[i]?.rareConnection ?? false,
+                  viaLifeline: activeGame.chainMeta[i]?.viaLifeline ?? false,
+                  segment: activeGame.chainMeta[i]?.segment ?? activeGame.currentSegment,
+                })),
+              }
+            : {}),
         });
         // P1-11: người chơi vừa quay lại sau mất kết nối — báo cho cả trận
         // để FE gỡ trạng thái "đang mất kết nối" trên thẻ người chơi.

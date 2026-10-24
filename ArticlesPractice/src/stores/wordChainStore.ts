@@ -64,6 +64,17 @@ export interface MatchStateSnapshot {
   levelCap?: string | null;
   currentSegment?: number;
   chainBreaks?: number;
+  /** Vá hạt giống (chỉ ván có cấp): meta ĐẦY ĐỦ của chuỗi do server
+   *  gửi kèm khi resync, song song 1-1 với wordChain — handler dùng
+   *  nguyên meta này thay placeholder để hạt giống và từ gieo lại sau
+   *  đứt chuỗi cũng có nhãn cấp/huy hiệu ngay sau reconnect. Server cũ
+   *  / ván luật cũ không gửi trường này. */
+  chainMeta?: Array<{
+    level: string | null;
+    rareConnection?: boolean;
+    viaLifeline?: boolean;
+    segment?: number;
+  }>;
 }
 
 /**
@@ -1064,8 +1075,25 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // nguyên, từ chưa rõ nhận placeholder; từ cuối thuộc đoạn hiện
       // tại theo snapshot (định nghĩa của currentSegment phía server).
       const snapshotSegment = typeof data.currentSegment === 'number' ? data.currentSegment : 1;
-      const alignedMeta = alignChainMeta(get().chainMeta, data.wordChain || [], undefined, 1);
-      if (alignedMeta.length > 0 && snapshotSegment > 1) {
+      // Vá hạt giống: snapshot của ván có cấp nay kèm meta ĐẦY ĐỦ của
+      // chuỗi (cấp/hiếm/phao/đoạn từng từ) — dùng nguyên meta server
+      // thay placeholder để hạt giống cũng có nhãn cấp sau resync.
+      // Snapshot không kèm trường này (server cũ / ván luật cũ) → giữ
+      // đường căn theo chỉ số như trước.
+      const serverChainMeta = Array.isArray(data.chainMeta) ? data.chainMeta : null;
+      const alignedMeta = serverChainMeta
+        ? (data.wordChain || []).map((word, i) => {
+            const m = serverChainMeta[i];
+            return {
+              word,
+              segment: typeof m?.segment === 'number' ? m.segment : snapshotSegment,
+              level: typeof m?.level === 'string' ? m.level : null,
+              rareConnection: m?.rareConnection === true,
+              viaLifeline: m?.viaLifeline === true,
+            };
+          })
+        : alignChainMeta(get().chainMeta, data.wordChain || [], undefined, 1);
+      if (!serverChainMeta && alignedMeta.length > 0 && snapshotSegment > 1) {
         alignedMeta[alignedMeta.length - 1] = {
           ...alignedMeta[alignedMeta.length - 1],
           segment: snapshotSegment,
@@ -1150,6 +1178,21 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           blockedAttemptsThisTurn: 0,
           ...(typeof data.continuationCount === 'number'
             ? { continuationCount: data.continuationCount }
+            : {}),
+          // Vá hạt giống (chỉ ván có cấp, chỉ lượt đầu): server kèm
+          // openingWord/openingLevel vì 'match:start' phát TRƯỚC khi
+          // hạt giống được chèn nên chuỗi local lúc này còn rỗng —
+          // dựng đầu chuỗi [hạt giống] kèm meta cấp ngay để từ mở đầu
+          // hiện trong chuỗi có nhãn cấp như mọi từ khác, thay vì chỉ
+          // lộ diện ở 'word:accepted' đầu tiên với placeholder cấp
+          // null. Chuỗi đã có từ (lượt sau / resync) thì bỏ qua.
+          ...(typeof data.openingWord === 'string' && data.openingWord && state.wordChain.length === 0
+            ? {
+                wordChain: [data.openingWord],
+                chainMeta: alignChainMeta(state.chainMeta, [data.openingWord], {
+                  level: typeof data.openingLevel === 'string' ? data.openingLevel : undefined,
+                }, state.currentSegment),
+              }
             : {}),
           ...(data.userId !== state.user?.id ? { lifelineArmed: false } : {}),
           // Ghi nhận của Đội Kiểm chứng Đợt 1: lượt đã sang NGƯỜI KHÁC thì
