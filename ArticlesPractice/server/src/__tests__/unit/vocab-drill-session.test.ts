@@ -203,6 +203,8 @@ interface FakeState {
   logs: FakeLog[];
   dict: Map<string, DictWord>;
   diagnoses: Map<string, FakeDiagnosis>;
+  /** word_forms giả (đợt vá drill-FK): form → lemma cho ánh xạ headword. */
+  forms: Array<{ form: string; lemma: string }>;
   seq: number;
 }
 
@@ -217,6 +219,7 @@ function freshState(): FakeState {
     logs: [],
     dict: freshDict(),
     diagnoses: new Map(),
+    forms: [],
     seq: 0,
   };
   state.diagnoses.set(DIAG_ID, {
@@ -573,6 +576,23 @@ function createFakeQuery(state: FakeState) {
     if (/SELECT audio_url FROM word_definitions WHERE word = \$1/.test(sql)) {
       const d = state.dict.get(params[0]);
       return { rows: d ? [{ audio_url: d.audio_url }] : [] };
+    }
+
+    // ── ánh xạ headword của đường drill (đợt vá drill-FK) ──
+    // mapWordsToHeadwords chạy 3 truy vấn: word_definitions theo
+    // lô (trực tiếp + kiểm lemma) và word_forms theo lô. DB giả
+    // trả lời từ dict/forms đã seed — từ không có trong dict thì
+    // vắng, đúng ngữ nghĩa PG thật (FK chỉ chấp nhận khoá dict).
+    if (/SELECT word FROM word_definitions WHERE word = ANY/i.test(sql)) {
+      return {
+        rows: (params[0] as string[])
+          .filter((w) => state.dict.has(w))
+          .map((w) => ({ word: w })),
+      };
+    }
+    if (/SELECT form, lemma FROM word_forms/i.test(sql)) {
+      const forms = params[0] as string[];
+      return { rows: state.forms.filter((r) => forms.includes(r.form)) };
     }
 
     // ── user_vocabularies: chọn/đếm cho trộn gói + today ──
@@ -1053,6 +1073,159 @@ describe('Nộp kết quả item drill cho từ chưa có user_vocabularies', ()
     expect(card).toBeTruthy();
     expect(card!.source).toBe('error_drill');
     expect(card!.wrong_total).toBe(0);
+    expect(card!.due_at).toBeTruthy();
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Đợt vá drill-FK: drillWords dạng bề mặt → ánh xạ headword
+// (chẩn đoán đã lưu từ đợt 2/3 chứa 'decided', 'better'… —
+//  INSERT thẳng vào vocab_session_items phạm FK trên PG thật;
+//  cổng PG scratch riêng đã tái hiện 23503 trước sửa / 201 sau
+//  sửa — DB giả ở đây chốt hợp đồng ánh xạ + thứ tự + 422)
+// ═══════════════════════════════════════════════════════════════
+
+const DIAG_FK_ID = '11112222-3333-4444-8555-666677778888';
+const DIAG_NONE_ID = '99998888-7777-4666-8555-444433332222';
+
+function seedFkWorld(): void {
+  for (const w of ['walk', 'decide', 'watch', 'play', 'want', 'call', 'look', 'work', 'remember', 'good']) {
+    state.dict.set(w, {
+      phonetic: null,
+      audio_url: `/audio/${w}.mp3`,
+      definitions: def(`nghĩa của ${w}`),
+      cefr_level: 'A2',
+      family_root: null,
+    });
+  }
+  state.forms.push(
+    { form: 'walked', lemma: 'walk' },
+    { form: 'walking', lemma: 'walk' },
+    { form: 'decided', lemma: 'decide' },
+    { form: 'watched', lemma: 'watch' },
+    { form: 'played', lemma: 'play' },
+    { form: 'wanted', lemma: 'want' },
+    { form: 'called', lemma: 'call' },
+    { form: 'looked', lemma: 'look' },
+    { form: 'worked', lemma: 'work' },
+    { form: 'remembered', lemma: 'remember' },
+    { form: 'better', lemma: 'good' }
+  );
+  state.diagnoses.set(DIAG_FK_ID, {
+    id: DIAG_FK_ID,
+    profile_id: PROF,
+    status: 'ready',
+    result: {
+      summary: 'Chẩn đoán mang drillWords dạng bề mặt như bản production đợt 5.',
+      patterns: [
+        {
+          code: 'PAST_ED',
+          title: 'Từ quá khứ đuôi -ed',
+          description: 'Mô tả mẫu 0.',
+          action: 'Hành động mẫu 0.',
+          evidence: [{ word: 'decided', occurrences: 4, typedSample: 'decidde' }],
+          // 'walking' cùng lemma với 'walked' — khử trùng SAU ánh xạ.
+          drillWords: ['decided', 'walked', 'walking', 'wanted', 'called', 'looked', 'played', 'watched', 'worked', 'remembered'],
+        },
+        {
+          code: 'DOUBLE_LETTER',
+          title: 'Chữ đôi',
+          description: 'Mô tả mẫu 1.',
+          action: 'Hành động mẫu 1.',
+          evidence: [{ word: 'better', occurrences: 2, typedSample: 'beter' }],
+          // 'better' → 'good'; 'zzqx' ngoài dữ liệu → loại; còn đúng 3.
+          drillWords: ['better', 'apple', 'cat', 'zzqx'],
+        },
+      ],
+    },
+  });
+  state.diagnoses.set(DIAG_NONE_ID, {
+    id: DIAG_NONE_ID,
+    profile_id: PROF,
+    status: 'ready',
+    result: {
+      summary: 'Mẫu toàn từ ngoài dữ liệu.',
+      patterns: [
+        {
+          code: 'MIXED_OTHER',
+          title: 'Từ lạ',
+          description: 'Mô tả mẫu lạ.',
+          action: 'Hành động mẫu lạ.',
+          evidence: [{ word: 'zzqx', occurrences: 2, typedSample: 'zzqx' }],
+          drillWords: ['zzqx', 'flumoxed', 'gorked'],
+        },
+      ],
+    },
+  });
+}
+
+async function createDrillFrom(diagnosisId: string, patternIndex = 0) {
+  return call('post', '/sessions', {
+    body: { sources: { diagnosisPattern: { diagnosisId, patternIndex } } },
+  });
+}
+
+describe('POST /sessions nguồn drill — đợt vá drill-FK', () => {
+  it('(a) drillWords dạng bề mặt → phiên tạo thành công, items là headword đúng thứ tự, khử trùng theo lemma', async () => {
+    seedFkWorld();
+    const r = await createDrillFrom(DIAG_FK_ID, 0);
+    expect(r.status).toBe(201);
+    expect(r.body.items.map((i: any) => i.word)).toEqual([
+      'decide',
+      'walk',
+      'want',
+      'call',
+      'look',
+      'play',
+      'watch',
+      'work',
+      'remember',
+    ]);
+    expect(r.body.session.totalItems).toBe(9);
+    // Mọi item đều là khoá của word_definitions (điều kiện FK trên PG thật).
+    expect(r.body.items.every((i: any) => state.dict.has(i.word))).toBe(true);
+    expect(r.body.items.every((i: any) => i.kind === 'drill')).toBe(true);
+  });
+
+  it('(a2) mẫu trộn: better→good, từ ngoài dữ liệu bị loại, giữ thứ tự phần còn lại', async () => {
+    seedFkWorld();
+    const r = await createDrillFrom(DIAG_FK_ID, 1);
+    expect(r.status).toBe(201);
+    expect(r.body.items.map((i: any) => i.word)).toEqual(['good', 'apple', 'cat']);
+  });
+
+  it('(b) toàn bộ drillWords ngoài từ điển → 422 VALIDATION_ERROR, không phiên nào được tạo', async () => {
+    seedFkWorld();
+    const r = await createDrillFrom(DIAG_NONE_ID, 0);
+    expect(r.status).toBe(422);
+    expect(r.body.error.code).toBe('VALIDATION_ERROR');
+    expect([...state.sessions.values()]).toHaveLength(0);
+  });
+
+  it('(c) trọn chuỗi: nộp item drill đã ánh xạ (decide) cho từ chưa có thẻ → thẻ error_drill, chốt grade + due_at', async () => {
+    seedFkWorld();
+    const drill = await createDrillFrom(DIAG_FK_ID, 0);
+    expect(drill.status).toBe(201);
+    const sessionId = drill.body.session.id;
+    const decide = drill.body.items.find((i: any) => i.word === 'decide');
+    expect(decide).toBeTruthy();
+    expect(getCard(state, 'decide')).toBeUndefined();
+
+    const follow = await submit(sessionId, decide.id, {
+      stage: 'follow',
+      wrongTimes: 2,
+      done: false,
+    });
+    expect(follow.status).toBe(200);
+    const cardAfterFollow = getCard(state, 'decide');
+    expect(cardAfterFollow).toBeTruthy();
+    expect(cardAfterFollow!.source).toBe('error_drill');
+    expect(cardAfterFollow!.wrong_total).toBe(2);
+
+    const last = await finishItemClean(sessionId, decide.id);
+    expect(last!.body.item.status).toBe('done');
+    const card = getCard(state, 'decide');
+    expect(card!.source).toBe('error_drill');
     expect(card!.due_at).toBeTruthy();
   });
 });

@@ -172,24 +172,81 @@ export const DRILL_MIN = 3;
 const SUPPLEMENT_SCAN_LIMIT = 200;
 
 /**
- * Các từ (dạng bề mặt hoặc headword) resolve được vào dataset —
- * một truy vấn lô duy nhất. drillWords chỉ giữ từ resolve được
- * (luật mục 4.4: headword có mục, hoặc chính từ là một form tra
- * được qua word_forms/word_definitions).
+ * Ánh xạ MỖI từ ứng viên về HEADWORD có mục thật trong
+ * word_definitions — cùng ngữ nghĩa resolveHeadwords (headword
+ * thắng → biến hình qua word_forms theo priority → lemma đầu
+ * tiên có mục thật thắng), 3 truy vấn cho cả lô. Từ không ánh xạ
+ * được (ngoài dataset, hoặc là form mà lemma không có mục) VẮNG
+ * trong Map.
+ *
+ * Đợt vá drill-FK: drillWords PHẢI là headword, vì
+ * vocab_session_items.word có FK → word_definitions(word) —
+ * bản cũ chỉ kiểm "resolve được" bằng phép hợp
+ * (word_definitions ∪ word_forms) nên các dạng bề mặt như
+ * 'decided'/'walked'/'better' lọt vào drillWords và làm INSERT
+ * item chết 23503 trên production (checkpoint đợt 5 mục B4).
+ * Bằng chứng (evidence) KHÔNG qua ánh xạ này — vẫn là dạng bề
+ * mặt người dùng đã gõ sai, đúng hồ sơ thật.
  */
-async function fetchResolvableWords(words: readonly string[]): Promise<Set<string>> {
-  if (words.length === 0) return new Set();
-  const { rows } = await pool.query(
-    `SELECT word AS hit FROM word_definitions WHERE word = ANY($1)
-     UNION
-     SELECT form AS hit FROM word_forms WHERE form = ANY($1)`,
-    [[...new Set(words)]],
+async function fetchHeadwordMap(words: readonly string[]): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  const unique = [...new Set(words)];
+  if (unique.length === 0) return map;
+
+  const directRes = await pool.query(
+    'SELECT word FROM word_definitions WHERE word = ANY($1::text[])',
+    [unique],
   );
-  return new Set(rows.map((r: any) => r.hit as string));
+  const direct = new Set<string>(directRes.rows.map((r: any) => r.word as string));
+  for (const w of unique) {
+    if (direct.has(w)) map.set(w, w);
+  }
+  const misses = unique.filter((w) => !direct.has(w));
+  if (misses.length === 0) return map;
+
+  const formRes = await pool.query(
+    `SELECT form, lemma FROM word_forms
+      WHERE form = ANY($1::text[]) AND lemma <> form
+      ORDER BY priority ASC`,
+    [misses],
+  );
+  const lemmasByForm = new Map<string, string[]>();
+  const allLemmas = new Set<string>();
+  for (const row of formRes.rows as Array<{ form: string; lemma: string }>) {
+    const arr = lemmasByForm.get(row.form) ?? [];
+    if (!arr.includes(row.lemma)) arr.push(row.lemma);
+    lemmasByForm.set(row.form, arr);
+    allLemmas.add(row.lemma);
+  }
+  if (allLemmas.size === 0) return map;
+
+  const lemmaRes = await pool.query(
+    'SELECT word FROM word_definitions WHERE word = ANY($1::text[])',
+    [[...allLemmas]],
+  );
+  const lemmaHits = new Set<string>(lemmaRes.rows.map((r: any) => r.word as string));
+  for (const w of misses) {
+    const winner = (lemmasByForm.get(w) ?? []).find((lemma) => lemmaHits.has(lemma));
+    if (winner) map.set(w, winner);
+  }
+  return map;
 }
 
-function entryResolvable(entry: WordErrorEntry, resolvable: Set<string>): boolean {
-  return resolvable.has(entry.word) || (entry.headword !== null && resolvable.has(entry.headword));
+/**
+ * Headword của một dòng lỗi: resolve từ chính từ bề mặt trước
+ * (cùng winner với lúc ghi attempt); trượt thì dùng headword đã
+ * resolve sẵn lúc ghi attempt (entry.headword) nếu nó thật có
+ * mục trong word_definitions. Không có → undefined (từ này
+ * không luyện được — chỉ ở bằng chứng, không vào drillWords).
+ */
+function entryHeadword(
+  entry: WordErrorEntry,
+  headwords: Map<string, string>,
+): string | undefined {
+  return (
+    headwords.get(entry.word) ??
+    (entry.headword !== null ? headwords.get(entry.headword) : undefined)
+  );
 }
 
 /** Truy vấn bổ sung từ dataset cùng đặc trưng của nhóm — heuristic có trần quét. */
@@ -200,17 +257,20 @@ async function fetchSupplementCandidates(
   const limit = SUPPLEMENT_SCAN_LIMIT;
   let rows: any[] = [];
   if (code === 'PAST_ED') {
-    // DISTINCT trên (form, cefr_level) trong subquery: PostgreSQL
+    // DISTINCT trên (lemma, cefr_level) trong subquery: PostgreSQL
     // không cho ORDER BY cột ngoài danh sách chọn của SELECT
     // DISTINCT — lỗi 42P10 bắt được ở cổng PG scratch đợt 2.
+    // Đợt vá drill-FK: lấy LEMMA (đã JOIN nên chắc chắn có mục
+    // trong word_definitions) thay cho form bề mặt — drillWords
+    // phải là headword (xem fetchHeadwordMap).
     const res = await pool.query(
-      `SELECT form AS word FROM (
-         SELECT DISTINCT wf.form AS form, wd.cefr_level AS lvl
+      `SELECT word FROM (
+         SELECT DISTINCT wf.lemma AS word, wd.cefr_level AS lvl
            FROM word_forms wf
            JOIN word_definitions wd ON wd.word = wf.lemma
           WHERE wf.pos = 'verb' AND wf.form_class IN ('past', 'past_participle')
        ) s
-       ORDER BY lvl NULLS LAST, form ASC
+       ORDER BY lvl NULLS LAST, word ASC
        LIMIT ${limit}`,
     );
     rows = res.rows;
@@ -279,10 +339,14 @@ async function fetchSupplementCandidates(
 }
 
 /**
- * Dựng drillWords cho một mẫu: từ bằng chứng resolve được vào
- * dataset trước (theo lượt sai giảm dần), sau đó bổ sung từ dataset
- * cùng đặc trưng tới mục tiêu DRILL_TARGET (trần DRILL_MAX). Vẫn
- * thiếu DRILL_MIN thì giữ nguyên số có được — FE ẩn nút luyện.
+ * Dựng drillWords cho một mẫu: HEADWORD của từ bằng chứng trước
+ * (theo lượt sai giảm dần — thứ tự của group.words), sau đó bổ
+ * sung từ dataset cùng đặc trưng tới mục tiêu DRILL_TARGET (trần
+ * DRILL_MAX). Mọi từ đều qua fetchHeadwordMap nên drillWords
+ * chỉ chứa khoá của word_definitions (đợt vá drill-FK); hai dạng
+ * bề mặt cùng một lemma (walked/walking) khử trùng thành một
+ * headword. Vẫn thiếu DRILL_MIN thì giữ nguyên số có được — FE
+ * ẩn nút luyện.
  */
 async function buildDrillWords(
   group: CandidateGroup,
@@ -292,25 +356,32 @@ async function buildDrillWords(
     .map((w) => entriesByWord.get(w))
     .filter((e): e is WordErrorEntry => e !== undefined);
 
-  const candidatesToCheck = new Set<string>();
+  // Bổ sung chỉ cần khi bằng chứng (trước ánh xạ) chưa đủ mục
+  // tiêu — ánh xạ chỉ thu hẹp thêm, không phình ra.
+  const supplementWords =
+    evidenceEntries.length < DRILL_TARGET
+      ? await fetchSupplementCandidates(group.code, evidenceEntries)
+      : [];
+
+  const candidates = new Set<string>();
   for (const e of evidenceEntries) {
-    candidatesToCheck.add(e.word);
-    if (e.headword) candidatesToCheck.add(e.headword);
+    candidates.add(e.word);
+    if (e.headword) candidates.add(e.headword);
   }
-  const resolvable = await fetchResolvableWords([...candidatesToCheck]);
+  for (const s of supplementWords) candidates.add(s);
+  const headwords = await fetchHeadwordMap([...candidates]);
 
   const drill: string[] = [];
+  const pushHeadword = (hw: string | undefined): void => {
+    if (hw && !drill.includes(hw)) drill.push(hw);
+  };
   for (const e of evidenceEntries) {
     if (drill.length >= DRILL_MAX) break;
-    if (entryResolvable(e, resolvable) && !drill.includes(e.word)) drill.push(e.word);
+    pushHeadword(entryHeadword(e, headwords));
   }
-
-  if (drill.length < DRILL_TARGET) {
-    const supplements = await fetchSupplementCandidates(group.code, evidenceEntries);
-    for (const word of supplements) {
-      if (drill.length >= DRILL_TARGET) break;
-      if (!drill.includes(word)) drill.push(word);
-    }
+  for (const s of supplementWords) {
+    if (drill.length >= DRILL_TARGET) break;
+    pushHeadword(headwords.get(s));
   }
   return drill;
 }
@@ -452,11 +523,13 @@ function truncateText(value: string, max: number): string {
 
 /**
  * Dựng drillWords cho một mẫu DO AI ĐỀ XUẤT (mục 4.4): giữ các từ
- * AI gợi ý resolve được vào dataset (tối đa DRILL_MAX); chưa đủ
- * DRILL_MIN thì server bù — từ bằng chứng thuộc dataset trước,
- * rồi từ dataset cùng đặc trưng (đường luật như fallback) tới
- * DRILL_TARGET. Vẫn thiếu thì giữ nguyên số có được — FE ẩn nút
- * luyện khi < DRILL_MIN.
+ * AI gợi ý — ÁNH XẠ VỀ HEADWORD (đợt vá drill-FK: từ gợi ý là
+ * dạng bề mặt như 'walked' thì luyện bằng lemma 'walk'; từ
+ * không ánh xạ được vào word_definitions bị lọc) — tối đa
+ * DRILL_MAX; chưa đủ DRILL_MIN thì server bù — headword của từ
+ * bằng chứng trước, rồi từ dataset cùng đặc trưng (đường luật
+ * như fallback) tới DRILL_TARGET. Vẫn thiếu thì giữ nguyên số
+ * có được — FE ẩn nút luyện khi < DRILL_MIN.
  */
 async function buildAiDrillWords(
   code: DiagnosisPatternCode,
@@ -473,32 +546,40 @@ async function buildAiDrillWords(
     }
   }
 
-  const checkSet = new Set<string>(suggested);
+  const candidates = new Set<string>(suggested);
   for (const e of evidence) {
-    checkSet.add(e.word);
+    candidates.add(e.word);
     const entry = entriesByWord.get(e.word);
-    if (entry?.headword) checkSet.add(entry.headword);
+    if (entry?.headword) candidates.add(entry.headword);
   }
-  const resolvable = await fetchResolvableWords([...checkSet]);
+  const headwords = await fetchHeadwordMap([...candidates]);
 
-  const drill = suggested.filter((w) => resolvable.has(w)).slice(0, DRILL_MAX);
+  const drill: string[] = [];
+  const pushHeadword = (hw: string | undefined): void => {
+    if (hw && !drill.includes(hw)) drill.push(hw);
+  };
+  for (const w of suggested) {
+    if (drill.length >= DRILL_MAX) break;
+    pushHeadword(headwords.get(w));
+  }
   if (drill.length >= DRILL_MIN) return drill;
 
   for (const e of evidence) {
     if (drill.length >= DRILL_TARGET) break;
     const entry = entriesByWord.get(e.word);
-    if (entry && entryResolvable(entry, resolvable) && !drill.includes(e.word)) {
-      drill.push(e.word);
-    }
+    if (entry) pushHeadword(entryHeadword(entry, headwords));
   }
   if (drill.length < DRILL_TARGET) {
     const evidenceEntries = evidence
       .map((e) => entriesByWord.get(e.word))
       .filter((e): e is WordErrorEntry => e !== undefined);
     const supplements = await fetchSupplementCandidates(code, evidenceEntries);
-    for (const word of supplements) {
-      if (drill.length >= DRILL_TARGET) break;
-      if (!drill.includes(word)) drill.push(word);
+    if (supplements.length > 0) {
+      const supplementHeadwords = await fetchHeadwordMap(supplements);
+      for (const word of supplements) {
+        if (drill.length >= DRILL_TARGET) break;
+        pushHeadword(supplementHeadwords.get(word));
+      }
     }
   }
   return drill.slice(0, DRILL_MAX);
@@ -690,13 +771,15 @@ interface DiagnosisRow {
   prompt_version: string | null;
   result: DiagnosisPayload | null;
   created_at: Date | string;
+  /** Mốc sinh GẦN NHẤT (UPSERT force sinh lại chỉ cập nhật cột này) — đợt vá drill-FK. */
+  updated_at: Date | string | null;
 }
 
 /** Bản ready mới nhất của profile (GET chỉ trả bản ready — mục 2.2). */
 async function fetchLatestReadyDiagnosis(profileId: string): Promise<DiagnosisRow | null> {
   const { rows } = await pool.query(
     `SELECT id, window_days, period_end::text AS period_end, source, prompt_version,
-            result, created_at
+            result, created_at, updated_at
        FROM typing_error_diagnoses
       WHERE profile_id = $1 AND status = 'ready'
       ORDER BY created_at DESC
@@ -714,7 +797,7 @@ async function fetchDiagnosisForPeriod(
 ): Promise<DiagnosisRow | null> {
   const { rows } = await pool.query(
     `SELECT id, window_days, period_end::text AS period_end, source, prompt_version,
-            result, created_at
+            result, created_at, updated_at
        FROM typing_error_diagnoses
       WHERE profile_id = $1 AND status = 'ready' AND window_days = $2 AND period_end = $3::date
       ORDER BY created_at DESC
@@ -738,15 +821,21 @@ async function countDetailedAttemptsSince(profileId: string, since: Date | strin
 /**
  * Cờ stale tất định (mục 4.1): bản chẩn đoán thành cũ khi (a) kỳ
  * của nó khác kỳ hiện tại (period_end ≠ hôm nay theo Saigon), HOẶC
- * (b) có ≥ 2 attempt mới có chi tiết lỗi kể từ lúc sinh.
+ * (b) có ≥ 2 attempt mới có chi tiết lỗi kể từ lúc sinh GẦN NHẤT.
+ * Mốc sinh gần nhất là updated_at (đợt vá drill-FK): UPSERT khi
+ * force sinh lại giữ nguyên created_at của lần tạo đầu — bám
+ * created_at làm generatedAt hiện sai thời điểm và stale tính
+ * cả attempt đã nằm TRƯỚC lần sinh lại gần nhất.
  */
 export async function isDiagnosisStale(
   profileId: string,
-  row: Pick<DiagnosisRow, 'period_end' | 'created_at'>,
+  row: Pick<DiagnosisRow, 'period_end' | 'created_at'> & {
+    updated_at?: Date | string | null;
+  },
   now: Date = new Date(),
 ): Promise<boolean> {
   if (row.period_end !== saigonToday(now)) return true;
-  const fresh = await countDetailedAttemptsSince(profileId, row.created_at);
+  const fresh = await countDetailedAttemptsSince(profileId, row.updated_at ?? row.created_at);
   return fresh >= 2;
 }
 
@@ -757,7 +846,7 @@ function toDiagnosisView(row: DiagnosisRow, stale: boolean): DiagnosisView | nul
     windowDays: Number(row.window_days),
     source: row.source,
     promptVersion: row.prompt_version,
-    generatedAt: new Date(row.created_at).toISOString(),
+    generatedAt: new Date(row.updated_at ?? row.created_at).toISOString(),
     stale,
     summary: row.result.summary,
     patterns: row.result.patterns,
@@ -849,7 +938,7 @@ export async function generateDiagnosis(
        model = EXCLUDED.model, prompt_version = EXCLUDED.prompt_version,
        input_summary = EXCLUDED.input_summary, result = EXCLUDED.result,
        llm_calls = EXCLUDED.llm_calls, updated_at = now()
-     RETURNING id, window_days, period_end::text AS period_end, source, prompt_version, result, created_at`,
+     RETURNING id, window_days, period_end::text AS period_end, source, prompt_version, result, created_at, updated_at`,
     [
       profileId,
       profile.windowDays,

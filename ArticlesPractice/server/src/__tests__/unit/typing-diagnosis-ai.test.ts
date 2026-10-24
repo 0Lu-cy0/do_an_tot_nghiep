@@ -136,6 +136,14 @@ function installFakeDb(fake: FakeDb): void {
       const forms = params[0] as string[];
       return { rows: fake.forms.filter((r) => forms.includes(r.form)) };
     }
+    // Ánh xạ headword theo lô (đợt vá drill-FK)
+    if (/SELECT word FROM word_definitions WHERE word = ANY/i.test(sql)) {
+      return {
+        rows: (params[0] as string[])
+          .filter((w) => fake.defs.has(w))
+          .map((w) => ({ word: w })),
+      };
+    }
     if (/SELECT cefr_levels FROM vocab_study_settings/i.test(sql)) {
       return { rows: [{ cefr_levels: ['A1', 'A2', 'B1', 'B2', 'C1'] }] };
     }
@@ -262,7 +270,10 @@ describe('typing-diagnosis AI — happy path', () => {
       { word: 'decided', occurrences: 10, typedSample: 'decidde' },
       { word: 'watched', occurrences: 9, typedSample: 'watchd' },
     ]);
-    expect(diag.patterns[0].drillWords).toEqual(['walked', 'decided', 'watched', 'played', 'wanted']);
+    // Đợt vá drill-FK: drillWords là HEADWORD của các từ AI gợi ý
+    // (walked→walk…); worked/looked/called không resolve được
+    // trong DB giả → bị lọc hẳn.
+    expect(diag.patterns[0].drillWords).toEqual(['walk', 'decide', 'watch', 'play', 'want']);
 
     // Bản lưu ghi đúng nguồn sinh + số lần gọi thật
     expect(fake.inserts).toHaveLength(1);
@@ -432,7 +443,8 @@ describe('typing-diagnosis AI — drill bù + cache', () => {
 
     const drill = outcome.body.diagnosis!.patterns[0].drillWords;
     expect(drill.length).toBeGreaterThanOrEqual(3);
-    expect(drill).toEqual(['walked', 'decided', 'watched']);
+    // Bù bằng HEADWORD của từ bằng chứng (đợt vá drill-FK).
+    expect(drill).toEqual(['walk', 'decide', 'watch']);
   });
 
   it('POST lần 2 trong kỳ → cache, không gọi thêm LLM', async () => {

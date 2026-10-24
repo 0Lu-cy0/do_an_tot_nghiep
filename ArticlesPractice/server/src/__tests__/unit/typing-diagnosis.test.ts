@@ -72,6 +72,7 @@ interface DiagRow {
   prompt_version: string | null;
   result: any;
   created_at: Date;
+  updated_at?: Date;
 }
 
 interface FakeDb {
@@ -85,6 +86,8 @@ interface FakeDb {
   diagnoses: DiagRow[];
   inserts: any[][];
   newAttemptsSince: number;
+  /** Mốc thời gian attempt có chi tiết — khi khác rỗng, handler đếm stale dùng mảng này thay cho newAttemptsSince. */
+  attemptTimes: Date[];
   nextId: number;
 }
 
@@ -99,6 +102,7 @@ function freshFake(): FakeDb {
     diagnoses: [],
     inserts: [],
     newAttemptsSince: 0,
+    attemptTimes: [],
     nextId: 1,
   };
   // PROFILE_A: đủ dữ liệu ở cửa sổ 7 ngày (4 buổi / 47 lượt / 16 từ)
@@ -163,6 +167,16 @@ function installFakeDb(fake: FakeDb): void {
       const forms = params[0] as string[];
       return { rows: fake.forms.filter((r) => forms.includes(r.form)) };
     }
+    // Ánh xạ headword theo lô (đợt vá drill-FK): từ có mục trong
+    // word_definitions — phục vụ cả truy vấn trực tiếp lẫn truy
+    // vấn kiểm lemma của fetchHeadwordMap.
+    if (/SELECT word FROM word_definitions WHERE word = ANY/i.test(sql)) {
+      return {
+        rows: (params[0] as string[])
+          .filter((w) => fake.defs.has(w))
+          .map((w) => ({ word: w })),
+      };
+    }
     // Cấu hình cấp đang học
     if (/SELECT cefr_levels FROM vocab_study_settings/i.test(sql)) {
       return { rows: [{ cefr_levels: ['A1', 'A2', 'B1', 'B2', 'C1'] }] };
@@ -173,6 +187,10 @@ function installFakeDb(fake: FakeDb): void {
     }
     // Số attempt mới kể từ mốc (cờ stale)
     if (/COUNT\(DISTINCT attempt_id\)::int AS n/i.test(sql)) {
+      if (fake.attemptTimes.length > 0) {
+        const since = new Date(params[1] as any).getTime();
+        return { rows: [{ n: fake.attemptTimes.filter((t) => t.getTime() > since).length }] };
+      }
       return { rows: [{ n: fake.newAttemptsSince }] };
     }
     // Đọc bản chẩn đoán theo (profile, cửa sổ, kỳ)
@@ -330,7 +348,9 @@ describe('error-diagnosis — sinh chẩn đoán thuần luật + cache theo k�
     expect(diag.patterns[0].code).toBe('PAST_ED');
     expect(diag.patterns[0].evidence.map((e: any) => e.word)).toEqual(['walked', 'decided', 'watched', 'played', 'wanted']);
     expect(diag.patterns[0].evidence[0]).toMatchObject({ word: 'walked', occurrences: 12, typedSample: 'walkd' });
-    expect(diag.patterns[0].drillWords.length).toBeGreaterThanOrEqual(3);
+    // Đợt vá drill-FK: drillWords là HEADWORD (khoá word_definitions),
+    // không còn dạng bề mặt — bằng chứng ở trên giữ nguyên dạng bề mặt.
+    expect(diag.patterns[0].drillWords).toEqual(['walk', 'decide', 'watch', 'play', 'want']);
     expect(diag.summary).toContain('47');
 
     // Đã ghi đúng một bản vào DB giả với result chứa mẫu PAST_ED
@@ -441,5 +461,80 @@ describe('error-diagnosis — cách ly user và stale', () => {
     expect(body.diagnosis.stale).toBe(true);
     expect(body.diagnosis.generatedAt).toBeTruthy();
     expect(TODAY).not.toBe(YESTERDAY);
+  });
+});
+
+// ════════════════════════════════════════════════════════════
+// 4. Đợt vá drill-FK: drillWords là headword + generatedAt/stale theo updated_at
+// ════════════════════════════════════════════════════════════
+
+describe('error-diagnosis — đợt vá drill-FK', () => {
+  it('từ có form nhưng lemma KHÔNG có mục từ điển (gorked→gork): nằm ở bằng chứng nhưng bị loại khỏi drillWords', async () => {
+    const fake = freshFake();
+    fake.aggregated.set(PROFILE_A, [
+      { word: 'walked', headword: 'walk', total_error_positions: 20, total_occurrences: 12, attempt_count: 3, typed_samples: ['walkd'], last_article_id: 'art-1' },
+      { word: 'gorked', headword: 'gork', total_error_positions: 13, total_occurrences: 11, attempt_count: 2, typed_samples: ['gorkd'], last_article_id: null },
+      { word: 'decided', headword: 'decide', total_error_positions: 15, total_occurrences: 10, attempt_count: 2, typed_samples: ['decidde'], last_article_id: 'art-1' },
+      { word: 'watched', headword: 'watch', total_error_positions: 11, total_occurrences: 9, attempt_count: 2, typed_samples: ['watchd'], last_article_id: null },
+      { word: 'played', headword: 'play', total_error_positions: 9, total_occurrences: 8, attempt_count: 2, typed_samples: ['playd'], last_article_id: null },
+      { word: 'wanted', headword: 'want', total_error_positions: 8, total_occurrences: 8, attempt_count: 1, typed_samples: ['wantted'], last_article_id: null },
+    ]);
+    // 'gorked' có dòng word_forms (lemma 'gork') nhưng 'gork' KHÔNG
+    // có trong fake.defs — bản cũ tính "resolve được" bằng phép hợp
+    // nên sẽ đẩy 'gorked' vào drillWords (gốc lỗi FK ở production).
+    fake.forms.push({ form: 'gorked', lemma: 'gork' });
+    installFakeDb(fake);
+    const handler = await diagnosisHandler('post');
+    const res = makeRes();
+
+    await handler(diagReq(PROFILE_A, {}), res);
+
+    expect(statusOf(res)).toBe(201);
+    const pattern = bodyOf(res).diagnosis.patterns[0];
+    expect(pattern.code).toBe('PAST_ED');
+    // Bằng chứng giữ NGUYÊN dạng bề mặt — kể cả gorked.
+    expect(pattern.evidence.map((e: any) => e.word)).toEqual([
+      'walked',
+      'gorked',
+      'decided',
+      'watched',
+      'played',
+    ]);
+    // drillWords: chỉ headword có mục thật, đúng thứ tự; gorked/gork vắng.
+    expect(pattern.drillWords).toEqual(['walk', 'decide', 'watch', 'play', 'want']);
+  });
+
+  it('generatedAt và mốc stale bám updated_at (lần sinh lại gần nhất), không bám created_at', async () => {
+    const fake = freshFake();
+    const created = new Date(Date.now() - 3 * 3600 * 1000);
+    const updated = new Date(Date.now() - 1 * 3600 * 1000);
+    fake.diagnoses.push({
+      id: 'diag-regen',
+      profile_id: PROFILE_A,
+      window_days: 7,
+      period_end: TODAY,
+      source: 'ai',
+      prompt_version: 'tt02-v1',
+      result: { summary: 'Bản đã được sinh lại bằng force', patterns: [] },
+      created_at: created,
+      updated_at: updated,
+    });
+    // 2 attempt có chi tiết: 1 TRƯỚC lần sinh lại gần nhất (2h
+    // trước), 1 SAU (30 phút trước). Bám created_at (3h) → 2
+    // attempt → stale; bám updated_at (1h) → 1 → chưa stale.
+    fake.attemptTimes = [
+      new Date(Date.now() - 2 * 3600 * 1000),
+      new Date(Date.now() - 30 * 60 * 1000),
+    ];
+    installFakeDb(fake);
+    const get = await diagnosisHandler('get');
+    const res = makeRes();
+
+    await get(diagReq(PROFILE_A), res);
+
+    const body = bodyOf(res);
+    expect(body.diagnosis.id).toBe('diag-regen');
+    expect(body.diagnosis.generatedAt).toBe(updated.toISOString());
+    expect(body.diagnosis.stale).toBe(false);
   });
 });

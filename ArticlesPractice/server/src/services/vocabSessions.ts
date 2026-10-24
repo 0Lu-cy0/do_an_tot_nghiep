@@ -807,6 +807,69 @@ async function pickFamilyWords(
   return res.rows.map((r: any) => r.word);
 }
 
+/**
+ * Đợt vá drill-FK (TT-02): ánh xạ danh sách từ về HEADWORD có
+ * mục thật trong word_definitions, giữ thứ tự đầu vào, khử
+ * trùng SAU ánh xạ (walked/walking → một 'walk'); từ không ánh
+ * xạ được (ngoài dataset, hoặc form mà lemma không có mục) bị
+ * LOẠI. Cùng ngữ nghĩa resolveHeadwords (headword thắng → biến
+ * hình qua word_forms theo priority → lemma đầu tiên có mục
+ * thật thắng) nhưng chạy trên Queryable của transaction hiện
+ * tại. Đây là chốt chặn bắt buộc cho đường drill:
+ * vocab_session_items.word có FK → word_definitions(word),
+ * trong khi drillWords của các bản chẩn đoán đã lưu (sinh ở đợt
+ * 2/3 bằng phép resolve hợp word_definitions ∪ word_forms) có
+ * thể là DẠNG BỀ MẶT như 'decided'/'better' — INSERT thẳng sẽ
+ * chết 23503 vocab_session_items_word_fkey (production, đợt 5
+ * mục B4). Đơn vị học của toàn hệ thống TT-01 là lemma nên thẻ
+ * drill cũng neo vào lemma.
+ */
+async function mapWordsToHeadwords(q: Queryable, words: string[]): Promise<string[]> {
+  if (words.length === 0) return [];
+  const directRes = await q.query(
+    `SELECT word FROM word_definitions WHERE word = ANY($1::text[])`,
+    [words],
+  );
+  const direct = new Set<string>(directRes.rows.map((r: any) => r.word as string));
+  const misses = words.filter((w) => !direct.has(w));
+
+  const viaForm = new Map<string, string>();
+  if (misses.length > 0) {
+    const formRes = await q.query(
+      `SELECT form, lemma FROM word_forms
+        WHERE form = ANY($1::text[]) AND lemma <> form
+        ORDER BY priority ASC`,
+      [misses],
+    );
+    const lemmasByForm = new Map<string, string[]>();
+    const allLemmas = new Set<string>();
+    for (const row of formRes.rows as Array<{ form: string; lemma: string }>) {
+      const arr = lemmasByForm.get(row.form) ?? [];
+      if (!arr.includes(row.lemma)) arr.push(row.lemma);
+      lemmasByForm.set(row.form, arr);
+      allLemmas.add(row.lemma);
+    }
+    if (allLemmas.size > 0) {
+      const lemmaRes = await q.query(
+        `SELECT word FROM word_definitions WHERE word = ANY($1::text[])`,
+        [[...allLemmas]],
+      );
+      const lemmaHits = new Set<string>(lemmaRes.rows.map((r: any) => r.word as string));
+      for (const w of misses) {
+        const winner = (lemmasByForm.get(w) ?? []).find((lemma) => lemmaHits.has(lemma));
+        if (winner) viaForm.set(w, winner);
+      }
+    }
+  }
+
+  const out: string[] = [];
+  for (const w of words) {
+    const hw = direct.has(w) ? w : viaForm.get(w);
+    if (hw && !out.includes(hw)) out.push(hw);
+  }
+  return out;
+}
+
 export async function createSession(profileId: string, body: unknown): Promise<VocabServiceResult> {
   const validated = validateSessionBody(body);
   if (!validated.valid) return errorResult(422, 'VALIDATION_ERROR', validated.error);
@@ -871,16 +934,21 @@ export async function createSession(profileId: string, body: unknown): Promise<V
         await client.query('ROLLBACK');
         return errorResult(422, 'VALIDATION_ERROR', 'Mẫu lỗi không tồn tại trong bản chẩn đoán này');
       }
-      // drillWords đã được validate thuộc dataset từ lúc sinh chẩn
-      // đoán (đợt 2/3); ở đây chỉ làm sạch phòng thủ: chuỗi không
-      // rỗng, khử trùng giữ thứ tự (từ bằng chứng trước), trần 10.
-      const drillWords: string[] = [];
+      // Làm sạch phòng thủ: chuỗi không rỗng, khử trùng giữ thứ
+      // tự (từ bằng chứng trước), trần 10 — rồi ÁNH XẠ VỀ
+      // HEADWORD (đợt vá drill-FK): drillWords đã lưu có thể là
+      // dạng bề mặt ('decided', 'better') hoặc từ ngoài dataset,
+      // INSERT thẳng vào vocab_session_items sẽ phạm FK
+      // word_definitions(word). Sau ánh xạ mà còn < 3 từ thì mẫu
+      // không luyện được → 422 như các ca dữ liệu vào khác.
+      const rawDrillWords: string[] = [];
       for (const w of Array.isArray(pattern.drillWords) ? pattern.drillWords : []) {
-        if (typeof w === 'string' && w.trim() !== '' && !drillWords.includes(w)) {
-          drillWords.push(w);
+        if (typeof w === 'string' && w.trim() !== '' && !rawDrillWords.includes(w)) {
+          rawDrillWords.push(w);
         }
-        if (drillWords.length >= 10) break;
+        if (rawDrillWords.length >= 10) break;
       }
+      const drillWords = await mapWordsToHeadwords(client, rawDrillWords);
       if (drillWords.length < 3) {
         await client.query('ROLLBACK');
         return errorResult(422, 'VALIDATION_ERROR', 'Mẫu lỗi này chưa đủ từ để tạo lượt luyện');
