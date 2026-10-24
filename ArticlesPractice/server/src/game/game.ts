@@ -64,6 +64,9 @@ export interface GameState {
   hintUsedThisTurn: boolean;       // lượt hiện tại đã dùng gợi ý chưa (điều kiện "nối chữ hiếm" tự lực)
   chainMeta: ChainWordMeta[];      // metadata song song 1-1 với wordChain (hạt giống/phao/chữ hiếm/đoạn)
   knownWordsSnapshot: Set<string> | null; // tập từ người chơi đã gặp, chụp lúc bắt đầu ván (tính isNewForPlayer)
+  // Pha 2: snapshot từ đã gặp THEO TỪNG người thật của phòng riêng có cấp,
+  // chụp lúc room:start (vocab_practice dùng knownWordsSnapshot đơn lẻ).
+  knownWordsByPlayer: Map<string, Set<string>> | null;
 }
 
 /**
@@ -208,6 +211,7 @@ export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLev
     hintUsedThisTurn: false,
     chainMeta: [],
     knownWordsSnapshot: null,
+    knownWordsByPlayer: null,
   };
 }
 
@@ -902,6 +906,89 @@ function endGame(game: GameState, callbacks: GameCallbacks): void {
   }));
 
   callbacks.onGameEnd(game, results);
+}
+
+/** Một từ đã chơi trong phần graded của payload 'match:end'. */
+export interface PlayedWordEndEntry {
+  word: string;
+  level: CefrLevel | null;
+  meaningVi: string | null;
+  isNewForPlayer: boolean;
+  viaLifeline: boolean;
+  rareConnection: boolean;
+  segment: number;
+}
+
+/** Phần graded cộng thêm vào payload 'match:end' của ván có cấp. */
+export interface GradedEndPayload {
+  levelCap: CefrLevel;
+  playedWords: PlayedWordEndEntry[];
+  gradedStats: { chainBreaks: number; lifelinesUsed: number; rareConnections: number };
+}
+
+/**
+ * Dựng phần graded của payload kết ván (tầng socket gắn vào 'match:end').
+ * Trả null cho ván luật cũ (không có cấp) — payload kết ván giữ nguyên.
+ *
+ * Ngữ nghĩa theo chế độ:
+ * - vocab_practice (Pha 1, 1 người thật): isNewForPlayer so với snapshot
+ *   của chính người chơi chụp lúc vào ván; lifelinesUsed/rareConnections
+ *   là số của người thật đó. GIỮ NGUYÊN hành vi Pha 1.
+ * - custom_room (Pha 2, nhiều người thật): isNewForPlayer = từ chưa
+ *   người thật nào trong phòng từng gặp (hợp nhất knownWordsByPlayer
+ *   chụp lúc room:start); lifelinesUsed/rareConnections = TỔNG của mọi
+ *   người thật trong phòng — nhãn hiển thị ở màn kết quả là số của cả
+ *   phòng, không gắn sở hữu cá nhân. chainBreaks vốn là số toàn ván.
+ * Snapshot thiếu (chưa chụp được) → mọi từ coi là mới, như fallback đã
+ * ghi ở Pha 1.
+ */
+export function buildGradedEndPayload(game: GameState): GradedEndPayload | null {
+  if (!game.levelCap) return null;
+
+  const humans = game.players.filter(p => !p.isBot);
+  const isRoom = game.mode === 'custom_room';
+
+  let isNewForPlayer: (word: string) => boolean;
+  if (isRoom && game.knownWordsByPlayer) {
+    const union = new Set<string>();
+    for (const words of game.knownWordsByPlayer.values()) {
+      for (const w of words) union.add(w);
+    }
+    isNewForPlayer = (word) => !union.has(word);
+  } else if (game.knownWordsSnapshot) {
+    const snapshot = game.knownWordsSnapshot;
+    isNewForPlayer = (word) => !snapshot.has(word);
+  } else {
+    isNewForPlayer = () => true;
+  }
+
+  const playedWords: PlayedWordEndEntry[] = game.wordChain.map((word, i) => {
+    const meta = game.chainMeta[i];
+    const entry = lookupSystemWord(word);
+    return {
+      word,
+      level: entry?.level ?? null,
+      meaningVi: entry?.meaningVi ?? null,
+      isNewForPlayer: isNewForPlayer(word),
+      viaLifeline: meta?.viaLifeline ?? false,
+      rareConnection: meta?.rareConnection ?? false,
+      segment: meta?.segment ?? 1,
+    };
+  });
+
+  const gradedStats = isRoom
+    ? {
+        chainBreaks: game.chainBreaks,
+        lifelinesUsed: humans.reduce((sum, p) => sum + p.lifelinesUsed, 0),
+        rareConnections: humans.reduce((sum, p) => sum + p.rareConnections, 0),
+      }
+    : {
+        chainBreaks: game.chainBreaks,
+        lifelinesUsed: humans[0]?.lifelinesUsed ?? 0,
+        rareConnections: humans[0]?.rareConnections ?? 0,
+      };
+
+  return { levelCap: game.levelCap, playedWords, gradedStats };
 }
 
 /**

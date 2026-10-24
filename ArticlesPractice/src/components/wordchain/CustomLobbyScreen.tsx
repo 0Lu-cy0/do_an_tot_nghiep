@@ -14,6 +14,13 @@ export default function CustomLobbyScreen() {
   const isHost = useWordChainStore((s) => s.isHost);
   const startCustomRoom = useWordChainStore((s) => s.startCustomRoom);
   const leaveCustomRoom = useWordChainStore((s) => s.leaveCustomRoom);
+  // Pha 2: trần cấp của phòng (từ room:created / room:state) + số từ
+  // pool nếu sảnh đã nạp pool-info.
+  const roomLevelCap = useWordChainStore((s) => s.roomLevelCap);
+  const poolInfo = useWordChainStore((s) => s.poolInfo);
+  const playable = roomLevelCap
+    ? poolInfo?.levels.find((l) => l.level === roomLevelCap)?.playable
+    : undefined;
 
   return (
     <div className="max-w-[var(--wc-container-narrow)] mx-auto p-4 space-y-6">
@@ -38,6 +45,20 @@ export default function CustomLobbyScreen() {
             {roomCode}
           </div>
           <p className="text-xs text-gray-400 mt-2">Chia sẻ mã này cho bạn bè</p>
+          {/* Pha 2: trần cấp của phòng — người vào sau thấy luật cấp
+              ngay ở phòng chờ, trước khi ván bắt đầu. */}
+          {roomLevelCap ? (
+            <p className="mt-3 inline-flex items-center rounded-full bg-violet-500/10 border border-violet-500/25 px-3 py-1 text-xs font-medium text-violet-200">
+              Phòng cấp {roomLevelCap} — chỉ dùng từ cấp {roomLevelCap} trở xuống
+              {typeof playable === 'number' && (
+                <span className="text-violet-300/80"> · {playable.toLocaleString('vi-VN')} từ</span>
+              )}
+            </p>
+          ) : (
+            <p className="mt-3 inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-medium text-gray-300">
+              Không giới hạn cấp — luật tự do
+            </p>
+          )}
         </div>
 
         {/* Players List */}

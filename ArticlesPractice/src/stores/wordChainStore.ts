@@ -366,6 +366,13 @@ interface WordChainState {
   // P1-14: id chủ phòng THẬT từ server (room:state/room:created) — huy
   // hiệu "Chủ phòng" bám theo giá trị này thay vì vị trí trong danh sách.
   roomHostId: string | null;
+  // Pha 2: trần cấp chủ phòng CHỌN ở form tạo phòng (nhớ theo tài
+  // khoản); null = "Không giới hạn" — phòng luật cũ.
+  selectedRoomLevel: CefrLevelCap | null;
+  setRoomLevel: (level: CefrLevelCap | null) => void;
+  // Pha 2: trần cấp CỦA PHÒNG đang ở (server gửi qua room:created /
+  // room:state); null = phòng luật cũ. Phòng chờ hiển thị theo đây.
+  roomLevelCap: CefrLevelCap | null;
 
   // Leaderboard
   leaderboard: LeaderboardEntry[];
@@ -455,6 +462,33 @@ function writeStoredVocabLevel(profileId: string | null | undefined, level: Cefr
   } catch {
     // localStorage không khả dụng (chế độ riêng tư…) — lựa chọn chỉ
     // sống trong phiên, không chặn chơi.
+  }
+}
+
+// ─── Pha 2: trần cấp PHÒNG RIÊNG nhớ theo tài khoản ─────────
+// Cùng mẫu khoá với cấp Học từ mới. Giá trị lưu: một cấp A1..C1 hoặc
+// 'none' (Không giới hạn — phòng luật cũ). Chưa từng chọn → null
+// (Không giới hạn), để hành vi tạo phòng của người dùng cũ không đổi.
+const ROOM_LEVEL_STORAGE_PREFIX = 'wc:roomLevel:';
+
+export function roomLevelStorageKey(profileId: string | null | undefined): string {
+  return `${ROOM_LEVEL_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredRoomLevel(profileId: string | null | undefined): CefrLevelCap | null {
+  try {
+    const raw = localStorage.getItem(roomLevelStorageKey(profileId));
+    return isCefrLevelCap(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRoomLevel(profileId: string | null | undefined, level: CefrLevelCap | null): void {
+  try {
+    localStorage.setItem(roomLevelStorageKey(profileId), level ?? 'none');
+  } catch {
+    // Như trên: mất localStorage không chặn tạo phòng.
   }
 }
 
@@ -614,6 +648,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // Pha 1: cấp Học từ mới đã chọn của ĐÚNG tài khoản/hồ sơ này
       // (lần đầu → A2 theo §4.1).
       selectedVocabLevel: readStoredVocabLevel(user.id),
+      // Pha 2: trần cấp phòng riêng đã chọn của hồ sơ này (chưa từng
+      // chọn → null = Không giới hạn).
+      selectedRoomLevel: readStoredRoomLevel(user.id),
       ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
     });
 
@@ -798,6 +835,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   roomPlayers: [],
   isHost: false,
   roomHostId: null,
+  selectedRoomLevel: null,
+  setRoomLevel: (level) => {
+    set({ selectedRoomLevel: level });
+    writeStoredRoomLevel(get().user?.id, level);
+  },
+  roomLevelCap: null,
 
   // Leaderboard
   leaderboard: [],
@@ -858,7 +901,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     const { socket, user } = get();
     if (!socket || !user) return;
     set({ socketError: null });
-    socket.emit('room:create', { userId: user.id });
+    // Pha 2: chỉ gửi levelCap khi chủ phòng đã chọn cấp — vắng mặt
+    // phía server nghĩa là phòng luật cũ (xem handler 'room:create').
+    const level = get().selectedRoomLevel;
+    socket.emit('room:create', {
+      userId: user.id,
+      ...(level ? { levelCap: level } : {}),
+    });
   },
 
   joinCustomRoom: (code) => {
@@ -882,6 +931,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       roomPlayers: [],
       isHost: false,
       roomHostId: null,
+      roomLevelCap: null,
       socketError: null,
     });
   },
@@ -964,6 +1014,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       roomPlayers: [],
       isHost: false,
       roomHostId: null,
+      roomLevelCap: null,
       hintsUsed: 0,
       hintWords: [],
       pendingWord: null,
@@ -1494,6 +1545,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomPlayers: data.players,
         isHost: true,
         roomHostId: data.hostId ?? user?.id ?? null,
+        // Pha 2: trần cấp của phòng vừa tạo (server cũ không gửi →
+        // null = luật cũ).
+        roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
         socketError: null,
       });
     });
@@ -1506,6 +1560,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomPlayers: data.players,
         isHost: data.hostId === user?.id,
         roomHostId: data.hostId ?? null,
+        // Pha 2: trần cấp của phòng (người vào sau thấy ngay ở phòng
+        // chờ); server cũ không gửi → null = luật cũ.
+        roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
         socketError: null,
       });
     });

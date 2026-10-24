@@ -8,6 +8,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { randomInt } from 'node:crypto';
 import { createBot } from './bot';
 import { createGame, addPlayer, fillWithBots, type GameState, type GameMode } from './game';
+import type { CefrLevel } from './gradedPool';
 
 // ─── Room Code Generation ───────────────────────────────────
 
@@ -36,14 +37,18 @@ const gamesByMatchId = new Map<string, GameState>(); // matchId → GameState (f
 
 /**
  * Create a new custom room
+ * Pha 2 game theo cấp: `levelCap` do chủ phòng chọn khi tạo (null/không
+ * truyền = phòng luật cũ words.txt — tương thích ngược với client cũ).
+ * Trần cấp được ghi vào GameState ngay từ đầu để phòng chờ (room:state)
+ * hiển thị được cấp và startRoom dùng nguyên game đó mở ván có cấp.
  */
-export function createRoom(hostId: string, hostName: string, hostAvatar: string, hostSocketId: string): RoomInfo {
+export function createRoom(hostId: string, hostName: string, hostAvatar: string, hostSocketId: string, levelCap?: CefrLevel | null): RoomInfo {
   let code: string;
   do {
     code = generateRoomCode();
   } while (rooms.has(code));
 
-  const game = createGame('custom_room', code);
+  const game = createGame('custom_room', code, levelCap ?? null);
   addPlayer(game, hostId, hostName, hostAvatar, false, hostSocketId);
 
   const room: RoomInfo = {

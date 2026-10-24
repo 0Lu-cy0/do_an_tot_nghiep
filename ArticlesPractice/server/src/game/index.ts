@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, buildGradedEndPayload, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
@@ -273,35 +273,17 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           results: endResults,
           wordChain: game.wordChain,
         };
-        if (game.levelCap) {
-          // Pha 1 — dữ kiện cho màn tổng kết học sau ván: toàn bộ từ đã
-          // chơi (cả của bot và hạt giống hệ thống gieo) kèm cấp + nghĩa;
-          // isNewForPlayer so với tập từ đã gặp chụp lúc bắt đầu ván
-          // (snapshot rỗng/không chụp được → mọi từ coi là mới); và thống
-          // kê ván của người chơi thật cho các huy hiệu (chốt #6: nối chữ
-          // hiếm chỉ là huy hiệu, không chạm RP).
-          const human = game.players.find(p => !p.isBot);
-          endPayload.levelCap = game.levelCap;
-          endPayload.playedWords = game.wordChain.map((word, i) => {
-            const meta = game.chainMeta[i];
-            const entry = lookupSystemWord(word);
-            return {
-              word,
-              level: entry?.level ?? null,
-              meaningVi: entry?.meaningVi ?? null,
-              isNewForPlayer: game.knownWordsSnapshot
-                ? !game.knownWordsSnapshot.has(word)
-                : true,
-              viaLifeline: meta?.viaLifeline ?? false,
-              rareConnection: meta?.rareConnection ?? false,
-              segment: meta?.segment ?? 1,
-            };
-          });
-          endPayload.gradedStats = {
-            chainBreaks: game.chainBreaks,
-            lifelinesUsed: human?.lifelinesUsed ?? 0,
-            rareConnections: human?.rareConnections ?? 0,
-          };
+        // Pha 1 + Pha 2: phần graded của payload kết ván (từ đã chơi kèm
+        // cấp + nghĩa, isNewForPlayer, thống kê học) do buildGradedEndPayload
+        // dựng — vocab tính theo người chơi duy nhất, phòng riêng tính
+        // theo hợp nhất/tổng của mọi người thật trong phòng. Ván luật cũ
+        // không thêm trường nào. Chốt #6: nối chữ hiếm chỉ là huy hiệu
+        // trong thống kê này, không chạm RP.
+        const gradedEnd = buildGradedEndPayload(game);
+        if (gradedEnd) {
+          endPayload.levelCap = gradedEnd.levelCap;
+          endPayload.playedWords = gradedEnd.playedWords;
+          endPayload.gradedStats = gradedEnd.gradedStats;
         }
 
         io.to(matchSocketRoom).emit('match:end', endPayload);
@@ -355,6 +337,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     io.to(`room:${roomCode}`).emit('room:state', {
       roomCode,
       hostId: result.room.hostId,
+      // Pha 2: trần cấp của phòng (null = luật cũ) — phòng chờ hiện cấp.
+      levelCap: result.room.game.levelCap,
       players: result.room.game.players.map(p => ({
         id: p.id,
         displayName: p.displayName,
@@ -561,6 +545,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           socket.emit('room:state', {
             roomCode: waitingRoom.code,
             hostId: waitingRoom.hostId,
+            // Pha 2: trần cấp của phòng (null = luật cũ).
+            levelCap: waitingRoom.game.levelCap,
             players: waitingRoom.game.players.map(p => ({
               id: p.id,
               displayName: p.displayName,
@@ -678,18 +664,43 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     });
 
     // ── Custom Room ──
-    socket.on('room:create', (data: { userId: string }) => {
+    // Pha 2: chủ phòng chọn TRẦN CẤP khi tạo phòng qua data.levelCap —
+    // CÙNG chuẩn hoá như 'queue:join' Pha 1 (chỉ A1..C1, C2 ẩn; sai →
+    // A2). Khác queue:join ở một điểm có chủ đích: trường VẮNG MẶT nghĩa
+    // là phòng LUẬT CŨ không cấp (client cũ tạo phòng như trước đây) —
+    // queue:join vắng mặt thì về A2 vì Học từ mới luôn là chế độ có cấp,
+    // còn phòng riêng không cấp là một lựa chọn tường minh ("Không giới
+    // hạn") của chủ phòng.
+    socket.on('room:create', (data: { userId: string; levelCap?: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) {
         socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
         return;
       }
 
-      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id);
+      const levelCap = data?.levelCap === undefined || data?.levelCap === null
+        ? null
+        : normalizeLevelCap(data.levelCap);
+
+      // Xin cấp mà pool theo cấp chưa sẵn sàng → từ chối tạo phòng sạch
+      // bằng đúng mã POOL_NOT_READY như queue:join (không tạo phòng
+      // "có cấp giả"). Tạo phòng không cấp không bị ảnh hưởng.
+      if (levelCap && !isGradedPoolReady()) {
+        void ensureGradedPoolLoading();
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Bộ từ vựng theo cấp đang được nạp, vui lòng thử lại sau ít giây.',
+        });
+        return;
+      }
+
+      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap);
       socket.join(`room:${room.code}`);
       socket.emit('room:created', {
         roomCode: room.code,
         hostId: room.hostId,
+        // Pha 2: trần cấp của phòng vừa tạo (null = luật cũ).
+        levelCap: room.game.levelCap,
         players: room.game.players.map(p => ({
           id: p.id,
           displayName: p.displayName,
@@ -720,6 +731,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       io.to(`room:${room.code}`).emit('room:state', {
         roomCode: room.code,
         hostId: room.hostId,
+        // Pha 2: trần cấp của phòng (null = luật cũ) — người vừa vào
+        // thấy ngay trần cấp ở phòng chờ trước khi ván bắt đầu.
+        levelCap: room.game.levelCap,
         players: room.game.players.map(p => ({
           id: p.id,
           displayName: p.displayName,
@@ -729,7 +743,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       });
     });
 
-    socket.on('room:start', (data: { roomCode: string }) => {
+    socket.on('room:start', async (data: { roomCode: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
@@ -747,6 +761,38 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       }
 
       const game = result.game!;
+
+      // Pha 2: ván phòng riêng CÓ CẤP — chụp tập từ đã gặp của TỪNG
+      // người thật tại thời điểm bắt đầu (bảng user_vocabularies) để
+      // payload kết ván tính isNewForPlayer theo hợp nhất của cả phòng
+      // (xem buildGradedEndPayload). Một query ANY cho mọi người thật;
+      // đọc lỗi → snapshot rỗng cho từng người (mọi từ coi là mới với
+      // cả phòng), không chặn ván vì một thống kê phụ — cùng triết lý
+      // fallback như đường queue:join của vocab_practice.
+      if (game.levelCap) {
+        const byPlayer = new Map<string, Set<string>>();
+        const humanIds: string[] = [];
+        for (const p of game.players) {
+          if (!p.isBot) {
+            byPlayer.set(p.id, new Set());
+            humanIds.push(p.id);
+          }
+        }
+        try {
+          if (humanIds.length > 0) {
+            const { rows } = await pool.query(
+              'SELECT profile_id, word FROM user_vocabularies WHERE profile_id = ANY($1)',
+              [humanIds]
+            );
+            for (const row of rows as Array<{ profile_id: string; word: string }>) {
+              byPlayer.get(row.profile_id)?.add(row.word);
+            }
+          }
+        } catch (err) {
+          console.error('[Game] Chụp tập từ đã gặp cho phòng riêng theo cấp thất bại:', (err as Error).message);
+        }
+        game.knownWordsByPlayer = byPlayer;
+      }
       // WC-03: phòng sự kiện thống nhất match:${matchId} cho mọi mode
       const matchRoom = matchRoomOf(game);
 
