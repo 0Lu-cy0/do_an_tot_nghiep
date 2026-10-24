@@ -1,5 +1,5 @@
 /**
- * TT-02 đợt 3 — PROMPT CHẨN ĐOÁN LỖI GÕ `tt02-v1`
+ * TT-02 đợt 3 — PROMPT CHẨN ĐOÁN LỖI GÕ `tt02-v1.1`
  * (TT02-THIET-KE-TRIEN-KHAI.md mục 4.2–4.3).
  *
  * Kỷ luật Prompt Engineer: định dạng đầu ra + tiêu chí thành công
@@ -16,11 +16,25 @@
  * qua createChatClient({ purpose: 'diagnosis' }). Ngân sách đo
  * theo thiết kế: đầu vào ~0,9–1,4K token, đầu ra ≤ 1,2K token —
  * mỗi lần chẩn đoán ≈ 2–2,6K token.
+ * tt02-v1.1 — 2026-10-25 (đợt v1.1): cộng luật cứng 10 — chỉ mô
+ * tả biến dạng NHÌN THẤY trong typedSample (thiếu/thừa/thay ký
+ * tự ở vị trí nào), CẤM khẳng định một cơ chế nguyên nhân duy
+ * nhất cho cả nhóm khi các typedSample trong nhóm cho thấy các
+ * biến dạng khác nhau. Bắt từ ca thật Groq (phụ lục đợt 3): AI
+ * khẳng định "sót chữ đôi trước đuôi -ed" cho cả nhóm trong khi
+ * mẫu trội là sót chữ 'e' của đuôi (watchd, playd) và biến dạng
+ * đuôi (walkde, decidde) — validator kiểm được từ/số, không
+ * kiểm được khẳng định nguyên nhân. Đồng thời ngân sách token
+ * của lời gọi chẩn đoán ở typingDiagnosis.ts nâng 1200 → 3000
+ * (hằng số DIAGNOSIS_MAX_TOKENS): model Groq gpt-oss-20b là
+ * model suy luận, reasoning ngốn 1198/1200 token khiến content
+ * rỗng → đường Groq rơi về chẩn đoán luật 100%; ca thật cần
+ * ~1.247 completion token. Luật 1–9 giữ nguyên văn.
  */
 
 import type { ErrorProfile, WordErrorEntry } from './typingErrorProfile';
 
-export const PROMPT_VERSION = 'tt02-v1';
+export const PROMPT_VERSION = 'tt02-v1.1';
 
 // ─── System prompt (nguyên văn thiết kế §4.3) ────────────────────
 //
@@ -40,7 +54,8 @@ Hard rules:
 6. \`drillWords\`: 5 to 10 lowercase English words to practice this pattern. Prefer the evidence words first; you may add other common English words that clearly belong to the same pattern.
 7. \`title\`, \`description\`, \`action\`, and \`summary\` must be in Vietnamese. title ≤ 80 characters; description ≤ 240 characters and must mention concrete evidence (word forms or counts from the profile); action ≤ 160 characters and must be one concrete practice action; summary ≤ 200 characters, one sentence.
 8. Use ONLY the data in the profile. Do not guess the learner's level, habits, or history beyond it. For words flagged \`cefrSuggested: true\`, do not state their level as fact.
-9. If the profile has fewer than 2 candidate groups with signal, return the patterns you can support and no more — never pad with a pattern that has no evidence.`;
+9. If the profile has fewer than 2 candidate groups with signal, return the patterns you can support and no more — never pad with a pattern that has no evidence.
+10. Describe ONLY the deformations actually visible in each word's \`typedSamples\`: which characters are missing, extra, or substituted, and where in the word. Never assert one single cause or mechanism for a whole pattern when the \`typedSamples\` of its words show different deformations — in that case describe the mix neutrally (for example "missing or extra characters") instead of naming one mechanism.`;
 
 // Ví dụ few-shot đầy đủ (hồ sơ thu nhỏ → đầu ra mẫu đúng schema).
 // Dữ kiện bịa 100%: stopped/planned/knife/listen không thuộc user

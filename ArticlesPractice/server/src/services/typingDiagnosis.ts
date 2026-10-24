@@ -11,7 +11,7 @@
  *        → insufficient (KHÔNG lưu); đủ → sinh + lưu
  *        (typing_error_diagnoses) rồi trả bản chẩn đoán.
  *
- * Đường sinh (đợt 3): AI TRƯỚC (prompt tt02-v1 — xem
+ * Đường sinh (đợt 3): AI TRƯỚC (prompt tt02-v1.1 — xem
  * typingDiagnosisPrompt.ts) qua createChatClient purpose
  * 'diagnosis'; đầu ra bị server validate từng trường (mục 4.4),
  * sai thì gọi lại ĐÚNG 1 lần với nhắc lỗi (mục 4.5); vẫn hỏng
@@ -484,6 +484,20 @@ function createDiagnosisClient(): ChatClient {
   return diagnosisClientFactory ? diagnosisClientFactory(opts) : createChatClient(opts);
 }
 
+/**
+ * Ngân sách token cho RIÊNG lời gọi chẩn đoán (đợt v1.1). Bản
+ * tt02-v1 dùng 1200 theo thiết kế §4.2 — đủ cho Gemini nhưng
+ * KHÔNG đủ cho đường Groq: model openai/gpt-oss-20b là model
+ * SUY LUẬN, nó đốt 1198/1200 token vào trường reasoning và trả
+ * content RỖNG (finish_reason 'length') → validate rớt 'not
+ * valid JSON' → đường Groq rơi về chẩn đoán luật 100% (đo thật
+ * ở phụ lục ca Groq của checkpoint đợt 3). Ca thật đó cần
+ * ~1.247 completion token khi được cấp 4000; 3000 cho dư địa an
+ * toàn. Chỉ áp tại điểm gọi chẩn đoán này — ngân sách của các
+ * purpose khác (pipeline/dictionary) trong llm.ts không đổi.
+ */
+export const DIAGNOSIS_MAX_TOKENS = 3000;
+
 const SUMMARY_MAX_CHARS = 200;
 const TITLE_MAX_CHARS = 80;
 const DESCRIPTION_MAX_CHARS = 240;
@@ -726,7 +740,7 @@ export async function tryGenerateAiDiagnosis(profile: ErrorProfile): Promise<AiD
           },
         ],
         temperature: 0.2,
-        max_tokens: 1200,
+        max_tokens: DIAGNOSIS_MAX_TOKENS,
       });
       raw = completion?.choices?.[0]?.message?.content ?? '';
     } catch (err) {
@@ -885,11 +899,11 @@ export interface GenerateDiagnosisOutcome {
  * - Chưa đủ dữ liệu → 200 insufficient + tiến độ (KHÔNG lưu).
  * - Đã có bản ready cho (cửa sổ, kỳ) hiện tại và không force →
  *   200 với bản cache (cached: true), không sinh lại.
- * - Ngược lại → sinh mới: AI TRƯỚC (đợt 3 — prompt tt02-v1,
+ * - Ngược lại → sinh mới: AI TRƯỚC (đợt 3 — prompt tt02-v1.1,
  *   validate + 1 lần gọi lại), hỏng thì rơi về THUẦN LUẬT (đợt
  *   2); ghi đè cùng kỳ qua UNIQUE (profile_id, window_days,
  *   period_end), trả 201. Bản lưu ghi source thật ('ai'/'rules'),
- *   prompt_version ('tt02-v1' chỉ khi AI), và llm_calls = số
+ *   prompt_version ('tt02-v1.1' chỉ khi AI), và llm_calls = số
  *   lần gọi LLM đã THỰC tốn (kể cả khi rơi về luật).
  */
 export async function generateDiagnosis(

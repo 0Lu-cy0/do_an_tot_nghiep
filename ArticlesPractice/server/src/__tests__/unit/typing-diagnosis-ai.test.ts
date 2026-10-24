@@ -1,9 +1,9 @@
 /**
  * TT-02 đợt 3 — ĐƯỜNG AI của chẩn đoán lỗi gõ (thiết kế mục
- * 4.2–4.5; prompt tt02-v1):
+ * 4.2–4.5; prompt tt02-v1.1 từ đợt v1.1):
  *
  *  1. Happy: AI trả JSON đúng → chẩn đoán source 'ai',
- *     promptVersion 'tt02-v1', llm_calls = 1; SỐ LIỆU hiển thị
+ *     promptVersion 'tt02-v1.1', llm_calls = 1; SỐ LIỆU hiển thị
  *     là số SERVER (AI khai trường lạ occurrences: 999 → bị bỏ;
  *     evidence gắn occurrences/typedSample từ hồ sơ thật);
  *     drillWords ngoài dataset bị lọc.
@@ -30,6 +30,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { pool } from '../../db';
 import type { ChatClient } from '../../pipeline/llm';
 import {
+  DIAGNOSIS_MAX_TOKENS,
   _setDiagnosisChatClientFactory,
   generateDiagnosis,
 } from '../../services/typingDiagnosis';
@@ -235,7 +236,7 @@ afterEach(() => {
 // ════════════════════════════════════════════════════════════
 
 describe('typing-diagnosis AI — happy path', () => {
-  it('AI trả JSON đúng → source ai + tt02-v1 + llm_calls 1; số hiển thị là số server, drill ngoài dataset bị lọc', async () => {
+  it('AI trả JSON đúng → source ai + tt02-v1.1 + llm_calls 1; số hiển thị là số server, drill ngoài dataset bị lọc', async () => {
     const aiJson = JSON.stringify({
       summary: 'Mẫu lỗi rõ nhất của bạn là sót đuôi -ed ở từ quá khứ.',
       patterns: [
@@ -260,7 +261,7 @@ describe('typing-diagnosis AI — happy path', () => {
     expect(outcome.body.status).toBe('ready');
     const diag = outcome.body.diagnosis!;
     expect(diag.source).toBe('ai');
-    expect(diag.promptVersion).toBe('tt02-v1');
+    expect(diag.promptVersion).toBe('tt02-v1.1');
     expect(diag.patterns).toHaveLength(1);
     expect(diag.patterns[0].code).toBe('PAST_ED');
     expect(diag.patterns[0].title).toBe('Hay sót đuôi -ed ở từ quá khứ');
@@ -278,7 +279,7 @@ describe('typing-diagnosis AI — happy path', () => {
     // Bản lưu ghi đúng nguồn sinh + số lần gọi thật
     expect(fake.inserts).toHaveLength(1);
     expect(fake.inserts[0][5]).toBe('ai'); // source
-    expect(fake.inserts[0][8]).toBe('tt02-v1'); // prompt_version
+    expect(fake.inserts[0][8]).toBe('tt02-v1.1'); // prompt_version
     expect(fake.inserts[0][9]).toBe(1); // llm_calls
 
     // Hợp đồng gọi: đúng 1 lần, purpose diagnosis, temperature/model theo thiết kế
@@ -286,7 +287,9 @@ describe('typing-diagnosis AI — happy path', () => {
     expect(create).toHaveBeenCalledTimes(1);
     const params = create.mock.calls[0][0];
     expect(params.temperature).toBe(0.2);
-    expect(params.max_tokens).toBe(1200);
+    // Đợt v1.1: ngân sách token nâng 1200 → DIAGNOSIS_MAX_TOKENS
+    // (3000) — model suy luận Groq đốt gần hết 1200 vào reasoning.
+    expect(params.max_tokens).toBe(DIAGNOSIS_MAX_TOKENS);
     expect(params.messages[0].role).toBe('system');
     expect(params.messages[0].content).toContain('PAST_ED');
     const userJson = JSON.parse(params.messages[1].content);
@@ -461,5 +464,27 @@ describe('typing-diagnosis AI — drill bù + cache', () => {
     expect(second.body.diagnosis!.id).toBe(first.body.diagnosis!.id);
     expect(create).toHaveBeenCalledTimes(1);
     expect(fake.inserts).toHaveLength(1);
+  });
+});
+
+// ════════════════════════════════════════════════════════════
+// 5. Ngân sách token của lời gọi chẩn đoán (đợt v1.1)
+// ════════════════════════════════════════════════════════════
+
+describe('typing-diagnosis AI — ngân sách token (đợt v1.1)', () => {
+  it('hằng số DIAGNOSIS_MAX_TOKENS = 3000 và mock client ghi lại đúng giá trị đó ở MỌI lần gọi (kể cả lần gọi lại)', async () => {
+    expect(DIAGNOSIS_MAX_TOKENS).toBe(3000);
+    const create = vi.fn()
+      .mockResolvedValueOnce(completionOf('văn bản không phải JSON'))
+      .mockResolvedValueOnce(completionOf(VALID_AI_JSON));
+    installClient(create);
+
+    const outcome = await generateDiagnosis(PROFILE_A, false);
+
+    expect(outcome.body.diagnosis!.source).toBe('ai');
+    expect(create).toHaveBeenCalledTimes(2);
+    for (const call of create.mock.calls) {
+      expect(call[0].max_tokens).toBe(DIAGNOSIS_MAX_TOKENS);
+    }
   });
 });
