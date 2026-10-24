@@ -1,24 +1,53 @@
 /**
- * Vocab route — TT-01 (học từ vựng) + TT-05 (tra–ôn liền mạch), Đợt 1.
+ * Vocab route — TT-01 (học từ vựng) + TT-05 (tra–ôn liền mạch).
  * Base: /api/vocab — mọi endpoint qua authenticateProfile (chính sách
  * khách mức chặt: tính năng yêu cầu tài khoản), danh tính chỉ lấy từ
  * token phía server (req.profileId), không nhận profileId từ client.
  *
- * Đợt 1 chỉ cài thật:
- *   GET  /api/vocab/settings                 — cấu hình học (3.2)
- *   PUT  /api/vocab/settings                 — cập nhật cấu hình (3.2)
- *   POST /api/vocab/lookups                  — ghi vết tra cứu (3.6)
- *   POST /api/vocab/words/:word/favorite     — Lưu/bỏ lưu từ (3.7)
- * today/sessions/words-list/progress là Đợt 2 — chưa có ở đây.
- * Logic nằm ở services/vocab.ts (trả { status, body } như tiền lệ
- * wordchainMatches); route chỉ chuyển tiếp.
+ *   GET  /api/vocab/settings                          — cấu hình học (3.2)
+ *   PUT  /api/vocab/settings                          — cập nhật cấu hình (3.2)
+ *   POST /api/vocab/lookups                           — ghi vết tra cứu (3.6)
+ *   GET  /api/vocab/today                             — tóm tắt hôm nay (3.3)
+ *   POST /api/vocab/sessions                          — tạo/trả phiên mở (3.4)
+ *   GET  /api/vocab/sessions/:id                      — lấy lại phiên (3.4)
+ *   POST /api/vocab/sessions/:id/items/:itemId/result — nộp kết quả (3.5)
+ *   POST /api/vocab/sessions/:id/complete             — chốt phiên (3.5)
+ *   POST /api/vocab/sessions/:id/abandon              — bỏ phiên (3.5)
+ *   GET  /api/vocab/words?book=...                    — các sổ từ (3.7)
+ *   POST /api/vocab/words/:word/favorite              — Lưu/bỏ lưu (3.7)
+ *   POST /api/vocab/words/:word/mastered              — Đã thuộc/bỏ thuộc (3.7)
+ *   POST /api/vocab/words/:word/enqueue               — vào hàng đợi ôn (3.7)
+ * GET /api/vocab/progress là Đợt 4 — chưa có ở đây.
+ * Logic nằm ở services/vocab.ts + services/vocabSessions.ts (trả
+ * { status, body } như tiền lệ wordchainMatches); route chỉ chuyển tiếp.
  */
 
 import { Router, Request, Response } from 'express';
 import { authenticateProfile } from '../middleware/auth';
-import { getSettings, updateSettings, recordLookup, setFavorite } from '../services/vocab';
+import {
+  getSettings,
+  updateSettings,
+  recordLookup,
+  setFavorite,
+  setMastered,
+  enqueueWord,
+} from '../services/vocab';
+import {
+  getToday,
+  createSession,
+  getSession,
+  submitItemResult,
+  completeSession,
+  abandonSession,
+  listWords,
+} from '../services/vocabSessions';
 
 const router = Router();
+
+router.get('/today', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getToday(req.profileId!);
+  res.status(result.status).json(result.body);
+});
 
 router.get('/settings', authenticateProfile, async (req: Request, res: Response) => {
   const result = await getSettings(req.profileId!);
@@ -35,8 +64,52 @@ router.post('/lookups', authenticateProfile, async (req: Request, res: Response)
   res.status(result.status).json(result.body);
 });
 
+router.post('/sessions', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await createSession(req.profileId!, req.body);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/sessions/:id', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getSession(req.profileId!, req.params.id as string);
+  res.status(result.status).json(result.body);
+});
+
+router.post(
+  '/sessions/:id/items/:itemId/result',
+  authenticateProfile,
+  async (req: Request, res: Response) => {
+    const result = await submitItemResult(req.profileId!, req.params.id as string, req.params.itemId as string, req.body);
+    res.status(result.status).json(result.body);
+  }
+);
+
+router.post('/sessions/:id/complete', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await completeSession(req.profileId!, req.params.id as string);
+  res.status(result.status).json(result.body);
+});
+
+router.post('/sessions/:id/abandon', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await abandonSession(req.profileId!, req.params.id as string);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/words', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await listWords(req.profileId!, req.query as Record<string, unknown>);
+  res.status(result.status).json(result.body);
+});
+
 router.post('/words/:word/favorite', authenticateProfile, async (req: Request, res: Response) => {
-  const result = await setFavorite(req.profileId!, req.params.word, req.body);
+  const result = await setFavorite(req.profileId!, req.params.word as string, req.body);
+  res.status(result.status).json(result.body);
+});
+
+router.post('/words/:word/mastered', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await setMastered(req.profileId!, req.params.word as string, req.body);
+  res.status(result.status).json(result.body);
+});
+
+router.post('/words/:word/enqueue', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await enqueueWord(req.profileId!, req.params.word as string);
   res.status(result.status).json(result.body);
 });
 

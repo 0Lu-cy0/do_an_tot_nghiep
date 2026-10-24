@@ -9,7 +9,10 @@
  *     pipeline của lookup hiện có, upsert thẻ user_vocabularies và
  *     ghi/gộp event trong vocab_lookup_events.
  *   - Đặt/bỏ Lưu từ (favorite): is_saved trên cùng bảng thẻ.
- * Phiên học (sessions/today/words/progress) là Đợt 2 — không có ở đây.
+ * Đợt 2 bổ sung ở đây: đặt/bỏ ĐÃ THUỘC (mastered — không xoá thẻ,
+ * mục 2.5) và "Đưa vào phiên học" (enqueue — chảy chung hàng đợi
+ * vocab_lookup_events với ngữ cảnh rỗng, mục 3.7). Phiên học
+ * (sessions/today/words) nằm ở services/vocabSessions.ts.
  *
  * Mọi hàm trả { status, body } đúng hợp đồng lỗi của dự án:
  *   200/201 body phẳng · 404 NOT_FOUND · 422 VALIDATION_ERROR ·
@@ -20,13 +23,14 @@ import { randomUUID as uuidv4 } from 'node:crypto';
 import { pool } from '../db';
 import { normalizeLookupToken } from '../routes/wordchain/validation';
 import { resolveHeadword } from '../routes/wordchain/dictionary';
+import { markCardMastered, unmarkCardMastered, type Queryable } from './vocabScheduler';
 
 export interface VocabServiceResult {
   status: number;
   body: any;
 }
 
-function errorResult(status: number, code: string, message: string): VocabServiceResult {
+export function errorResult(status: number, code: string, message: string): VocabServiceResult {
   return { status, body: { error: { code, message } } };
 }
 
@@ -43,7 +47,7 @@ export interface VocabSettings {
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 
-function rowToSettings(row: any): VocabSettings {
+export function rowToSettings(row: any): VocabSettings {
   return {
     newPerDay: row.new_per_day,
     reviewRatio: row.review_ratio,
@@ -170,6 +174,26 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
   }
 }
 
+/**
+ * Đảm bảo có dòng cấu hình rồi đọc ra — bản dùng chung cho mọi
+ * queryable (pool hoặc client trong transaction), phục vụ service
+ * phiên học (vocabSessions) đọc settings ngay trong transaction
+ * tạo phiên. getSettings ở trên giữ nguyên hành vi đợt 1.
+ */
+export async function ensureSettingsRow(queryable: Queryable, profileId: string): Promise<VocabSettings> {
+  await queryable.query(
+    `INSERT INTO vocab_study_settings (profile_id) VALUES ($1)
+     ON CONFLICT (profile_id) DO NOTHING`,
+    [profileId]
+  );
+  const result = await queryable.query(
+    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels
+       FROM vocab_study_settings WHERE profile_id = $1`,
+    [profileId]
+  );
+  return rowToSettings(result.rows[0]);
+}
+
 // ─── Resolve token → headword (dùng chung lookups + favorite) ──
 
 /**
@@ -177,7 +201,7 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
  * nội bộ của dictionary (headword thắng → biến hình qua word_forms).
  * Trả headword hoặc null khi không ứng viên nào có mục thật.
  */
-async function resolveTokenToHeadword(raw: unknown): Promise<
+export async function resolveTokenToHeadword(raw: unknown): Promise<
   | { ok: true; headword: string; tokenRaw: string }
   | { ok: false; error: string }
 > {
@@ -190,6 +214,51 @@ async function resolveTokenToHeadword(raw: unknown): Promise<
     }
   }
   return { ok: false, error: 'NOT_FOUND' };
+}
+
+// ─── Hàng đợi tra cứu: ghi/gộp event chưa consumed ──────────
+
+export interface LookupEventContext {
+  tokenRaw: string;
+  articleId: string | null;
+  segmentIndex: number | null;
+  sentence: string | null;
+}
+
+/**
+ * Đưa một từ vào hàng đợi học (dùng chung cho ghi vết tra cứu 3.6
+ * và nút "Đưa vào phiên học" 3.7): đã có event chưa consumed của
+ * cùng một từ thì GỘP — cập nhật ngữ cảnh/mốc theo lượt mới nhất;
+ * chưa có thì thêm dòng mới.
+ */
+export async function mergePendingLookupEvent(
+  client: Queryable,
+  profileId: string,
+  headword: string,
+  ctx: LookupEventContext
+): Promise<void> {
+  const pending = await client.query(
+    `SELECT id FROM vocab_lookup_events
+      WHERE profile_id = $1 AND word = $2 AND consumed = false
+      ORDER BY looked_up_at DESC
+      LIMIT 1`,
+    [profileId, headword]
+  );
+  if (pending.rows.length > 0) {
+    await client.query(
+      `UPDATE vocab_lookup_events
+          SET token_raw = $2, article_id = $3, segment_index = $4,
+              sentence = $5, looked_up_at = now()
+        WHERE id = $1`,
+      [pending.rows[0].id, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence]
+    );
+  } else {
+    await client.query(
+      `INSERT INTO vocab_lookup_events (id, profile_id, word, token_raw, article_id, segment_index, sentence)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [uuidv4(), profileId, headword, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence]
+    );
+  }
 }
 
 // ─── Ghi vết tra cứu TT-05 (mục 3.6) ────────────────────────
@@ -268,28 +337,12 @@ export async function recordLookup(profileId: string, body: unknown): Promise<Vo
       [uuidv4(), profileId, headword]
     );
 
-    const pending = await client.query(
-      `SELECT id FROM vocab_lookup_events
-        WHERE profile_id = $1 AND word = $2 AND consumed = false
-        ORDER BY looked_up_at DESC
-        LIMIT 1`,
-      [profileId, headword]
-    );
-    if (pending.rows.length > 0) {
-      await client.query(
-        `UPDATE vocab_lookup_events
-            SET token_raw = $2, article_id = $3, segment_index = $4,
-                sentence = $5, looked_up_at = now()
-          WHERE id = $1`,
-        [pending.rows[0].id, resolved.tokenRaw, articleId, segmentIndex, sentence]
-      );
-    } else {
-      await client.query(
-        `INSERT INTO vocab_lookup_events (id, profile_id, word, token_raw, article_id, segment_index, sentence)
-         VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-        [uuidv4(), profileId, headword, resolved.tokenRaw, articleId, segmentIndex, sentence]
-      );
-    }
+    await mergePendingLookupEvent(client, profileId, headword, {
+      tokenRaw: resolved.tokenRaw,
+      articleId,
+      segmentIndex,
+      sentence,
+    });
 
     await client.query('COMMIT');
     return { status: 201, body: { queued: true, word: headword } };
@@ -341,5 +394,126 @@ export async function setFavorite(profileId: string, rawWord: unknown, body: unk
   } catch (err) {
     console.error('[Vocab] setFavorite error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
+// ─── Đặt / bỏ ĐÃ THUỘC (mục 3.7 — mastered, quy tắc 2.5) ────
+
+/**
+ * Đặt/bỏ trạng thái ĐÃ THUỘC cho một từ: resolve param về headword
+ * như favorite; đặt thuộc thì upsert thẻ MASTERED (không xoá thẻ —
+ * giữ nguyên lịch), bỏ thuộc thì khôi phục trạng thái suy từ thẻ.
+ * Từ không có trong từ điển → 404.
+ */
+export async function setMastered(profileId: string, rawWord: unknown, body: unknown): Promise<VocabServiceResult> {
+  if (!body || typeof body !== 'object' || Array.isArray(body) || typeof (body as any).mastered !== 'boolean') {
+    return errorResult(422, 'VALIDATION_ERROR', 'mastered phải là boolean');
+  }
+  const mastered = (body as { mastered: boolean }).mastered;
+
+  let resolved: Awaited<ReturnType<typeof resolveTokenToHeadword>>;
+  try {
+    resolved = await resolveTokenToHeadword(rawWord);
+  } catch (err) {
+    console.error('[Vocab] setMastered resolve error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  if (!resolved.ok) {
+    if (resolved.error === 'NOT_FOUND') {
+      return errorResult(404, 'NOT_FOUND', 'Không tìm thấy từ trong từ điển');
+    }
+    return errorResult(422, 'VALIDATION_ERROR', resolved.error);
+  }
+
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (err) {
+    console.error('[Vocab] setMastered connect error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  try {
+    await client.query('BEGIN');
+    if (mastered) {
+      await markCardMastered(client, profileId, resolved.headword, 'manual', new Date());
+    } else {
+      await unmarkCardMastered(client, profileId, resolved.headword);
+    }
+    await client.query('COMMIT');
+    return { status: 200, body: { word: resolved.headword, mastered } };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[Vocab] setMastered error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  } finally {
+    client.release();
+  }
+}
+
+// ─── Đưa vào phiên học (mục 3.7 — enqueue) ──────────────────
+
+/**
+ * Nút "Đưa vào phiên học": từ chảy vào CHUNG hàng đợi
+ * vocab_lookup_events (ngữ cảnh bài/câu rỗng, source thẻ 'manual')
+ * để thuật toán trộn gói ở mục 5 không cần thêm nhánh riêng.
+ * Đã có event chưa consumed (vd từ một lượt tra thật, kèm câu gốc)
+ * thì GIỮ NGUYÊN event đó — không ghi đè ngữ cảnh bằng rỗng.
+ */
+export async function enqueueWord(profileId: string, rawWord: unknown): Promise<VocabServiceResult> {
+  let resolved: Awaited<ReturnType<typeof resolveTokenToHeadword>>;
+  try {
+    resolved = await resolveTokenToHeadword(rawWord);
+  } catch (err) {
+    console.error('[Vocab] enqueueWord resolve error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  if (!resolved.ok) {
+    if (resolved.error === 'NOT_FOUND') {
+      return errorResult(404, 'NOT_FOUND', 'Không tìm thấy từ trong từ điển');
+    }
+    return errorResult(422, 'VALIDATION_ERROR', resolved.error);
+  }
+  const headword = resolved.headword;
+
+  let client;
+  try {
+    client = await pool.connect();
+  } catch (err) {
+    console.error('[Vocab] enqueueWord connect error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  try {
+    await client.query('BEGIN');
+
+    await client.query(
+      `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source)
+       VALUES ($1, $2, $3, 'NEW', 0, false, 1, now(), 'manual')
+       ON CONFLICT (profile_id, word) DO UPDATE SET
+         source = 'manual'`,
+      [uuidv4(), profileId, headword]
+    );
+
+    const pending = await client.query(
+      `SELECT id FROM vocab_lookup_events
+        WHERE profile_id = $1 AND word = $2 AND consumed = false
+        LIMIT 1`,
+      [profileId, headword]
+    );
+    if (pending.rows.length === 0) {
+      await client.query(
+        `INSERT INTO vocab_lookup_events (id, profile_id, word, token_raw, article_id, segment_index, sentence)
+         VALUES ($1, $2, $3, $4, NULL, NULL, NULL)`,
+        [uuidv4(), profileId, headword, resolved.tokenRaw]
+      );
+    }
+
+    await client.query('COMMIT');
+    return { status: 201, body: { queued: true, word: headword } };
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    console.error('[Vocab] enqueueWord error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  } finally {
+    client.release();
   }
 }

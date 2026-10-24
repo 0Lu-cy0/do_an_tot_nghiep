@@ -153,5 +153,13 @@ export async function runMigrations(): Promise<void> {
   const vocabStudyFsrsSql = readMigration('022_vocab_study_fsrs.sql');
   await pool.query(vocabStudyFsrsSql);
 
+  // Migration 023: Trạng thái item của phiên học TT-01 —
+  // vocab_session_items.self_rating (giữ ghi đè tự kiểm tra ở
+  // identify sang lúc chốt grade cho item review) +
+  // duration_ms cộng dồn qua các stage (nền cho thống kê thói
+  // quen học); idempotent: DO block + ADD COLUMN IF NOT EXISTS
+  const vocabSessionItemStateSql = readMigration('023_vocab_session_item_state.sql');
+  await pool.query(vocabSessionItemStateSql);
+
   console.log('[DB] Migrations applied');
 }
