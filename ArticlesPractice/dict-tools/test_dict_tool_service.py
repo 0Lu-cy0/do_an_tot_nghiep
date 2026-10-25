@@ -43,9 +43,100 @@ def test_dedupe():
     assert svc._dedupe(["a", "b", "a", "", "c", "b"]) == ["a", "b", "c"]
 
 
+def test_split_sql_basic_and_string():
+    parts = svc._split_sql(
+        "CREATE TABLE a (x TEXT DEFAULT 'a;b');\n"
+        "INSERT INTO a VALUES ('it''s; ok'); -- comment ; here\n"
+        "SELECT 1;")
+    assert len(parts) == 3, parts
+    assert "'a;b'" in parts[0]
+    assert "'it''s; ok'" in parts[1]
+    # Chú thích dòng đi kèm statement kế tiếp (hợp lệ khi chạy thật).
+    assert parts[2].endswith("SELECT 1"), parts[2]
+
+
+def test_split_sql_dollar_block():
+    parts = svc._split_sql(
+        "DO $$\nBEGIN\n  IF true THEN RAISE NOTICE 'x;y'; END IF;\n"
+        "END\n$$;\nSELECT 2;")
+    assert len(parts) == 2, parts
+    assert parts[0].startswith("DO $$")
+    assert "RAISE NOTICE 'x;y';" in parts[0]
+    assert parts[1] == "SELECT 2"
+
+
+def test_split_sql_block_comment_and_quoted_ident():
+    parts = svc._split_sql(
+        '/* multi ; comment */ CREATE TABLE "we;ird" (x INT); SELECT 3')
+    assert len(parts) == 2, parts
+    assert '"we;ird"' in parts[0]
+    assert parts[1] == "SELECT 3"
+
+
+def test_topo_order():
+    order = svc._topo_order(
+        ["child", "parent", "solo"],
+        [("child", "parent"), ("parent", "parent"), ("child", "ghost")])
+    assert order.index("parent") < order.index("child"), order
+    assert set(order) == {"child", "parent", "solo"}
+
+
+def test_pg_major():
+    assert svc._pg_major("pg_dump (PostgreSQL) 16.4") == 16
+    assert svc._pg_major("pg_restore (PostgreSQL) 17.2 (Debian)") == 17
+    assert svc._pg_major(None) is None
+    assert svc._pg_major("garbage") is None
+
+
+def test_counts_diff():
+    a = {"tables": {"t1": 3, "t2": 5}, "decide_cefr": "A2"}
+    b = {"tables": {"t1": 3, "t2": 4, "t3": 1}, "decide_cefr": "A2"}
+    diff = svc._counts_diff(a, b)
+    assert diff == {"t2": {"source": 5, "neon": 4},
+                    "t3": {"source": None, "neon": 1}}, diff
+    assert svc._counts_diff(a, a) == {}
+
+
+def test_database_url_ssl_flag():
+    saved = dict(os.environ)
+    try:
+        os.environ.pop("DATABASE_URL", None)
+        os.environ.update({"PG_HOST": "h", "PG_PORT": "5432",
+                           "PG_DATABASE": "d", "PG_USER": "u",
+                           "PG_PASSWORD": "p"})
+        os.environ.pop("PG_SSL", None)
+        assert "sslmode" not in svc.database_url()
+        os.environ["PG_SSL"] = "true"
+        assert svc.database_url().endswith("?sslmode=require")
+        os.environ["PG_SSL"] = "false"
+        assert "sslmode" not in svc.database_url()
+    finally:
+        os.environ.clear()
+        os.environ.update(saved)
+
+
+def test_neon_migration_files_match():
+    import os as _os
+    d = svc.NEON_MIGRATIONS_DIR
+    for fname in svc.NEON_MIGRATION_FILES:
+        assert _os.path.exists(_os.path.join(d, fname)), fname
+    assert svc.NEON_MIGRATION_FILES[0] == "schema.sql"
+    assert svc.NEON_MIGRATION_FILES[-1] == \
+        "025_typing_error_diagnosis.sql"
+    assert len(svc.NEON_MIGRATION_FILES) == 26
+
+
 if __name__ == "__main__":
     test_gloss_fix_applied()
     test_gloss_fix_expect_mismatch()
     test_gloss_fix_no_match()
     test_dedupe()
-    print("OK — 4 tests passed")
+    test_split_sql_basic_and_string()
+    test_split_sql_dollar_block()
+    test_split_sql_block_comment_and_quoted_ident()
+    test_topo_order()
+    test_pg_major()
+    test_counts_diff()
+    test_database_url_ssl_flag()
+    test_neon_migration_files_match()
+    print("OK — 12 tests passed")

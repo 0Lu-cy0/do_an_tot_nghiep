@@ -75,3 +75,31 @@ Lưu ý sống còn: các từ "hold" sẽ được cron `fvdp-crawl-resume` n�
 những ngày tới vẫn mang cờ `false` khi vào (loader chưa ghi cột này);
 sau khi crawl hoàn tất phải chạy lại `suggested-apply` theo manifest một
 lượt cuối để đóng hết phần đó.
+
+## Đợt 4 — Chuyển database sang Neon (2026-10-25)
+
+Thực thi `NEON-MIGRATION-RUNBOOK.md`: service tạm là phương tiện chạy bên
+trong Render để dump/restore (VM không nối thẳng được DB). Bổ sung vào
+`dict_tool_service.py`:
+
+| Endpoint | Vai trò |
+|---|---|
+| `POST /jobs/neon-toolcheck` | Kiểm tra binary `pg_dump`/`pg_restore`/`psql` trong image + phiên bản. |
+| `POST /jobs/db-counts` | `{"target": "source"\|"neon"}` → số dòng MỌI bảng public + kích thước DB + điểm `decide` (baseline/đối chiếu). |
+| `POST /jobs/neon-migrate` | Chạy nền (theo dõi qua `GET /jobs/neon-status`): chuyển toàn bộ DB nguồn sang Neon rồi tự đối chiếu từng bảng. |
+| `GET /jobs/neon-status` | Trạng thái job chuyển + bảng đối chiếu nguồn/Neon. |
+
+Đích lấy từ env `NEON_DATABASE_URL` của chính service (không qua
+body/log). Hai đường chuyển: **A** — `pg_dump -Fc` + `pg_restore`
+(chỉ khi binary ≥ 16; mật khẩu truyền qua env `PGPASSWORD` của tiến
+trình con, không nằm trong argv); **B** (dự phòng) — tạo schema bằng
+chuỗi migration của app rồi chép dữ liệu bằng COPY protocol của
+psycopg. Thư mục `neon_migrations/` là bản sao **nguyên vẹn** của
+`server/src/db/*.sql` (đã đối chiếu byte) cộng file
+`001b_segments_audio_clip_url_nullable.sql` tái hiện đoạn ALTER inline
+trong `migrate.ts`; thứ tự chạy trong service khớp đúng `migrate.ts`.
+`database_url()` nay tôn trọng `PG_SSL=true` (thêm `sslmode=require`),
+cùng quy ước với backend — dùng để trỏ chính service này sang Neon sau
+khi chuyển xong. Test logic thuần (`_split_sql`, `_topo_order`,
+`_pg_major`, `_counts_diff`, `database_url`): `test_dict_tool_service.py`
+(12 test).

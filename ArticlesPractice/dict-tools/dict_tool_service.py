@@ -82,7 +82,12 @@ def database_url() -> str:
     db = os.environ.get("PG_DATABASE", "articles_practice")
     user = os.environ.get("PG_USER", "postgres")
     pw = os.environ.get("PG_PASSWORD", "")
-    return f"postgresql://{quote_plus(user)}:{quote_plus(pw)}@{host}:{port}/{db}"
+    url = f"postgresql://{quote_plus(user)}:{quote_plus(pw)}@{host}:{port}/{db}"
+    # PG_SSL=true (cùng quy ước với server/src/db/index.ts): đích yêu cầu
+    # TLS (Neon) — thêm sslmode=require vào URL dựng từ PG_* rời.
+    if os.environ.get("PG_SSL") == "true":
+        url += "?sslmode=require"
+    return url
 
 
 # --------------------------------------------------------------------------
@@ -711,6 +716,468 @@ def words_sample(words: list[str]) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Đợt chuyển database sang Neon (2026-10-25) — baseline counts, chuyển
+# dữ liệu, đối chiếu. Đích lấy từ env NEON_DATABASE_URL của CHÍNH service
+# (không đi qua body, không in ra log/response ở bất kỳ đâu).
+# Đường A (đúng runbook): pg_dump/pg_restore bằng binary trong image —
+# chỉ dùng khi pg_dump có phiên bản >= 16 (khớp server nguồn PG16).
+# Đường B (dự phòng khi image không có binary >= 16): tạo schema trên
+# đích bằng chính chuỗi migration của app (bản sao nguyên vẹn trong
+# neon_migrations/, thứ tự y hệt server/src/db/migrate.ts) rồi sao chép
+# dữ liệu bằng COPY protocol của psycopg (FK trigger tắt trong lúc chép
+# bằng quyền owner, thứ tự bảng theo topo FK, setval sequence cuối).
+# Cả hai đường đều kết thúc bằng đối chiếu số dòng TỪNG bảng + điểm
+# 'decide' — lệch là trạng thái "mismatch", không tự coi là xong.
+# --------------------------------------------------------------------------
+NEON_URL = _env("NEON_DATABASE_URL")
+NEON_MIGRATIONS_DIR = os.path.join(BASE_DIR, "neon_migrations")
+NEON_MIGRATION_FILES = [
+    "schema.sql",
+    "001b_segments_audio_clip_url_nullable.sql",
+    "002_wordchain.sql",
+    "003_add_guest_id.sql",
+    "004_accounts.sql",
+    "005_reset_tokens.sql",
+    "006_profiles_account_id.sql",
+    "007_refactor_platform.sql",
+    "008_check_constraints.sql",
+    "009_foreign_keys.sql",
+    "010_indexes.sql",
+    "011_article_attempts.sql",
+    "012_merge_practice_articles_profile_id.sql",
+    "013_hardening.sql",
+    "014_dictionary_dataset.sql",
+    "015_accounts_avatar_default.sql",
+    "016_token_version.sql",
+    "017_job_progress.sql",
+    "018_attempt_word_stats.sql",
+    "019_attempt_legacy_columns.sql",
+    "020_job_idempotency_keys.sql",
+    "021_attempt_punctuation_mode.sql",
+    "022_vocab_study_fsrs.sql",
+    "023_vocab_session_item_state.sql",
+    "024_word_tags.sql",
+    "025_typing_error_diagnosis.sql",
+]
+_neon_job: dict = {"status": "idle", "started_at": None,
+                   "finished_at": None, "mode": None, "error": None}
+_neon_lock = threading.Lock()
+
+
+def _split_sql(sql_text: str) -> list[str]:
+    """Tách script SQL thành từng statement — tôn trọng chuỗi '...',
+    định danh "...", chú thích -- và /* */, và dollar-quoting
+    $tag$...$tag$ (khối DO trong migration 022/024). Logic thuần."""
+    stmts: list[str] = []
+    buf: list[str] = []
+    i, n = 0, len(sql_text)
+    state = None  # None | "'" | '"' | 'line' | 'block' | ('$', tag)
+    while i < n:
+        ch = sql_text[i]
+        nxt = sql_text[i + 1] if i + 1 < n else ""
+        if state is None:
+            if ch == "-" and nxt == "-":
+                state = "line"
+                buf.append(ch)
+                i += 1
+                continue
+            if ch == "/" and nxt == "*":
+                state = "block"
+                buf.append(ch)
+                i += 1
+                continue
+            if ch in ("'", '"'):
+                state = ch
+                buf.append(ch)
+                i += 1
+                continue
+            if ch == "$":
+                m = re.match(r"\$[A-Za-z_][A-Za-z_0-9]*\$|\$\$",
+                             sql_text[i:])
+                if m:
+                    state = ("$", m.group(0))
+                    buf.append(m.group(0))
+                    i += len(m.group(0))
+                    continue
+                buf.append(ch)
+                i += 1
+                continue
+            if ch == ";":
+                stmt = "".join(buf).strip()
+                if stmt:
+                    stmts.append(stmt)
+                buf = []
+                i += 1
+                continue
+            buf.append(ch)
+            i += 1
+            continue
+        if state == "line":
+            buf.append(ch)
+            if ch == "\n":
+                state = None
+            i += 1
+            continue
+        if state == "block":
+            buf.append(ch)
+            if ch == "*" and nxt == "/":
+                buf.append(nxt)
+                i += 2
+                state = None
+                continue
+            i += 1
+            continue
+        if state in ("'", '"'):
+            buf.append(ch)
+            if ch == state:
+                if nxt == state:
+                    buf.append(nxt)
+                    i += 2
+                    continue
+                state = None
+            i += 1
+            continue
+        # dollar-quoting
+        tag = state[1]
+        if sql_text.startswith(tag, i):
+            buf.append(tag)
+            i += len(tag)
+            state = None
+            continue
+        buf.append(ch)
+        i += 1
+    tail = "".join(buf).strip()
+    if tail:
+        stmts.append(tail)
+    return stmts
+
+
+def _topo_order(tables: list[str],
+                edges: list[tuple[str, str]]) -> list[str]:
+    """edges: (bảng_phụ_thuộc, bảng_được_tham_chiếu) -> thứ tự chép mà
+    bảng được tham chiếu đứng trước. Tự tham chiếu bị bỏ; chu trình còn
+    lại phá theo thứ tự tên (phía đích còn DISABLE TRIGGER bảo vệ)."""
+    deps: dict[str, set] = {t: set() for t in tables}
+    for child, parent in edges:
+        if child in deps and parent in deps and child != parent:
+            deps[child].add(parent)
+    order: list[str] = []
+    done: set = set()
+    remaining = list(tables)
+    while remaining:
+        ready = [t for t in remaining if deps[t] <= done]
+        if not ready:
+            ready = [sorted(remaining)[0]]
+        for t in sorted(ready):
+            order.append(t)
+            done.add(t)
+            remaining.remove(t)
+    return order
+
+
+def _connect(url: str, autocommit: bool = True):
+    import psycopg
+    return psycopg.connect(url, autocommit=autocommit)
+
+
+def _counts_on(conn) -> dict:
+    from psycopg import sql as psql
+    out: dict = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_database_size(current_database())")
+        out["db_size_bytes"] = cur.fetchone()[0]
+        cur.execute(
+            "SELECT table_name FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE' "
+            "ORDER BY table_name")
+        tables = [r[0] for r in cur.fetchall()]
+        counts: dict = {}
+        for t in tables:
+            cur.execute(psql.SQL("SELECT COUNT(*) FROM {}")
+                        .format(psql.Identifier(t)))
+            counts[t] = cur.fetchone()[0]
+        out["tables"] = counts
+        out["total_tables"] = len(tables)
+        out["total_rows"] = sum(counts.values())
+        cur.execute("SELECT cefr_level FROM word_definitions "
+                    "WHERE word = 'decide'")
+        row = cur.fetchone()
+        out["decide_cefr"] = row[0] if row else None
+        cur.execute("SELECT COUNT(*) FROM word_definitions")
+        out["word_definitions_rows"] = cur.fetchone()[0]
+    return out
+
+
+def db_counts(target: str) -> dict:
+    if target == "neon":
+        if not NEON_URL:
+            raise RuntimeError("NEON_DATABASE_URL not set on service")
+        url = NEON_URL
+    else:
+        url = database_url()
+    with _connect(url) as conn:
+        return _counts_on(conn)
+
+
+def neon_toolcheck() -> dict:
+    out: dict = {}
+    for name in ("pg_dump", "pg_restore", "psql"):
+        path = shutil.which(name)
+        version = None
+        if path:
+            try:
+                p = subprocess.run([path, "--version"], capture_output=True,
+                                   text=True, timeout=15)
+                version = (p.stdout or p.stderr or "").strip()
+            except Exception as e:  # noqa: BLE001
+                version = f"err:{type(e).__name__}"
+        out[name] = {"path": path, "version": version}
+    return out
+
+
+def _pg_major(version: str | None) -> int | None:
+    if not version:
+        return None
+    m = re.search(r"\)\s*(\d+)", version)
+    return int(m.group(1)) if m else None
+
+
+def _source_parts() -> tuple:
+    return (os.environ.get("PG_HOST", "localhost"),
+            os.environ.get("PG_PORT", "5432"),
+            os.environ.get("PG_DATABASE", "articles_practice"),
+            os.environ.get("PG_USER", "postgres"),
+            os.environ.get("PG_PASSWORD", ""))
+
+
+def _neon_parts() -> tuple:
+    from urllib.parse import unquote, urlparse
+    u = urlparse(NEON_URL)
+    return (u.hostname, str(u.port or 5432),
+            (u.path or "/neondb").lstrip("/"),
+            unquote(u.username or ""), unquote(u.password or ""))
+
+
+def _pg_env(parts: tuple, sslmode: str | None = None) -> dict:
+    host, port, db, user, pw = parts
+    env = dict(os.environ)
+    env.update({"PGHOST": host, "PGPORT": str(port), "PGDATABASE": db,
+                "PGUSER": user, "PGPASSWORD": pw})
+    if sslmode:
+        env["PGSSLMODE"] = sslmode
+    else:
+        env.pop("PGSSLMODE", None)
+    return env
+
+
+def _neon_dump_restore() -> dict:
+    """Đường A — pg_dump -Fc từ nguồn nội bộ, pg_restore vào Neon.
+    Mật khẩu chỉ truyền qua env PGPASSWORD của tiến trình con, không
+    bao giờ nằm trong argv. pg_restore có thể trả rc=1 vì cảnh báo
+    không nghiêm trọng (--clean trên DB trống): đúng/sai do đối chiếu
+    số dòng quyết định, rc + stderr được ghi lại đầy đủ tại đây."""
+    dump_path = os.path.join(JOB_DIR, "neon-dump.pgdump")
+    d = subprocess.run(
+        ["pg_dump", "-Fc", "-f", dump_path],
+        env=_pg_env(_source_parts()), capture_output=True, text=True,
+        timeout=1800)
+    if d.returncode != 0:
+        raise RuntimeError(
+            f"pg_dump rc={d.returncode}: {(d.stderr or '')[-800:]}")
+    size = os.path.getsize(dump_path)
+    r = subprocess.run(
+        ["pg_restore", "--no-owner", "--no-privileges", "--clean",
+         "--if-exists", "-d", _neon_parts()[2], dump_path],
+        env=_pg_env(_neon_parts(), sslmode="require"),
+        capture_output=True, text=True, timeout=1800)
+    return {"dump_bytes": size, "dump_rc": d.returncode,
+            "restore_rc": r.returncode,
+            "restore_stderr_tail": (r.stderr or "")[-1500:]}
+
+
+def _apply_neon_schema(conn) -> dict:
+    """Tạo schema trên Neon bằng chuỗi migration của app. Đích có sẵn
+    bảng (restore dở dang/lần chạy trước) -> xoá schema làm lại từ đầu,
+    không vá chắp (database đích là DB mới dành riêng cho đợt này)."""
+    files_run: list[str] = []
+    total = 0
+    with conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*) FROM information_schema.tables "
+            "WHERE table_schema = 'public' AND table_type = 'BASE TABLE'")
+        if cur.fetchone()[0]:
+            cur.execute("DROP SCHEMA public CASCADE")
+            cur.execute("CREATE SCHEMA public")
+    for fname in NEON_MIGRATION_FILES:
+        path = os.path.join(NEON_MIGRATIONS_DIR, fname)
+        with open(path, encoding="utf-8") as f:
+            stmts = _split_sql(f.read())
+        # Bỏ statement điều khiển giao dịch trần: các lệnh chạy tuần tự
+        # trên kết nối autocommit, lỗi giữa chừng thì dọn schema làm lại.
+        stmts = [s for s in stmts
+                 if s.strip().upper() not in ("BEGIN", "COMMIT")]
+        with conn.cursor() as cur:
+            for st in stmts:
+                cur.execute(st)
+        total += len(stmts)
+        files_run.append(fname)
+    return {"files": files_run, "statements": total}
+
+
+def _copy_all(src_url: str, dst_url: str) -> dict:
+    """Đường B — sao chép mọi bảng public bằng COPY protocol."""
+    from psycopg import sql as psql
+    result: dict = {"tables": {}, "order": [], "sequences_set": []}
+    src = _connect(src_url)
+    dst = _connect(dst_url, autocommit=False)
+    try:
+        with src.cursor() as cur:
+            cur.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema = 'public' "
+                "AND table_type = 'BASE TABLE' ORDER BY table_name")
+            tables = [r[0] for r in cur.fetchall()]
+            cur.execute(
+                "SELECT DISTINCT kcu.table_name, ccu.table_name "
+                "FROM information_schema.referential_constraints rc "
+                "JOIN information_schema.key_column_usage kcu "
+                "  ON kcu.constraint_name = rc.constraint_name "
+                " AND kcu.constraint_schema = rc.constraint_schema "
+                "JOIN information_schema.constraint_column_usage ccu "
+                "  ON ccu.constraint_name = rc.constraint_name "
+                " AND ccu.constraint_schema = rc.constraint_schema")
+            edges = [(r[0], r[1]) for r in cur.fetchall()]
+            cols: dict = {}
+            for t in tables:
+                cur.execute(
+                    "SELECT column_name FROM information_schema.columns "
+                    "WHERE table_schema = 'public' AND table_name = %s "
+                    "AND is_generated = 'NEVER' ORDER BY ordinal_position",
+                    (t,))
+                cols[t] = [r[0] for r in cur.fetchall()]
+        order = _topo_order(tables, edges)
+        result["order"] = order
+        with dst.cursor() as cur:
+            for t in order:
+                cur.execute(psql.SQL("ALTER TABLE {} DISABLE TRIGGER ALL")
+                            .format(psql.Identifier(t)))
+            for t in order:
+                collist = psql.SQL(", ").join(
+                    psql.Identifier(c) for c in cols[t])
+                copy_src = psql.SQL("COPY {} ({}) TO STDOUT").format(
+                    psql.Identifier(t), collist)
+                copy_dst = psql.SQL("COPY {} ({}) FROM STDIN").format(
+                    psql.Identifier(t), collist)
+                with src.cursor() as scur, cur.copy(copy_dst) as dcopy:
+                    with scur.copy(copy_src) as scopy:
+                        for data in scopy:
+                            dcopy.write(data)
+                cur.execute(psql.SQL("SELECT COUNT(*) FROM {}")
+                            .format(psql.Identifier(t)))
+                result["tables"][t] = cur.fetchone()[0]
+            with src.cursor() as scur:
+                scur.execute(
+                    "SELECT table_name, column_name "
+                    "FROM information_schema.columns "
+                    "WHERE table_schema = 'public' "
+                    "AND column_default LIKE 'nextval%'")
+                seq_cols = scur.fetchall()
+            for t, c in seq_cols:
+                cur.execute("SELECT pg_get_serial_sequence(%s, %s)", (t, c))
+                seqname = cur.fetchone()[0]
+                if not seqname:
+                    continue
+                cur.execute(psql.SQL("SELECT COALESCE(MAX({}), 0) FROM {}")
+                            .format(psql.Identifier(c),
+                                    psql.Identifier(t)))
+                mx = cur.fetchone()[0]
+                if mx and mx > 0:
+                    cur.execute("SELECT setval(%s, %s, true)", (seqname, mx))
+                else:
+                    cur.execute("SELECT setval(%s, 1, false)", (seqname,))
+                result["sequences_set"].append(f"{t}.{c}")
+            for t in order:
+                cur.execute(psql.SQL("ALTER TABLE {} ENABLE TRIGGER ALL")
+                            .format(psql.Identifier(t)))
+        dst.commit()
+    finally:
+        src.close()
+        dst.close()
+    return result
+
+
+def _neon_schema_and_copy() -> dict:
+    with _connect(NEON_URL) as conn:
+        schema = _apply_neon_schema(conn)
+    copy = _copy_all(database_url(), NEON_URL)
+    return {"schema": schema, "copy": copy}
+
+
+def _counts_diff(a: dict, b: dict) -> dict:
+    diff: dict = {}
+    ta, tb = a.get("tables", {}), b.get("tables", {})
+    for t in sorted(set(ta) | set(tb)):
+        if ta.get(t) != tb.get(t):
+            diff[t] = {"source": ta.get(t), "neon": tb.get(t)}
+    if a.get("decide_cefr") != b.get("decide_cefr"):
+        diff["__decide_cefr__"] = {"source": a.get("decide_cefr"),
+                                   "neon": b.get("decide_cefr")}
+    return diff
+
+
+def _run_neon_migrate() -> None:
+    def upd(**kw):
+        with _neon_lock:
+            _neon_job.update(kw)
+
+    try:
+        upd(status="running", started_at=time.time(), finished_at=None,
+            mode=None, error=None, mode_a_error=None)
+        if not NEON_URL:
+            raise RuntimeError("NEON_DATABASE_URL not set on service")
+        src_counts = db_counts("source")
+        upd(source_counts=src_counts)
+        tc = neon_toolcheck()
+        upd(toolcheck=tc)
+        mode = None
+        dump_info = None
+        copy_info = None
+        major = _pg_major(tc.get("pg_dump", {}).get("version"))
+        if (tc.get("pg_dump", {}).get("path")
+                and tc.get("pg_restore", {}).get("path")
+                and major is not None and major >= 16):
+            try:
+                dump_info = _neon_dump_restore()
+                mode = "pg_dump_restore"
+            except Exception as e:  # noqa: BLE001 — rơi xuống đường B
+                upd(mode_a_error=f"{type(e).__name__}: {e}")
+        if mode is None:
+            copy_info = _neon_schema_and_copy()
+            mode = ("migrations_copy_fallback"
+                    if _neon_job.get("mode_a_error") else "migrations_copy")
+        upd(mode=mode, dump=dump_info, copy=copy_info)
+        neon_counts = db_counts("neon")
+        diff = _counts_diff(src_counts, neon_counts)
+        upd(neon_counts=neon_counts, diff=diff,
+            status="done" if not diff else "mismatch",
+            finished_at=time.time())
+        log(f"neon migrate finished status={_neon_job['status']} "
+            f"mode={mode}")
+    except Exception as e:  # noqa: BLE001
+        upd(status="error", error=f"{type(e).__name__}: {e}",
+            finished_at=time.time())
+        log(f"neon migrate error: {type(e).__name__}")
+
+
+def neon_migrate_start() -> bool:
+    with _neon_lock:
+        if _neon_job.get("status") == "running":
+            return False
+    threading.Thread(target=_run_neon_migrate, daemon=True).start()
+    return True
+
+
+# --------------------------------------------------------------------------
 # HTTP
 # --------------------------------------------------------------------------
 class Handler(BaseHTTPRequestHandler):
@@ -766,6 +1233,10 @@ class Handler(BaseHTTPRequestHandler):
             with _script_lock:
                 jobs = dict(_script_jobs)
             return self._send(200, {"jobs": jobs})
+        if self.path == "/jobs/neon-status":
+            with _neon_lock:
+                job = dict(_neon_job)
+            return self._send(200, job)
         return self._send(404, {"error": "not_found"})
 
     def do_POST(self):  # noqa: N802
@@ -796,6 +1267,20 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(202, {"started": True})
             if self.path == "/jobs/qc":
                 return self._send(200, run_qc())
+            if self.path == "/jobs/neon-toolcheck":
+                self._body_json()
+                return self._send(200, neon_toolcheck())
+            if self.path == "/jobs/db-counts":
+                payload = self._body_json()
+                target = payload.get("target", "source")
+                if target not in ("source", "neon"):
+                    return self._send(400, {"error": "bad_target"})
+                return self._send(200, db_counts(target))
+            if self.path == "/jobs/neon-migrate":
+                self._body_json()
+                if not neon_migrate_start():
+                    return self._send(409, {"error": "neon_job_running"})
+                return self._send(202, {"started": True})
             if self.path == "/jobs/aifill-backup":
                 payload = self._body_json()
                 return self._send(200, aifill_backup(payload.get("words", [])))
