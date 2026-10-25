@@ -63,6 +63,14 @@ export interface GameState {
   blockedAttempts: number;         // số lần nộp bị chặn (NOT_IN_SYSTEM/OUT_OF_LEVEL) trong LƯỢT hiện tại
   hintUsedThisTurn: boolean;       // lượt hiện tại đã dùng gợi ý chưa (điều kiện "nối chữ hiếm" tự lực)
   chainMeta: ChainWordMeta[];      // metadata song song 1-1 với wordChain (hạt giống/phao/chữ hiếm/đoạn)
+  // Đợt A: phạt timeout đang HOÃN trong cửa sổ TIMEOUT_GRACE_MS (chỉ
+  // người thật). Non-null ⇔ turn timer của lượt `turnId` đã cháy nhưng
+  // loseLife('timeout') chưa áp — submit mang đúng turnId này của đúng
+  // người này vẫn được xử lý như thuộc lượt đó qua turnGate.
+  pendingTimeout: PendingTimeout | null;
+  // Đợt A: lượt đang TẠM DỪNG (chỉ vocab_practice, xem pauseTurn).
+  // Non-null ⇔ đồng hồ lượt đang đóng băng với remainingMs còn lại.
+  pausedTurn: PausedTurn | null;
   knownWordsSnapshot: Set<string> | null; // tập từ người chơi đã gặp, chụp lúc bắt đầu ván (tính isNewForPlayer)
   // Pha 2: snapshot từ đã gặp THEO TỪNG người thật của phòng riêng có cấp,
   // chụp lúc room:start (vocab_practice dùng knownWordsSnapshot đơn lẻ).
@@ -78,6 +86,25 @@ export interface ChainWordMeta {
   viaLifeline: boolean;
   rareConnection: boolean;
   segment: number;
+}
+
+/** Phạt timeout đang hoãn trong cửa sổ ân hạn đường truyền (Đợt A). */
+export interface PendingTimeout {
+  turnId: number;
+  playerId: string;
+  /** Mốc áp phạt nếu không có submit hợp lệ kịp lúc (= lúc timer cháy + TIMEOUT_GRACE_MS). */
+  deadline: number;
+  timer: ReturnType<typeof setTimeout> | null;
+}
+
+/** Lượt đang tạm dừng ở vocab_practice (Đợt A) — đồng hồ đóng băng. */
+export interface PausedTurn {
+  turnId: number;
+  playerId: string;
+  /** Thời gian còn lại của lượt tại thời điểm pause (đã kẹp ≥ 0). */
+  remainingMs: number;
+  /** Timer tự resume sau TURN_PAUSE_MAX_MS. */
+  timer: ReturnType<typeof setTimeout> | null;
 }
 
 /** Một gợi ý ở ván có cấp: từ kèm nghĩa + phiên âm để FE hiển thị thành bài học. */
@@ -96,6 +123,18 @@ const VOCAB_TURN_TIME = 15_000;   // 15s for Vocab Practice
 const MAX_PLAYERS = 5;
 const MAX_WORD_CHAIN_LENGTH = 500;
 const TURN_GRACE_MS = 250; // WC-13: ân hạn trễ mạng khi kiểm tra deadline lúc nộp từ
+// Đợt A (audit 2026-10-25, A-01/A-02): cửa sổ ân hạn ĐƯỜNG TRUYỀN sau khi
+// turn timer của NGƯỜI THẬT cháy — phạt 'timeout' bị HOÃN tối đa chừng này
+// để một submit đã gửi trong lượt (mang turnId của lượt đó) nhưng tới trễ
+// vẫn kịp được xử lý như thuộc lượt đó, thay vì vừa được nhận ở lượt thử
+// lại (FR-05) vừa bị trừ mạng của lượt cũ. 1500ms: đủ phủ độ trễ mạng +
+// độ lệch nhịp xử lý socket thực tế quan sát được, nhưng đủ ngắn để nhịp
+// ván không bị khựng rõ rệt khi người chơi thật sự bỏ lượt. Bot KHÔNG áp
+// cửa sổ này (phạt ngay như cũ) để nhịp bot không đổi.
+export const TIMEOUT_GRACE_MS = 1500;
+// Đợt A (A-03 phía server): trần thời gian tạm dừng lượt ở vocab_practice
+// (mở hộp tra từ / hộp xác nhận bỏ ván) — hết trần, lượt tự resume.
+export const TURN_PAUSE_MAX_MS = 60_000;
 // Pha 1 game theo cấp (quyết định chốt #1): mỗi lượt tối đa 3 lần nộp bị chặn
 // (NOT_IN_SYSTEM / OUT_OF_LEVEL) mà không trừ mạng; lần chặn thứ 4 trong cùng
 // một lượt xử lý như bỏ lượt (trừ mạng như timeout).
@@ -119,7 +158,11 @@ const STARTING_WORDS = [
 // ─── Game Factory ───────────────────────────────────────────
 
 export interface GameCallbacks {
-  onTurnStart: (game: GameState, playerId: string, deadline: number) => void;
+  // Đợt A: opts.resumed=true chỉ ở lần phát LẠI 'turn:start' khi resume
+  // sau pause (cùng turnId, deadline mới) — các lượt thường không truyền.
+  onTurnStart: (game: GameState, playerId: string, deadline: number, opts?: { resumed?: boolean }) => void;
+  /** Đợt A (tuỳ chọn): lượt vừa bị tạm dừng ở vocab_practice — tầng socket phát 'turn:paused'. */
+  onTurnPaused?: (game: GameState, playerId: string, turnId: number, remainingMs: number) => void;
   onWordAccepted: (game: GameState, playerId: string, word: string) => void;
   onLifeLost: (game: GameState, playerId: string, livesRemaining: number, reason: LifeLostReason) => void;
   onPlayerEliminated: (game: GameState, playerId: string, placement: number) => void;
@@ -145,6 +188,9 @@ export type LifeLostReason = 'timeout' | 'invalid_word';
  * phát sự kiện 'word:rejected' { code, message } cho đúng người nộp.
  * Ba mã đầu KHÔNG trừ mạng (ván kết thúc / chưa tới lượt / quá hạn lượt —
  * WC-13); các mã luật cũ sau đó đều qua loseLife nên trừ 1 mạng.
+ * Đợt A cộng STALE_TURN — KHÔNG trừ mạng, KHÔNG vào chuỗi, KHÔNG tính
+ * blocked attempt: submit mang turnId không còn khớp lượt hiện tại lẫn
+ * pending-timeout (từ của một lượt đã qua, tới sau khi phạt đã áp).
  * Pha 1 game theo cấp cộng hai mã KHÔNG trừ mạng (chỉ xuất hiện ở ván có
  * cấp): NOT_IN_SYSTEM (hệ thống không có từ này trong bộ từ vựng — thay
  * NOT_IN_DICTIONARY làm luật ở ván có cấp) và OUT_OF_LEVEL (từ thuộc cấp
@@ -167,7 +213,8 @@ export type WordRejectionCode =
   | 'NOT_IN_SYSTEM'
   | 'OUT_OF_LEVEL'
   | 'LIFELINE_UNAVAILABLE'
-  | 'LIFELINE_EXHAUSTED';
+  | 'LIFELINE_EXHAUSTED'
+  | 'STALE_TURN';
 
 /** Kết quả một lần nộp từ (đường thường hoặc đường phao). */
 export interface SubmitWordResult {
@@ -226,6 +273,8 @@ export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLev
     blockedAttempts: 0,
     hintUsedThisTurn: false,
     chainMeta: [],
+    pendingTimeout: null,
+    pausedTurn: null,
     knownWordsSnapshot: null,
     knownWordsByPlayer: null,
   };
@@ -393,11 +442,48 @@ export function startGame(game: GameState, callbacks: GameCallbacks): void {
   startNextTurn(game, callbacks);
 }
 
+/** Dọn phạt timeout đang hoãn (Đợt A) — điểm dọn DUY NHẤT, mọi đường
+ * chốt lượt (acceptWord/loseLife/startNextTurn/endGame/abortGame) đi qua. */
+function clearPendingTimeout(game: GameState): void {
+  if (game.pendingTimeout) {
+    if (game.pendingTimeout.timer) clearTimeout(game.pendingTimeout.timer);
+    game.pendingTimeout = null;
+  }
+}
+
+/** Dọn trạng thái tạm dừng lượt (Đợt A) — cùng kỷ luật clearPendingTimeout. */
+function clearPausedTurn(game: GameState): void {
+  if (game.pausedTurn) {
+    if (game.pausedTurn.timer) clearTimeout(game.pausedTurn.timer);
+    game.pausedTurn = null;
+  }
+}
+
+/**
+ * Đặt (lại) turn timer cho lượt HIỆN TẠI với thời lượng cho trước —
+ * dùng chung cho startNextTurn (đủ thời lượng lượt) và resumeTurn
+ * (remainingMs còn lại sau pause). Closure mang turnId: timer tự vô
+ * hiệu khi lượt đã đổi (WC-13).
+ */
+function armTurnTimer(game: GameState, player: Player, callbacks: GameCallbacks, delayMs: number): void {
+  if (game.turnTimer) clearTimeout(game.turnTimer);
+  const turnId = game.currentTurnId;
+  game.turnTimer = setTimeout(() => {
+    if (game.ended || game.currentTurnId !== turnId || game.currentPlayerId !== player.id) return;
+    handleTimeout(game, player, callbacks);
+  }, delayMs);
+}
+
 /**
  * Start the next turn
  */
 function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   if (game.ended) return;
+
+  // Đợt A: lượt mới bắt đầu sạch — không phạt hoãn / pause nào của
+  // lượt cũ được phép sống sót sang lượt này.
+  clearPendingTimeout(game);
+  clearPausedTurn(game);
 
   const active = getActivePlayers(game);
   if (active.length <= 1) {
@@ -455,12 +541,9 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   // Notify turn start
   callbacks.onTurnStart(game, player.id, game.turnDeadline);
 
-  // Set timer for turn timeout — WC-13: closure mang turnId, timer của lượt cũ tự vô hiệu
-  if (game.turnTimer) clearTimeout(game.turnTimer);
-  game.turnTimer = setTimeout(() => {
-    if (game.ended || game.currentTurnId !== turnId || game.currentPlayerId !== player.id) return;
-    handleTimeout(game, player, callbacks);
-  }, turnTime);
+  // Set timer for turn timeout — WC-13: closure mang turnId (trong
+  // armTurnTimer), timer của lượt cũ tự vô hiệu.
+  armTurnTimer(game, player, callbacks, turnTime);
 
   // If bot's turn, schedule bot move
   if (player.isBot) {
@@ -478,21 +561,58 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
  * Cổng lượt dùng chung cho đường nộp thường và đường phao đổi chữ: ván
  * còn chạy, đúng người giữ lượt, chưa quá deadline (ân hạn WC-13). Cả ba
  * mã ở đây đều KHÔNG trừ mạng.
+ *
+ * Đợt A — tham số tuỳ chọn `turnId` (client mới gửi kèm):
+ * - turnId không khớp lượt hiện tại VÀ không khớp pending-timeout của
+ *   chính người nộp → STALE_TURN (từ của lượt đã qua): KHÔNG trừ mạng,
+ *   không vào chuỗi, không tính blocked attempt — chặn ngay tại cổng,
+ *   trước mọi kiểm tra từ.
+ * - turnId khớp pending-timeout của chính người nộp → qua cổng dù đã
+ *   quá deadline gốc: lượt đó đang trong cửa sổ ân hạn TIMEOUT_GRACE_MS
+ *   và submit này chính là lý do cửa sổ tồn tại.
+ * - Lượt đang pause (vocab_practice): đồng hồ đóng băng nên deadline
+ *   gốc không còn ý nghĩa — qua cổng theo remainingMs đã đóng băng
+ *   (acceptWord/loseLife sẽ dọn trạng thái pause).
+ * - Không mang turnId (client cũ) → hành vi hiện tại nguyên vẹn.
  */
 function turnGate(
   game: GameState,
-  playerId: string
+  playerId: string,
+  turnId?: number
 ): { player: Player } | { rejection: SubmitWordResult } {
   if (game.ended) return { rejection: { valid: false, error: 'Ván đã kết thúc', code: 'GAME_ENDED' } };
+
+  if (turnId !== undefined) {
+    const matchesPending =
+      !!game.pendingTimeout &&
+      game.pendingTimeout.turnId === turnId &&
+      game.pendingTimeout.playerId === playerId;
+    if (turnId !== game.currentTurnId && !matchesPending) {
+      return {
+        rejection: {
+          valid: false,
+          error: 'Từ này thuộc một lượt đã qua — lượt hiện tại đã khác',
+          code: 'STALE_TURN',
+        },
+      };
+    }
+  }
 
   const player = getCurrentPlayer(game);
   if (!player || player.id !== playerId) {
     return { rejection: { valid: false, error: 'Không phải lượt của bạn', code: 'NOT_YOUR_TURN' } };
   }
 
+  const inTimeoutGrace =
+    !!game.pendingTimeout &&
+    game.pendingTimeout.playerId === playerId &&
+    turnId !== undefined &&
+    game.pendingTimeout.turnId === turnId;
+  const isPausedTurn = !!game.pausedTurn && game.pausedTurn.playerId === playerId;
+
   // WC-13: quá deadline (+250ms ân hạn trễ mạng) thì từ bị bỏ qua, KHÔNG trừ mạng —
   // việc trừ mạng khi hết giờ thuộc về turn timer của đúng lượt đó.
-  if (game.turnDeadline > 0 && Date.now() > game.turnDeadline + TURN_GRACE_MS) {
+  if (!inTimeoutGrace && !isPausedTurn && game.turnDeadline > 0 && Date.now() > game.turnDeadline + TURN_GRACE_MS) {
     return { rejection: { valid: false, error: 'Đã hết thời gian của lượt này', code: 'TURN_EXPIRED' } };
   }
 
@@ -585,6 +705,10 @@ function acceptWord(
 ): void {
   if (game.turnTimer) clearTimeout(game.turnTimer);
   if (game.botTimer) clearTimeout(game.botTimer);
+  // Đợt A: từ được nhận trong cửa sổ ân hạn → HUỶ phạt timeout đang
+  // hoãn (không trừ mạng); từ được nhận khi lượt đang pause → dọn pause.
+  clearPendingTimeout(game);
+  clearPausedTurn(game);
 
   // Nối chữ hiếm (§4.5 lớp 2): chỉ ván có cấp, chỉ người thật TỰ nối —
   // không qua phao, lượt này chưa dùng gợi ý — vào một chữ yêu cầu mà số
@@ -617,8 +741,14 @@ function acceptWord(
 /**
  * Handle a word submission from a player
  */
-export function submitWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): SubmitWordResult {
-  const gate = turnGate(game, playerId);
+export function submitWord(
+  game: GameState,
+  playerId: string,
+  word: string,
+  callbacks: GameCallbacks,
+  opts?: { turnId?: number }
+): SubmitWordResult {
+  const gate = turnGate(game, playerId, opts?.turnId);
   if ('rejection' in gate) return gate.rejection;
   const player = gate.player;
 
@@ -674,12 +804,18 @@ export function submitWord(game: GameState, playerId: string, word: string, call
  * trong ván. Nối bằng phao không tính là nối chữ hiếm (không phải tự
  * lực nối chữ khó).
  */
-export function submitLifelineWord(game: GameState, playerId: string, word: string, callbacks: GameCallbacks): SubmitWordResult {
+export function submitLifelineWord(
+  game: GameState,
+  playerId: string,
+  word: string,
+  callbacks: GameCallbacks,
+  opts?: { turnId?: number }
+): SubmitWordResult {
   if (!game.levelCap) {
     return { valid: false, error: 'Phao đổi chữ chỉ có ở chế độ Học từ mới theo cấp', code: 'LIFELINE_UNAVAILABLE' };
   }
 
-  const gate = turnGate(game, playerId);
+  const gate = turnGate(game, playerId, opts?.turnId);
   if ('rejection' in gate) return gate.rejection;
   const player = gate.player;
 
@@ -804,6 +940,11 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
 function loseLife(game: GameState, player: Player, callbacks: GameCallbacks, reason: LifeLostReason = 'invalid_word'): void {
   if (game.turnTimer) clearTimeout(game.turnTimer);
   if (game.botTimer) clearTimeout(game.botTimer);
+  // Đợt A: một lần trừ mạng CHỐT lượt hiện tại — phạt timeout đang hoãn
+  // (nếu đây là đường invalid_word trong cửa sổ ân hạn thì nó THAY THẾ
+  // phạt timeout, không cộng dồn) và trạng thái pause đều bị dọn.
+  clearPendingTimeout(game);
+  clearPausedTurn(game);
 
   player.lives--;
   player.streak = 0; // reset streak on failure
@@ -843,7 +984,118 @@ function loseLife(game: GameState, player: Player, callbacks: GameCallbacks, rea
 function handleTimeout(game: GameState, player: Player, callbacks: GameCallbacks): void {
   // Timeout = lose a life (same as invalid word) — reason 'timeout' để FE
   // phân biệt với nộp từ sai khi hiện feed sự kiện (P1-11).
-  loseLife(game, player, callbacks, 'timeout');
+  //
+  // Đợt A (A-01/A-02): với NGƯỜI THẬT, KHÔNG trừ ngay — đặt
+  // pending-timeout và hẹn áp phạt sau TIMEOUT_GRACE_MS. Trong cửa sổ
+  // này, một submit mang turnId của lượt này vẫn được xử lý như thuộc
+  // lượt đó (turnGate): được nhận → acceptWord huỷ pending, KHÔNG trừ
+  // mạng; sai luật thường → loseLife('invalid_word') thay thế pending.
+  // Hết cửa sổ mà chưa được xử lý → áp phạt 'timeout' như cũ.
+  // Bot giữ hành vi cũ (phạt ngay) để nhịp bot không đổi.
+  if (player.isBot) {
+    loseLife(game, player, callbacks, 'timeout');
+    return;
+  }
+
+  if (game.pendingTimeout) return; // đã có phạt đang hoãn cho lượt này
+  const turnId = game.currentTurnId;
+  game.turnTimer = null; // timer vừa cháy — handle của nó không còn ý nghĩa
+  const timer = setTimeout(() => {
+    if (game.ended) return;
+    if (!game.pendingTimeout || game.pendingTimeout.turnId !== turnId) return;
+    if (game.currentTurnId !== turnId || game.currentPlayerId !== player.id) return;
+    game.pendingTimeout = null;
+    loseLife(game, player, callbacks, 'timeout');
+  }, TIMEOUT_GRACE_MS);
+  game.pendingTimeout = {
+    turnId,
+    playerId: player.id,
+    deadline: Date.now() + TIMEOUT_GRACE_MS,
+    timer,
+  };
+}
+
+// ─── Tạm dừng lượt (Đợt A, A-03 phía server) ──────────────────
+
+/** Kết quả một lần pause/resume — tầng socket bỏ qua lặng khi !success. */
+export interface TurnPauseResult {
+  success: boolean;
+  error?: string;
+  turnId?: number;
+  remainingMs?: number;
+}
+
+/**
+ * Tạm dừng đồng hồ lượt — CHỈ vocab_practice (luyện bot, 1 người thật),
+ * phục vụ lúc người chơi mở hộp tra từ / hộp xác nhận bỏ ván trong lượt
+ * của mình. Hợp lệ khi: ván đang chạy, chưa ended, KHÔNG có phạt
+ * timeout đang hoãn, người gửi là người đang giữ lượt và là người thật,
+ * lượt chưa đang pause. Khi pause: huỷ turn timer, đóng băng
+ * remainingMs = deadline − now (kẹp ≥ 0), hẹn tự resume sau
+ * TURN_PAUSE_MAX_MS, và phát onTurnPaused để tầng socket báo phòng.
+ * Mode khác / lượt bot → { success: false } (tầng socket bỏ qua lặng).
+ */
+export function pauseTurn(game: GameState, playerId: string, callbacks: GameCallbacks): TurnPauseResult {
+  if (game.mode !== 'vocab_practice') {
+    return { success: false, error: 'Tạm dừng lượt chỉ có ở chế độ luyện bot' };
+  }
+  if (!game.started || game.ended) return { success: false, error: 'Ván không đang chạy' };
+  if (game.pendingTimeout) return { success: false, error: 'Đang trong cửa sổ ân hạn hết giờ' };
+  if (game.pausedTurn) return { success: false, error: 'Lượt đã đang tạm dừng' };
+
+  const player = getCurrentPlayer(game);
+  if (!player || player.id !== playerId || player.isBot) {
+    return { success: false, error: 'Chỉ người đang giữ lượt mới tạm dừng được' };
+  }
+  if (game.turnDeadline <= 0) return { success: false, error: 'Lượt chưa có đồng hồ' };
+
+  const remainingMs = Math.max(0, game.turnDeadline - Date.now());
+  if (game.turnTimer) {
+    clearTimeout(game.turnTimer);
+    game.turnTimer = null;
+  }
+
+  const turnId = game.currentTurnId;
+  const timer = setTimeout(() => {
+    // Tự resume khi hết trần pause — lượt không đổi trong lúc pause
+    // nên resumeTurn tự kiểm lại turnId trước khi đặt lại timer.
+    if (game.ended) return;
+    if (!game.pausedTurn || game.pausedTurn.turnId !== turnId) return;
+    resumeTurn(game, playerId, callbacks);
+  }, TURN_PAUSE_MAX_MS);
+
+  game.pausedTurn = { turnId, playerId, remainingMs, timer };
+  callbacks.onTurnPaused?.(game, playerId, turnId, remainingMs);
+  return { success: true, turnId, remainingMs };
+}
+
+/**
+ * Tiếp tục lượt đang pause: deadline = now + remainingMs đã đóng băng,
+ * đặt lại turn timer với turnId CŨ (lượt không đổi trong lúc pause —
+ * armTurnTimer giữ closure guard theo currentTurnId như thường), rồi
+ * phát lại onTurnStart với cờ resumed để tầng socket gửi 'turn:start'
+ * mới (cùng turnId, deadline mới) cho FE đồng bộ đồng hồ.
+ */
+export function resumeTurn(game: GameState, playerId: string, callbacks: GameCallbacks): TurnPauseResult {
+  if (!game.pausedTurn) return { success: false, error: 'Lượt không đang tạm dừng' };
+  if (game.pausedTurn.playerId !== playerId) return { success: false, error: 'Không phải lượt bạn đã tạm dừng' };
+  if (game.ended) {
+    clearPausedTurn(game);
+    return { success: false, error: 'Ván đã kết thúc' };
+  }
+
+  const { turnId, remainingMs } = game.pausedTurn;
+  clearPausedTurn(game);
+
+  const player = getCurrentPlayer(game);
+  if (!player || player.id !== playerId || game.currentTurnId !== turnId) {
+    return { success: false, error: 'Lượt đã đổi trong lúc tạm dừng' };
+  }
+
+  game.turnDeadline = Date.now() + remainingMs;
+  armTurnTimer(game, player, callbacks, remainingMs);
+  callbacks.onTurnStart(game, playerId, game.turnDeadline, { resumed: true });
+  return { success: true, turnId, remainingMs };
 }
 
 /** Số từ thuộc đoạn chuỗi hiện tại — bot dùng để biết mình còn trong "10 lượt đầu của đoạn" hay đã qua. */
@@ -911,6 +1163,9 @@ function endGame(game: GameState, callbacks: GameCallbacks): void {
 
   if (game.turnTimer) clearTimeout(game.turnTimer);
   if (game.botTimer) clearTimeout(game.botTimer);
+  // Đợt A: ván chốt thì không phạt hoãn / pause nào được sống sót.
+  clearPendingTimeout(game);
+  clearPausedTurn(game);
 
   // WC-11: người còn sống chiếm các hạng đầu — xếp theo thành tích
   // (mạng còn lại → số từ đã nối → chuỗi dài nhất), không theo thứ tự vào trận.
@@ -1037,6 +1292,13 @@ export function eliminatePlayer(game: GameState, playerId: string, callbacks: Ga
   // WC-10: xác định người giữ lượt TRƯỚC khi đổi cờ eliminated
   const wasCurrentPlayer = game.currentPlayerId === playerId;
 
+  // Đợt A: người bị loại đang có phạt hoãn / pause của riêng mình thì
+  // dọn ngay — timer của chúng không được phép áp lên một lượt đã đổi
+  // chủ (guard turnId/playerId trong các timer cũng chặn, đây là lớp dọn
+  // chủ động để trạng thái không treo).
+  if (game.pendingTimeout?.playerId === playerId) clearPendingTimeout(game);
+  if (game.pausedTurn?.playerId === playerId) clearPausedTurn(game);
+
   // Force eliminate
   player.lives = 0;
   player.eliminated = true;
@@ -1143,5 +1405,8 @@ export function abortGame(game: GameState): boolean {
   game.ended = true;
   if (game.turnTimer) { clearTimeout(game.turnTimer); game.turnTimer = null; }
   if (game.botTimer) { clearTimeout(game.botTimer); game.botTimer = null; }
+  // Đợt A: dọn cả timer phạt hoãn + timer tự resume của pause.
+  clearPendingTimeout(game);
+  clearPausedTurn(game);
   return true;
 }

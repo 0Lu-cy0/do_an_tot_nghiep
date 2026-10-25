@@ -117,8 +117,11 @@ describe('bất thường (b): trừ mạng quanh một lần nộp từ', () =>
     const game = makeGame(cap.callbacks);
     const word = validWordFor(game);
 
-    // Đúng 10s: timer lượt đầu cháy → hết giờ.
+    // Đúng 10s: timer lượt đầu cháy. Đợt A: phạt của NGƯỜI THẬT bị
+    // hoãn qua cửa sổ ân hạn 1500ms (TIMEOUT_GRACE_MS) — phải cho cả
+    // cửa sổ trôi qua thì phạt 'timeout' mới áp và lượt thử lại mới mở.
     vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(1_500);
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout' },
     ]);
@@ -141,8 +144,12 @@ describe('bất thường (b): trừ mạng quanh một lần nộp từ', () =>
     const cap = makeCapture();
     const game = makeGame(cap.callbacks);
 
-    vi.advanceTimersByTime(10_000); // hết giờ lần 1 → lượt thử lại của u1
-    vi.advanceTimersByTime(10_000); // hết giờ lần 2 → lượt thử lại nữa
+    // Đợt A: mỗi lần hết giờ của người thật gồm 10s lượt + 1500ms ân
+    // hạn hoãn phạt (TIMEOUT_GRACE_MS) rồi mới áp phạt và mở lượt thử lại.
+    vi.advanceTimersByTime(10_000); // timer cháy lần 1 → pending-timeout
+    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt lần 1 → lượt thử lại của u1
+    vi.advanceTimersByTime(10_000); // timer cháy lần 2 → pending-timeout
+    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt lần 2 → lượt thử lại nữa
 
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout' },
@@ -187,7 +194,10 @@ describe('bất thường (b): trừ mạng quanh một lần nộp từ', () =>
     // cháy: đúng 1 lần, reason 'timeout'. (Lưu ý ngữ nghĩa fake
     // timers: setSystemTime dời mốc cháy của timer đang treo theo
     // đúng độ lệch, nên phải cho tick chạy đủ 10s của lượt.)
+    // Đợt A: timer cháy chỉ đặt pending-timeout; phạt áp sau khi cửa
+    // sổ ân hạn 1500ms trôi qua mà không có submit kịp lúc.
     vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(1_500);
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout' },
     ]);

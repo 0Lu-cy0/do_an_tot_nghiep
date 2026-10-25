@@ -50,6 +50,8 @@ export interface MatchStateSnapshot {
   wordChain: string[];
   players: Array<GamePlayer & { eliminated: boolean; wordsCount: number }>;
   currentPlayerId: string | null;
+  /** Đợt A: id lượt hiện tại (server cộng thêm; cũ không gửi). */
+  turnId?: number;
   deadline: number;
   /** T-5: số gợi ý người chơi (chính chủ socket nhận snapshot) đã dùng —
    *  cộng thêm phía server; server cũ không gửi thì giữ nguyên số hiện tại. */
@@ -292,6 +294,29 @@ interface WordChainState {
    *  trước khi trừ deadline, tránh máy khách chậm giờ thổi phồng số giây
    *  hiển thị (từng thấy 96s cho lượt 10s). */
   serverClockOffsetMs: number;
+  /** Đợt A: id lượt hiện tại từ 'turn:start' (server cộng thêm). Mọi
+   *  lần nộp từ/phao phải gửi kèm turnId này để server phân biệt từ của
+   *  lượt cũ đến muộn (STALE_TURN) với từ của lượt hiện tại. null khi
+   *  server cũ chưa gửi / chưa bắt đầu lượt. */
+  currentTurnId: number | null;
+  /** Đợt A: đồng hồ lượt đang bị tạm dừng phía server (chỉ ván luyện
+   *  bot vocab_practice, khi hộp thoại mở ở lượt của mình). Khi true,
+   *  GameTimer hiển thị pausedRemainingMs đứng yên thay vì đếm theo
+   *  deadline. */
+  turnPaused: boolean;
+  pausedRemainingMs: number | null;
+  pauseTurn: () => void;
+  resumeTurn: () => void;
+  /** Đợt A: đã giải thích luật thử-lại-khi-hết-giờ cho người chơi
+   *  trong ván này chưa — chỉ hiện câu giải thích ở lần mất mạng vì
+   *  timeout ĐẦU TIÊN của chính mình trong ván; reset ở match:start. */
+  timeoutRuleExplained: boolean;
+  /** Đợt A: từ gần nhất của CHÍNH mình được 'word:accepted' + turnId
+   *  của lượt nộp từ đó — lớp chặn hậu kỳ cho banner hết giờ: một
+   *  'life:lost' reason='timeout' mang đúng turnId này thì không hiện
+   *  banner hết giờ (từ đã được nhận ở chính lượt đó). */
+  lastAcceptedWord: string | null;
+  lastAcceptedTurnId: number | null;
   myLives: number;
   gameMode: string | null;
   hintsUsed: number;
@@ -363,6 +388,12 @@ interface WordChainState {
   // Feed sự kiện trong trận (P1-11): dòng text sự kiện gần nhất, hiện
   // ngay trên ô nhập ở GameScreen với aria-live="polite".
   eventFeed: string | null;
+  /** Đợt A: loại của dòng eventFeed hiện tại — 'timeout' khi đó là
+   *  thông báo hết giờ/mất mạng vì timeout. Vòng đời banner hết giờ:
+   *  bị xoá khi 'turn:start' của lượt MỚI tới hoặc khi từ của chính
+   *  mình được 'word:accepted' sau đó; các feed khác không bị xoá
+   *  theo hai đường này. */
+  eventFeedKind: 'timeout' | 'other' | null;
 
   // Results
   results: MatchResult[];
@@ -783,6 +814,28 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   requiredLetter: '',
   turnDurationMs: 0,
   serverClockOffsetMs: 0,
+  currentTurnId: null,
+  turnPaused: false,
+  pausedRemainingMs: null,
+  pauseTurn: () => {
+    // Đợt A: tạm dừng đồng hồ CHỈ ở ván luyện bot (vocab_practice)
+    // và CHỈ khi đang là lượt của mình — các mode nhiều người server
+    // bỏ qua, client cũng không emit để khỏi tạo kỳ vọng sai.
+    const { socket, matchId, gameMode, user, currentTurnUserId } = get();
+    if (!socket || !matchId) return;
+    if (gameMode !== 'vocab_practice') return;
+    if (!user || currentTurnUserId !== user.id) return;
+    socket.emit('turn:pause', { matchId });
+  },
+  resumeTurn: () => {
+    const { socket, matchId, gameMode } = get();
+    if (!socket || !matchId) return;
+    if (gameMode !== 'vocab_practice') return;
+    socket.emit('turn:resume', { matchId });
+  },
+  timeoutRuleExplained: false,
+  lastAcceptedWord: null,
+  lastAcceptedTurnId: null,
   myLives: 3,
   gameMode: null,
   hintsUsed: 0,
@@ -857,6 +910,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   clearRejectedWord: () => set({ rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null }),
   presenceByPlayer: {},
   eventFeed: null,
+  eventFeedKind: null,
 
   // Results
   results: [],
@@ -1009,7 +1063,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // 'word:accepted' xác nhận, và giữ nguyên từ để sửa khi bị từ chối
     // ('word:rejected' từ server, hoặc fallback suy luận ở life:lost).
     set({ pendingWord: word, pendingLifelineWord: null, rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null, socketError: null });
-    socket.emit('word:submit', { matchId, word });
+    // Đợt A: gửi kèm turnId của lượt hiện tại — server dùng để bác
+    // từ của lượt cũ đến muộn bằng STALE_TURN thay vì nhận ở lượt mới.
+    socket.emit('word:submit', { matchId, word, turnId: get().currentTurnId });
   },
 
   submitWordLifeline: (word) => {
@@ -1021,7 +1077,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // để 'word:accepted' biết từ này qua phao (payload accepted không
     // mang cờ phao) và để đếm số phao đã dùng.
     set({ pendingWord: word, pendingLifelineWord: word, rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null, socketError: null });
-    socket.emit('word:lifeline', { matchId, word });
+    socket.emit('word:lifeline', { matchId, word, turnId: get().currentTurnId });
   },
 
   requestHint: () => {
@@ -1066,6 +1122,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       turnDeadline: 0,
       requiredLetter: '',
       turnDurationMs: 0,
+      currentTurnId: null,
+      turnPaused: false,
+      pausedRemainingMs: null,
+      timeoutRuleExplained: false,
+      lastAcceptedWord: null,
+      lastAcceptedTurnId: null,
       myLives: 3,
       gameMode: null,
       results: [],
@@ -1083,6 +1145,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       rejectionReason: null,
       presenceByPlayer: {},
       eventFeed: null,
+      eventFeedKind: null,
       socketError: null,
       // Pha 1: dọn sạch trạng thái theo cấp của ván trước.
       levelCap: null,
@@ -1141,6 +1204,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         turnDeadline: 0,
         requiredLetter: '',
         turnDurationMs: 0,
+        currentTurnId: null,
+        turnPaused: false,
+        pausedRemainingMs: null,
+        timeoutRuleExplained: false,
+        lastAcceptedWord: null,
+        lastAcceptedTurnId: null,
         myLives: 3,
         gameMode: data.mode,
         hintsUsed: 0,
@@ -1152,6 +1221,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         rejectionReason: null,
         presenceByPlayer: {},
         eventFeed: null,
+        eventFeedKind: null,
         socketError: null,
         // Pha 1: cấp phòng từ payload (null ở ván luật cũ); mọi bộ đếm
         // học về mốc đầu ván — đoạn 1, chưa đứt chuỗi lần nào.
@@ -1219,6 +1289,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         wordChain: data.wordChain || [],
         players: data.players,
         currentTurnUserId: data.currentPlayerId,
+        ...(typeof data.turnId === 'number' ? { currentTurnId: data.turnId } : {}),
         turnDeadline: data.deadline,
         // Resync: chữ cái lấy từ trường server kèm snapshot; server cũ
         // không gửi thì suy từ chính snapshot chain (đầy đủ, khác hẳn
@@ -1260,8 +1331,16 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // kết nối nếu còn sót.
         const presenceByPlayer = { ...state.presenceByPlayer };
         delete presenceByPlayer[data.userId];
+        // Đợt A: resumed:true = server phát lại CÙNG một lượt sau khi
+        // tạm dừng (pause) — vẫn là lượt cũ với deadline mới, nên
+        // KHÔNG reset các bộ đếm/gợi ý theo lượt và không xoá feed.
+        const isResumed = data?.resumed === true;
         return {
           currentTurnUserId: data.userId,
+          ...(typeof data.turnId === 'number' ? { currentTurnId: data.turnId } : {}),
+          // Lượt (kể cả resumed) bắt đầu chạy → hết trạng thái paused.
+          turnPaused: false,
+          pausedRemainingMs: null,
           turnDeadline: data.deadline,
           // Chữ cái bắt buộc: ƯU TIÊN trường server gửi kèm sự kiện —
           // nguồn duy nhất đúng ở MỌI lượt, kể cả lượt đầu (khi
@@ -1278,15 +1357,24 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             ? { serverClockOffsetMs: data.serverNow - Date.now() }
             : {}),
           presenceByPlayer,
+          // Đợt A — vòng đời banner hết giờ: 'turn:start' của lượt MỚI
+          // xoá thông báo hết giờ của lượt trước (trước đây eventFeed
+          // không hề được xoá ở đây nên banner bám sang các lượt sau).
+          // Resumed cùng lượt thì giữ nguyên feed như mọi trạng thái khác.
+          ...(!isResumed && state.eventFeedKind === 'timeout'
+            ? { eventFeed: null, eventFeedKind: null }
+            : {}),
           // P2-13 (E10): gợi ý thuộc về lượt trước — đổi lượt là xoá,
           // tránh gợi ý cũ (theo chữ cái cuối cũ) nằm lại gây hiểu nhầm.
-          hintWords: [],
-          hintEntries: null,
-          hintLearning: false,
+          // Resumed: vẫn cùng lượt nên giữ gợi ý đang hiện.
+          ...(!isResumed
+            ? { hintWords: [], hintEntries: null, hintLearning: false }
+            : {}),
           // Pha 1: lượt mới → bộ đếm lần nộp bị chặn về 0; số nối tiếp
           // của chữ yêu cầu lấy từ payload (ván có cấp); phao đang bật
           // của lượt trước không rò sang lượt của người khác.
-          blockedAttemptsThisTurn: 0,
+          // Resumed: bộ đếm theo lượt giữ nguyên (vẫn cùng một lượt).
+          ...(!isResumed ? { blockedAttemptsThisTurn: 0 } : {}),
           ...(typeof data.continuationCount === 'number'
             ? { continuationCount: data.continuationCount }
             : {}),
@@ -1305,12 +1393,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
                 }, state.currentSegment),
               }
             : {}),
-          ...(data.userId !== state.user?.id ? { lifelineArmed: false } : {}),
+          ...(!isResumed && data.userId !== state.user?.id ? { lifelineArmed: false } : {}),
           // Ghi nhận của Đội Kiểm chứng Đợt 1: lượt đã sang NGƯỜI KHÁC thì
           // từ đang chờ của mình không còn được phán quyết nữa — xoá
           // pendingWord để một life:lost muộn (hết giờ ở lượt sau) không
-          // bị gán nhầm cho từ đang chờ cũ.
-          ...(data.userId !== state.user?.id && state.pendingWord
+          // bị gán nhầm cho từ đang chờ cũ. Resumed là cùng lượt, không xoá.
+          ...(!isResumed && data.userId !== state.user?.id && state.pendingWord
             ? { pendingWord: null, pendingLifelineWord: null }
             : {}),
         };
@@ -1327,6 +1415,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // đến khi người chơi chủ động bấm xin (vẫn trần 3/ván ở server).
       const s = get();
       if (
+        data?.resumed !== true &&
         s.levelCap &&
         s.gameMode !== 'solo_rank' &&
         s.user &&
@@ -1336,12 +1425,27 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         s.hintsUsed < 3 &&
         s.myLives > 0
       ) {
-        const turnKey = `${data.matchId ?? s.matchId ?? ''}:${data.deadline ?? ''}`;
+        const turnKey = `${data.matchId ?? s.matchId ?? ''}:${data.turnId ?? data.deadline ?? ''}`;
         if (lastAutoHintTurnKey !== turnKey) {
           lastAutoHintTurnKey = turnKey;
           s.requestHint();
         }
       }
+    });
+
+    // Đợt A: server xác nhận đã tạm dừng đồng hồ lượt (chỉ ván luyện
+    // bot). GameTimer hiển thị pausedRemainingMs đứng yên cho tới khi
+    // 'turn:start' resumed (cùng turnId, deadline mới) chạy tiếp.
+    socket.on('turn:paused', (data: any) => {
+      set((state) => {
+        if (data?.matchId && state.matchId && data.matchId !== state.matchId) return {};
+        if (typeof data?.turnId === 'number' && state.currentTurnId !== null && data.turnId !== state.currentTurnId) return {};
+        return {
+          turnPaused: true,
+          pausedRemainingMs: typeof data?.remainingMs === 'number' ? data.remainingMs : state.pausedRemainingMs,
+          ...(typeof data?.turnId === 'number' ? { currentTurnId: data.turnId } : {}),
+        };
+      });
     });
 
     socket.on('word:accepted', (data: any) => {
@@ -1355,6 +1459,17 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // thành công tại đây (khớp lifelinesUsed phía server).
         const viaLifeline = isMine && state.pendingLifelineWord !== null && data.word === state.pendingLifelineWord;
         return {
+          // Đợt A: ghi nhận từ vừa được nhận của chính mình + turnId
+          // của lượt nộp, để life:lost timeout muộn mang cùng turnId
+          // bị chặn ở lớp hậu kỳ (không hiện banner hết giờ oan).
+          ...(isMine
+            ? { lastAcceptedWord: typeof data.word === 'string' ? data.word : state.lastAcceptedWord, lastAcceptedTurnId: state.currentTurnId }
+            : {}),
+          // Đợt A — vòng đời banner hết giờ (b): từ của CHÍNH mình
+          // được accepted sau đó → thông báo hết giờ đang bám bị xoá.
+          ...(isMine && state.eventFeedKind === 'timeout'
+            ? { eventFeed: null, eventFeedKind: null }
+            : {}),
           wordChain: data.chain,
           // Chuỗi đầy đủ do server gửi → chữ cái bắt buộc mới suy từ
           // chính dữ liệu server này (không phải chain tự dựng ở client).
@@ -1412,6 +1527,23 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // submitWord phía server); nó tới SAU life:lost của cùng lần nộp nên
     // luôn thắng cơ chế suy luận fallback bên dưới.
     socket.on('word:rejected', (data: any) => {
+      // Đợt A: STALE_TURN = từ của lượt cũ đến quá muộn — KHÔNG phải
+      // lỗi trừ mạng, không hiện như từ bị từ chối thông thường. Chỉ
+      // hiện qua feed sự kiện để người chơi nộp lại ở lượt mới, và
+      // dọn trạng thái chờ (từ đó không còn được phán quyết nữa).
+      if (data?.code === 'STALE_TURN') {
+        set({
+          pendingWord: null,
+          pendingLifelineWord: null,
+          rejectedWord: null,
+          rejectedCode: null,
+          rejectionReason: null,
+          rejectedMeta: null,
+          eventFeed: 'Từ gửi quá muộn — lượt đã qua, hãy nộp lại ở lượt mới.',
+          eventFeedKind: 'other',
+        });
+        return;
+      }
       set((state) => ({
         rejectedWord:
           typeof data?.word === 'string' && data.word ? data.word : state.pendingWord,
@@ -1455,6 +1587,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             seedWord: typeof data?.seedWord === 'string' ? data.seedWord : '',
           },
           eventFeed: `Chuỗi đứt ở chữ ${typeof data?.letter === 'string' ? data.letter.toUpperCase() : ''} — bắt đầu đoạn ${segment} bằng từ “${typeof data?.seedWord === 'string' ? data.seedWord : ''}”, không ai bị phạt`,
+          eventFeedKind: 'other' as const,
         };
       });
     });
@@ -1469,27 +1602,56 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // P2-3: câu feed là VĂN BẢN thuần, không gắn emoji tiền tố —
         // trước đây 🔌 mang cả hai nghĩa "mất kết nối" lẫn "kết nối
         // lại" trong chính feed này (một ký hiệu hai nghĩa, E17).
+        // Đợt A — chặn hậu kỳ banner hết giờ oan: timeout mang turnId
+        // trùng lượt mà từ của chính mình VỪA được accepted (đã ghi ở
+        // lastAcceptedTurnId) thì không hiện banner hết giờ nữa. Số
+        // mạng vẫn cập nhật theo server (nguồn thật) — chỉ ức chế
+        // phần HIỂN THỊ feed hết giờ của lượt đó.
+        const suppressTimeoutFeed =
+          isMe &&
+          data.reason === 'timeout' &&
+          typeof data.turnId === 'number' &&
+          state.lastAcceptedTurnId !== null &&
+          data.turnId === state.lastAcceptedTurnId &&
+          state.lastAcceptedWord !== null;
+        // Đợt A: lần mất mạng vì timeout ĐẦU TIÊN của chính mình
+        // trong ván kèm câu giải thích luật thử lại cùng chữ cái;
+        // các lần sau giữ câu ngắn như trước.
+        const isFirstMyTimeout =
+          isMe && data.reason === 'timeout' && !state.timeoutRuleExplained && !suppressTimeoutFeed;
         const eventFeed = data.reason === 'timeout'
-          ? (isMe ? 'Hết giờ — bạn mất 1 mạng' : `${loserName} hết giờ — mất 1 mạng`)
+          ? (isMe
+              ? (isFirstMyTimeout
+                  ? 'Hết giờ — mất 1 mạng. Bạn được thử lại cùng chữ cái ở lượt mới.'
+                  : 'Hết giờ — bạn mất 1 mạng')
+              : `${loserName} hết giờ — mất 1 mạng`)
           : (isMe ? 'Từ không hợp lệ — bạn mất 1 mạng' : `${loserName} nộp từ không hợp lệ — mất 1 mạng`);
         // Người chơi vừa có hoạt động trong trận — gỡ trạng thái hiện diện cũ.
         const presenceByPlayer = { ...state.presenceByPlayer };
         delete presenceByPlayer[data.userId];
         return {
           ...(isMe ? { myLives: data.livesRemaining } : {}),
+          ...(isFirstMyTimeout ? { timeoutRuleExplained: true } : {}),
           // Fallback Đợt 1: mình vừa nộp một từ đang chờ mà lại mất mạng
           // → từ đó bị từ chối. Chỉ chạy khi 'word:rejected' chưa tới
           // (pendingWord còn nguyên); rejectionReason GIỮ null để
           // GameScreen tự suy lý do như trước. Sự kiện thật tới sau sẽ
           // ghi đè cả ba trường bằng code + message của server.
-          ...(isMe && state.pendingWord
+          ...(isMe && state.pendingWord && !suppressTimeoutFeed
             ? { rejectedWord: state.pendingWord, rejectedCode: null, rejectionReason: null, pendingWord: null }
             : {}),
           players: state.players.map(p =>
             p.id === data.userId ? { ...p, lives: data.livesRemaining } : p
           ),
           presenceByPlayer,
-          eventFeed,
+          // Khi bị chặn hậu kỳ: giữ nguyên feed hiện tại (không ghi
+          // đè bằng banner hết giờ). Ngược lại ghi feed mới + loại của nó.
+          ...(suppressTimeoutFeed
+            ? {}
+            : {
+                eventFeed,
+                eventFeedKind: (data.reason === 'timeout' ? 'timeout' : 'other') as 'timeout' | 'other',
+              }),
         };
       });
     });
@@ -1510,6 +1672,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           ),
           presenceByPlayer,
           eventFeed: isMe ? 'Bạn đã bị loại khỏi ván' : `${name} đã bị loại`,
+          eventFeedKind: 'other' as const,
         };
       });
     });
@@ -1529,6 +1692,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           eventFeed: data.reason === 'leave'
             ? `${name} đã rời trận`
             : `${name} đang mất kết nối`,
+          eventFeedKind: 'other' as const,
         };
       });
     });
@@ -1541,6 +1705,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         return {
           presenceByPlayer,
           eventFeed: `${player?.displayName ?? 'Một người chơi'} đã kết nối lại`,
+          eventFeedKind: 'other' as const,
         };
       });
     });

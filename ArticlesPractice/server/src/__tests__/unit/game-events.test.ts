@@ -169,7 +169,10 @@ describe('onLifeLost — reason timeout vs invalid_word', () => {
   it('hết giờ lượt → onLifeLost với reason timeout', () => {
     const { game, calls } = makeGame();
     const first = currentId(game);
+    // Đợt A: turn timer cháy chỉ đặt pending-timeout (ân hạn 1500ms
+    // cho người thật) — onLifeLost 'timeout' phát khi hết ân hạn.
     vi.advanceTimersByTime(10_000);
+    vi.advanceTimersByTime(1_500);
     expect(calls.lifeLost).toEqual([{ playerId: first, lives: 2, reason: 'timeout' }]);
   });
 });

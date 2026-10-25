@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, buildGradedEndPayload, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
@@ -167,12 +167,20 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
   function createCallbacks(matchSocketRoom: string): GameCallbacks {
     return {
-      onTurnStart: (game, playerId, deadline) => {
+      onTurnStart: (game, playerId, deadline, opts) => {
         const requiredLetter = getRequiredLetter(game);
         io.to(matchSocketRoom).emit('turn:start', {
           matchId: game.matchId,
           userId: playerId,
           deadline,
+          // Đợt A (trường CỘNG THÊM): định danh lượt — client gửi lại
+          // kèm 'word:submit'/'word:lifeline' để server phân biệt từ
+          // của lượt hiện tại với từ của lượt đã qua (STALE_TURN), và
+          // để 'life:lost' đối chiếu đúng lượt bị trừ mạng.
+          turnId: game.currentTurnId,
+          // Đợt A: chỉ lần phát LẠI sau resume pause mới mang cờ này
+          // (cùng turnId, deadline mới).
+          ...(opts?.resumed ? { resumed: true } : {}),
           // Trường CỘNG THÊM (client cũ bỏ qua): thời lượng thật của lượt,
           // mốc giờ server tại lúc phát và chữ cái bắt buộc — để FE kẹp
           // đồng hồ đúng bất kể đồng hồ máy khách lệch, và không phải tự
@@ -232,6 +240,24 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // P1-11: lý do mất mạng ('timeout' | 'invalid_word') để FE hiện
           // feed sự kiện thay vì bắt người chơi đoán từ con số tim.
           reason,
+          // Đợt A (trường CỘNG THÊM): turnId của lượt bị mất mạng —
+          // callback này chạy đồng bộ trong loseLife TRƯỚC khi lượt
+          // mới được cấp, nên game.currentTurnId tại đây chính là
+          // lượt bị trừ. FE dùng để bỏ qua banner nếu lượt đó đã có
+          // từ được nhận (đường ân hạn phía engine đã chặn phần lớn,
+          // đây là lớp đối chiếu phía hiển thị).
+          turnId: game.currentTurnId,
+        });
+      },
+      onTurnPaused: (game, playerId, turnId, remainingMs) => {
+        // Đợt A: lượt ở vocab_practice vừa tạm dừng — báo cả phòng
+        // trận (chế độ này chỉ có 1 người thật + bot nên thực tế là
+        // báo cho chính người chơi) kèm remainingMs đã đóng băng để
+        // FE dừng đồng hồ đúng số còn lại.
+        io.to(matchSocketRoom).emit('turn:paused', {
+          matchId: game.matchId,
+          turnId,
+          remainingMs,
         });
       },
       onPlayerEliminated: (game, playerId, placement) => {
@@ -537,6 +563,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           })),
           currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
           deadline: activeGame.turnDeadline,
+          // Đợt A (trường CỘNG THÊM): turnId của lượt hiện tại để FE
+          // resync gửi kèm đúng turnId khi nộp từ sau reconnect.
+          turnId: activeGame.currentTurnId,
           // T-5: số gợi ý CHÍNH NGƯỜI CHƠI NÀY đã dùng trong trận —
           // snapshot chỉ phát cho socket vừa register nên mang số liệu
           // cá nhân là đúng chỗ; thiếu trường này FE đặt lại hintsUsed
@@ -923,7 +952,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     });
 
     // ── Game Actions ──
-    socket.on('word:submit', (data: { matchId: string; word: string }) => {
+    // Đợt A: turnId client gửi kèm (tuỳ chọn) — chỉ nhận số hữu hạn;
+    // giá trị khác kiểu coi như client cũ (không mang turnId).
+    socket.on('word:submit', (data: { matchId: string; word: string; turnId?: number }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
@@ -934,7 +965,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const callbacks = ensureMatchCallbacks(game);
 
       const word = typeof data.word === 'string' ? data.word : '';
-      const result = submitWord(game, userInfo.userId, word, callbacks);
+      const turnId = typeof data.turnId === 'number' && Number.isFinite(data.turnId) ? data.turnId : undefined;
+      const result = submitWord(game, userInfo.userId, word, callbacks, { turnId });
       if (!result.valid) {
         // Đợt 2 (khép kín việc Đợt 1 ghi nhận): trước đây giá trị trả về
         // của submitWord bị bỏ qua nên từ bị từ chối chỉ lộ gián tiếp qua
@@ -961,7 +993,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     // bạch. Từ được nhận → cả phòng nhận 'word:accepted' như thường
     // (chainMeta đã ghi viaLifeline); bị chặn → 'word:rejected' cho
     // riêng người nộp KÈM viaLifeline: true để FE phân biệt nguồn.
-    socket.on('word:lifeline', (data: { matchId: string; word: string }) => {
+    socket.on('word:lifeline', (data: { matchId: string; word: string; turnId?: number }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) return;
 
@@ -971,7 +1003,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const callbacks = ensureMatchCallbacks(game);
 
       const word = typeof data.word === 'string' ? data.word : '';
-      const result = submitLifelineWord(game, userInfo.userId, word, callbacks);
+      const turnId = typeof data.turnId === 'number' && Number.isFinite(data.turnId) ? data.turnId : undefined;
+      const result = submitLifelineWord(game, userInfo.userId, word, callbacks, { turnId });
       if (!result.valid) {
         socket.emit('word:rejected', {
           matchId: game.matchId,
@@ -998,6 +1031,35 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       if (!result.success) {
         socket.emit('error', { code: 'HINT_FAILED', message: result.error });
       }
+    });
+
+    // ── Tạm dừng / tiếp tục lượt (Đợt A, A-03 phía server) ────
+    // Hợp đồng: client emit 'turn:pause' / 'turn:resume' { matchId }
+    // khi mở/đóng hộp tra từ hoặc hộp xác nhận bỏ ván. Engine chỉ chấp
+    // nhận ở vocab_practice cho người thật đang giữ lượt (xem
+    // pauseTurn); ngoài điều kiện đó — kể cả mode khác — BỎ QUA LẶNG,
+    // không phát lỗi, vì đây là tín hiệu phụ trợ hiển thị, không phải
+    // hành động luật chơi. Pause thành công → cả phòng nhận
+    // 'turn:paused' qua onTurnPaused; resume → 'turn:start' phát lại
+    // (cùng turnId, deadline mới, resumed: true) qua onTurnStart.
+    socket.on('turn:pause', (data: { matchId?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo || !data?.matchId) return;
+
+      const game = getGameByMatchId(data.matchId);
+      if (!game || game.ended) return;
+
+      pauseTurn(game, userInfo.userId, ensureMatchCallbacks(game));
+    });
+
+    socket.on('turn:resume', (data: { matchId?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo || !data?.matchId) return;
+
+      const game = getGameByMatchId(data.matchId);
+      if (!game || game.ended) return;
+
+      resumeTurn(game, userInfo.userId, ensureMatchCallbacks(game));
     });
 
     // ── Chat ──

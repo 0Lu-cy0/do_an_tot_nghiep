@@ -265,7 +265,7 @@ export default function LobbyScreen() {
           <li className="flex gap-2">
             <IconClock className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
             <span><strong className="text-gray-200 font-medium">Mỗi lượt có hạn giờ:</strong>{' '}
-            10 giây ở Đấu hạng và Phòng riêng, 15 giây ở Học từ mới — hết giờ hoặc nộp từ sai sẽ mất 1 mạng.</span>
+            10 giây ở Đấu hạng và Phòng riêng, 15 giây ở Học từ mới. Hết giờ sẽ mất 1 mạng nhưng bạn được thử lại cùng chữ cái với đồng hồ mới — không mất lượt hẳn. Nộp từ sai cũng mất 1 mạng.</span>
           </li>
           <li className="flex gap-2">
             <IconHeart className="w-4 h-4 mt-0.5 shrink-0 text-red-400" />

@@ -448,3 +448,174 @@ describe("wordChainStore — 'word:accepted' của mình tự khép lượt (ch�
     expect(s.requiredLetter).toBe('T');
   });
 });
+
+// ─── Đợt A (2026-10-25): công bằng ván đấu phía FE ──────────
+// Hợp đồng mới với server: 'turn:start' kèm turnId (+ resumed:true
+// khi phát lại sau pause), client nộp từ kèm turnId, server bác từ
+// của lượt cũ bằng STALE_TURN, 'life:lost' kèm turnId, và pause chỉ
+// ở ván luyện bot qua 'turn:pause'/'turn:resume'/'turn:paused'.
+
+describe('wordChainStore — Đợt A: turnId, STALE_TURN, vòng đời banner hết giờ, pause', () => {
+  type EmitCall = { event: string; payload: any };
+  let handlers: Map<string, Handler>;
+  let emitCalls: EmitCall[];
+
+  beforeEach(() => {
+    handlers = new Map<string, Handler>();
+    emitCalls = [];
+    const fakeSocket = {
+      on: (event: string, fn: Handler) => { handlers.set(event, fn); },
+      emit: (event: string, payload: any) => { emitCalls.push({ event, payload }); },
+      connected: true,
+    } as any;
+    useWordChainStore.setState({
+      socket: fakeSocket,
+      user: { id: 'u1' } as any,
+      screen: 'game',
+      matchId: 'm1',
+      gameMode: 'vocab_practice',
+      players: [
+        { id: 'u1', displayName: 'Mình', avatar: '😀', isBot: false, lives: 3 },
+        { id: 'u2', displayName: 'Bot', avatar: '🤖', isBot: true, lives: 3 },
+      ] as any,
+      wordChain: [],
+      chainMeta: [],
+      currentSegment: 1,
+      currentTurnUserId: 'u1',
+      currentTurnId: null,
+      turnDeadline: 0,
+      turnPaused: false,
+      pausedRemainingMs: null,
+      timeoutRuleExplained: false,
+      lastAcceptedWord: null,
+      lastAcceptedTurnId: null,
+      requiredLetter: '',
+      pendingWord: null,
+      pendingLifelineWord: null,
+      rejectedWord: null,
+      rejectedCode: null,
+      rejectionReason: null,
+      rejectedMeta: null,
+      blockedAttemptsThisTurn: 0,
+      hintWords: [],
+      hintEntries: null,
+      hintLearning: false,
+      hintsUsed: 0,
+      myLives: 3,
+      eventFeed: null,
+      eventFeedKind: null,
+      presenceByPlayer: {},
+      levelCap: null,
+    });
+    useWordChainStore.getState()._setupSocketListeners();
+  });
+
+  it("'turn:start' lưu currentTurnId; submitWord và submitWordLifeline đều gửi kèm turnId đó", () => {
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 2_000_000, turnId: 7, requiredLetter: 'a' });
+    expect(useWordChainStore.getState().currentTurnId).toBe(7);
+
+    useWordChainStore.getState().submitWord('apple');
+    expect(emitCalls).toContainEqual({ event: 'word:submit', payload: { matchId: 'm1', word: 'apple', turnId: 7 } });
+
+    useWordChainStore.getState().submitWordLifeline('zebra');
+    expect(emitCalls).toContainEqual({ event: 'word:lifeline', payload: { matchId: 'm1', word: 'zebra', turnId: 7 } });
+  });
+
+  it("'turn:start' resumed:true (cùng turnId) → KHÔNG reset bộ đếm bị chặn / gợi ý của lượt", () => {
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 2_000_000, turnId: 5, requiredLetter: 'a' });
+    useWordChainStore.setState({
+      blockedAttemptsThisTurn: 2,
+      hintWords: ['apple'],
+      hintEntries: [{ word: 'apple', meaningVi: 'quả táo', phonetic: null }],
+    });
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 3_000_000, turnId: 5, resumed: true, requiredLetter: 'a' });
+    const s = useWordChainStore.getState();
+    expect(s.currentTurnId).toBe(5);
+    expect(s.turnDeadline).toBe(3_000_000);
+    expect(s.blockedAttemptsThisTurn).toBe(2);
+    expect(s.hintWords).toEqual(['apple']);
+    expect(s.hintEntries).toEqual([{ word: 'apple', meaningVi: 'quả táo', phonetic: null }]);
+  });
+
+  it("STALE_TURN → feed 'gửi quá muộn' tử tế, KHÔNG thành lỗi từ chối/trừ mạng", () => {
+    useWordChainStore.setState({ pendingWord: 'apple' });
+    fire(handlers, 'word:rejected', { code: 'STALE_TURN', word: 'apple', message: 'stale' });
+    const s = useWordChainStore.getState();
+    expect(s.eventFeed).toBe('Từ gửi quá muộn — lượt đã qua, hãy nộp lại ở lượt mới.');
+    expect(s.rejectedWord).toBeNull();
+    expect(s.rejectedCode).toBeNull();
+    expect(s.rejectionReason).toBeNull();
+    expect(s.pendingWord).toBeNull();
+    expect(s.blockedAttemptsThisTurn).toBe(0);
+  });
+
+  it("banner hết giờ bị xoá khi 'turn:start' của lượt mới tới", () => {
+    fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: 3 });
+    expect(useWordChainStore.getState().eventFeed).toContain('Hết giờ');
+    expect(useWordChainStore.getState().eventFeedKind).toBe('timeout');
+
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 3_000_000, turnId: 4, requiredLetter: 'a' });
+    const s = useWordChainStore.getState();
+    expect(s.eventFeed).toBeNull();
+    expect(s.eventFeedKind).toBeNull();
+  });
+
+  it("banner hết giờ bị xoá khi từ của chính mình được 'word:accepted' sau đó", () => {
+    fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: 3 });
+    expect(useWordChainStore.getState().eventFeedKind).toBe('timeout');
+
+    fire(handlers, 'word:accepted', { matchId: 'm1', userId: 'u1', word: 'sun', chain: ['sun'] });
+    const s = useWordChainStore.getState();
+    expect(s.eventFeed).toBeNull();
+    expect(s.eventFeedKind).toBeNull();
+  });
+
+  it('lần hết giờ đầu của mình kèm giải thích luật thử lại — lần sau chỉ còn câu ngắn', () => {
+    fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: 3 });
+    expect(useWordChainStore.getState().eventFeed).toBe('Hết giờ — mất 1 mạng. Bạn được thử lại cùng chữ cái ở lượt mới.');
+    expect(useWordChainStore.getState().timeoutRuleExplained).toBe(true);
+
+    fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 1, reason: 'timeout', turnId: 4 });
+    expect(useWordChainStore.getState().eventFeed).toBe('Hết giờ — bạn mất 1 mạng');
+  });
+
+  it("chặn hậu kỳ: 'life:lost' timeout trùng turnId mà từ của mình vừa accepted → không hiện banner hết giờ", () => {
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 2_000_000, turnId: 9, requiredLetter: 't' });
+    fire(handlers, 'word:accepted', { matchId: 'm1', userId: 'u1', word: 'table', chain: ['table'] });
+    expect(useWordChainStore.getState().lastAcceptedTurnId).toBe(9);
+    expect(useWordChainStore.getState().eventFeed).toBeNull();
+
+    fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: 9 });
+    const s = useWordChainStore.getState();
+    expect(s.eventFeed).toBeNull();
+    // Số mạng vẫn theo server (chỉ ức chế hiển thị) — ghi rõ để không
+    // ai tưởng lớp hậu kỳ này tự hoàn mạng.
+    expect(s.myLives).toBe(2);
+  });
+
+  it("'turn:paused' → turnPaused + pausedRemainingMs đứng yên; 'turn:start' resumed xoá trạng thái paused", () => {
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 2_000_000, turnId: 5, requiredLetter: 'a' });
+    fire(handlers, 'turn:paused', { matchId: 'm1', turnId: 5, remainingMs: 4200 });
+    let s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(true);
+    expect(s.pausedRemainingMs).toBe(4200);
+
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 3_000_000, turnId: 5, resumed: true, requiredLetter: 'a' });
+    s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(false);
+    expect(s.pausedRemainingMs).toBeNull();
+  });
+
+  it("pauseTurn chỉ emit ở ván luyện bot khi đang là lượt của mình; resumeTurn emit ở luyện bot", () => {
+    useWordChainStore.getState().pauseTurn();
+    expect(emitCalls).toContainEqual({ event: 'turn:pause', payload: { matchId: 'm1' } });
+    useWordChainStore.getState().resumeTurn();
+    expect(emitCalls).toContainEqual({ event: 'turn:resume', payload: { matchId: 'm1' } });
+
+    emitCalls = [];
+    useWordChainStore.setState({ gameMode: 'solo_rank' });
+    useWordChainStore.getState().pauseTurn();
+    useWordChainStore.getState().resumeTurn();
+    expect(emitCalls).toHaveLength(0);
+  });
+});

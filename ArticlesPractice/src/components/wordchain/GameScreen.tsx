@@ -39,6 +39,11 @@ export default function GameScreen() {
   const submitWordAction = useWordChainStore((s) => s.submitWord);
   const requestHintAction = useWordChainStore((s) => s.requestHint);
   const leaveMatchAction = useWordChainStore((s) => s.leaveMatch);
+  // Đợt A: tạm dừng đồng hồ khi hộp thoại mở — chỉ ván luyện bot.
+  const pausedRemainingMs = useWordChainStore((s) => s.pausedRemainingMs);
+  const turnPaused = useWordChainStore((s) => s.turnPaused);
+  const pauseTurnAction = useWordChainStore((s) => s.pauseTurn);
+  const resumeTurnAction = useWordChainStore((s) => s.resumeTurn);
   const roomCode = useWordChainStore((s) => s.roomCode);
   const matchId = useWordChainStore((s) => s.matchId);
   const pendingWord = useWordChainStore((s) => s.pendingWord);
@@ -76,7 +81,8 @@ export default function GameScreen() {
 
   const [inputWord, setInputWord] = useState('');
   // Pha 1: popup nghĩa đầy đủ khi bấm vào một từ trong chuỗi
-  // (WordPopup tự kẹp trong viewport; không dừng đồng hồ lượt).
+  // (WordPopup tự kẹp trong viewport; Đợt A: ở ván luyện bot, mở
+  // popup trong lượt của mình thì tạm dừng đồng hồ — xem effect dưới).
   const [wordPopup, setWordPopup] = useState<{ word: string; x: number; y: number } | null>(null);
   // P2-13: hộp xác nhận cho nút "Bỏ ván" — rời giữa chừng là hành động
   // không quay lại được nên không bấm một chạm như trước (trước đây
@@ -86,6 +92,34 @@ export default function GameScreen() {
   const prevPendingRef = useRef<string | null>(null);
 
   const isMyTurn = currentTurnUserId === user?.id;
+  // Đợt A: pause đồng hồ chỉ áp cho ván luyện bot; mode nhiều người
+  // thì hộp thoại hiện dòng "Đồng hồ vẫn đang chạy" thay vì pause.
+  const isVocabPractice = gameMode === 'vocab_practice';
+  const anyDialogOpen = wordPopup !== null || confirmForfeit;
+  const dialogPauseRequestedRef = useRef(false);
+
+  // Hộp thoại (tra từ / xác nhận bỏ ván) đang mở + đang là lượt của
+  // mình + ván luyện bot → xin server tạm dừng đồng hồ. Effect phụ
+  // thuộc isMyTurn nên hộp đang mở đúng lúc lượt của mình BẮT ĐẦU
+  // (turn:start tới trong lúc hộp mở) cũng pause ngay.
+  useEffect(() => {
+    if (anyDialogOpen && isVocabPractice && isMyTurn && !dialogPauseRequestedRef.current) {
+      dialogPauseRequestedRef.current = true;
+      pauseTurnAction();
+    }
+  }, [anyDialogOpen, isVocabPractice, isMyTurn, pauseTurnAction]);
+
+  // Mọi hộp thoại đã đóng mà trước đó đã xin pause → resume. Dựa vào
+  // cờ ref (không dựa vào turnPaused, vốn chỉ bật khi server xác
+  // nhận 'turn:paused') để cả trường hợp đóng hộp rất nhanh trước
+  // khi server kịp xác nhận cũng không kẹt trạng thái paused.
+  useEffect(() => {
+    if (!anyDialogOpen && dialogPauseRequestedRef.current) {
+      dialogPauseRequestedRef.current = false;
+      resumeTurnAction();
+    }
+  }, [anyDialogOpen, resumeTurnAction]);
+
   // requiredLetter đọc từ store — NGUỒN DUY NHẤT lấy từ dữ liệu server
   // (trường 'requiredLetter' của 'turn:start'/'match:state', chuỗi của
   // 'word:accepted'). Trước đây component tự suy từ wordChain nên ở
@@ -321,6 +355,7 @@ export default function GameScreen() {
           isMyTurn={isMyTurn}
           totalMs={turnDurationMs > 0 ? turnDurationMs : turnDurationForMode(gameMode)}
           clockOffsetMs={serverClockOffsetMs}
+          pausedRemainingMs={turnPaused ? pausedRemainingMs : null}
         />
         {currentPlayer && (
           <p className="text-sm text-gray-400">
@@ -634,12 +669,15 @@ export default function GameScreen() {
 
       {/* Pha 1: popup nghĩa đầy đủ khi bấm vào một từ trong chuỗi —
           WordPopup tự tải nghĩa qua endpoint lookup sẵn có và tự kẹp
-          trong viewport; mở popup không ảnh hưởng đồng hồ lượt */}
+          trong viewport. Đợt A: ở ván luyện bot, mở popup ở lượt của
+          mình tạm dừng đồng hồ (xem effect pause ở trên); mode nhiều
+          người thì popup hiện dòng "Đồng hồ vẫn đang chạy". */}
       {wordPopup && (
         <WordPopup
           word={wordPopup.word}
           position={{ x: wordPopup.x, y: wordPopup.y }}
           onClose={() => setWordPopup(null)}
+          showTimerRunningNotice={!isVocabPractice}
         />
       )}
 
@@ -665,6 +703,9 @@ export default function GameScreen() {
               Bạn sẽ rời ván ngay và bị tính là bị loại khỏi ván này.
               Hành động này không thể hoàn tác.
             </p>
+            {!isVocabPractice && (
+              <p className="text-xs text-amber-300">⏱ Đồng hồ vẫn đang chạy</p>
+            )}
             <div className="flex gap-2 justify-end">
               <button
                 type="button"

@@ -20,9 +20,14 @@ interface WordPopupProps {
   word: string;
   position: { x: number; y: number };
   onClose: () => void;
+  /** Đợt A: hiện dòng "⏱ Đồng hồ vẫn đang chạy" — GameScreen bật
+   *  cờ này ở các mode nhiều người (không tạm dừng đồng hồ được);
+   *  ván luyện bot thì đồng hồ tạm dừng nên không hiện. Mặc định tắt
+   *  để các bề mặt ngoài ván (luyện tập…) giữ nguyên. */
+  showTimerRunningNotice?: boolean;
 }
 
-export default function WordPopup({ word, position, onClose }: WordPopupProps) {
+export default function WordPopup({ word, position, onClose, showTimerRunningNotice = false }: WordPopupProps) {
   const nav = useWordNavigation(word);
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -118,6 +123,12 @@ export default function WordPopup({ word, position, onClose }: WordPopupProps) {
             </button>
           </div>
         </div>
+
+        {showTimerRunningNotice && (
+          <p className="border-b border-white/5 px-4 py-2 text-xs text-amber-300">
+            ⏱ Đồng hồ vẫn đang chạy
+          </p>
+        )}
 
         {/* Content */}
         <div ref={contentRef} className="max-h-[300px] overflow-y-auto px-4 py-3">

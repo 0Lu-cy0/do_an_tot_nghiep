@@ -161,7 +161,9 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     startGradedMatch(handlers);
     const store = useWordChainStore.getState();
     store.submitWordLifeline('zebra');
-    expect(emits).toContainEqual({ event: 'word:lifeline', data: { matchId: 'm1', word: 'zebra' } });
+    // Đợt A: lifeline cũng gửi kèm turnId của lượt hiện tại (ở ca này
+    // chưa có 'turn:start' mang turnId nên giá trị là null).
+    expect(emits).toContainEqual({ event: 'word:lifeline', data: { matchId: 'm1', word: 'zebra', turnId: null } });
     fire(handlers, 'word:accepted', {
       matchId: 'm1', userId: 'u1', word: 'zebra', chain: ['apple', 'zebra'],
       segment: 1, level: 'A2', rareConnection: false,

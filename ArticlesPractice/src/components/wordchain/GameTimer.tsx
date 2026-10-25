@@ -53,14 +53,24 @@ interface GameTimerProps {
   /** Lệch đồng hồ máy khách so với server (ms) từ store — xem
    *  computeRemainingMs. Mặc định 0 (server cũ không gửi serverNow). */
   clockOffsetMs?: number;
+  /** Đợt A: khi lượt đang tạm dừng (chỉ ván luyện bot, hộp thoại đang
+   *  mở), số ms còn lại do server báo qua 'turn:paused' — đồng hồ
+   *  hiển thị ĐÚNG số này đứng yên, không đếm theo deadline nữa.
+   *  null/undefined = không paused, đếm bình thường. */
+  pausedRemainingMs?: number | null;
 }
 
-export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockOffsetMs = 0 }: GameTimerProps) {
+export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockOffsetMs = 0, pausedRemainingMs = null }: GameTimerProps) {
   const [remaining, setRemaining] = useState(0);
+  const isPaused = pausedRemainingMs !== null && pausedRemainingMs !== undefined;
 
   const updateTimer = useCallback(() => {
+    if (pausedRemainingMs !== null && pausedRemainingMs !== undefined) {
+      setRemaining(Math.max(0, Math.min(pausedRemainingMs, totalMs > 0 ? totalMs : pausedRemainingMs)));
+      return;
+    }
     setRemaining(computeRemainingMs(deadline, Date.now(), clockOffsetMs, totalMs));
-  }, [deadline, clockOffsetMs, totalMs]);
+  }, [deadline, clockOffsetMs, totalMs, pausedRemainingMs]);
 
   useEffect(() => {
     updateTimer();
@@ -69,7 +79,7 @@ export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockO
   }, [updateTimer]);
 
   const seconds = Math.ceil(remaining / 1000);
-  const progress = deadline > 0 ? Math.min(1, Math.max(0, remaining / totalMs)) : 0;
+  const progress = deadline > 0 || isPaused ? Math.min(1, Math.max(0, remaining / totalMs)) : 0;
   // Chưa có lượt nào bắt đầu (deadline = 0 — khoảng trống giữa
   // 'match:start' và 'turn:start' đầu tiên, khi store vừa reset
   // turnDeadline về 0): đây KHÔNG phải "hết giờ", nên không được
@@ -77,8 +87,9 @@ export default function GameTimer({ deadline, isMyTurn, totalMs = 10_000, clockO
   // live 2026-10-24: ảnh chụp dính đúng khung này trong khi dữ liệu
   // trang đã là lượt mới 15s). Hiện thời lượng lượt ở trạng thái
   // trung tính (xám, không pulse) cho tới khi deadline thật tới.
-  const hasDeadline = deadline > 0;
-  const isLow = hasDeadline && seconds <= 3;
+  const hasDeadline = deadline > 0 || isPaused;
+  // Đang paused thì không nhấp nháy "sắp hết giờ" — đồng hồ đứng yên.
+  const isLow = hasDeadline && !isPaused && seconds <= 3;
   const displaySeconds = hasDeadline ? seconds : Math.ceil(totalMs / 1000);
 
   return (

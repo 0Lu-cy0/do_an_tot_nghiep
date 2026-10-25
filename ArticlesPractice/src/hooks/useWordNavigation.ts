@@ -4,7 +4,11 @@
  * - Ngăn xếp lịch sử nội bộ: bấm một từ trong khối Gia đình từ = tra tiếp
  *   ngay trong popup; nút Quay lại chỉ xuất hiện khi stack có >= 2 từ.
  * - Cache phiên (Map theo từ, chữ thường): quay lại từ đã tra không gọi
- *   lại API; cache xoá khi phiên popup kết thúc (từ gốc thay đổi/đóng).
+ *   lại API. Đợt A (A-05): cache nay sống ở tầng module — dùng chung
+ *   cho cả phiên ứng dụng, nên ĐÓNG rồi MỞ LẠI cùng một từ cũng hiện
+ *   ngay từ cache, không spinner, không gọi lại API (trước đây cache
+ *   nằm trong từng mount của popup nên mở lại là tải lại từ đầu,
+ *   tốn đúng thời gian đồng hồ lượt đang chạy).
  * - Đóng popup (Escape/click ngoài/nút ×) là việc của component cha —
  *   hook này không tự đóng, Escape luôn thoát hẳn bất kể stack sâu.
  */
@@ -28,21 +32,49 @@ export interface WordNavigation {
   retry: () => void;
 }
 
+/**
+ * Đợt A (A-05): cache tra từ dùng chung toàn phiên ứng dụng (module
+ * level), khoá là từ viết thường. Giới hạn mềm để phiên rất dài
+ * không phình bộ nhớ: vượt trần thì xoá toàn bộ (đơn giản, an toàn —
+ * từ bị xoá chỉ phải tải lại một lần).
+ */
+const SESSION_CACHE_MAX = 200;
+export const sessionWordCache = new Map<string, WordLookupResult>();
+
+/** Xoá cache phiên — dùng cho retry cưỡng bức và cho test. */
+export function clearSessionWordCache(): void {
+  sessionWordCache.clear();
+}
+
+function cacheSessionWord(key: string, value: WordLookupResult): void {
+  if (sessionWordCache.size >= SESSION_CACHE_MAX) sessionWordCache.clear();
+  sessionWordCache.set(key, value);
+}
+
 export function useWordNavigation(rootWord: string | null): WordNavigation {
   const [stack, setStack] = useState<string[]>(() => (rootWord ? [rootWord] : []));
-  const cacheRef = useRef<Map<string, WordLookupResult>>(new Map());
-  const [status, setStatus] = useState<WordViewStatus>('idle');
-  const [result, setResult] = useState<WordLookupResult | null>(null);
+  const cacheRef = useRef<Map<string, WordLookupResult>>(sessionWordCache);
+  // Mở popup cho từ ĐÃ có trong cache phiên → hiện ngay (success),
+  // không qua trạng thái loading/spinner.
+  const [status, setStatus] = useState<WordViewStatus>(() => {
+    if (!rootWord) return 'idle';
+    return sessionWordCache.has(rootWord.toLowerCase()) ? 'success' : 'loading';
+  });
+  const [result, setResult] = useState<WordLookupResult | null>(() =>
+    rootWord ? sessionWordCache.get(rootWord.toLowerCase()) ?? null : null,
+  );
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [reloadNonce, setReloadNonce] = useState(0);
 
-  // Phiên mới khi từ gốc thay đổi: stack và cache phiên làm lại từ đầu.
+  // Phiên popup mới khi từ gốc thay đổi: stack làm lại từ đầu, nhưng
+  // cache PHIÊN (module level) được GIỮ — từ gốc đã tra rồi thì
+  // effect tra từ bên dưới trả ngay từ cache, không gọi API.
   useEffect(() => {
-    cacheRef.current = new Map();
     setStack(rootWord ? [rootWord] : []);
-    setResult(null);
+    const cached = rootWord ? cacheRef.current.get(rootWord.toLowerCase()) : undefined;
+    setResult(cached ?? null);
     setErrorMessage(null);
-    setStatus(rootWord ? 'loading' : 'idle');
+    setStatus(rootWord ? (cached ? 'success' : 'loading') : 'idle');
   }, [rootWord]);
 
   const currentWord = stack.length > 0 ? stack[stack.length - 1] : null;
@@ -66,7 +98,7 @@ export function useWordNavigation(rootWord: string | null): WordNavigation {
     lookupWord(currentWord).then((outcome) => {
       if (cancelled) return;
       if (outcome.status === 'success') {
-        cacheRef.current.set(key, outcome.result);
+        cacheSessionWord(key, outcome.result);
         setResult(outcome.result);
         setStatus('success');
       } else if (outcome.status === 'notfound') {

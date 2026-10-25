@@ -24,7 +24,7 @@ import GameTimer from '../../components/wordchain/GameTimer';
 let container: HTMLDivElement;
 let root: Root;
 
-function renderTimer(props: { deadline: number; isMyTurn: boolean; totalMs: number }) {
+function renderTimer(props: { deadline: number; isMyTurn: boolean; totalMs: number; pausedRemainingMs?: number | null }) {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -59,5 +59,11 @@ describe('GameTimer — trạng thái chưa có deadline (bất thường (a))',
     const el = renderTimer({ deadline: Date.now() + 2_000, isMyTurn: true, totalMs: 15_000 });
     expect(el.textContent).toContain('2s');
     expect(el.querySelector('.text-red-400')).not.toBeNull();
+  });
+
+  it('Đợt A paused: hiện remainingMs của server đứng yên (kể cả khi deadline đã qua), không đỏ/pulse', () => {
+    const el = renderTimer({ deadline: Date.now() - 5_000, isMyTurn: true, totalMs: 15_000, pausedRemainingMs: 2_000 });
+    expect(el.textContent).toContain('2s');
+    expect(el.querySelector('.animate-pulse')).toBeNull();
   });
 });
