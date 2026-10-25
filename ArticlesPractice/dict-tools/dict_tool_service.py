@@ -301,6 +301,18 @@ def run_qc() -> dict:
         t_defs, t_null = cur.fetchone()
         out["definitions_total"] = t_defs
         out["definitions_meaning_vi_null"] = t_null
+        # Q6: phân bố cấp × cờ gợi ý (kiểm chứng đợt vá cờ 2026-10-25)
+        cur.execute("SELECT cefr_level, cefr_suggested, COUNT(*) "
+                    "FROM word_definitions "
+                    "GROUP BY cefr_level, cefr_suggested "
+                    "ORDER BY cefr_level, cefr_suggested")
+        out["q6_by_level_suggested"] = [[r[0], r[1], r[2]]
+                                         for r in cur.fetchall()]
+        cur.execute("SELECT COUNT(*) FILTER (WHERE cefr_suggested IS TRUE), "
+                    "COUNT(*) FILTER (WHERE cefr_suggested IS NOT TRUE) "
+                    "FROM word_definitions")
+        s_true, s_not = cur.fetchone()
+        out["suggested_totals"] = {"true": s_true, "not_true": s_not}
     return out
 
 
@@ -530,6 +542,163 @@ def _start_script_job(key: str, script: str, args: list) -> bool:
     return True
 
 
+# --------------------------------------------------------------------------
+# Đợt vá cờ cấp gợi ý + gloss lệch (2026-10-25) — loader không ghi cột
+# cefr_suggested nên các từ của đợt crawl FVDP mang cờ false dù cấp là
+# GỢI Ý. Ba thao tác dưới đây đặt lại cờ đúng theo manifest
+# ALL_suggested_words.json (chỉ chạm từ trong danh sách gửi lên, chỉ đặt
+# false/NULL -> true, không bao giờ hạ true -> false; idempotent).
+# --------------------------------------------------------------------------
+SUGGESTED_BACKUP_TABLE = "dict_backup_20251025_suggested"
+
+
+def _dedupe(words: list[str]) -> list[str]:
+    return list(dict.fromkeys(w for w in words if w))
+
+
+def suggested_count(words: list[str]) -> dict:
+    """Đếm chỉ-đọc: trong danh sách gửi lên có bao nhiêu từ tồn tại trên
+    production, bao nhiêu đã mang cờ true / chưa true / không tồn tại."""
+    words = _dedupe(words)
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            "SELECT COUNT(*), "
+            "COUNT(*) FILTER (WHERE cefr_suggested IS TRUE) "
+            "FROM word_definitions WHERE word = ANY(%s)", (words,))
+        present, already = cur.fetchone()
+    return {"input_unique": len(words), "present": present,
+            "already_true": already, "not_true": present - already,
+            "missing": len(words) - present}
+
+
+def suggested_backup(words: list[str]) -> dict:
+    """Sao lưu (word, cefr_level, cefr_suggested, level_inherited) của
+    các từ trong manifest đang có trên production, trước khi UPDATE."""
+    words = _dedupe(words)
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {SUGGESTED_BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, cefr_level VARCHAR(8), "
+            "cefr_suggested BOOLEAN, level_inherited BOOLEAN, "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute(
+            f"INSERT INTO {SUGGESTED_BACKUP_TABLE} "
+            "(word, cefr_level, cefr_suggested, level_inherited) "
+            "SELECT word, cefr_level, cefr_suggested, level_inherited "
+            "FROM word_definitions WHERE word = ANY(%s) "
+            "ON CONFLICT (word) DO NOTHING", (words,))
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {SUGGESTED_BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": SUGGESTED_BACKUP_TABLE,
+            "newly_backed_up": inserted, "backup_rows_total": total}
+
+
+def suggested_apply(words: list[str]) -> dict:
+    """Đặt cefr_suggested = true cho đúng các từ trong danh sách đang
+    chưa true, trong MỘT giao dịch, kèm đếm đối soát cùng snapshot.
+    Chạy lại trả updated = 0 (idempotent)."""
+    import psycopg
+    words = _dedupe(words)
+    counts = {"input_unique": len(words), "present": 0, "already_true": 0,
+              "updated": 0, "missing": 0}
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                "SELECT COUNT(*), "
+                "COUNT(*) FILTER (WHERE cefr_suggested IS TRUE) "
+                "FROM word_definitions WHERE word = ANY(%s)", (words,))
+            present, already = cur.fetchone()
+            counts["present"] = present
+            counts["already_true"] = already
+            counts["missing"] = len(words) - present
+            cur.execute(
+                "UPDATE word_definitions SET cefr_suggested = true "
+                "WHERE word = ANY(%s) AND cefr_suggested IS NOT TRUE",
+                (words,))
+            counts["updated"] = cur.rowcount
+    finally:
+        conn.close()
+    return counts
+
+
+GLOSSFIX_BACKUP_TABLE = "dict_backup_20251025_glossfix"
+
+
+def glossfix_backup(words: list[str]) -> dict:
+    """Sao lưu nguyên definitions của các từ sắp sửa gloss (cùng mẫu
+    bảng sao lưu của aifill nhưng là bảng riêng của đợt vá này)."""
+    words = _dedupe(words)
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {GLOSSFIX_BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, definitions JSONB NOT NULL, "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute(
+            f"INSERT INTO {GLOSSFIX_BACKUP_TABLE} (word, definitions) "
+            "SELECT word, definitions FROM word_definitions "
+            "WHERE word = ANY(%s) ON CONFLICT (word) DO NOTHING",
+            (words,))
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {GLOSSFIX_BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": GLOSSFIX_BACKUP_TABLE,
+            "newly_backed_up": inserted, "backup_rows_total": total}
+
+
+def _gloss_fix_one(defs: list[dict], fix: dict):
+    """Logic thuần (test được không cần DB): tìm định nghĩa khớp
+    (pos + meaning_en); chỉ thay meaning_vi khi giá trị hiện tại đúng
+    như kỳ vọng expect_vi — chốt chặn chống sửa nhầm dòng đã đổi.
+    Trả (defs_mới | None, trạng thái)."""
+    for d in defs:
+        if (d.get("pos") == fix["pos"]
+                and d.get("meaning_en") == fix["meaning_en"]):
+            if d.get("meaning_vi") != fix["expect_vi"]:
+                return None, "expect_mismatch"
+            new_defs = [dict(x) for x in defs]
+            for nd in new_defs:
+                if (nd.get("pos") == fix["pos"]
+                        and nd.get("meaning_en") == fix["meaning_en"]):
+                    nd["meaning_vi"] = fix["new_vi"]
+                    break
+            return new_defs, "applied"
+    return None, "no_match"
+
+
+def glossfix_apply(fixes: list[dict]) -> dict:
+    """Áp các sửa gloss có chủ đích trong MỘT giao dịch; mỗi fix nêu rõ
+    từ + pos + meaning_en + gloss hiện tại kỳ vọng + gloss đúng."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+    counts = {"applied": 0, "expect_mismatch": 0, "no_match": 0,
+              "words_missing": 0}
+    details = []
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            for fix in fixes:
+                cur.execute("SELECT definitions FROM word_definitions "
+                            "WHERE word = %s FOR UPDATE", (fix["word"],))
+                row = cur.fetchone()
+                if row is None:
+                    counts["words_missing"] += 1
+                    details.append({"word": fix["word"],
+                                    "status": "words_missing"})
+                    continue
+                new_defs, status = _gloss_fix_one(row[0], fix)
+                counts[status] = counts.get(status, 0) + 1
+                details.append({"word": fix["word"], "status": status})
+                if new_defs is not None:
+                    cur.execute(
+                        "UPDATE word_definitions SET definitions = %s "
+                        "WHERE word = %s", (Jsonb(new_defs), fix["word"]))
+    finally:
+        conn.close()
+    return {"counts": counts, "details": details}
+
+
 def words_sample(words: list[str]) -> dict:
     out: dict = {}
     with _pg() as conn, conn.cursor() as cur:
@@ -645,6 +814,26 @@ class Handler(BaseHTTPRequestHandler):
                 # keep-alive qua proxy làm request kế tiếp lệch method).
                 payload = self._body_json()
                 return self._send(200, family_clear(payload.get("words", [])))
+            if self.path == "/jobs/suggested-count":
+                payload = self._body_json()
+                return self._send(200,
+                                  suggested_count(payload.get("words", [])))
+            if self.path == "/jobs/suggested-backup":
+                payload = self._body_json()
+                return self._send(200,
+                                  suggested_backup(payload.get("words", [])))
+            if self.path == "/jobs/suggested-apply":
+                payload = self._body_json()
+                return self._send(200,
+                                  suggested_apply(payload.get("words", [])))
+            if self.path == "/jobs/glossfix-backup":
+                payload = self._body_json()
+                return self._send(200,
+                                  glossfix_backup(payload.get("words", [])))
+            if self.path == "/jobs/glossfix-apply":
+                payload = self._body_json()
+                return self._send(200,
+                                  glossfix_apply(payload.get("fixes", [])))
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))

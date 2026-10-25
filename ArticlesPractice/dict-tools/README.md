@@ -51,3 +51,27 @@ Lưu ý vận hành: `load_word_tags.py` nạp loader qua đường dẫn tuyệ
 HOME giả trong `JOB_DIR/fakehome` trỏ tới chính bản sao `load_dictionary.py`
 của dict-tools (byte-identical với bản ở `server/scripts/`) nên script chạy
 y hệt bản đã kiểm chứng trên PG scratch mà không sửa một dòng logic nào.
+
+## Đợt 3 — Vá cờ `cefr_suggested` + 2 gloss lệch sau crawl FVDP (2026-10-25)
+
+Bối cảnh: loader (`load_dictionary.py`, giống bản ở `server/scripts/`)
+không ghi cột `cefr_suggested`, nên ~64,5 nghìn từ của đợt crawl FVDP
+mang cờ `false` dù cấp là gợi ý — làm sai lệch mọi thống kê theo rổ cấp
+chuẩn. Đợt này bổ sung vào `dict_tool_service.py`:
+
+| Endpoint | Vai trò |
+|---|---|
+| `POST /jobs/suggested-count` | Đếm chỉ-đọc: từ của manifest gửi lên có bao nhiêu tồn tại / đã `true` / chưa `true` / không tồn tại. |
+| `POST /jobs/suggested-backup` | Sao lưu `(word, cefr_level, cefr_suggested, level_inherited)` vào `dict_backup_20251025_suggested` trước khi UPDATE. |
+| `POST /jobs/suggested-apply` | `UPDATE ... SET cefr_suggested = true WHERE word = ANY(...) AND cefr_suggested IS NOT TRUE` trong 1 giao dịch, kèm đếm đối soát; idempotent (chạy lại trả `updated = 0`). Chỉ đặt cờ cho từ trong danh sách gửi lên (manifest `ALL_suggested_words.json` của pha đo FVDP). |
+| `POST /jobs/glossfix-backup` | Sao lưu nguyên `definitions` vào `dict_backup_20251025_glossfix`. |
+| `POST /jobs/glossfix-apply` | Sửa gloss có chủ đích theo từng fix `{word, pos, meaning_en, expect_vi, new_vi}`: khớp đúng định nghĩa theo pos + nội dung Anh và chỉ thay khi gloss hiện tại đúng như kỳ vọng (chốt chặn chống sửa nhầm). |
+
+`POST /jobs/qc` cộng thêm `q6_by_level_suggested` + `suggested_totals`
+để kiểm chứng phân bố cấp × cờ gợi ý trước/sau. Test tối thiểu cho logic
+thuần (`_gloss_fix_one`, `_dedupe`): `test_dict_tool_service.py`.
+
+Lưu ý sống còn: các từ "hold" sẽ được cron `fvdp-crawl-resume` nạp trong
+những ngày tới vẫn mang cờ `false` khi vào (loader chưa ghi cột này);
+sau khi crawl hoàn tất phải chạy lại `suggested-apply` theo manifest một
+lượt cuối để đóng hết phần đó.
