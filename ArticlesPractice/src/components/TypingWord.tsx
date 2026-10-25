@@ -23,10 +23,29 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
     // C-02: câu đã hoàn thành thì hiển thị SẠCH bằng văn bản gốc —
     // trước đây từ nào từng gõ sai (input còn ký tự sai) giữ nguyên
     // chữ đỏ + nền đỏ mãi mãi sau khi đã sang câu tiếp, dù người học
-    // đã gõ xong câu đó. Phản hồi đỏ chỉ còn ý nghĩa trong lúc câu
-    // đang gõ (từ đang gõ và các từ trước đó trong cùng câu hiện tại).
+    // đã gõ xong câu đó. Văn bản hiển thị vẫn là văn bản gốc, nhưng
+    // các VỊ TRÍ đã gõ sai được đánh dấu đỏ: nếu nuốt cả dấu lỗi thì
+    // riêng từ CUỐI câu không bao giờ hiện sai — lần gõ chốt từ và
+    // lần chuyển câu nằm trong cùng một commit state, ký tự sai chưa
+    // kịp vẽ đỏ đã bị nhánh này thay bằng văn bản sạch (báo lỗi của
+    // user 2026-10-25: gõ chữ nào ở ký tự cuối của từ cuối câu cũng
+    // không thấy báo sai, câu hoàn thành ngay).
     if (isSegmentCompleted && word.input.length > 0) {
-      result.push({ type: 'complete', text: word.word });
+      let runType: 'complete' | 'wrong' | null = null;
+      let runText = '';
+      for (let i = 0; i < word.word.length; i++) {
+        const typed = word.input[i];
+        const differs = typed !== undefined && typed.toLowerCase() !== word.word[i].toLowerCase();
+        const t = differs ? 'wrong' : 'complete';
+        if (t === runType) {
+          runText += word.word[i];
+        } else {
+          if (runType !== null) result.push({ type: runType, text: runText });
+          runType = t;
+          runText = word.word[i];
+        }
+      }
+      if (runType !== null) result.push({ type: runType, text: runText });
       return result;
     }
 

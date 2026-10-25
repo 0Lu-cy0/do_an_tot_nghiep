@@ -152,14 +152,23 @@ function typingAreaProps(onJumpToSegment = vi.fn()) {
   };
 }
 
-describe('C-02 — câu đã hoàn thành hiển thị sạch', () => {
-  it('từ sai của câu đã xong render theo văn bản gốc, không còn lớp chữ đỏ; câu đang gõ vẫn báo đỏ', () => {
+describe('C-02 — câu đã hoàn thành hiển thị theo văn bản gốc, vị trí sai vẫn đánh dấu', () => {
+  it('từ sai của câu đã xong render theo văn bản gốc và vị trí ký tự sai mang lớp đỏ; câu đang gõ vẫn báo đỏ', () => {
     mount(createElement(TypingArea, typingAreaProps()));
     const segments = container.querySelectorAll('.segment');
     expect(segments.length).toBe(2);
-    // Câu 0 đã xong: "Alphz" (sai ký tự cuối) phải hiện sạch thành "Alpha".
+    // Câu 0 đã xong: "Alphz" (sai ký tự cuối) hiện theo văn bản gốc
+    // "Alpha" — không trưng ký tự đã gõ sai — NHƯNG vị trí sai vẫn
+    // được đánh dấu đỏ. (Bản C-02 gốc nuốt cả dấu lỗi; user báo lỗi
+    // 2026-10-25: vì chốt từ cuối câu và chuyển câu xảy ra trong cùng
+    // một commit, ký tự cuối gõ sai không bao giờ hiện đỏ — hành vi
+    // đó nay bị đảo lại, chỉ giữ phần "hiển thị văn bản gốc".)
     expect(segments[0].textContent).toContain('Alpha');
-    expect(segments[0].innerHTML).not.toContain('text-red-400');
+    expect(segments[0].textContent).not.toContain('Alphz');
+    const wrongSpans = Array.from(segments[0].querySelectorAll('span'))
+      .filter(s => s.className.includes('text-red-400'))
+      .map(s => s.textContent);
+    expect(wrongSpans).toEqual(['a']);
     // Câu 1 đang gõ: ký tự sai của "Gammx" vẫn báo đỏ như cũ.
     expect(segments[1].innerHTML).toContain('text-red-400');
   });
