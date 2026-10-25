@@ -121,6 +121,35 @@ export async function splitAudio(
 }
 
 /**
+ * Cắt một lát audio ngắn tại mốc bắt đầu cho trước (MP3 16kHz mono
+ * 64kbps — cùng thông số chunk gửi Whisper). Dùng cho cổng chặn ngôn
+ * ngữ: chỉ cần ~60 giây đầu có lời để Whisper tự nhận diện ngôn ngữ,
+ * không phải gửi cả file.
+ */
+export function cutAudioSlice(
+  inputPath: string,
+  outputPath: string,
+  startSeconds: number,
+  durationSeconds: number,
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    ffmpeg(inputPath)
+      .setStartTime(startSeconds)
+      .setDuration(durationSeconds)
+      .noVideo()
+      .audioChannels(1)
+      .audioFrequency(16000)
+      .audioCodec('libmp3lame')
+      .audioBitrate('64k')
+      .format('mp3')
+      .output(outputPath)
+      .on('end', () => resolve())
+      .on('error', (err) => reject(new Error(`FFmpeg cutAudioSlice: ${err.message}`)))
+      .run();
+  });
+}
+
+/**
  * Get audio duration in seconds using ffprobe.
  */
 export function getAudioDuration(inputPath: string): Promise<number> {

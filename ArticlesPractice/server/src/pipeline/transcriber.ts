@@ -3,7 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import 'dotenv/config';
 import type { WhisperWord, TranscribeResult } from '../types/pipeline';
-import { splitAudio } from './audioExtractor';
+import { splitAudio, cutAudioSlice } from './audioExtractor';
 
 let _groq: Groq | null = null;
 
@@ -21,6 +21,129 @@ function getGroq(): Groq {
 
 /** Max file size for Groq Whisper API (25MB, use 24MB for safety margin) */
 const MAX_GROQ_FILE_SIZE = 24 * 1024 * 1024; // 24 MB
+
+/**
+ * Lỗi riêng của cổng chặn ngôn ngữ: video không phải tiếng Anh.
+ * pipeline/index.ts nhận diện class này để ném NGUYÊN VĂN lên runner —
+ * message tiếng Việt dưới đây là thứ user nhìn thấy khi job failed,
+ * nên giữ thân thiện và nói rõ cách khắc phục.
+ */
+export class NonEnglishVideoError extends Error {
+  readonly code = 'NON_ENGLISH_VIDEO';
+  constructor() {
+    super(
+      'Video không phải tiếng Anh — ArticlesPractice chỉ hỗ trợ video tiếng Anh. Vui lòng chọn một video tiếng Anh khác.',
+    );
+    this.name = 'NonEnglishVideoError';
+  }
+}
+
+/** Độ dài một lát cắt để nhận diện ngôn ngữ (giây) và số lát thử tối đa. */
+const LANG_PROBE_SECONDS = 60;
+const LANG_PROBE_MAX_SLICES = 3;
+
+/** Chuẩn hoá mã ngôn ngữ Whisper trả về ('english'/'en-US' → 'en'). */
+function normalizeLanguage(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const code = raw.trim().toLowerCase().split('-')[0];
+  if (!code) return null;
+  return code === 'english' ? 'en' : code;
+}
+
+/**
+ * Nhận diện ngôn ngữ của MỘT lát audio bằng Whisper ở chế độ tự nhận
+ * diện: KHÔNG truyền `language` và KHÔNG truyền `prompt` (prompt tiếng
+ * Anh của bước chép chính sẽ làm lệch kết quả nhận diện).
+ *
+ * Trả mã ngôn ngữ đã chuẩn hoá, hoặc null khi lát không quyết định
+ * được (không có trường language, hoặc words rỗng — lát toàn nhạc/im
+ * lặng). Lỗi của chính lời gọi API được ném ra cho caller xử lý.
+ */
+async function detectSliceLanguage(slicePath: string): Promise<string | null> {
+  const groq = getGroq();
+  const response = await groq.audio.transcriptions.create({
+    file: fs.createReadStream(slicePath),
+    model: 'whisper-large-v3',
+    response_format: 'verbose_json',
+    timestamp_granularities: ['word'],
+  });
+
+  const words = (response as any).words as WhisperWord[] | undefined;
+  if (!words || words.length === 0) return null;
+  return normalizeLanguage((response as any).language);
+}
+
+/**
+ * Cổng chặn ngôn ngữ — chạy đúng MỘT lần cho mỗi job, trước bước chép
+ * lời chính và trước mọi lời gọi LLM (tách câu/dịch), để video không
+ * phải tiếng Anh bị chặn sớm thay vì ngốn token LLM rồi lưu bài rác.
+ *
+ * Thử lần lượt các lát 60 giây ở đầu audio (mốc 0s, 60s, 120s): lát
+ * đầu toàn nhạc/im lặng không quyết định được thì thử lát kế. Mọi lát
+ * đều không quyết định được → QUA cổng (không chặn nhầm): phần còn
+ * lại của pipeline đã có chốt chặn cho audio không có lời nói.
+ *
+ * Lời gọi nhận diện lỗi (mạng/quota...) → ghi log rõ ràng rồi QUA
+ * cổng: lỗi tạm thời của lời gọi phụ không được giết job tiếng Anh
+ * đang chạy đúng; bước chép chính có retry và đường lỗi riêng.
+ */
+export async function assertAudioIsEnglish(audioPath: string): Promise<void> {
+  const probeDir = path.join(path.dirname(audioPath), '_lang_probe');
+  fs.mkdirSync(probeDir, { recursive: true });
+
+  try {
+    for (let i = 0; i < LANG_PROBE_MAX_SLICES; i++) {
+      const startSeconds = i * LANG_PROBE_SECONDS;
+      const slicePath = path.join(probeDir, `probe_${i}.mp3`);
+
+      try {
+        await cutAudioSlice(audioPath, slicePath, startSeconds, LANG_PROBE_SECONDS);
+      } catch (err) {
+        // Cắt lát lỗi (thường vì mốc bắt đầu đã quá cuối file): không
+        // còn audio để thử — coi như không quyết định được, qua cổng.
+        console.warn(
+          `[LanguageGate] Không cắt được lát tại ${startSeconds}s — dừng dò ngôn ngữ:`,
+          err instanceof Error ? err.message : err,
+        );
+        return;
+      }
+
+      let language: string | null;
+      try {
+        language = await detectSliceLanguage(slicePath);
+      } catch (err: any) {
+        console.error('[LanguageGate] Lời gọi nhận diện ngôn ngữ lỗi — bỏ qua cổng lần này:', {
+          message: err?.message,
+          status: err?.status,
+        });
+        return;
+      }
+
+      if (language === null) {
+        console.warn(
+          `[LanguageGate] Lát ${startSeconds}s không có lời nói rõ ràng — thử lát kế tiếp.`,
+        );
+        continue;
+      }
+
+      if (language !== 'en') {
+        console.warn(`[LanguageGate] Phát hiện ngôn ngữ "${language}" — chặn job (chỉ hỗ trợ tiếng Anh).`);
+        throw new NonEnglishVideoError();
+      }
+
+      console.log('[LanguageGate] Ngôn ngữ: tiếng Anh (en) — qua cổng.');
+      return;
+    }
+
+    console.warn(
+      '[LanguageGate] Không lát nào nhận diện được ngôn ngữ — qua cổng, để các chốt chặn phía sau xử lý.',
+    );
+  } finally {
+    try {
+      fs.rmSync(probeDir, { recursive: true, force: true });
+    } catch { /* ignore */ }
+  }
+}
 
 /**
  * Transcribe a single audio file via Groq Whisper.
@@ -75,6 +198,11 @@ async function transcribeSingle(audioPath: string): Promise<TranscribeResult> {
  * @returns TranscribeResult có text + word-level timestamps
  */
 export async function transcribe(audioPath: string): Promise<TranscribeResult> {
+  // Cổng chặn ngôn ngữ: chạy 1 lần/job, trước khi chép lời toàn bộ —
+  // video không phải tiếng Anh bị chặn tại đây (NonEnglishVideoError),
+  // không tốn thêm lời gọi Whisper toàn file hay token LLM phía sau.
+  await assertAudioIsEnglish(audioPath);
+
   const stat = fs.statSync(audioPath);
   const fileSizeMB = (stat.size / (1024 * 1024)).toFixed(1);
 

@@ -2,7 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { extractAndCompressAudio } from './audioExtractor';
 import { ensureBucket, uploadFile } from './uploader';
-import { transcribe } from './transcriber';
+import { transcribe, NonEnglishVideoError } from './transcriber';
 import { translateBatch } from './translator';
 import { splitIntoSentences, mapSentencesToTimestamps } from './sentenceSplitter';
 import { llmProvider, chatModel } from './llm';
@@ -127,6 +127,10 @@ async function _runPipeline(
       console.log(`[Step 3] Done → ${words.length} words with timestamps`);
     } catch (err: any) {
       console.error('[Step 3] Transcription FAILED:', err);
+      // Cổng chặn ngôn ngữ: giữ NGUYÊN thông điệp thân thiện của
+      // NonEnglishVideoError để runner ghi vào job cho user đọc, thay
+      // vì bọc thành thông điệp chép lời chung chung.
+      if (err instanceof NonEnglishVideoError) throw err;
       throw new Error('Chuyển âm thanh thành văn bản thất bại');
     }
 
