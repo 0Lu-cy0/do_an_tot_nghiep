@@ -190,7 +190,7 @@ describe('CustomRoomScreen — chọn trần cấp khi tạo phòng (Pha 2)', ()
     }
     expect(chipFor('C2')).toBeUndefined();
     expect(chipFor('A1')?.textContent).toContain((1365).toLocaleString('vi-VN'));
-    expect(container.textContent).toContain('Không giới hạn: dùng mọi từ trong từ điển');
+    expect(container.textContent).toContain('Không giới hạn = dùng toàn bộ kho từ, không chặn cấp');
   });
 
   it('bấm chip B1 → store đổi lựa chọn + giải thích đổi; bấm Tạo phòng → gửi levelCap B1', () => {
@@ -262,8 +262,8 @@ describe('CustomLobbyScreen — dòng trần cấp ở phòng chờ (Pha 2)', ()
     expect(container.textContent).toContain((1365).toLocaleString('vi-VN'));
   });
 
-  it('phòng KHÔNG cấp → hiện "Không giới hạn cấp — luật tự do"', () => {
+  it('phòng KHÔNG cấp → hiện "Không giới hạn cấp — dùng toàn bộ kho từ, không chặn cấp" (Đợt B B-02)', () => {
     renderLobby(null);
-    expect(container.textContent).toContain('Không giới hạn cấp — luật tự do');
+    expect(container.textContent).toContain('Không giới hạn cấp — dùng toàn bộ kho từ, không chặn cấp');
   });
 });

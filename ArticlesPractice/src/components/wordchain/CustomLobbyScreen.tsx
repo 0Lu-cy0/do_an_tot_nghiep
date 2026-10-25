@@ -4,8 +4,9 @@
  * Spec: Section 8.1, screen 8 (sub-screen)
  */
 
+import { useEffect, useRef, useState } from 'react';
 import { useWordChainStore } from '../../stores/wordChainStore';
-import { IconPlay, IconUser, IconUsers } from './icons';
+import { IconCheck, IconLink, IconPlay, IconUser, IconUsers, IconX } from './icons';
 
 export default function CustomLobbyScreen() {
   const roomCode = useWordChainStore((s) => s.roomCode);
@@ -18,21 +19,97 @@ export default function CustomLobbyScreen() {
   // pool nếu sảnh đã nạp pool-info.
   const roomLevelCap = useWordChainStore((s) => s.roomLevelCap);
   const poolInfo = useWordChainStore((s) => s.poolInfo);
+  // Đợt B (B-12): thông báo chuyển chủ phòng cho người còn lại.
+  const roomHostTransferNotice = useWordChainStore((s) => s.roomHostTransferNotice);
+  const clearRoomHostTransferNotice = useWordChainStore((s) => s.clearRoomHostTransferNotice);
   const playable = roomLevelCap
     ? poolInfo?.levels.find((l) => l.level === roomLevelCap)?.playable
     : undefined;
+
+  // Đợt B (B-10): CHỈ chủ phòng mới phải xác nhận khi rời phòng chờ
+  // — rời của chủ phòng có hệ quả cho cả phòng (đóng phòng hoặc
+  // chuyển quyền chủ phòng). Người thường rời không ảnh hưởng ai
+  // nên giữ 1 chạm như cũ cho nhanh.
+  const [showLeaveConfirm, setShowLeaveConfirm] = useState(false);
+  const aloneInRoom = roomPlayers.length <= 1;
+
+  // Đợt B (B-13): chép mã phòng — trước đây không có nút copy, phải
+  // gõ tay mã 6 ký tự dễ nhầm. Phản hồi "Đã chép mã" hiện tạm thời.
+  const [codeCopied, setCodeCopied] = useState(false);
+  const copiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => {
+    if (copiedTimer.current) clearTimeout(copiedTimer.current);
+  }, []);
+
+  const copyRoomCode = async () => {
+    if (!roomCode) return;
+    let ok = false;
+    try {
+      await navigator.clipboard.writeText(roomCode);
+      ok = true;
+    } catch {
+      // Fallback cho trình duyệt/ngữ cảnh không cho clipboard API:
+      // chép qua textarea tạm + execCommand; nếu vẫn không được thì
+      // mã phòng vốn đã select-all được để người dùng tự chép tay.
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = roomCode;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        ok = document.execCommand('copy');
+        ta.remove();
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
+      setCodeCopied(true);
+      if (copiedTimer.current) clearTimeout(copiedTimer.current);
+      copiedTimer.current = setTimeout(() => setCodeCopied(false), 2000);
+    }
+  };
+
+  const handleLeaveClick = () => {
+    if (isHost) setShowLeaveConfirm(true);
+    else leaveCustomRoom();
+  };
 
   return (
     <div className="max-w-[var(--wc-container-narrow)] mx-auto p-4 space-y-6">
       {/* P1-14: rời phòng THẬT — emit 'room:leave' để server gỡ ghế (và
           chuyển chủ phòng/giải tán nếu cần) rồi mới về sảnh; trước đây
-          nút này chỉ đổi màn hình, để lại "phòng ma" chiếm slot. */}
+          nút này chỉ đổi màn hình, để lại "phòng ma" chiếm slot.
+          Đợt B (B-10): chủ phòng bấm thì qua hộp xác nhận ở dưới. */}
       <button
-        onClick={leaveCustomRoom}
+        onClick={handleLeaveClick}
         className="flex items-center gap-2 text-sm text-gray-400 hover:text-gray-300 transition-colors min-h-[40px] px-2 -ml-2"
       >
         ← Rời phòng
       </button>
+
+      {/* Đợt B (B-12): banner chuyển chủ phòng — trước đây chủ phòng
+          rời thì người còn lại không nhận được thông báo nào, chỉ
+          thấy huy hiệu "Chủ phòng" âm thầm đổi người. */}
+      {roomHostTransferNotice && (
+        <div
+          role="status"
+          className="flex items-center gap-3 rounded-2xl border border-violet-500/30 bg-violet-500/10 px-4 py-3"
+        >
+          <p className="flex-1 text-sm text-violet-100">
+            {roomHostTransferNotice.previousHostName} đã rời — {roomHostTransferNotice.newHostName} là chủ phòng mới.
+          </p>
+          <button
+            type="button"
+            onClick={clearRoomHostTransferNotice}
+            aria-label="Đóng thông báo chuyển chủ phòng"
+            className="min-h-[40px] min-w-[40px] inline-flex items-center justify-center rounded-lg text-violet-200/80 hover:text-violet-100 transition-colors"
+          >
+            <IconX className="w-4 h-4" />
+          </button>
+        </div>
+      )}
 
       <div className="text-center space-y-4">
         <span className="flex justify-center text-violet-300"><IconUsers className="w-10 h-10" /></span>
@@ -44,6 +121,15 @@ export default function CustomLobbyScreen() {
           <div className="text-3xl font-mono font-bold text-violet-300 tracking-[0.4em] select-all">
             {roomCode}
           </div>
+          {/* Đợt B (B-13): nút chép mã + phản hồi tạm thời */}
+          <button
+            type="button"
+            onClick={copyRoomCode}
+            className="mt-3 inline-flex items-center gap-1.5 min-h-[40px] px-3 rounded-lg bg-violet-500/15 hover:bg-violet-500/25 border border-violet-500/30 text-sm font-medium text-violet-100 transition-colors"
+          >
+            {codeCopied ? <IconCheck className="w-4 h-4" /> : <IconLink className="w-4 h-4" />}
+            {codeCopied ? 'Đã chép mã' : 'Chép mã phòng'}
+          </button>
           <p className="text-xs text-gray-400 mt-2">Chia sẻ mã này cho bạn bè</p>
           {/* Pha 2: trần cấp của phòng — người vào sau thấy luật cấp
               ngay ở phòng chờ, trước khi ván bắt đầu. */}
@@ -56,7 +142,7 @@ export default function CustomLobbyScreen() {
             </p>
           ) : (
             <p className="mt-3 inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-medium text-gray-300">
-              Không giới hạn cấp — luật tự do
+              Không giới hạn cấp — dùng toàn bộ kho từ, không chặn cấp
             </p>
           )}
         </div>
@@ -107,6 +193,49 @@ export default function CustomLobbyScreen() {
           Bot sẽ lấp chỗ trống khi bắt đầu · Không tính RP
         </p>
       </div>
+
+      {/* Đợt B (B-10): hộp xác nhận CHỦ PHÒNG rời phòng chờ. Nội dung
+          theo đúng cơ chế server (room.ts leaveRoom): một mình →
+          phòng giải tán; còn người → host chuyển cho người còn lại
+          VÀO PHÒNG SỚM NHẤT (players[0] sau khi gỡ người rời). */}
+      {showLeaveConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="leave-room-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-violet-500/30 bg-[#141824] p-6 shadow-xl">
+            <h3 id="leave-room-confirm-title" className="text-lg font-bold text-white">
+              {aloneInRoom ? 'Rời phòng và đóng phòng?' : 'Rời phòng?'}
+            </h3>
+            <p className="mt-3 text-sm text-gray-300">
+              {aloneInRoom
+                ? 'Bạn là chủ phòng và đang ở một mình trong phòng này. Rời bây giờ thì phòng sẽ đóng — mã phòng không dùng lại được nữa, bạn bè đang cầm mã sẽ không vào được.'
+                : 'Bạn là chủ phòng. Nếu rời bây giờ, quyền chủ phòng sẽ chuyển cho người đã vào phòng sớm nhất trong số người còn lại, và phòng vẫn tiếp tục chờ ván như bình thường.'}
+            </p>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowLeaveConfirm(false)}
+                className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors"
+              >
+                Ở lại
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowLeaveConfirm(false);
+                  leaveCustomRoom();
+                }}
+                className="flex-1 min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-50 font-semibold text-sm transition-all"
+              >
+                Rời phòng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

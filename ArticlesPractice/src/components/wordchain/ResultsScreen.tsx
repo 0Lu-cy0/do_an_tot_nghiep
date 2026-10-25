@@ -57,6 +57,29 @@ export default function ResultsScreen() {
 
   const sortedResults = [...results].sort((a, b) => a.placement - b.placement);
 
+  // B-04 (Đợt B): tên hiển thị của một kết quả — dùng CHUNG cho banner
+  // người thắng và bảng hạng bên dưới (ưu tiên displayName + avatar
+  // thật từ players của trận; fallback ID rút gọn như P0-4).
+  const displayNameFor = (r: (typeof results)[number]) => {
+    const isMe = r.userId === user?.id;
+    const player = playerById.get(r.userId);
+    return isMe
+      ? `${user?.displayName} (bạn)`
+      : player?.displayName ?? shortenId(r.userId);
+  };
+
+  // B-04: người thắng = mọi kết quả có placement 1 (server chốt hạng;
+  // nếu nhiều người cùng placement 1 thì đó là hòa ở vị trí đầu và
+  // banner phải nói đúng như vậy, không tự chọn một người).
+  const winners = sortedResults.filter((r) => r.placement === 1);
+  const winnerNames = winners.map(displayNameFor);
+  const winnerBannerText =
+    winners.length === 0
+      ? null
+      : winners.length === 1
+        ? `Người thắng: ${winnerNames[0]}`
+        : `Hòa ở vị trí đầu: ${winnerNames.slice(0, -1).join(', ')} và ${winnerNames[winnerNames.length - 1]}`;
+
   return (
     <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-6">
       {/* Header — P2-3: huy chương/cúp SVG thay emoji ăn mừng */}
@@ -104,6 +127,19 @@ export default function ResultsScreen() {
         )}
       </div>
 
+      {/* B-04: banner nêu TÊN NGƯỜI THẮNG của ván — trước đây màn
+          kết thúc chỉ có hạng của chính mình và huy chương ở bảng,
+          người xem bị loại/khán giả không biết ai thắng ván. */}
+      {winnerBannerText && (
+        <div
+          role="status"
+          className="flex items-center justify-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-center"
+        >
+          <IconTrophy className="w-5 h-5 shrink-0 text-amber-400" />
+          <p className="text-base font-semibold text-amber-200">{winnerBannerText}</p>
+        </div>
+      )}
+
       {/* Placement Table */}
       <div className="bg-white/[0.03] border border-white/10 rounded-2xl overflow-hidden">
         <div className="px-4 py-2 border-b border-white/5">
@@ -115,21 +151,21 @@ export default function ResultsScreen() {
             const player = playerById.get(r.userId);
             // P0-4: ưu tiên displayName + avatar thật; chỉ khi thật sự không
             // có dữ liệu người chơi mới fallback về ID rút gọn.
-            const displayName = isMe
-              ? `${user?.displayName} (bạn)`
-              : player?.displayName ?? shortenId(r.userId);
+            const displayName = displayNameFor(r);
             const avatar = player?.avatar ?? (isMe ? user?.avatar : undefined);
             return (
               <div
                 key={r.userId}
                 className={`flex items-center gap-3 px-4 py-3 ${isMe ? 'bg-[rgb(var(--wc-accent-rgb)/0.05)]' : ''}`}
               >
-                <span className="w-8 flex justify-center font-bold text-gray-400">
-                  {r.placement <= 3 ? (
-                    <IconMedal className={`w-5 h-5 ${r.placement === 1 ? 'text-yellow-400' : r.placement === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
-                  ) : (
-                    `#${r.placement}`
+                {/* B-04: MỌI hàng đều có SỐ HẠNG tường minh — trước
+                    đây 3 hàng đầu chỉ có huy chương không số, người
+                    đọc phải tự suy 1/2/3 theo màu huy chương. */}
+                <span className="w-12 flex items-center justify-center gap-1 font-bold text-gray-400">
+                  {r.placement <= 3 && (
+                    <IconMedal className={`w-5 h-5 shrink-0 ${r.placement === 1 ? 'text-yellow-400' : r.placement === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
                   )}
+                  <span className="text-sm">#{r.placement}</span>
                 </span>
                 {avatar && <span className="text-lg">{avatar}</span>}
                 <div className="flex-1 min-w-0">

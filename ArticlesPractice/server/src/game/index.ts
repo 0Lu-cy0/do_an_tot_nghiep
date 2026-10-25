@@ -24,8 +24,13 @@ import { getTokenVersion } from '../auth/tokenVersion';
 
 // ─── Ánh xạ mã lỗi phòng → thông báo tiếng Việt ───
 // room.ts giữ nguyên mã tiếng Anh (contract nội bộ); chỉ dịch ở tầng hiển thị này.
+// Đợt B (B-16): ROOM_NOT_FOUND gộp CẢ HAI ca "mã chưa từng tồn tại" và
+// "phòng đã đóng/giải tán" — store phòng (room.ts) xoá hẳn record khi
+// phòng đóng nên server KHÔNG phân biệt được hai ca này; thông báo vì
+// thế phải nói đúng cả hai khả năng thay vì khẳng định "không tồn tại".
+// ROOM_FULL và ROOM_IN_PROGRESS là hai mã riêng, đã phân biệt sẵn.
 const ROOM_ERROR_MESSAGES: Record<string, string> = {
-  ROOM_NOT_FOUND: 'Phòng không tồn tại',
+  ROOM_NOT_FOUND: 'Phòng không tồn tại hoặc đã đóng',
   ROOM_FULL: 'Phòng đã đầy',
   ROOM_IN_PROGRESS: 'Phòng đang trong ván đấu, không thể tham gia',
   NOT_HOST: 'Chỉ chủ phòng được bắt đầu',
@@ -381,14 +386,24 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   //   ân hạn reconnect) — roster của trận giữ nguyên cho kết quả cuối ván.
   // - Phòng chờ: leaveRoom gỡ thành viên + chuyển host/giải tán, rồi phát
   //   'room:state' mới cho những người còn lại.
-  function performRoomLeave(userId: string, roomCode: string): void {
+  // Đợt B (B-11): `leaverSocketId` là socket của chính người rời (khi
+  // rời CHỦ ĐỘNG qua 'room:leave'/'match:leave'). Mọi phát sóng do lần
+  // rời này gây ra phải TRỪ socket đó: trước đây handler gọi hàm này
+  // TRƯỚC socket.leave nên người rời vẫn còn trong kênh phòng và nhận
+  // lại 'room:state' sau khi rời — phía client, handler 'room:state'
+  // dựng lại màn phòng chờ vô điều kiện, kéo người vừa rời quay lại
+  // phòng (phải bấm Rời lần hai mới thoát hẳn). Đường disconnect không
+  // truyền tham số này (socket đã ngắt, phát sóng không tới được nữa).
+  function performRoomLeave(userId: string, roomCode: string, leaverSocketId?: string): void {
     const room = getRoom(roomCode);
     if (!room) return;
     const game = room.game;
+    const toRoom = (channel: string) =>
+      leaverSocketId ? io.to(channel).except(leaverSocketId) : io.to(channel);
 
     if (game.started && !game.ended) {
       const callbacks = ensureMatchCallbacks(game);
-      io.to(matchRoomOf(game)).emit('player:left', {
+      toRoom(matchRoomOf(game)).emit('player:left', {
         matchId: game.matchId,
         userId,
         reason: 'leave',
@@ -404,9 +419,12 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       return;
     }
 
+    // Đợt B (B-12): host TRƯỚC khi rời — leaveRoom chỉ trả newHostId
+    // khi người rời đúng là host cũ, nên previousHostId lấy tại đây.
+    const previousHostId = room.hostId;
     const result = leaveRoom(roomCode, userId);
     if (result.dissolved || !result.room) return;
-    io.to(`room:${roomCode}`).emit('room:state', {
+    toRoom(`room:${roomCode}`).emit('room:state', {
       roomCode,
       hostId: result.room.hostId,
       // Pha 2: trần cấp của phòng (null = luật cũ) — phòng chờ hiện cấp.
@@ -418,6 +436,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         isBot: p.isBot,
       })),
     });
+    // Đợt B (B-12, sự kiện CỘNG THÊM — client cũ bỏ qua): báo riêng
+    // việc chuyển chủ phòng cho những người còn lại, thay vì bắt họ
+    // tự suy từ dấu chủ phòng trong 'room:state'.
+    if (result.newHostId) {
+      toRoom(`room:${roomCode}`).emit('room:host_transferred', {
+        roomCode,
+        previousHostId,
+        newHostId: result.newHostId,
+      });
+    }
   }
 
   // ─── Save Match Results ─────────────────────────────────────
@@ -595,6 +623,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
                   rareConnection: activeGame.chainMeta[i]?.rareConnection ?? false,
                   viaLifeline: activeGame.chainMeta[i]?.viaLifeline ?? false,
                   segment: activeGame.chainMeta[i]?.segment ?? activeGame.currentSegment,
+                  // B-26 (Đợt B): người đã nộp từ này — FE hiện avatar
+                  // nhỏ trên chip chuỗi để biết từ của ai.
+                  playerId: activeGame.chainMeta[i]?.playerId ?? null,
                 })),
               }
             : {}),
@@ -844,7 +875,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
       const room = getRoom(data.roomCode);
       if (!room) {
-        socket.emit('error', { code: 'ROOM_NOT_FOUND', message: 'Phòng không tồn tại' });
+        socket.emit('error', { code: 'ROOM_NOT_FOUND', message: roomErrorMessage('ROOM_NOT_FOUND', 'Không thể bắt đầu ván đấu') });
         return;
       }
 
@@ -897,10 +928,19 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const room = getRoom(data.roomCode);
       const matchRoom = room ? matchRoomOf(room.game) : null;
 
-      performRoomLeave(userInfo.userId, data.roomCode);
+      // Đợt B (B-11): truyền socket.id để các phát sóng do lần rời này
+      // gây ra trừ chính người rời (xem performRoomLeave) — một lần
+      // bấm Rời là thoát hẳn, không bị 'room:state' kéo lại phòng.
+      performRoomLeave(userInfo.userId, data.roomCode, socket.id);
 
       socket.leave(`room:${data.roomCode}`);
       if (matchRoom) socket.leave(matchRoom);
+
+      // Đợt B (B-11, sự kiện CỘNG THÊM): xác nhận rời phòng gửi RIÊNG
+      // cho người rời — phía client dùng làm điểm chốt thoát hẳn khỏi
+      // màn phòng (client cũ không nghe sự kiện này vẫn thoát như cũ
+      // nhờ không còn bị 'room:state' kéo lại).
+      socket.emit('room:left', { roomCode: data.roomCode });
     });
 
     // ── Rời ván ghép hàng đợi (P2-13 bổ sung phía server) ────
@@ -927,7 +967,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
       if (game.roomCode) {
         const roomCode = game.roomCode;
-        performRoomLeave(userInfo.userId, roomCode);
+        // Đợt B (B-11): cùng kỷ luật trừ-socket-người-rời như 'room:leave'.
+        performRoomLeave(userInfo.userId, roomCode, socket.id);
         socket.leave(`room:${roomCode}`);
         socket.leave(matchRoomOf(game));
         return;

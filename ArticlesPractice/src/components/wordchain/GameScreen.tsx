@@ -92,6 +92,21 @@ export default function GameScreen() {
   const prevPendingRef = useRef<string | null>(null);
 
   const isMyTurn = currentTurnUserId === user?.id;
+  // B-17 (Đợt B): đã bị loại (hết mạng) — chỉ còn xem ván, không còn
+  // lượt nào nữa; suy từ state sẵn có của store (myLives), không cần
+  // cờ mới. Khán giả ở đây CHÍNH LÀ người đã bị loại trong ván này.
+  const iAmEliminated = myLives <= 0;
+  // B-18 (Đợt B): khử trùng báo lỗi — khi từ của CHÍNH mình bị từ
+  // chối (invalid_word), store vừa set eventFeed đúng câu này VỪA set
+  // rejectedWord để dòng đỏ dưới ô nhập hiện lý do chi tiết + mất
+  // mạng → cùng một tin hiện 2 chỗ. Dòng dưới ô nhập là nguồn chính
+  // (có lý do), feed trùng này bị ẩn. Feed của NGƯỜI KHÁC (mang tên
+  // người đó) và các loại feed khác không khớp câu này nên giữ nguyên.
+  const SELF_INVALID_WORD_FEED = 'Từ không hợp lệ — bạn mất 1 mạng';
+  const feedDuplicatesRejection = !!rejectedWord && eventFeed === SELF_INVALID_WORD_FEED;
+  // B-18: sau khi bị loại, dòng lỗi từ chối cũ PHẢI biến mất — nó nói
+  // "giữ từ cho lượt sau" trong khi người chơi không còn lượt sau
+  // (điều kiện !iAmEliminated ở chỗ render dòng lỗi bên dưới).
   // Đợt A: pause đồng hồ chỉ áp cho ván luyện bot; mode nhiều người
   // thì hộp thoại hiện dòng "Đồng hồ vẫn đang chạy" thay vì pause.
   const isVocabPractice = gameMode === 'vocab_practice';
@@ -307,7 +322,7 @@ export default function GameScreen() {
             >
               <span className="text-lg">{p.avatar}</span>
               <div className="min-w-0">
-                <p className={`text-xs font-medium truncate max-w-[80px] ${isMe ? 'text-sky-300' : 'text-gray-300'}`}>
+                <p title={p.displayName} className={`text-xs font-medium truncate max-w-[128px] ${isMe ? 'text-sky-300' : 'text-gray-300'}`}>
                   {p.displayName}
                   {p.isBot && (
                     <span className="ml-1 inline-flex items-center gap-0.5 align-middle text-[10px] font-semibold text-gray-400 bg-white/5 border border-white/10 rounded px-1 py-px">
@@ -381,7 +396,7 @@ export default function GameScreen() {
       {/* P1-11: feed sự kiện trong trận — sự kiện gần nhất (mất mạng kèm
           lý do, bị loại, rời trận/mất kết nối), đọc được bằng trình đọc
           màn hình qua aria-live */}
-      {eventFeed && (
+      {eventFeed && !feedDuplicatesRejection && (
         <p
           aria-live="polite"
           className="text-sm text-gray-300 bg-white/[0.02] border border-white/5 rounded-lg px-3 py-2"
@@ -435,13 +450,15 @@ export default function GameScreen() {
             // Người chơi bắt đầu sửa từ → ẩn lý do từ chối của lần nộp trước.
             if (rejectedWord) clearRejectedWord();
           }}
-          placeholder={currentTurnUserId === null
-            ? 'Đang chuẩn bị ván...'
-            : isMyTurn
-              ? (graded && lifelineArmed
-                ? `Phao đang bật — nhập từ bất kỳ thuộc cấp ${levelCap}...`
-                : requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
-              : 'Chờ lượt của bạn...'}
+          placeholder={iAmEliminated
+            ? 'Bạn đã bị loại — đang xem ván'
+            : currentTurnUserId === null
+              ? 'Đang chuẩn bị ván...'
+              : isMyTurn
+                ? (graded && lifelineArmed
+                  ? `Phao đang bật — nhập từ bất kỳ thuộc cấp ${levelCap}...`
+                  : requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
+                : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
           className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
@@ -449,6 +466,15 @@ export default function GameScreen() {
         <button
           type="submit"
           disabled={!isMyTurn || !inputWord.trim() || myLives <= 0}
+          // B-21 (Đợt B): nút mờ phải nói LÝ DO ngay trên nút (title)
+          // thay vì bắt người chơi tự đoán vì sao bấm không được.
+          title={iAmEliminated
+            ? 'Bạn đã bị loại — chỉ xem ván, không nộp từ được nữa'
+            : !isMyTurn
+              ? 'Đang là lượt của đối thủ — chờ lượt của bạn'
+              : !inputWord.trim()
+                ? 'Nhập từ trước khi gửi'
+                : undefined}
           className="px-6 py-3 bg-[var(--wc-accent-strong)] hover:bg-[var(--wc-accent)] text-white font-semibold rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
         >
           Gửi
@@ -466,7 +492,7 @@ export default function GameScreen() {
           thật không tới). Pha 1: hai mã bị chặn của phòng có cấp hiện
           PANEL BÀI HỌC riêng — nêu rõ luật phòng, nghĩa của từ bị chặn
           và số lần nộp còn lại, KHÔNG mang sắc thái trừ mạng. */}
-      {rejectedWord && gradedBlocked ? (
+      {rejectedWord && !iAmEliminated && gradedBlocked ? (
         <div
           role="alert"
           className="rounded-lg border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5 text-sm text-amber-100"
@@ -495,7 +521,7 @@ export default function GameScreen() {
             (quá {MAX_BLOCKED_ATTEMPTS_PER_TURN} lần bị chặn sẽ tính như bỏ lượt).
           </p>
         </div>
-      ) : rejectedWord && rejectionReason ? (
+      ) : rejectedWord && !iAmEliminated && rejectionReason ? (
         <p role="alert" className="text-sm text-red-400">
           Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
           {rejectionCostLife
@@ -511,6 +537,16 @@ export default function GameScreen() {
         <button
           onClick={requestHintAction}
           disabled={!isMyTurn || hintsUsed >= 3 || myLives <= 0}
+          // B-21: lý do mờ ngay trên nút; B-06: tóm tắt cách gợi ý
+          // hoạt động cho người di chuột (bản đầy đủ là dòng chữ cố
+          // định ngay dưới hàng nút).
+          title={iAmEliminated
+            ? 'Bạn đã bị loại — chỉ xem ván'
+            : !isMyTurn
+              ? 'Đang là lượt của đối thủ — gợi ý chỉ dùng được trong lượt của bạn'
+              : hintsUsed >= 3
+                ? 'Đã hết 3 lần gợi ý của ván này'
+                : 'Hiện 2 từ gợi ý — bấm vào từ gợi ý chỉ điền vào ô nhập, không tự gửi'}
           className="px-4 min-h-[40px] inline-flex items-center gap-1.5 bg-amber-600/20 hover:bg-amber-600/30 border border-amber-500/20 text-amber-300 text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed"
         >
           <IconLightbulb className="w-4 h-4" />
@@ -527,6 +563,18 @@ export default function GameScreen() {
             type="button"
             onClick={() => setLifelineArmed(!lifelineArmed)}
             disabled={!isMyTurn || myLives <= 0 || (isRanked && lifelinesLeft <= 0)}
+            // B-21 + B-07/08: lý do mờ + giới hạn phao theo mode ngay
+            // trên nút (đấu hạng đúng 1 lần/ván theo server; mode khác
+            // không giới hạn — xem dòng giải thích cố định bên dưới).
+            title={iAmEliminated
+              ? 'Bạn đã bị loại — chỉ xem ván'
+              : !isMyTurn
+                ? 'Đang là lượt của đối thủ — phao chỉ bật được trong lượt của bạn'
+                : isRanked && lifelinesLeft <= 0
+                  ? 'Đã hết phao của ván này — đấu hạng mỗi ván chỉ được dùng 1 lần phao'
+                  : isRanked
+                    ? 'Đấu hạng: mỗi ván chỉ được dùng 1 lần phao'
+                    : 'Ván này không giới hạn số lần dùng phao'}
             aria-pressed={lifelineArmed}
             className={`px-4 min-h-[40px] inline-flex items-center gap-1.5 border text-sm rounded-lg transition-all disabled:opacity-30 disabled:cursor-not-allowed ${
               lifelineArmed
@@ -547,13 +595,48 @@ export default function GameScreen() {
           </p>
         )}
 
+        {/* B-06 (Đợt B): giải thích gợi ý TRƯỚC khi dùng — hành vi
+            thật theo server (requestHint): mỗi lần hiện 2 từ bắt đầu
+            bằng chữ yêu cầu (ván có cấp kèm phiên âm + nghĩa Việt),
+            tối đa 3 lần/ván; bấm vào từ gợi ý CHỈ điền vào ô nhập,
+            không tự gửi; đồng hồ lượt vẫn chạy trong lúc đọc gợi ý
+            (gợi ý không thuộc nhóm hộp thoại được tạm dừng ở Đợt A). */}
+        <p className="w-full text-xs text-gray-400">
+          Gợi ý: mỗi lần hiện 2 từ{graded ? ' kèm nghĩa' : ''} bắt đầu bằng chữ yêu cầu, tối đa 3 lần mỗi ván.
+          Bấm vào một từ gợi ý chỉ điền vào ô nhập — bạn vẫn phải bấm Gửi. Đồng hồ vẫn chạy trong lúc bạn đọc gợi ý.
+        </p>
+
+        {/* B-07 + B-08 (Đợt B): giải thích phao TRUNG THỰC theo code
+            server (game.ts — MAX_LIFELINES_PER_RANKED_GAME chỉ áp
+            cho solo_rank): đấu hạng đúng 1 lần/ván; luyện bot và
+            phòng riêng KHÔNG có giới hạn trong code. */}
+        {graded && (
+          <p className="w-full text-xs text-gray-400">
+            {isRanked
+              ? 'Phao đổi chữ: từ tiếp theo không cần bắt đầu bằng chữ yêu cầu, nhưng vẫn phải thuộc cấp phòng. Đấu hạng mỗi ván chỉ được dùng 1 lần phao.'
+              : 'Phao đổi chữ: từ tiếp theo không cần bắt đầu bằng chữ yêu cầu, nhưng vẫn phải thuộc cấp phòng. Ván này không giới hạn số lần dùng phao.'}
+          </p>
+        )}
+
         {hintWords.length > 0 && (
           <div className="flex items-center gap-2">
             <span className="text-xs text-gray-400">Gợi ý:</span>
             {hintWords.map((w) => (
-              <span key={w} className="px-2 py-0.5 bg-amber-500/10 text-amber-300 border border-amber-500/20 rounded text-sm">
+              // B-06: chip gợi ý luật cũ trước đây là chữ tĩnh — nay
+              // bấm được để ĐIỀN vào ô nhập (không tự gửi), khớp hành
+              // vi của gợi ý có cấp và khớp dòng giải thích ở trên.
+              <button
+                key={w}
+                type="button"
+                onClick={() => {
+                  setInputWord(w);
+                  inputRef.current?.focus();
+                }}
+                title="Bấm để điền từ này vào ô nhập — gợi ý không tự gửi"
+                className="px-2 py-0.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/20 rounded text-sm transition-colors"
+              >
                 {w}
-              </span>
+              </button>
             ))}
           </div>
         )}

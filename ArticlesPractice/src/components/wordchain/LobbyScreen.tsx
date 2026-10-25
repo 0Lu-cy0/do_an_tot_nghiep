@@ -4,7 +4,7 @@
  * Spec: Section 8.1, screen 2
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
 import RankBadge from './RankBadge';
 import ChatPanel from './ChatPanel';
@@ -43,6 +43,11 @@ export default function LobbyScreen() {
   const loadPoolInfo = useWordChainStore((s) => s.loadPoolInfo);
   const socketError = useWordChainStore((s) => s.socketError);
   const clearSocketError = useWordChainStore((s) => s.clearSocketError);
+
+  // Đợt B (B-03): hộp xác nhận trước khi vào hàng chờ Đấu hạng —
+  // 'queue:join' CHỈ được emit khi người chơi bấm "Vào đấu hạng"
+  // trong hộp này, không còn emit ngay ở nút trên thẻ như trước.
+  const [showRankConfirm, setShowRankConfirm] = useState(false);
 
   useEffect(() => {
     loadLeaderboard();
@@ -114,8 +119,13 @@ export default function LobbyScreen() {
           <p className="text-sm text-gray-400">Ghép trận 5 người, xếp hạng RP (điểm xếp hạng)</p>
 
           <div className="relative mt-4">
+            {/* Đợt B (B-01): hai bộ chọn cấp ở sảnh trước đây nhìn
+                giống hệt nhau dù ĐỘC LẬP thật (selectedRankLevel vs
+                selectedVocabLevel, khoá lưu riêng) — nay nhãn đề nói
+                thẳng tên chế độ + màu nhấn riêng theo thẻ để khỏi
+                set nhầm. */}
             <p id="rank-level-label" className="text-xs font-semibold text-[var(--wc-accent-text-soft)] mb-1.5">
-              Chọn bracket (gồm mọi cấp dưới)
+              Cấp đấu hạng (bracket) — gồm mọi cấp dưới
             </p>
             <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rank-level-label">
               {CEFR_LEVEL_CAPS.map((level) => {
@@ -146,11 +156,14 @@ export default function LobbyScreen() {
             <p className="mt-2 text-xs text-gray-400">
               Chỉ ghép với người cùng bracket — thiếu người, bot lấp sân trong cùng bracket. RP tính chung một thang cho mọi bracket.
             </p>
+            <p className="mt-1 text-xs text-[var(--wc-accent-text-soft)]/80">
+              Cấp này chỉ áp cho Đấu hạng — không đổi Cấp học từ ở thẻ Học từ mới.
+            </p>
           </div>
 
           <button
             type="button"
-            onClick={joinSoloQueue}
+            onClick={() => setShowRankConfirm(true)}
             disabled={!connected}
             className="relative mt-4 w-full min-h-[44px] rounded-xl bg-[rgb(var(--wc-accent-rgb)/0.25)] hover:bg-[rgb(var(--wc-accent-rgb)/0.35)] border border-[rgb(var(--wc-accent-rgb)/0.4)] text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
           >
@@ -164,22 +177,34 @@ export default function LobbyScreen() {
           </div>
         </div>
 
-        {/* Custom Room */}
-        <button
-          onClick={() => setScreen('custom-room')}
-          disabled={!connected}
-          className="group relative overflow-hidden bg-gradient-to-br from-violet-900/50 to-purple-900/30 border border-violet-500/20 rounded-2xl p-6 text-left transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 disabled:opacity-50 disabled:cursor-not-allowed"
-        >
+        {/* Custom Room — Đợt B (B-02): trước đây cả thẻ là MỘT nút
+            lớn, nhìn như các thẻ chọn cấp bên cạnh. Nay thẻ là KHỐI
+            riêng (không bấm được toàn thẻ) + mô tả rõ cách chơi +
+            nút hành động riêng ở cuối thẻ, khác hẳn hai thẻ có chip
+            chọn cấp. */}
+        <div className="group relative overflow-hidden bg-gradient-to-br from-violet-900/50 to-purple-900/30 border border-violet-500/20 rounded-2xl p-6 transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10">
           <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
           <span className="mb-3 block text-violet-300"><IconUsers className="w-8 h-8" /></span>
           <h3 className="text-lg font-bold text-violet-300 mb-1">Phòng riêng</h3>
-          <p className="text-sm text-gray-400">Tạo hoặc vào phòng bằng mã</p>
-          <div className="mt-3 flex items-center gap-2 text-xs text-gray-400">
+          <p className="text-sm text-gray-400">
+            Chơi cùng bạn bè bằng mã phòng: tạo phòng mới rồi gửi mã cho bạn, hoặc nhập mã phòng có sẵn để vào chơi.
+          </p>
+          <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
             <span className="inline-flex items-center gap-1"><IconKey className="w-3.5 h-3.5" /> Mã 6 ký tự</span>
+            <span>·</span>
+            <span>Tối đa 5 người</span>
             <span>·</span>
             <span>Không tính RP</span>
           </div>
-        </button>
+          <button
+            type="button"
+            onClick={() => setScreen('custom-room')}
+            disabled={!connected}
+            className="relative mt-4 w-full min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+          >
+            Tạo / vào phòng riêng
+          </button>
+        </div>
 
         {/* Vocab Practice — P1-13: định vị thành đường vào cho NGƯỜI
             MỚI (học luật bằng cách chơi thử với bot) thay vì chỉ là một
@@ -199,8 +224,11 @@ export default function LobbyScreen() {
           </p>
 
           <div className="relative mt-4">
+            {/* Đợt B (B-01): nhãn nói thẳng "Cấp học từ" để phân
+                biệt với "Cấp đấu hạng" ở thẻ bên cạnh — hai lựa chọn
+                độc lập thật trong store. */}
             <p id="vocab-level-label" className="text-xs font-semibold text-amber-200/90 mb-1.5">
-              Chọn cấp phòng (gồm mọi cấp dưới)
+              Cấp học từ — gồm mọi cấp dưới
             </p>
             <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="vocab-level-label">
               {CEFR_LEVEL_CAPS.map((level) => {
@@ -231,6 +259,9 @@ export default function LobbyScreen() {
             <p className="mt-2 text-xs text-gray-400">
               Mới bắt đầu? A1–A2. Khá vững? B1 trở lên.
             </p>
+            <p className="mt-1 text-xs text-amber-200/70">
+              Cấp này chỉ áp cho Học từ mới (luyện với bot) — không đổi Cấp đấu hạng.
+            </p>
           </div>
 
           <button
@@ -249,6 +280,75 @@ export default function LobbyScreen() {
           </div>
         </div>
       </div>
+
+      {/* Đợt B (B-03): hộp XÁC NHẬN trước khi vào hàng chờ Đấu hạng.
+          Mọi con số dưới đây lấy đúng từ server: bảng RP ở
+          server/src/routes/wordchain/rank-system.ts (bảng chuẩn +
+          bảng nhẹ tay khi ván chỉ có 1 người thật; sàn RP = 0; thưởng
+          nối chữ hiếm +2/lần, trần +6, chỉ khi ván có ≥2 người thật)
+          và hàng chờ ở server/src/game/matchmaking.ts (đủ 5 người
+          cùng bracket là mở ván; chờ tối đa 15 giây thì bot lấp chỗ;
+          'queue:leave' chỉ gỡ khỏi hàng đợi — không phạt, audit đã
+          kiểm chứng live). Bracket chỉ quyết định pool từ (cấp
+          bracket trở xuống) và nhóm ghép — KHÔNG đổi bảng RP. */}
+      {showRankConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="rank-confirm-title"
+        >
+          <div className="w-full max-w-md rounded-2xl border border-[rgb(var(--wc-accent-rgb)/0.3)] bg-[#141824] p-6 shadow-xl">
+            <h3 id="rank-confirm-title" className="text-lg font-bold text-white">
+              Vào đấu hạng · bracket {selectedRankLevel}?
+            </h3>
+            <ul className="mt-3 space-y-2.5 text-sm text-gray-300">
+              <li>
+                <strong className="text-gray-100 font-medium">RP theo hạng cuối ván:</strong>{' '}
+                hạng 1 <span className="text-emerald-300 font-medium">+30</span> · hạng 2{' '}
+                <span className="text-emerald-300 font-medium">+15</span> · hạng 3{' '}
+                <span className="text-emerald-300 font-medium">+5</span> · hạng 4{' '}
+                <span className="text-red-300 font-medium">−5</span> · hạng 5{' '}
+                <span className="text-red-300 font-medium">−15</span>. RP không bao giờ xuống dưới 0.
+              </li>
+              <li>
+                Nếu ván chỉ có bạn là người thật (còn lại toàn bot): hạng 4 không trừ RP, hạng 5 chỉ −5 RP.
+              </li>
+              <li>
+                Thưởng nối chữ hiếm: +2 RP mỗi lần tự nối được chữ hiếm, tối đa +6 RP/ván — chỉ tính khi ván có từ 2 người thật trở lên.
+              </li>
+              <li>
+                <strong className="text-gray-100 font-medium">Bracket {selectedRankLevel}</strong>{' '}
+                chỉ quyết định nhóm ghép và kho từ: bạn chỉ gặp người cùng bracket, cả ván chỉ dùng từ cấp {selectedRankLevel} trở xuống. Bracket không đổi bảng RP ở trên — RP vẫn tính chung một thang.
+              </li>
+              <li>
+                <strong className="text-gray-100 font-medium">Hàng chờ:</strong>{' '}
+                đủ 5 người là vào ván ngay; nếu chờ khoảng 15 giây mà vẫn thiếu người, bot sẽ lấp chỗ trống. Bạn có thể hủy ở màn hình chờ bất cứ lúc nào — hủy không bị trừ RP hay phạt gì.
+              </li>
+            </ul>
+            <div className="mt-5 flex gap-2">
+              <button
+                type="button"
+                onClick={() => setShowRankConfirm(false)}
+                className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors"
+              >
+                Để sau
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowRankConfirm(false);
+                  joinSoloQueue();
+                }}
+                disabled={!connected}
+                className="flex-1 min-h-[44px] rounded-xl bg-[rgb(var(--wc-accent-rgb)/0.25)] hover:bg-[rgb(var(--wc-accent-rgb)/0.35)] border border-[rgb(var(--wc-accent-rgb)/0.4)] text-white font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                Vào đấu hạng
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* P1-13 (E8): khối luật chơi 3 dòng — trước đây luật không có ở
           bất cứ đâu trong app, người mới chỉ biết luật khi đã vào trận */}
@@ -271,6 +371,11 @@ export default function LobbyScreen() {
             <IconHeart className="w-4 h-4 mt-0.5 shrink-0 text-red-400" />
             <span><strong className="text-gray-200 font-medium">Mỗi người có 3 mạng:</strong>{' '}
             mất hết là bị loại, người trụ lại cuối cùng thắng ván. Chưa quen luật? Vào “Học từ mới” luyện với bot trước.</span>
+          </li>
+          <li className="flex gap-2">
+            <IconTrophy className="w-4 h-4 mt-0.5 shrink-0 text-amber-400" />
+            <span><strong className="text-gray-200 font-medium">Xếp hạng trong ván:</strong>{' '}
+            bị loại là chốt hạng ngay lúc bị loại. Người còn trụ lại xếp theo mạng còn lại, rồi số từ đúng, rồi chuỗi dài nhất — nên giữ mạng quan trọng không kém nối nhiều từ.</span>
           </li>
         </ul>
       </div>
@@ -306,7 +411,7 @@ export default function LobbyScreen() {
                   )}
                 </span>
                 <span className="text-sm">{entry.avatar}</span>
-                <span className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
+                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
                 <span className="text-xs text-gray-400">{entry.rp} RP</span>
               </div>
             ))}

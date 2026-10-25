@@ -76,12 +76,12 @@ describe('alignChainMeta', () => {
     const next = alignChainMeta(prev, ['apple', 'elephant'], { segment: 1, level: 'A2', rareConnection: true, viaLifeline: false });
     expect(next).toHaveLength(2);
     expect(next[0]).toEqual(prev[0]);
-    expect(next[1]).toEqual({ word: 'elephant', segment: 1, level: 'A2', rareConnection: true, viaLifeline: false });
+    expect(next[1]).toEqual({ word: 'elephant', segment: 1, level: 'A2', rareConnection: true, viaLifeline: false, playerId: null });
   });
 
   it('hạt giống lần đầu lộ diện (không qua accepted) → placeholder đoạn mặc định, level null', () => {
     const next = alignChainMeta([], ['seed'], undefined, 1);
-    expect(next[0]).toEqual({ word: 'seed', segment: 1, level: null, rareConnection: false, viaLifeline: false });
+    expect(next[0]).toEqual({ word: 'seed', segment: 1, level: null, rareConnection: false, viaLifeline: false, playerId: null });
   });
 });
 
@@ -152,7 +152,7 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     // 'river' là hạt giống hệ thống gieo — chưa từng qua accepted.
     expect(s.chainMeta[0]).toMatchObject({ word: 'river', level: null, segment: 1 });
     expect(s.chainMeta[1]).toEqual({
-      word: 'ran', segment: 1, level: 'A1', rareConnection: true, viaLifeline: false,
+      word: 'ran', segment: 1, level: 'A1', rareConnection: true, viaLifeline: false, playerId: 'bot1',
     });
     expect(s.currentSegment).toBe(1);
   });
@@ -344,7 +344,7 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     let s = useWordChainStore.getState();
     expect(s.wordChain).toEqual(['river']);
     expect(s.chainMeta).toEqual([
-      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false },
+      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false, playerId: null },
     ]);
 
     // Trước đợt vá, hạt giống chỉ lộ diện ở 'word:accepted' đầu tiên
@@ -391,8 +391,8 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     });
     let s = useWordChainStore.getState();
     expect(s.chainMeta).toEqual([
-      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false },
-      { word: 'ran', segment: 1, level: 'A1', rareConnection: true, viaLifeline: true },
+      { word: 'river', segment: 1, level: 'A1', rareConnection: false, viaLifeline: false, playerId: null },
+      { word: 'ran', segment: 1, level: 'A1', rareConnection: true, viaLifeline: true, playerId: null },
     ]);
 
     // Snapshot KHÔNG kèm chainMeta (server cũ): chỉ số đã biết giữ
@@ -407,7 +407,7 @@ describe('wordChainStore — ván theo cấp (Pha 1)', () => {
     s = useWordChainStore.getState();
     expect(s.chainMeta[0]).toMatchObject({ word: 'river', level: 'A1' });
     expect(s.chainMeta[2]).toEqual({
-      word: 'nap', segment: 1, level: null, rareConnection: false, viaLifeline: false,
+      word: 'nap', segment: 1, level: null, rareConnection: false, viaLifeline: false, playerId: null,
     });
   });
 });

@@ -88,6 +88,15 @@ export default function QueueScreen() {
         >
           {isVocab ? 'Hủy, về sảnh' : 'Hủy tìm trận'}
         </button>
+        {/* Đợt B (B-03): nói rõ hủy hàng chờ Đấu hạng không bị phạt —
+            server 'queue:leave' chỉ gỡ khỏi hàng đợi (matchmaking
+            leaveSoloQueue), không trừ RP; audit đã kiểm chứng live
+            hủy ở 0:00 về sảnh sạch, RP và lịch sử không đổi. */}
+        {!isVocab && (
+          <p className="text-xs text-gray-400">
+            Hủy lúc này không bị trừ RP hay phạt gì — RP chỉ tính khi ván đã bắt đầu và kết thúc.
+          </p>
+        )}
       </div>
     </div>
   );

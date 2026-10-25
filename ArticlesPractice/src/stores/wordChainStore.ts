@@ -76,6 +76,7 @@ export interface MatchStateSnapshot {
     rareConnection?: boolean;
     viaLifeline?: boolean;
     segment?: number;
+    playerId?: string | null;
   }>;
 }
 
@@ -147,6 +148,8 @@ export interface ChainWordMeta {
   rareConnection: boolean;
   /** Từ được chơi qua phao đổi chữ. */
   viaLifeline: boolean;
+  /** B-26 (Đợt B): người đã nộp từ này (id trong players); null = hạt giống/chưa rõ. */
+  playerId?: string | null;
 }
 
 /**
@@ -170,10 +173,11 @@ export function alignChainMeta(
         level: lastMeta.level ?? prev[i]?.level ?? null,
         rareConnection: lastMeta.rareConnection ?? prev[i]?.rareConnection ?? false,
         viaLifeline: lastMeta.viaLifeline ?? prev[i]?.viaLifeline ?? false,
+        playerId: lastMeta.playerId ?? prev[i]?.playerId ?? null,
       };
     }
     if (prev[i] && prev[i].word === word) return prev[i];
-    return { word, segment: fallbackSegment, level: null, rareConnection: false, viaLifeline: false };
+    return { word, segment: fallbackSegment, level: null, rareConnection: false, viaLifeline: false, playerId: null };
   });
 }
 
@@ -393,7 +397,7 @@ interface WordChainState {
    *  bị xoá khi 'turn:start' của lượt MỚI tới hoặc khi từ của chính
    *  mình được 'word:accepted' sau đó; các feed khác không bị xoá
    *  theo hai đường này. */
-  eventFeedKind: 'timeout' | 'other' | null;
+  eventFeedKind: 'timeout' | 'life_lost' | 'other' | null;
 
   // Results
   results: MatchResult[];
@@ -421,6 +425,13 @@ interface WordChainState {
   // Pha 2: trần cấp CỦA PHÒNG đang ở (server gửi qua room:created /
   // room:state); null = phòng luật cũ. Phòng chờ hiển thị theo đây.
   roomLevelCap: CefrLevelCap | null;
+  // Đợt B (B-12): thông báo chuyển chủ phòng cho những người CÒN LẠI —
+  // server phát 'room:host_transferred' khi chủ phòng rời phòng chờ.
+  // Tên được chốt ngay lúc nhận sự kiện (người rời có thể đã bị gỡ
+  // khỏi roomPlayers bởi 'room:state' đi kèm) để phòng chờ hiện được
+  // câu "X đã rời — Y là chủ phòng mới".
+  roomHostTransferNotice: { previousHostName: string; newHostName: string } | null;
+  clearRoomHostTransferNotice: () => void;
 
   // Leaderboard
   leaderboard: LeaderboardEntry[];
@@ -952,6 +963,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     writeStoredRoomLevel(get().user?.id, level);
   },
   roomLevelCap: null,
+  roomHostTransferNotice: null,
+  clearRoomHostTransferNotice: () => set({ roomHostTransferNotice: null }),
 
   // Leaderboard
   leaderboard: [],
@@ -1046,6 +1059,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       isHost: false,
       roomHostId: null,
       roomLevelCap: null,
+      roomHostTransferNotice: null,
       socketError: null,
     });
   },
@@ -1137,6 +1151,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       isHost: false,
       roomHostId: null,
       roomLevelCap: null,
+      roomHostTransferNotice: null,
       hintsUsed: 0,
       hintWords: [],
       pendingWord: null,
@@ -1271,6 +1286,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
               level: typeof m?.level === 'string' ? m.level : null,
               rareConnection: m?.rareConnection === true,
               viaLifeline: m?.viaLifeline === true,
+              playerId: typeof m?.playerId === 'string' ? m.playerId : null,
             };
           })
         : alignChainMeta(get().chainMeta, data.wordChain || [], undefined, 1);
@@ -1361,7 +1377,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           // xoá thông báo hết giờ của lượt trước (trước đây eventFeed
           // không hề được xoá ở đây nên banner bám sang các lượt sau).
           // Resumed cùng lượt thì giữ nguyên feed như mọi trạng thái khác.
-          ...(!isResumed && state.eventFeedKind === 'timeout'
+          ...(!isResumed && (state.eventFeedKind === 'timeout' || state.eventFeedKind === 'life_lost')
             ? { eventFeed: null, eventFeedKind: null }
             : {}),
           // P2-13 (E10): gợi ý thuộc về lượt trước — đổi lượt là xoá,
@@ -1488,6 +1504,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             level: typeof data.level === 'string' ? data.level : undefined,
             rareConnection: data.rareConnection === true,
             viaLifeline,
+            playerId: typeof data.userId === 'string' ? data.userId : undefined,
           }, state.currentSegment),
           ...(typeof data.segment === 'number' ? { currentSegment: data.segment } : {}),
           // Đã có từ nối được sau đứt chuỗi → banner đứt chuỗi cũ hết
@@ -1625,7 +1642,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
                   ? 'Hết giờ — mất 1 mạng. Bạn được thử lại cùng chữ cái ở lượt mới.'
                   : 'Hết giờ — bạn mất 1 mạng')
               : `${loserName} hết giờ — mất 1 mạng`)
-          : (isMe ? 'Từ không hợp lệ — bạn mất 1 mạng' : `${loserName} nộp từ không hợp lệ — mất 1 mạng`);
+          : (isMe
+              ? 'Từ không hợp lệ — bạn mất 1 mạng'
+              // B-19 (Đợt B): bot thua theo reason 'invalid_word' thực ra
+              // KHÔNG có "từ đã nộp" (không tìm được từ nối tiếp, hoặc
+              // bot bỏ lượt) — server không gửi từ nào, nên câu chữ phải
+              // trung thực là "không tìm được từ", không bịa từ sai.
+              : (loser?.isBot
+                  ? `${loserName} không tìm được từ — mất 1 mạng`
+                  : `${loserName} nộp từ không hợp lệ — mất 1 mạng`));
         // Người chơi vừa có hoạt động trong trận — gỡ trạng thái hiện diện cũ.
         const presenceByPlayer = { ...state.presenceByPlayer };
         delete presenceByPlayer[data.userId];
@@ -1650,7 +1675,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
             ? {}
             : {
                 eventFeed,
-                eventFeedKind: (data.reason === 'timeout' ? 'timeout' : 'other') as 'timeout' | 'other',
+                // B-19 (Đợt B): feed mất mạng của NGƯỜI KHÁC mang loại
+                // 'life_lost' để 'turn:start' kế tiếp dọn đi — trước đây
+                // mang 'other' nên banner bám sang các lượt sau (audit).
+                eventFeedKind: (data.reason === 'timeout'
+                  ? 'timeout'
+                  : (!isMe ? 'life_lost' : 'other')) as 'timeout' | 'life_lost' | 'other',
               }),
         };
       });
@@ -1777,12 +1807,28 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // Pha 2: trần cấp của phòng vừa tạo (server cũ không gửi →
         // null = luật cũ).
         roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
+        roomHostTransferNotice: null,
         socketError: null,
       });
     });
 
     socket.on('room:state', (data: any) => {
       const user = get().user;
+      // Đợt B (B-11): server phát 'room:state' cho cả kênh phòng —
+      // gồm cả socket của người VỪA rời (phía server, socket chỉ rời
+      // kênh sau khi performRoomLeave phát snapshot mới). Snapshot đó
+      // không còn chứa người rời; nếu cứ áp vô điều kiện, handler này
+      // kéo họ từ sảnh trở lại phòng chờ với danh sách đã trừ mình —
+      // đúng hiện tượng "bấm Rời phòng lần 1 không thoát, phải bấm
+      // lần 2" của audit. Snapshot không còn mình = tiếng vọng của
+      // chính lần rời của mình → BỎ QUA hẳn.
+      if (
+        Array.isArray(data?.players) &&
+        user &&
+        !data.players.some((p: any) => p?.id === user.id)
+      ) {
+        return;
+      }
       set({
         screen: 'custom-lobby',
         roomCode: data.roomCode,
@@ -1793,6 +1839,33 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // chờ); server cũ không gửi → null = luật cũ.
         roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
         socketError: null,
+      });
+    });
+
+    // Đợt B (B-12): server phát 'room:host_transferred'
+    // { roomCode, previousHostId, newHostId } khi chủ phòng rời phòng
+    // chờ và quyền chủ phòng chuyển cho người còn lại VÀO PHÒNG SỚM
+    // NHẤT (room.ts: players[0] sau khi gỡ người rời). Cập nhật host
+    // ngay tại đây — không phụ thuộc thứ tự tới của 'room:state' đi
+    // kèm — để chủ phòng mới thấy nút Bắt đầu (CustomLobbyScreen bám
+    // theo isHost), đồng thời chốt thông báo cho phòng chờ. Tên tra
+    // trong danh sách HIỆN TẠI vì 'room:state' mới có thể đã gỡ người
+    // rời khỏi roomPlayers.
+    socket.on('room:host_transferred', (data: any) => {
+      if (!data || typeof data.newHostId !== 'string') return;
+      const state = get();
+      if (state.roomCode && data.roomCode && data.roomCode !== state.roomCode) return;
+      // Người rời chính là mình thì không cần thông báo (mình đã về sảnh).
+      if (data.previousHostId && state.user && data.previousHostId === state.user.id) return;
+      const nameOf = (id: unknown, fallback: string) =>
+        state.roomPlayers.find((p) => p.id === id)?.displayName ?? fallback;
+      set({
+        roomHostId: data.newHostId,
+        isHost: data.newHostId === state.user?.id,
+        roomHostTransferNotice: {
+          previousHostName: nameOf(data.previousHostId, 'Chủ phòng cũ'),
+          newHostName: nameOf(data.newHostId, 'Một người chơi'),
+        },
       });
     });
 

@@ -7,6 +7,27 @@ import { useEffect, useState } from 'react';
 import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
 import { IconUsers } from './icons';
 
+/**
+ * Đợt B (B-16): server ĐÃ phân biệt lỗi vào phòng bằng mã riêng trong
+ * payload 'error' (server/src/game/index.ts ROOM_ERROR_MESSAGES +
+ * joinRoom ở room.ts): ROOM_NOT_FOUND / ROOM_FULL / ROOM_IN_PROGRESS.
+ * Trước đây FE chỉ hiện câu message chung của server cho mọi trường
+ * hợp. Nay map theo MÃ sang câu gợi ý hành động khác nhau; mã lạ →
+ * giữ nguyên message server (fallback trung thực).
+ */
+export function roomJoinErrorText(code: string | undefined, message: string): string {
+  switch (code) {
+    case 'ROOM_NOT_FOUND':
+      return 'Không tìm thấy phòng với mã này — kiểm tra lại mã hoặc nhờ chủ phòng tạo phòng mới.';
+    case 'ROOM_FULL':
+      return 'Phòng đã đầy (tối đa 5 người) — chờ ai đó rời phòng hoặc nhờ chủ phòng tạo phòng mới.';
+    case 'ROOM_IN_PROGRESS':
+      return 'Phòng đã bắt đầu ván rồi nên không vào thêm được — chờ ván kết thúc hoặc nhờ chủ phòng tạo phòng mới.';
+    default:
+      return message;
+  }
+}
+
 export default function CustomRoomScreen() {
   const createCustomRoom = useWordChainStore((s) => s.createCustomRoom);
   const joinCustomRoom = useWordChainStore((s) => s.joinCustomRoom);
@@ -61,13 +82,18 @@ export default function CustomRoomScreen() {
         >
           Tạo phòng
         </button>
+        {/* Đợt B (B-14): trước đây nhãn tab trùng nguyên văn nhãn nút
+            hành động bên trong ("Vào phòng" / "Tạo phòng") — nay tab
+            mô tả NƠI ĐANG Ở, nút mô tả HÀNH ĐỘNG: tab "Tạo phòng" +
+            nút "Tạo phòng mới"; tab "Có mã phòng" + nút "Tham gia
+            phòng". Không cặp nào trùng nhau nữa. */}
         <button
           onClick={() => switchTab('join')}
           className={`flex-1 min-h-[40px] rounded-lg text-sm font-medium transition-all ${
             tab === 'join' ? 'bg-violet-600/30 text-violet-300' : 'text-gray-400 hover:text-gray-300'
           }`}
         >
-          Vào phòng
+          Có mã phòng
         </button>
       </div>
 
@@ -127,7 +153,7 @@ export default function CustomRoomScreen() {
             <p className="mt-2 text-xs text-gray-400">
               {selectedRoomLevel
                 ? `Phòng cấp ${selectedRoomLevel}: chỉ dùng từ cấp ${selectedRoomLevel} trở xuống — luật chung công bằng khi bạn bè lệch trình độ.`
-                : 'Không giới hạn: dùng mọi từ trong từ điển như luật phòng riêng trước đây.'}
+                : 'Không giới hạn = dùng toàn bộ kho từ, không chặn cấp — mọi từ trong từ điển đều nối được như luật phòng riêng trước đây.'}
             </p>
           </div>
 
@@ -147,24 +173,42 @@ export default function CustomRoomScreen() {
       ) : (
         <div className="bg-white/[0.03] border border-white/10 rounded-2xl p-6 space-y-4">
           <p className="text-sm text-gray-400 text-center">
-            Nhập mã phòng 6 ký tự để vào chơi cùng bạn bè.
+            Nhập mã phòng chủ phòng gửi cho bạn để vào chơi cùng.
           </p>
-          <input
-            type="text"
-            value={joinCode}
-            onChange={(e) => {
-              setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
-              // Sửa mã → ẩn lỗi của lần thử trước (vd "Phòng không tồn tại").
-              if (socketError) clearSocketError();
-            }}
-            placeholder="ABCDEF"
-            maxLength={6}
-            className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
-          />
-          {/* P0-2: lỗi vào phòng từ server (sai mã, phòng đầy…) hiện ngay dưới ô mã */}
+          {/* Đợt B (B-15): trước đây ô mã CHỈ có placeholder, không
+              label, không nói trước hành vi thật của ô. Hành vi đã
+              kiểm chứng trong onChange bên dưới (và audit đợt bổ
+              sung): gõ chữ thường được tự đổi thành chữ hoa, ký tự
+              lạ bị lọc, dán mã vào chạy ngay — nay nói rõ bằng label
+              thật + hint dưới ô. */}
+          <div>
+            <label htmlFor="join-room-code" className="block text-sm font-medium text-gray-200 mb-2">
+              Mã phòng (6 ký tự)
+            </label>
+            <input
+              id="join-room-code"
+              type="text"
+              value={joinCode}
+              onChange={(e) => {
+                setJoinCode(e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6));
+                // Sửa mã → ẩn lỗi của lần thử trước (vd "Phòng không tồn tại").
+                if (socketError) clearSocketError();
+              }}
+              placeholder="ABCDEF"
+              maxLength={6}
+              aria-describedby="join-room-code-hint"
+              className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
+            />
+            <p id="join-room-code-hint" className="mt-2 text-xs text-gray-400 text-center">
+              Không phân biệt hoa/thường — dán mã vào cũng được.
+            </p>
+          </div>
+          {/* P0-2 + Đợt B (B-16): lỗi vào phòng hiện ngay dưới ô mã,
+              phân biệt theo MÃ lỗi server (không tìm thấy / đầy / đã
+              bắt đầu ván) thay vì một câu chung cho mọi trường hợp. */}
           {socketError && (
             <p role="alert" className="text-sm text-red-400 text-center">
-              {socketError.message}
+              {roomJoinErrorText(socketError.code, socketError.message)}
             </p>
           )}
           <button
@@ -172,8 +216,15 @@ export default function CustomRoomScreen() {
             disabled={joinCode.length !== 6}
             className="w-full py-3 bg-gradient-to-r from-violet-600 to-purple-600 hover:from-violet-500 hover:to-purple-500 text-white font-semibold rounded-xl transition-all disabled:opacity-30 disabled:cursor-not-allowed"
           >
-            Vào phòng
+            Tham gia phòng
           </button>
+          {/* Đợt B (B-15): nút mờ phải có lý do ngay cạnh nút — trước
+              đây mã chưa đủ 6 ký tự thì nút cứ mờ mà không giải thích. */}
+          {joinCode.length > 0 && joinCode.length < 6 && (
+            <p className="text-xs text-amber-200/90 text-center">
+              Nhập đủ 6 ký tự để vào phòng (đang có {joinCode.length}/6).
+            </p>
+          )}
         </div>
       )}
     </div>

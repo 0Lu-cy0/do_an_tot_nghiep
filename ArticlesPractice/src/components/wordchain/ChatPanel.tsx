@@ -84,6 +84,7 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
         <button
           type="submit"
           disabled={!input.trim()}
+          title={!input.trim() ? 'Nhập tin nhắn trước khi gửi' : undefined}
           className="px-3 min-h-[40px] bg-[var(--wc-accent-strong)] hover:bg-[var(--wc-accent)] text-white text-sm rounded-lg transition-colors disabled:opacity-30"
         >
           Gửi

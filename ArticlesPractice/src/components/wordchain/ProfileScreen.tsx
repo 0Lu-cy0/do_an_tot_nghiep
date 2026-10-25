@@ -68,7 +68,7 @@ export default function ProfileScreen() {
           <div className="flex-1 min-w-0">
             <h2 className="text-xl font-bold text-white">{user.displayName}</h2>
             {account && (
-              <p className="text-xs text-gray-400 mt-0.5 truncate">
+              <p title={account.email} className="text-xs text-gray-400 mt-0.5 truncate">
                 Hồ sơ game liên kết với tài khoản {account.email}
               </p>
             )}
@@ -103,6 +103,17 @@ export default function ProfileScreen() {
           );
         })}
       </div>
+
+      {/* B-22 (Đợt B): phạm vi tính của chỉ số — nói rõ ngay tại hồ
+          sơ thay vì để người chơi tự đoán. Sự thật theo code server
+          (services/wordchainMatches.ts): UPDATE thống kê hồ sơ
+          (thắng / chuỗi dài nhất / tổng từ đúng) và RP CHỈ nằm trong
+          nhánh solo_rank; phòng riêng và luyện bot không cộng vào
+          các chỉ số này dù ván có kết thúc. */}
+      <p className="text-xs text-gray-400 -mt-3">
+        Các chỉ số thắng, chuỗi dài nhất, tổng từ đúng và RP ở trên chỉ tính từ ván đấu hạng.
+        Ván phòng riêng và ván luyện bot không cộng vào các chỉ số này.
+      </p>
 
       {/* Leaderboard */}
       <div className="bg-white/[0.03] border border-white/5 rounded-2xl overflow-hidden">
@@ -171,6 +182,14 @@ export default function ProfileScreen() {
           <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
             <IconList className="w-4 h-4 text-[var(--wc-accent-text)]" /> Lịch sử 20 ván gần nhất
           </h3>
+          {/* B-22: lịch sử DO server lưu cho mọi chế độ khi ván kết
+              thúc (saveMatchResult ở onGameEnd, truy vấn lịch sử
+              không lọc mode) — nhưng ván luyện bot bị rời giữa chừng
+              đi đường huỷ ván (abortGame) nên không chốt kết quả và
+              không vào lịch sử. */}
+          <p className="text-xs text-gray-400 mt-1">
+            Gồm các ván đã kết thúc ở mọi chế độ. Ván luyện bot bỏ giữa chừng (rời ván) không được ghi vào lịch sử.
+          </p>
         </div>
         <div className="divide-y divide-white/5 max-h-[300px] overflow-y-auto">
           {matchHistory.length === 0 ? (

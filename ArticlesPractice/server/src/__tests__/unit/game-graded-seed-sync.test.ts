@@ -205,7 +205,7 @@ describe('vá hạt giống — turn:start lượt đầu kèm openingWord/openi
 
 describe('vá hạt giống — match:state khi resync kèm chainMeta đầy đủ', () => {
   it('chainMeta song song wordChain: hạt giống có cấp A1, từ nối hiếm mang rareConnection', async () => {
-    const { socket, start } = await joinGradedGame('acc-seed-state', 'Người State');
+    const { profile, socket, start } = await joinGradedGame('acc-seed-state', 'Người State');
 
     // Chơi 'ba' để chuỗi có 2 phần tử: hạt giống + từ được chấp nhận.
     const acceptedPromise = waitEvent<any>(socket, 'word:accepted', 6_000,
@@ -226,11 +226,12 @@ describe('vá hạt giống — match:state khi resync kèm chainMeta đầy đ�
     expect(state.chainMeta).toHaveLength(state.wordChain.length);
     // Hạt giống: trước đợt vá resync chỉ dựng được placeholder cấp null.
     expect(state.chainMeta[0]).toEqual({
-      level: 'A1', rareConnection: false, viaLifeline: false, segment: 1,
+      level: 'A1', rareConnection: false, viaLifeline: false, segment: 1, playerId: null,
     });
     // 'ba': người thật tự nối vào chữ 'b' còn 2 nối tiếp (≤ 5) → hiếm.
+    // B-26: chainMeta kèm playerId của người đã nộp từ đó.
     expect(state.chainMeta[1]).toEqual({
-      level: 'A1', rareConnection: true, viaLifeline: false, segment: 1,
+      level: 'A1', rareConnection: true, viaLifeline: false, segment: 1, playerId: profile.profileId,
     });
   }, 20_000);
 });

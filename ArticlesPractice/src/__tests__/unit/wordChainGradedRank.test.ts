@@ -230,7 +230,7 @@ describe('LobbyScreen — chọn bracket Đấu hạng (Pha 3)', () => {
     expect(container.textContent).toContain('RP tính chung một thang cho mọi bracket');
   });
 
-  it('bấm chip bracket B1 → store đổi + lưu localStorage; nút bắt đầu gửi queue:join bracket B1', () => {
+  it('bấm chip bracket B1 → store đổi + lưu localStorage; bắt đầu qua hộp xác nhận (Đợt B B-03) mới gửi queue:join bracket B1', () => {
     act(() => {
       rankChipFor('B1')?.click();
     });
@@ -244,6 +244,15 @@ describe('LobbyScreen — chọn bracket Đấu hạng (Pha 3)', () => {
     expect(startBtn).toBeDefined();
     act(() => {
       startBtn?.click();
+    });
+    // Đợt B (B-03): bấm bắt đầu chỉ MỞ hộp xác nhận — chưa emit.
+    expect(emits.filter((e) => e.event === 'queue:join')).toHaveLength(0);
+    const confirmBtn = Array.from(container.querySelectorAll('button')).find(
+      (b) => b.textContent === 'Vào đấu hạng',
+    );
+    expect(confirmBtn).toBeDefined();
+    act(() => {
+      confirmBtn?.click();
     });
     expect(emits).toContainEqual({
       event: 'queue:join',

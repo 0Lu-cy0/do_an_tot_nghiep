@@ -618,4 +618,30 @@ describe('wordChainStore — Đợt A: turnId, STALE_TURN, vòng đời banner h
     useWordChainStore.getState().resumeTurn();
     expect(emitCalls).toHaveLength(0);
   });
+
+  it("B-19: feed mất mạng của NGƯỜI KHÁC (kind 'life_lost') bị xoá khi 'turn:start' kế tiếp tới — không bám sang lượt sau", () => {
+    fire(handlers, 'life:lost', { userId: 'u2', livesRemaining: 2, reason: 'invalid_word', turnId: 3 });
+    let s = useWordChainStore.getState();
+    expect(s.eventFeedKind).toBe('life_lost');
+    expect(s.eventFeed).toContain('mất 1 mạng');
+
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u1', deadline: 3_000_000, turnId: 4, requiredLetter: 'a' });
+    s = useWordChainStore.getState();
+    expect(s.eventFeed).toBeNull();
+    expect(s.eventFeedKind).toBeNull();
+  });
+
+  it("B-19: bot mất mạng theo 'invalid_word' → feed nói 'không tìm được từ' (server không có từ đã nộp của bot)", () => {
+    fire(handlers, 'life:lost', { userId: 'u2', livesRemaining: 2, reason: 'invalid_word', turnId: 3 });
+    const s = useWordChainStore.getState();
+    expect(s.eventFeed).toBe('Bot không tìm được từ — mất 1 mạng');
+  });
+
+  it("B-26: 'word:accepted' ghi playerId vào chainMeta của từ vừa nối", () => {
+    fire(handlers, 'turn:start', { matchId: 'm1', userId: 'u2', deadline: 2_000_000, turnId: 3, requiredLetter: 'a' });
+    fire(handlers, 'word:accepted', { matchId: 'm1', userId: 'u2', word: 'apple', chain: ['apple'] });
+    const s = useWordChainStore.getState();
+    expect(s.chainMeta).toHaveLength(1);
+    expect(s.chainMeta[0].playerId).toBe('u2');
+  });
 });

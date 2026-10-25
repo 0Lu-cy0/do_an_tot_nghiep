@@ -36,6 +36,7 @@ const NOT_FOUND_LABEL = 'Chưa có nghĩa của từ này trong từ điển';
 function GradedChainChip({
   word,
   meta,
+  author,
   isFirst,
   isLast,
   onOpenWordPopup,
@@ -44,6 +45,8 @@ function GradedChainChip({
 }: {
   word: string;
   meta?: ChainWordMeta;
+  /** B-26 (Đợt B): người đã nộp từ này — hiện avatar nhỏ trên chip. */
+  author?: { displayName: string; avatar: string } | null;
   isFirst: boolean;
   isLast: boolean;
   /** Thiếu prop này (màn kết quả) → chip tĩnh có trang trí, không tra cứu. */
@@ -85,6 +88,11 @@ function GradedChainChip({
   `;
   const decorations = (
     <>
+      {author && (
+        <span className="text-xs leading-none" title={`Từ của ${author.displayName}`}>
+          {author.avatar}
+        </span>
+      )}
       <span>{word}</span>
       {meta?.level && (
         <span className="text-[10px] font-bold tracking-wide opacity-80">· {meta.level}</span>
@@ -96,9 +104,13 @@ function GradedChainChip({
         </span>
       )}
       {meta?.viaLifeline && (
-        <span className="inline-flex items-center" title="Từ qua phao đổi chữ">
+        // B-09 (Đợt B): trước đây nhãn phao chỉ là icon + chữ cho
+        // trình đọc màn hình — người xem thường không thấy nên tưởng
+        // luật nối thường đã được tuân thủ. Nay hiện chữ "qua phao"
+        // nhìn thấy được ngay trên chip.
+        <span className="inline-flex items-center gap-0.5" title="Từ qua phao đổi chữ — không cần bắt đầu bằng chữ yêu cầu">
           <IconLifeRing className="w-3.5 h-3.5 text-sky-400" />
-          <span className="sr-only">Từ qua phao đổi chữ</span>
+          <span className="text-[10px] font-semibold text-sky-300">qua phao</span>
         </span>
       )}
     </>
@@ -150,6 +162,17 @@ function GradedChainChip({
 
 export default function WordChainDisplay({ chain, className = '', chainMeta, onOpenWordPopup }: WordChainDisplayProps) {
   const patchChainWordLevel = useWordChainStore((s) => s.patchChainWordLevel);
+  // B-26 (Đợt B): tra người nộp theo playerId trong chainMeta để hiện
+  // avatar trên chip — trước đây chuỗi không ghi từ nào là của ai.
+  const players = useWordChainStore((s) => s.players);
+  // Ván luật cũ không được truyền chainMeta qua prop — vẫn lấy
+  // playerId từ chainMeta của store (song song 1-1 với chuỗi ván vừa chơi).
+  const storeChainMeta = useWordChainStore((s) => s.chainMeta);
+  const authorOf = (playerId?: string | null) => {
+    if (!playerId) return null;
+    const p = players.find((pl) => pl.id === playerId);
+    return p ? { displayName: p.displayName, avatar: p.avatar } : null;
+  };
 
   // Cache tra nghĩa nhanh trong PHIÊN chơi (component sống suốt ván):
   // từ đã tra không gọi lại endpoint. Phiên bản state chỉ để ép render
@@ -214,6 +237,7 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
               <GradedChainChip
                 word={word}
                 meta={chainMeta?.[i]}
+                author={authorOf(chainMeta?.[i]?.playerId)}
                 isFirst={isFirst}
                 isLast={isLast}
                 onOpenWordPopup={onOpenWordPopup}
@@ -222,7 +246,7 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
               />
             ) : (
               <span
-                className={`inline-block px-2.5 py-1 rounded-lg text-sm font-medium transition-all
+                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-medium transition-all
                   ${isLast
                     ? 'bg-[rgb(var(--wc-accent-rgb)/0.2)] text-[var(--wc-accent-text-soft)] border border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
                     : isFirst
@@ -231,16 +255,43 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
                   }
                 `}
               >
+                {(() => {
+                  const author = authorOf(storeChainMeta?.[i]?.playerId);
+                  return author ? (
+                    <span className="text-xs leading-none" title={`Từ của ${author.displayName}`}>
+                      {author.avatar}
+                    </span>
+                  ) : null;
+                })()}
                 {word}
               </span>
             )}
-            {!isLast && (
-              <span className="text-xs text-gray-600 mx-0.5">
-                <span className="inline-block w-4 h-4 rounded-full bg-white/5 text-center leading-4 text-[10px] font-bold text-[var(--wc-accent-text)]">
-                  {lastChar}
+            {!isLast && (() => {
+              // B-20 (Đợt B): chữ nối là LUẬT người chơi phải theo —
+              // trước đây vòng tròn 16px/chữ 10px rất khó đọc. Tăng
+              // lên 22px, chữ 12px, nền + viền đậm hơn cho tương phản.
+              // B-09: nếu từ KẾ TIẾP qua phao, chữ nối này KHÔNG áp
+              // dụng cho từ đó — vòng tròn chuyển tông trời (màu phao)
+              // kèm title nói rõ, tránh tưởng luật thường đã bị phá
+              // hoặc đã được tuân thủ.
+              const nextViaLifeline = graded && chainMeta?.[i + 1]?.viaLifeline === true;
+              return (
+                <span className="mx-1 inline-flex">
+                  <span
+                    title={nextViaLifeline
+                      ? `Từ tiếp theo được nộp qua phao nên không cần bắt đầu bằng “${lastChar}”`
+                      : `Từ tiếp theo phải bắt đầu bằng “${lastChar}”`}
+                    className={`inline-flex w-[22px] h-[22px] items-center justify-center rounded-full text-xs font-bold ring-1 ${
+                      nextViaLifeline
+                        ? 'bg-sky-500/20 text-sky-200 ring-sky-400/40'
+                        : 'bg-[rgb(var(--wc-accent-rgb)/0.18)] text-[var(--wc-accent-text)] ring-[rgb(var(--wc-accent-rgb)/0.35)]'
+                    }`}
+                  >
+                    {lastChar}
+                  </span>
                 </span>
-              </span>
-            )}
+              );
+            })()}
           </span>
         );
       })}
