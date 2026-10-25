@@ -716,6 +716,54 @@ def words_sample(words: list[str]) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Gieo RP cho TÀI KHOẢN KIỂM THỬ (2026-10-25, mục 6 đợt hậu-audit UX):
+# kiểm chứng nhánh RP tăng/giảm từ mức dương trên live cần một hồ sơ game
+# có sẵn RP. Endpoint tối thiểu, chỉ chạm đúng cột rp của hồ sơ liên kết
+# với email được nêu đích danh; vẫn sau cổng Bearer token như mọi job.
+# --------------------------------------------------------------------------
+SEED_RP_MAX = 5000
+
+
+def _validate_seed_rp(payload: dict):
+    """Logic thuần (test được không cần DB): trả (email, rp) hoặc raise
+    ValueError với mã lỗi ngắn."""
+    email = payload.get("email")
+    if not isinstance(email, str) or not email.strip() or "@" not in email:
+        raise ValueError("bad_email")
+    rp = payload.get("rp")
+    if isinstance(rp, bool) or not isinstance(rp, int):
+        raise ValueError("bad_rp_type")
+    if rp < 0 or rp > SEED_RP_MAX:
+        raise ValueError("bad_rp_range")
+    return email.strip(), rp
+
+
+def test_seed_rp(payload: dict) -> dict:
+    """Đặt rp cho hồ sơ game liên kết với tài khoản có email cho trước.
+    Chỉ UPDATE cột rp; wins/streak/total_words giữ nguyên. Trả trạng
+    thái trước/sau để đối chiếu; không tìm thấy → {"error": ...}."""
+    email, rp = _validate_seed_rp(payload)
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute("SELECT id FROM accounts WHERE email = %s", (email,))
+        row = cur.fetchone()
+        if row is None:
+            return {"error": "account_not_found", "email": email}
+        account_id = row[0]
+        cur.execute("SELECT id, rp FROM profiles WHERE account_id = %s",
+                    (account_id,))
+        row = cur.fetchone()
+        if row is None:
+            return {"error": "profile_not_found", "email": email}
+        profile_id, rp_before = row
+        cur.execute("UPDATE profiles SET rp = %s, updated_at = now() "
+                    "WHERE id = %s", (rp, profile_id))
+    log(f"test-seed-rp: {email} profile {profile_id}: {rp_before} -> {rp}")
+    return {"email": email, "account_id": account_id,
+            "profile_id": profile_id, "rp_before": rp_before,
+            "rp_after": rp}
+
+
+# --------------------------------------------------------------------------
 # Đợt chuyển database sang Neon (2026-10-25) — baseline counts, chuyển
 # dữ liệu, đối chiếu. Đích lấy từ env NEON_DATABASE_URL của CHÍNH service
 # (không đi qua body, không in ra log/response ở bất kỳ đâu).
@@ -1322,6 +1370,16 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))
+            if self.path == "/jobs/test-seed-rp":
+                payload = self._body_json()
+                try:
+                    result = test_seed_rp(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                if "error" in result:
+                    return self._send(404, result)
+                return self._send(200, result)
             if self.path in ("/jobs/evidence-mark-suggested",
                              "/jobs/evidence-apply", "/jobs/tags-apply"):
                 # Đọc body trước khi trả response (bài học 501 — như

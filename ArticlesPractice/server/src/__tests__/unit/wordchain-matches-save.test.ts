@@ -484,4 +484,45 @@ describe('saveMatchResult — tích hợp với DB giả có trạng thái', () 
     expect(state.profiles.get('u8')!.rp).toBe(10);
     expect(state.wcPlayers).toHaveLength(0);
   });
+
+  it('(i) ván 1 người thật từ RP 100 — quét đủ 5 hạng theo bảng nhẹ tay: +30/+15/+5/0/−5, preview khớp ghi thật từng hạng', async () => {
+    // Ca này khoá đúng kịch bản kiểm chứng live của mục hậu-audit 6:
+    // gieo sẵn RP 100 cho tài khoản kiểm thử rồi chơi ván solo_rank chỉ
+    // có 1 người thật. Các ca (a)/(e) trước đây mới chạm hạng 1/2/4/5;
+    // ở đây quét ĐỦ 5 hạng từ cùng mốc 100 và đối chiếu cả dòng ghi DB
+    // lẫn preview match:end ở từng hạng (gồm hạng 3: +5).
+    const expected: Record<number, { delta: number; after: number }> = {
+      1: { delta: 30, after: 130 },
+      2: { delta: 15, after: 115 },
+      3: { delta: 5, after: 105 },
+      4: { delta: 0, after: 100 }, // 0 THEO BẢNG nhẹ tay — không phải do sàn
+      5: { delta: -5, after: 95 },
+    };
+
+    for (const placement of [1, 2, 3, 4, 5]) {
+      seedProfile('u9', { rp: 100 });
+      const parts = [1, 2, 3, 4, 5].map(pl =>
+        pl === placement ? human('u9', pl, 6, 2) : bot(pl));
+      const matchId = `m-i${placement}`;
+
+      const preview = withRpPreview(
+        parts.map(p => ({ userId: p.userId, isBot: p.isBot, placement: p.placement })),
+        'solo_rank',
+        new Map([['u9', 100]])
+      ).find(r => r.userId === 'u9')!;
+
+      const res = await saveMatchResult(makePayload(matchId, 'solo_rank', parts));
+      expect(res.status).toBe(201);
+
+      const row = wcRowOf(matchId, 'u9')!;
+      expect(row.rp_before).toBe(100);
+      expect(row.rp_delta).toBe(expected[placement].delta);
+      expect(row.rp_after).toBe(expected[placement].after);
+      expect(state.profiles.get('u9')!.rp).toBe(expected[placement].after);
+
+      expect(preview.rpDelta).toBe(row.rp_delta);
+      expect(preview.rpAfter).toBe(row.rp_after);
+      expect(preview.rpDeltaNominal).toBe(expected[placement].delta);
+    }
+  });
 });

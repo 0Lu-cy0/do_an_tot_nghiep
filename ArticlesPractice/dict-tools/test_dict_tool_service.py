@@ -115,6 +115,31 @@ def test_database_url_ssl_flag():
         os.environ.update(saved)
 
 
+def test_validate_seed_rp_ok():
+    assert svc._validate_seed_rp(
+        {"email": " rpverify-2510@example.com ", "rp": 100}) == \
+        ("rpverify-2510@example.com", 100)
+    assert svc._validate_seed_rp({"email": "a@b.co", "rp": 0})[1] == 0
+    assert svc._validate_seed_rp(
+        {"email": "a@b.co", "rp": svc.SEED_RP_MAX})[1] == svc.SEED_RP_MAX
+
+
+def test_validate_seed_rp_rejects():
+    bad = [{}, {"email": "", "rp": 1}, {"email": "no-at", "rp": 1},
+           {"email": 5, "rp": 1}, {"email": "a@b.co"},
+           {"email": "a@b.co", "rp": -1},
+           {"email": "a@b.co", "rp": svc.SEED_RP_MAX + 1},
+           {"email": "a@b.co", "rp": True},
+           {"email": "a@b.co", "rp": 1.5},
+           {"email": "a@b.co", "rp": "100"}]
+    for payload in bad:
+        try:
+            svc._validate_seed_rp(payload)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho {payload!r}")
+
+
 def test_neon_migration_files_match():
     import os as _os
     d = svc.NEON_MIGRATIONS_DIR
@@ -138,5 +163,7 @@ if __name__ == "__main__":
     test_pg_major()
     test_counts_diff()
     test_database_url_ssl_flag()
+    test_validate_seed_rp_ok()
+    test_validate_seed_rp_rejects()
     test_neon_migration_files_match()
-    print("OK — 12 tests passed")
+    print("OK — 14 tests passed")
