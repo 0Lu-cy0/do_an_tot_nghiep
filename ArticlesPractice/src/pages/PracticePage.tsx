@@ -628,6 +628,22 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/5 rounded-full blur-[200px]" />
       </div>
 
+      {/* Header + Toolbar DÍNH ĐỈNH khi cuộn (user yêu cầu 2026-10-25):
+          cả hai được bọc trong MỘT wrapper sticky để đứng yên như một
+          khối thống nhất ở đỉnh màn hình khi kéo trang xuống, thay vì
+          trôi đi cùng nội dung. Wrapper dùng token z-sticky (30) của
+          thang z-index thống nhất (UI-03): trên nội dung câu luyện
+          (z-10), dưới sidebar (40), nền modal cài đặt (50), modal (60)
+          và popup tra từ (70) — mọi lớp phủ vẫn hiện trên khối dính.
+          Nền đặt ở wrapper bằng token --overlay (đặc ~80%, trong
+          index.css vốn khai cho "header dính") + backdrop-blur: toolbar
+          có bg-white/[0.02] gần như trong suốt, nếu không có nền wrapper
+          thì chữ câu luyện cuộn qua sẽ xuyên thấu gây rối mắt; AppHeader
+          giữ nguyên bg/blur của nó bên trong nên lúc ở đỉnh trang giao
+          diện không thay đổi. KHÔNG cho AppHeader tự sticky: component
+          dùng chung cho mọi trang (Danh sách/Học từ/Tạo bài/Cài đặt…)
+          mà chỉ trang luyện cần hành vi này. */}
+      <div className="sticky top-0 z-sticky bg-[var(--overlay)] backdrop-blur-sm">
       {/* Header */}
       <AppHeader
         title={data.title}
@@ -761,6 +777,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
             </div>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Session progress (P1-4, Đợt 3) — thanh tiến độ tổng thể buổi học
