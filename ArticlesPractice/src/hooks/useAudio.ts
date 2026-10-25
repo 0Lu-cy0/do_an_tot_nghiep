@@ -113,6 +113,21 @@ export function useAudio(options: UseAudioOptions = {}) {
     rafRef.current = requestAnimationFrame(updateProgress);
   }, [updateProgress]);
 
+  // C-10: đổi chế độ Liền mạch ↔ Tách câu khi đang TẠM DỪNG — đồng hồ
+  // hiển thị trước đây kẹt ở con số của chế độ cũ (thời gian toàn bài
+  // vẫn hiện nguyên khi đã sang Tách câu, và ngược lại) cho tới lần
+  // phát/nạp câu tiếp theo, vì currentTime/duration/progress chỉ được
+  // tính lại trong vòng RAF lúc đang phát hoặc khi load/play segment.
+  // Nay mỗi lần mode thật sự đổi, tính lại hiển thị ngay từ vị trí phát
+  // hiện tại + biên câu đã nạp (không seek, không đổi trạng thái phát).
+  const appliedModeRef = useRef(modeRef.current);
+  useEffect(() => {
+    if (appliedModeRef.current !== modeRef.current) {
+      appliedModeRef.current = modeRef.current;
+      updateProgress();
+    }
+  });
+
   const stopProgressTracking = useCallback(() => {
     isPlayingRef.current = false;
     cancelAnimationFrame(rafRef.current!);

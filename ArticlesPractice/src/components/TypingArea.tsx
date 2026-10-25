@@ -20,6 +20,11 @@ interface TypingAreaProps {
   showTranslation: boolean;
   onWordClick: (word: string, event: React.MouseEvent, context: WordClickContext) => void;
   allowHoverTip: boolean;
+  /** C-07: quay lại một câu ĐÃ hoàn thành để nghe/gõ lại. Chỉ là nút
+   * riêng trong khối câu đã xong — bấm vào TỪ trong câu vẫn là tra từ
+   * như cũ, không hijack. Tiến độ đã lưu không lùi theo lần quay lại
+   * này (C-01: bản lưu chỉ tính mốc hoàn thành liên tục cao nhất). */
+  onJumpToSegment?: (segmentIndex: number) => void;
 }
 
 export default function TypingArea({
@@ -33,6 +38,7 @@ export default function TypingArea({
   showTranslation,
   onWordClick,
   allowHoverTip,
+  onJumpToSegment,
 }: TypingAreaProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeWordRef = useRef<HTMLSpanElement>(null);
@@ -93,6 +99,14 @@ export default function TypingArea({
 
   return (
     <div ref={containerRef} className={`typing-area max-w-3xl mx-auto ${allowHoverTip ? 'allow-hover-tip' : ''}`}>
+      {/* C-06 (Đợt C): điểm vào tra từ phải NHÌN THẤY được — cơ chế
+          bấm-từ → WordLookup (tra + tự vào hàng ôn + nút Lưu vào sổ)
+          đã có sẵn nhưng trang không hề nói, nên người dùng không
+          tìm thấy. Một dòng gợi ý tĩnh, không bắt phím/không chặn
+          click nên không ảnh hưởng luồng gõ toàn cục. */}
+      <p className="mb-4 text-xs text-white/35">
+        💡 Bấm vào một từ trong câu để tra nghĩa — từ tra được sẽ tự vào hàng ôn, và bạn có thể lưu vào sổ từ ngay trong thẻ từ.
+      </p>
       {visibleSegments.map((segment, vi) => {
         const si = windowStart + vi;
         return (
@@ -112,6 +126,28 @@ export default function TypingArea({
               <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-400 border border-violet-500/30">
                 {si + 1}/{segments.length}
               </span>
+            </div>
+          )}
+
+          {/* C-07: điểm vào quay lại cho câu ĐÃ xong — trước đây bấm
+              vào câu đã xong không có phản hồi gì và cũng không có nút
+              câu trước. Nút này nhảy vị trí gõ/nghe về đầu câu đó để
+              gõ lại (engine.jumpToSegment); tiến độ ĐÃ LƯU không lùi
+              theo vì bản lưu neo ở mốc hoàn thành liên tục (C-01). */}
+          {isSegmentCompleted(si) && onJumpToSegment && (
+            <div className="flex items-center gap-2 mb-2">
+              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/5 text-white/35 border border-white/10">
+                {si + 1}/{segments.length}
+              </span>
+              <button
+                type="button"
+                onClick={() => onJumpToSegment(si)}
+                className="px-2 py-1 min-h-[28px] text-[11px] font-semibold rounded-md border border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                title="Quay lại câu này để nghe và gõ lại — tiến độ đã lưu của bạn không đổi"
+                aria-label={`Quay lại câu ${si + 1} để gõ lại`}
+              >
+                ↩ Gõ lại câu này
+              </button>
             </div>
           )}
 
@@ -145,6 +181,7 @@ export default function TypingArea({
                       word={word}
                       isActive={active}
                       isDictation={mode === 'dictation'}
+                      isSegmentCompleted={isSegmentCompleted(si)}
                       onClick={(w, e) => onWordClick(w, e, { segmentIndex: si, sentence: segment.text })}
                     />
                     {/* Active word bottom highlight */}

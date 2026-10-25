@@ -57,13 +57,58 @@ export default function AudioPlayer({
     }
   }, [volume]);
 
-  const handleProgressClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+  const fractionFromClientX = useCallback((clientX: number) => {
     const bar = progressBarRef.current;
-    if (!bar) return;
+    if (!bar) return null;
     const rect = bar.getBoundingClientRect();
-    const fraction = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-    onSeek(fraction);
-  }, [onSeek]);
+    if (!rect.width) return null;
+    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
+  }, []);
+
+  const handleProgressClick = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
+    // C-09: cú click chốt sau một lần kéo đã seek ở pointerdown/move
+    // rồi — bỏ qua để không seek trùng cùng một vị trí hai lần.
+    if (scrubbedRef.current) {
+      scrubbedRef.current = false;
+      return;
+    }
+    const fraction = fractionFromClientX(e.clientX);
+    if (fraction !== null) onSeek(fraction);
+  }, [fractionFromClientX, onSeek]);
+
+  // C-09: kéo nút trượt (scrub) — trước đây thanh tiến độ CHỈ có
+  // onClick nên nắm kéo rê chuột không đổi vị trí, phải bấm từng điểm.
+  // Nay pointerdown bắt đầu kéo (seek ngay tại điểm chạm), pointermove
+  // trong lúc giữ thì seek theo, pointerup kết thúc. Pointer capture
+  // giữ cho rê ra ngoài mép thanh vẫn kéo tiếp được.
+  const scrubbingRef = useRef(false);
+  const scrubbedRef = useRef(false);
+  const [isScrubbing, setIsScrubbing] = useState(false);
+
+  const handleProgressPointerDown = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.button !== undefined && e.button !== 0) return;
+    scrubbingRef.current = true;
+    scrubbedRef.current = true;
+    setIsScrubbing(true);
+    try {
+      e.currentTarget.setPointerCapture?.(e.pointerId);
+    } catch {
+      // jsdom/trình duyệt cũ không hỗ trợ capture — kéo trong thanh vẫn chạy.
+    }
+    const fraction = fractionFromClientX(e.clientX);
+    if (fraction !== null) onSeek(fraction);
+  }, [fractionFromClientX, onSeek]);
+
+  const handleProgressPointerMove = useCallback((e: React.PointerEvent<HTMLDivElement>) => {
+    if (!scrubbingRef.current) return;
+    const fraction = fractionFromClientX(e.clientX);
+    if (fraction !== null) onSeek(fraction);
+  }, [fractionFromClientX, onSeek]);
+
+  const endScrub = useCallback(() => {
+    scrubbingRef.current = false;
+    setIsScrubbing(false);
+  }, []);
 
   const handleProgressKeyDown = useCallback((e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'ArrowRight' || e.key === 'ArrowUp') {
@@ -141,6 +186,10 @@ export default function AudioPlayer({
       <div
         ref={progressBarRef}
         onClick={handleProgressClick}
+        onPointerDown={handleProgressPointerDown}
+        onPointerMove={handleProgressPointerMove}
+        onPointerUp={endScrub}
+        onPointerCancel={endScrub}
         onKeyDown={handleProgressKeyDown}
         tabIndex={0}
         role="slider"
@@ -161,7 +210,7 @@ export default function AudioPlayer({
         </div>
         {/* Thumb dot */}
         <div
-          className="absolute w-3 h-3 rounded-full bg-white shadow-md shadow-violet-500/50 opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none"
+          className={`absolute w-3 h-3 rounded-full bg-white shadow-md shadow-violet-500/50 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none ${isScrubbing ? 'opacity-100' : 'opacity-0'}`}
           style={{ left: `calc(${progress * 100}% - 6px)` }}
         />
       </div>
@@ -194,11 +243,16 @@ export default function AudioPlayer({
 
       {/* Volume Mute/Unmute Toggle & Popover */}
       <div className="relative flex items-center flex-shrink-0" onClick={e => e.stopPropagation()}>
+        {/* C-03: nút này bấm vào là MỞ thanh trượt âm lượng, không hề
+            tắt tiếng — nhãn cũ "Tắt tiếng" hứa sai hành vi (bấm lần đầu
+            chỉ mở popover ở 80%). Đổi nhãn cho khớp hành vi thật (phương
+            án ít phá vỡ nhất: giữ nguyên một nút + popover; tắt tiếng
+            vẫn làm được bằng cách kéo trượt về 0% trong popover). */}
         <button
           onClick={() => setShowVolume(v => !v)}
           className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-          title={isMuted ? 'Bật âm lượng' : 'Tắt tiếng'}
-          aria-label={isMuted ? 'Bật âm lượng' : 'Tắt tiếng'}
+          title={isMuted ? 'Âm lượng (đang tắt tiếng) — nhấn để điều chỉnh' : 'Điều chỉnh âm lượng'}
+          aria-label={isMuted ? 'Điều chỉnh âm lượng, đang tắt tiếng' : 'Điều chỉnh âm lượng'}
           aria-expanded={showVolume}
         >
           {isMuted ? (

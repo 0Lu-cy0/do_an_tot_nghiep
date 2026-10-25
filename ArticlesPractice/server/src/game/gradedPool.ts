@@ -120,10 +120,27 @@ export function buildGradedPool(
   }
 
   // 2) form → các lemma (chỉ nhận form mà lemma thuộc allowlist hợp lệ)
+  // Loại dạng "+s" sai chính tả sau âm xuýt: Kaikki/Wiktionary ghi cả plural
+  // hiếm (vd "sandwichs" với tags [plural, rare]) mà bộ lọc tags của pipeline
+  // word-forms không loại tag 'rare', nên nó lọt vào word_forms. Chỉ loại khi
+  // chính dữ liệu có dạng đúng "+es" cho cùng lemma (vd "sandwiches") — tiêu
+  // chí cơ học, không đoán luật: dạng như "stomachs" (không có "stomaches"
+  // trong dữ liệu) vẫn được giữ.
+  const pairSet = new Set<string>();
+  const pairList: Array<readonly [string, string]> = [];
+  for (const pair of formPairs) {
+    pairList.push(pair);
+    pairSet.add(`${pair[0]}\0${pair[1]}`);
+  }
+  const isBadSibilantPlural = (form: string, lemma: string): boolean =>
+    form === `${lemma}s` &&
+    /(?:s|x|z|ch|sh)$/.test(lemma) &&
+    pairSet.has(`${lemma}es\0${lemma}`);
   const formLemmas = new Map<string, Set<string>>();
-  for (const [form, lemma] of formPairs) {
+  for (const [form, lemma] of pairList) {
     if (!validLemmas.has(lemma)) continue;
     if (!isGameWordString(form) || form === lemma) continue;
+    if (isBadSibilantPlural(form, lemma)) continue;
     let set = formLemmas.get(form);
     if (!set) {
       set = new Set();

@@ -354,7 +354,9 @@ export default function ListPage() {
                       }`}
                     >
                       <div className="mb-3 min-h-[3.25rem]">
-                        <h2 className="line-clamp-2 text-lg font-semibold text-white">
+                        {/* C-04 (Đợt C): tiêu đề dài bị line-clamp cắt —
+                            title đầy đủ để di chuột xem được toàn bộ. */}
+                        <h2 className="line-clamp-2 text-lg font-semibold text-white" title={article.title}>
                           {article.title}
                         </h2>
                       </div>
@@ -395,13 +397,20 @@ export default function ListPage() {
                         </div>
                       )}
 
-                      <div className="flex items-center gap-2">
+                      <div>
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
-                          className="flex-1 px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                          className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
                         >
                           Luyện tập
                         </button>
+                      </div>
+
+                      {/* C-05 (Đợt C): xoá bài là hành động phụ phá huỷ —
+                          tách hẳn xuống hàng riêng dưới một đường kẻ mờ,
+                          xa nút Luyện tập để hết rủi ro bấm nhầm. Luồng
+                          xác nhận tại chỗ dưới thẻ giữ NGUYÊN như cũ. */}
+                      <div className="mt-2 flex justify-end border-t border-white/5 pt-2">
                         <button
                           onClick={() => {
                             setConfirmDeleteId(article.id);
@@ -409,11 +418,12 @@ export default function ListPage() {
                             // (của bài trước) không còn liên quan.
                             setDeleteError((prev) => (prev?.id === article.id ? prev : null));
                           }}
-                          className="w-10 h-10 rounded-xl text-red-400 hover:text-red-300 hover:bg-red-500/10 flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm text-red-400/80 hover:text-red-300 hover:bg-red-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
                           title="Xóa bài"
                           aria-label={`Xóa bài: ${article.title}`}
                         >
-                          🗑
+                          <span aria-hidden="true">🗑</span>
+                          <span>Xoá bài</span>
                         </button>
                       </div>
 
@@ -485,9 +495,9 @@ function SkeletonCard() {
         <div className="skeleton-shimmer h-4 rounded bg-white/10 w-20" />
         <div className="skeleton-shimmer h-4 rounded bg-white/10 w-24" />
       </div>
-      <div className="flex gap-2">
-        <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 flex-1" />
-        <div className="skeleton-shimmer h-10 w-10 rounded-xl bg-white/10" />
+      <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 w-full" />
+      <div className="mt-2 flex justify-end border-t border-white/5 pt-2">
+        <div className="skeleton-shimmer h-9 w-24 rounded-xl bg-white/10" />
       </div>
     </div>
   );

@@ -5,6 +5,9 @@ interface TypingWordProps {
   word: Word;
   isActive: boolean;   // Is this the currently-being-typed word
   isDictation: boolean; // Hide the original text
+  /** C-02: câu chứa từ này đã hoàn thành (đã sang câu tiếp) — render
+   * sạch theo đúng văn bản gốc, không giữ chữ sai màu đỏ của lúc gõ. */
+  isSegmentCompleted?: boolean;
   onClick?: (word: string, event: React.MouseEvent) => void;
 }
 
@@ -13,9 +16,19 @@ interface CharSegment {
   text: string;
 }
 
-export default function TypingWord({ word, isActive, isDictation, onClick }: TypingWordProps) {
+export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, onClick }: TypingWordProps) {
   const segments = useMemo((): CharSegment[] => {
     const result: CharSegment[] = [];
+
+    // C-02: câu đã hoàn thành thì hiển thị SẠCH bằng văn bản gốc —
+    // trước đây từ nào từng gõ sai (input còn ký tự sai) giữ nguyên
+    // chữ đỏ + nền đỏ mãi mãi sau khi đã sang câu tiếp, dù người học
+    // đã gõ xong câu đó. Phản hồi đỏ chỉ còn ý nghĩa trong lúc câu
+    // đang gõ (từ đang gõ và các từ trước đó trong cùng câu hiện tại).
+    if (isSegmentCompleted && word.input.length > 0) {
+      result.push({ type: 'complete', text: word.word });
+      return result;
+    }
 
     if (!word.input.length) {
       // No input yet — show full word as pending
@@ -73,7 +86,7 @@ export default function TypingWord({ word, isActive, isDictation, onClick }: Typ
     }
 
     return result;
-  }, [word.input, word.word, isActive]);
+  }, [word.input, word.word, isActive, isSegmentCompleted]);
 
   const isCompleted = word.input.length >= word.word.length;
   const canClick = word.type === 'word';
@@ -89,6 +102,10 @@ export default function TypingWord({ word, isActive, isDictation, onClick }: Typ
       className={`typing-word rounded-sm ${isCompleted ? 'is-completed' : 'is-pending'} ${isActive ? 'is-active' : ''} ${
         canClick ? 'cursor-pointer hover:bg-white/10 rounded-sm transition-colors' : ''
       }`}
+      // C-06 (Đợt C): tooltip nói rõ từ bấm được để tra — trước đây
+      // điểm vào tra từ chỉ có cursor/hover mờ, người dùng không
+      // nhận ra tính năng tồn tại trên trang luyện tập.
+      title={canClick ? `Bấm để tra từ: ${word.word}` : undefined}
       onClick={(e) => canClick && onClick?.(word.word, e)}
     >
       {segments.map((seg, i) => {

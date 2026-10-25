@@ -49,7 +49,13 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
           {/* P0-9: chữ tiêu đề chỉ là nhãn trang, không phải liên kết —
               về trang chủ qua logo ở Sidebar. */}
           <div className="min-w-0">
-            <div className="text-lg sm:text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent truncate">
+            {/* C-04 (Đợt C): tiêu đề dài bị truncate — gắn title đầy đủ
+                để di chuột là xem được toàn bộ (trang luyện tập truyền
+                tiêu đề bài qua prop này). */}
+            <div
+              className="text-lg sm:text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent truncate"
+              title={title || undefined}
+            >
               {title || 'Articles Practice'}
             </div>
           </div>

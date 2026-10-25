@@ -344,6 +344,10 @@ function TitleField({
         id={id}
         type="text"
         value={value}
+        // C-04 (Đợt C): ô một dòng cắt mất phần cuối của tiêu đề dài
+        // (nhất là tiêu đề tự điền từ link) — title đầy đủ để di chuột
+        // xem được toàn bộ mà không đổi bản chất ô nhập một dòng.
+        title={value ? value : undefined}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
@@ -1105,7 +1109,7 @@ export default function CreatePage() {
                           />
                         )}
                         <div className="flex flex-col justify-center gap-1 min-w-0">
-                          <p className="text-white text-sm font-medium truncate">{urlMetadata.title}</p>
+                          <p className="text-white text-sm font-medium truncate" title={urlMetadata.title}>{urlMetadata.title}</p>
                           {urlMetadata.duration > 0 && (
                             <p className="text-gray-400 text-xs">
                               Thời lượng: {formatDuration(urlMetadata.duration)}

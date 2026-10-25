@@ -477,6 +477,12 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // nhập hoặc nằm trong [role="dialog"], panel Cài đặt đang mở) — mỗi phím
   // chỉ còn một hành vi rõ ràng, không còn tranh chấp.
   const hintTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
+  // C-08: phản hồi khi bấm Enter ở Nghe chép — engine cố ý để Enter
+  // "do nothing" (không có khái niệm nộp bài: mỗi ký tự gõ vào là ăn
+  // ngay và gõ hết câu là tự sang câu tiếp), nhưng trước đây trang
+  // cũng im lặng nên người học tưởng phím/web bị đơ.
+  const [enterNotice, setEnterNotice] = useState(false);
+  const enterNoticeTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (settingsOpen) return;
@@ -497,6 +503,15 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         e.preventDefault();
         audio.replaySegment();
       }
+      if (e.key === 'Enter' && mode === 'dictation') {
+        // C-08: Enter không có vai trò nộp bài ở Nghe chép — báo rõ
+        // điều đó + phím đúng thay vì im lặng. Không nhận xét đúng/sai
+        // ở đây vì engine chấm từng ký tự ngay lúc gõ, không có đáp án
+        // chờ Enter để kiểm tra.
+        setEnterNotice(true);
+        if (enterNoticeTimeoutRef.current) clearTimeout(enterNoticeTimeoutRef.current);
+        enterNoticeTimeoutRef.current = setTimeout(() => setEnterNotice(false), 2500);
+      }
       if (e.key === 'Escape') {
         // Show hint (briefly show the word in dictation mode)
         setShowHint(true);
@@ -508,8 +523,9 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     return () => {
       window.removeEventListener('keydown', handler);
       if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
+      if (enterNoticeTimeoutRef.current) clearTimeout(enterNoticeTimeoutRef.current);
     };
-  }, [audio, settingsOpen]);
+  }, [audio, settingsOpen, mode]);
 
   // Word lookup — TT-05: nhận kèm ngữ cảnh câu từ TypingArea để popup
   // ghi vết tra (từ + bài + câu gốc) khi tra thành công.
@@ -658,16 +674,21 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               </button>
             </div>
 
-            {/* Translation toggle */}
+            {/* Translation toggle — C-11: trước đây nút không ghi
+                trạng thái (không aria-pressed, không chữ Bật/Tắt, chỉ
+                khác màu nền nên khó nhận biết đang bật hay tắt). Nay
+                ghi rõ trạng thái như các công tắc khác trên thanh này. */}
             <button
               onClick={() => setShowTranslation(!showTranslation)}
+              aria-pressed={showTranslation}
+              title={showTranslation ? 'Đang hiện bản dịch tiếng Việt — nhấn để ẩn' : 'Đang ẩn bản dịch tiếng Việt — nhấn để hiện'}
               className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
                 showTranslation
                   ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
                   : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
               }`}
             >
-              🌐 Dịch
+              🌐 Dịch: {showTranslation ? 'Bật' : 'Tắt'}
             </button>
 
             {/* Keyboard sound toggle */}
@@ -817,12 +838,23 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
               showTranslation={showTranslation}
               onWordClick={handleWordClick}
               allowHoverTip={allowHoverTip}
+              onJumpToSegment={(targetIdx) => engine.jumpToSegment(targetIdx)}
             />
 
             {/* Hint overlay for Escape key */}
             {showHint && mode === 'dictation' && (
               <div className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 bg-amber-500/20 border border-amber-500/30 rounded-lg text-amber-300 text-sm animate-in z-50">
                 💡 Đang hiện gợi ý...
+              </div>
+            )}
+
+            {/* C-08: phản hồi khi bấm Enter ở Nghe chép */}
+            {enterNotice && mode === 'dictation' && (
+              <div
+                role="status"
+                className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 bg-sky-500/20 border border-sky-500/30 rounded-lg text-sky-200 text-sm animate-in z-50 max-w-md text-center"
+              >
+                ⌨️ Không cần bấm Enter để nộp — cứ gõ tiếp, gõ hết câu là tự sang câu tiếp. Tab: nghe lại câu · Esc: xem gợi ý.
               </div>
             )}
           </>

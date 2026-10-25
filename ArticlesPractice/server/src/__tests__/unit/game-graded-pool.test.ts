@@ -171,6 +171,34 @@ describe('hạt giống vùng giàu (pool lớn)', () => {
   });
 });
 
+describe('buildGradedPool — loại dạng +s sai sau âm xuýt khi dữ liệu có dạng +es đúng', () => {
+  // Bằng chứng thật: Kaikki cache của "sandwich" ghi forms plural gồm cả
+  // "sandwichs" (tags [plural, rare]); pipeline word-forms không lọc 'rare'
+  // nên dạng này nằm trong word_forms và từng chơi được ở cấp A1 của lemma.
+  const allow = new Map<string, CefrLevel>([
+    ['sandwich', 'A1'],
+    ['glass', 'A1'],
+    ['stomach', 'A2'],
+  ]);
+  const forms: Array<readonly [string, string]> = [
+    ['sandwichs', 'sandwich'], // sai: lemma tận cùng 'ch' mà chỉ +s…
+    ['sandwiches', 'sandwich'], // …trong khi dạng đúng +es có trong dữ liệu
+    ['glasss', 'glass'], // lemma tận cùng 's' +s nhưng KHÔNG có 'glasses' trong cặp dữ liệu này → giữ (không đoán luật)
+    ['stomachs', 'stomach'], // không có 'stomaches' trong dữ liệu → giữ
+  ];
+  const data = buildGradedPool(allow, new Map(), forms);
+
+  it('sandwichs bị loại khỏi hệ thống; sandwiches vẫn là form của sandwich ở A1', () => {
+    expect(data.system.has('sandwichs')).toBe(false);
+    expect(data.system.get('sandwiches')).toMatchObject({ level: 'A1', lemma: 'sandwich' });
+  });
+
+  it('dạng +s không có đối chứng +es trong dữ liệu thì không bị loại', () => {
+    expect(data.system.get('glasss')).toMatchObject({ lemma: 'glass' });
+    expect(data.system.get('stomachs')).toMatchObject({ lemma: 'stomach' });
+  });
+});
+
 describe('allowlist đóng gói thật (cefr-allowlist.json)', () => {
   it('số lemma hợp lệ theo cấp khớp phụ lục bản thiết kế: 1054/1197/2097/2356/900', () => {
     const raw = readFileSync(join(__dirname, '../../game/data/cefr-allowlist.json'), 'utf8');

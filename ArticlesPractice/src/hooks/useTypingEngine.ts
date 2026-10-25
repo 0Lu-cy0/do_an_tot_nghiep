@@ -161,37 +161,91 @@ export function useTypingEngine(options: TypingEngineOptions) {
     return moveToNextWord(segments, segIdx, wIdx - 1);
   }, [moveToNextWord]);
 
-  // ─── Progress snapshot/save (FE-02) ───
+  // ─── Progress snapshot/save (FE-02 + C-01) ───
+  //
+  // C-01 (audit 2026-10-25): tiến độ ĐÃ LƯU trước đây lấy thẳng VỊ TRÍ
+  // HIỆN TẠI (s.segmentIndex) — nên chỉ cần tua thanh thời gian nhảy tới
+  // câu 29 là tiến độ lưu vọt theo dù chưa gõ chữ nào, và lần khôi phục
+  // sau đó đánh dấu mọi câu trước mốc nhảy là "đã xong". Nay nguồn lưu
+  // là MỐC HOÀN THÀNH LIÊN TỤC THẬT (frontier): câu/từ đầu tiên tính từ
+  // đầu bài mà người học CHƯA chốt điểm bằng gõ thật (chưa có trong
+  // countedRef). Từ bị seek bỏ qua mang trạng thái 'skipped' và đã bị
+  // huỷ chốt nên không bao giờ tính là hoàn thành; từ gõ dở chưa chốt
+  // cũng chưa tính. Thống kê lưu kèm được tính lại CHỈ từ các từ đã
+  // chốt TRƯỚC mốc này — từ gõ ở câu nhảy tới (sau khoảng trống) không
+  // lọt vào bản lưu cho tới khi khoảng trống được gõ lấp thật.
+  const frontierProgress = useCallback((segments: Segment[]): {
+    segmentIndex: number;
+    wordIndex: number;
+    stats: { correct: number; wrong: number; wrongWordsSet: string[] };
+  } | null => {
+    let correct = 0;
+    let wrong = 0;
+    const wrongSet = new Set<string>();
+    for (let si = 0; si < segments.length; si++) {
+      const words = segments[si].words;
+      for (let wi = 0; wi < words.length; wi++) {
+        const w = words[wi];
+        if (w.type !== 'word' || shouldAutoSkip(w)) continue;
+        const hadError = countedRef.current.get(w.id);
+        if (hadError === undefined) {
+          return {
+            segmentIndex: si,
+            wordIndex: wi,
+            stats: { correct, wrong, wrongWordsSet: Array.from(wrongSet) },
+          };
+        }
+        if (hadError) {
+          wrong++;
+          wrongSet.add(w.word.toLowerCase());
+        } else {
+          correct++;
+        }
+      }
+    }
+    return null; // mọi từ gõ được đều đã chốt — không còn mốc dở dang
+  }, []);
+
+  // Mốc lưu cao nhất từng đạt trong buổi (kể cả mốc khôi phục lúc mở
+  // bài). Tiến độ đã lưu KHÔNG BAO GIỜ lùi: nhảy lùi để gõ lại (C-07)
+  // hay Backspace mở lại một từ đều không phá bản lưu cũ; mốc chỉ tiến
+  // khi frontier thật bắt kịp/vượt qua nó. Đặt lại trong initialize()
+  // (mở bài/học lại từ đầu) và khi hoàn thành bài (clearProgress).
+  const progressFloorRef = useRef<{
+    segmentIndex: number;
+    wordIndex: number;
+    stats: { correct: number; wrong: number; wrongWordsSet: string[] };
+  } | null>(null);
 
   const buildProgress = useCallback((): Progress | null => {
     const s = stateRef.current;
     if (s.isEnd || completedRef.current || s.segments.length === 0) return null;
-    let segmentIndex = s.segmentIndex;
-    let wordIndex = s.wordIndex;
-    let charIndex = s.charIndex;
-    if (s.isSpace) {
-      // The just-finished word is already counted in the stats below, so
-      // the saved position must be the NEXT word to type — otherwise a
-      // restore would let the user retype it and count it twice.
-      const next = moveToNextWord(s.segments, segmentIndex, wordIndex);
-      segmentIndex = next.segmentIndex;
-      wordIndex = next.wordIndex;
-      charIndex = 0;
+    const frontier = frontierProgress(s.segments);
+    if (!frontier) return null;
+    const floor = progressFloorRef.current;
+    if (
+      !floor
+      || frontier.segmentIndex > floor.segmentIndex
+      || (frontier.segmentIndex === floor.segmentIndex && frontier.wordIndex >= floor.wordIndex)
+    ) {
+      // Frontier bắt kịp hoặc vượt mốc sàn: nhận frontier làm mốc lưu
+      // mới (thống kê kèm frontier cũng mới hơn — vd từ vừa bị phím lạ
+      // lúc chờ Space lật từ đúng thành sai, FE-08).
+      progressFloorRef.current = frontier;
     }
+    const effective = progressFloorRef.current!;
     return {
-      segmentIndex,
-      wordIndex,
-      charIndex,
+      segmentIndex: effective.segmentIndex,
+      wordIndex: effective.wordIndex,
+      // charIndex của từ dở dang không được khôi phục ở initialize()
+      // (luôn bắt đầu từ đầu từ mốc) nên lưu 0 cho khớp thực tế.
+      charIndex: 0,
       punctuationMode: punctuationOn,
-      stats: {
-        correct: correctCount.current,
-        wrong: wrongCount.current,
-        wrongWordsSet: Array.from(wrongWordsSet.current),
-      },
+      stats: effective.stats,
       timeSpent: getElapsedSeconds(),
       savedAt: new Date().toISOString(),
     };
-  }, [getElapsedSeconds, moveToNextWord, punctuationOn]);
+  }, [getElapsedSeconds, frontierProgress, punctuationOn]);
 
   const saveCurrentProgress = useCallback(() => {
     const progress = buildProgress();
@@ -297,6 +351,12 @@ export function useTypingEngine(options: TypingEngineOptions) {
     startStampRef.current = Date.now();
     runningRef.current = !start.isEnd;
 
+    // C-01: chốt mốc sàn của buổi từ trạng thái vừa khôi phục/tạo mới —
+    // phải làm NGAY tại đây (không chờ lần lưu đầu tiên), vì hành động
+    // đầu tiên của người học có thể là nhảy lùi/xoá, và frontier quét
+    // tại thời điểm đó đã lùi khỏi mốc khôi phục rồi.
+    progressFloorRef.current = frontierProgress(parsed);
+
     commit({
       segmentIndex: start.segmentIndex,
       wordIndex: start.wordIndex,
@@ -311,7 +371,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (start.isEnd && parsed.length > 0) {
       setTimeout(() => finishPracticeRef.current(), 0);
     }
-  }, [rawSegments, loadProgress, clearProgress, normalizePosition, commit, punctuationOn]);
+  }, [rawSegments, loadProgress, clearProgress, normalizePosition, commit, punctuationOn, frontierProgress]);
 
   // ─── Key handling ───
 
@@ -727,7 +787,12 @@ export function useTypingEngine(options: TypingEngineOptions) {
   // ─── Jump to segment (P1-5: đồng bộ seek của player với vị trí gõ) ───
   //
   // Nhảy vị trí gõ sang câu khác khi người dùng tua audio ở chế độ Liền
-  // mạch. Tôn trọng trạng thái đã hoàn thành/chưa của từng câu:
+  // mạch. C-01: lần nhảy này vẫn gọi saveCurrentProgress() như cũ,
+  // nhưng buildProgress nay chỉ lưu MỐC HOÀN THÀNH LIÊN TỤC (xem
+  // frontierProgress) nên nhảy chỉ đổi vị trí nghe/gõ hiện tại, KHÔNG
+  // đẩy tiến độ đã lưu — kể cả bản lưu lúc rời trang (unmount/pagehide
+  // dùng cùng buildProgress). Tôn trọng trạng thái đã hoàn
+  // thành/chưa của từng câu:
   // - Nhảy TIẾN: phần đã gõ thật của câu hiện tại (các từ trước vị trí gõ,
   //   cộng từ đang chờ Space nếu có) giữ nguyên điểm đã chốt; phần còn lại
   //   của câu hiện tại và mọi câu bị bỏ qua được chốt như skipSentence —
