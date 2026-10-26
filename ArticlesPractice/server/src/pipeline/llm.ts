@@ -438,7 +438,7 @@ export function createChatClient(opts: {
 // - Phơi qua GET /health (khoá llmUsage): chỉ số đếm, không dữ kiện
 //   nhạy cảm.
 
-export type LlmPurpose = 'pipeline' | 'dictionary' | 'diagnosis' | 'quiz';
+export type LlmPurpose = 'pipeline' | 'dictionary' | 'diagnosis' | 'quiz' | 'exercises';
 
 export interface LlmUsageBucket {
   calls: number;
@@ -451,14 +451,14 @@ export interface LlmUsageBucket {
   completionTokens: number | null;
 }
 
-const LLM_PURPOSES: readonly LlmPurpose[] = ['pipeline', 'dictionary', 'diagnosis', 'quiz'];
+const LLM_PURPOSES: readonly LlmPurpose[] = ['pipeline', 'dictionary', 'diagnosis', 'quiz', 'exercises'];
 
 function emptyUsageBucket(): LlmUsageBucket {
   return { calls: 0, succeeded: 0, failed: 0, rateLimited: 0, promptTokens: null, completionTokens: null };
 }
 
 function freshUsageByPurpose(): Record<LlmPurpose, LlmUsageBucket> {
-  return { pipeline: emptyUsageBucket(), dictionary: emptyUsageBucket(), diagnosis: emptyUsageBucket(), quiz: emptyUsageBucket() };
+  return { pipeline: emptyUsageBucket(), dictionary: emptyUsageBucket(), diagnosis: emptyUsageBucket(), quiz: emptyUsageBucket(), exercises: emptyUsageBucket() };
 }
 
 let llmUsageDayKey = '';
@@ -584,6 +584,7 @@ export function llmUsageStatus(nowMs: number = Date.now()): LlmUsageStatus {
       dictionary: snapshot(llmUsageByPurpose.dictionary),
       diagnosis: snapshot(llmUsageByPurpose.diagnosis),
       quiz: snapshot(llmUsageByPurpose.quiz),
+      exercises: snapshot(llmUsageByPurpose.exercises),
     },
   };
 }

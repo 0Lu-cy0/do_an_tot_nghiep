@@ -1,0 +1,553 @@
+/**
+ * Gói bài tập nhẹ (2026-10-26) — SINH CÂU HỎI BẰNG AI cho hai dạng
+ * Điền từ (fill-blank) và Tìm từ sai (spot-error). Hai dạng còn lại
+ * (Sắp xếp từ / Sắp xếp câu) sinh bằng luật thuần client, không qua
+ * endpoint này.
+ *
+ * Mô hình lai theo khuôn TT-03 (articleQuiz.ts):
+ *  (1) Chọn khe bằng LUẬT — server chọn tối đa 5 câu của chính bài,
+ *      dàn đều khắp bài; AI chỉ điền nội dung quanh khe.
+ *  (2) Sinh bằng AI có hợp đồng chặt (prompt exercises-v1) —
+ *      server là TRỌNG TÀI CUỐI: từ khoét/đáp án/câu biến đổi đều
+ *      được kiểm cấu trúc cơ học với câu gốc (xem hai hàm
+ *      validate*); sai thì gọi lại 1 lần, hỏng hẳn thì trả
+ *      source 'unavailable' để FE rơi về bộ sinh luật — LỖI LLM
+ *      KHÔNG BAO GIỜ thành 500 và người học không thấy lỗi.
+ *  (3) Trần 5 bộ AI/ngày/user CHO MỖI DẠNG (bảng
+ *      exercise_ai_usage, migration 031; đếm riêng từng dạng để
+ *      hết lượt dạng này không khoá dạng kia). Chỉ đếm khi sinh
+ *      THÀNH CÔNG. Hết trần → source 'limit', FE dùng luật kèm
+ *      ghi chú trung thực.
+ *
+ * Khác TT-03 ở một điểm có chủ đích: bộ câu hỏi KHÔNG lưu ở
+ * server và KHÔNG chấm ở server — kết quả phiên bài tập chỉ ở
+ * client (phạm vi đợt 1), nên đáp án đi kèm câu hỏi trong
+ * response là đúng hợp đồng (client cần đáp án để chấm tại chỗ).
+ */
+
+import { pool } from '../db';
+import { chatModel, createChatClient, llmProvider, type ChatClient } from '../pipeline/llm';
+import { shuffleOptions } from './articleQuiz';
+import { saigonToday } from './vocabSessions';
+import {
+  buildExerciseRetryNote,
+  buildExerciseUserPrompt,
+  FILL_BLANK_SYSTEM_PROMPT,
+  PROMPT_VERSION,
+  SPOT_ERROR_SYSTEM_PROMPT,
+  type ExerciseSlotPrompt,
+} from './articleExercisesPrompt';
+
+// ─── Hằng số vận hành ──────────────────────────────────────────
+
+/** Ngân sách token cho lời gọi sinh bài tập: đầu ra 5 câu rất gọn
+ *  (fill-blank: 1 từ + 3 nhiễu/câu; spot-error: 1 câu + 1 từ/câu)
+ *  ≈ 400–800 token văn bản + reasoning của model — 2500 cho dư địa. */
+export const EXERCISE_MAX_TOKENS = 2500;
+/** Nhiệt độ CAO CỐ Ý theo chủ đích đa dạng (prompt exercises-v1):
+ *  các bộ câu hỏi phải khác nhau giữa các lần sinh; độ an toàn do
+ *  kiểm cấu trúc phía server gánh, không khoá 0 như tách câu. */
+export const EXERCISE_TEMPERATURE = 0.7;
+/** Trần bộ AI mỗi ngày/user cho MỖI dạng (tiền lệ QUIZ_DAILY_LIMIT). */
+export const EXERCISE_DAILY_LIMIT = 5;
+export const EXERCISE_MAX_QUESTIONS = 5;
+export const EXERCISE_MIN_QUESTIONS = 3;
+
+// ─── Hình dạng dữ liệu ─────────────────────────────────────────
+
+export type ExerciseAiKind = 'fill-blank' | 'spot-error';
+
+export interface ExerciseSegmentInput {
+  text: string;
+  translation: string | null;
+}
+
+/** Một khe đã chọn bằng luật — đầu vào của prompt/validate. */
+export interface ExerciseSlot {
+  slot: number;
+  segmentIndex: number;
+  segmentText: string;
+  translation: string;
+}
+
+/** Câu Điền từ như trả cho client — khớp FillBlankQuestion phía FE. */
+export interface AiFillBlankQuestion {
+  kind: 'fill-blank';
+  sentenceIndex: number;
+  sentence: string;
+  before: string;
+  after: string;
+  answer: string;
+  options: string[];
+}
+
+/** Câu Tìm từ sai như trả cho client — khớp SpotErrorQuestion phía FE. */
+export interface AiSpotErrorQuestion {
+  kind: 'spot-error';
+  sentenceIndex: number;
+  sentence: string;
+  tokens: string[];
+  errorIndex: number;
+  wrongWord: string;
+  correctWord: string;
+}
+
+export type AiExerciseQuestion = AiFillBlankQuestion | AiSpotErrorQuestion;
+
+export interface ExerciseServiceResult {
+  status: number;
+  body: any;
+}
+
+function errorResult(status: number, code: string, message: string): ExerciseServiceResult {
+  return { status, body: { error: { code, message } } };
+}
+
+/** Bài không đủ câu đạt chuẩn để dựng bộ AI → 422. */
+export class ExerciseNotEnoughContentError extends Error {
+  constructor() {
+    super('Bài quá ngắn để sinh bài tập bằng AI — hãy chọn một bài dài hơn');
+  }
+}
+
+// ─── Tiện ích token (bản server, cùng luật với FE utils/exercises) ──
+
+export function tokenizeSentence(text: string): string[] {
+  return String(text ?? '')
+    .split(/\s+/)
+    .map((t) => t.trim())
+    .filter((t) => t.length > 0);
+}
+
+const LEAD_RE = /^[^\p{L}\p{N}]+/u;
+const TRAIL_RE = /[^\p{L}\p{N}]+$/u;
+
+/** Lõi chữ/số của token: bỏ dấu câu ở hai đầu. */
+export function tokenCore(token: string): string {
+  return token.replace(LEAD_RE, '').replace(TRAIL_RE, '');
+}
+
+export function wordCountOf(text: string): number {
+  return tokenizeSentence(text).length;
+}
+
+// ─── Chọn khe bằng luật ────────────────────────────────────────
+
+/** Câu đạt chuẩn làm khe: 5–40 từ (đủ ngữ cảnh cho cả hai dạng). */
+export function isEligibleExerciseSegment(seg: ExerciseSegmentInput): boolean {
+  const n = wordCountOf(seg.text);
+  return n >= 5 && n <= 40;
+}
+
+/**
+ * Chọn tối đa `count` khe DÀN ĐỀU khắp bài (bước nhảy trên danh
+ * sách câu đạt chuẩn, rồi lấp thêm theo thứ tự bài nếu bước nhảy
+ * chưa đủ) — tránh mọi câu hỏi dồn vào đầu bài.
+ */
+export function buildExerciseSlots(
+  segments: readonly ExerciseSegmentInput[],
+  count = EXERCISE_MAX_QUESTIONS
+): ExerciseSlot[] {
+  const eligible = segments
+    .map((seg, i) => ({ seg, segmentIndex: i }))
+    .filter(({ seg }) => isEligibleExerciseSegment(seg));
+  if (eligible.length === 0) return [];
+
+  const picked: Array<{ seg: ExerciseSegmentInput; segmentIndex: number }> = [];
+  const seen = new Set<number>();
+  for (let k = 0; k < count; k++) {
+    const idx = Math.floor((k * eligible.length) / count);
+    const cand = eligible[idx];
+    if (cand && !seen.has(cand.segmentIndex)) {
+      picked.push(cand);
+      seen.add(cand.segmentIndex);
+    }
+  }
+  for (const cand of eligible) {
+    if (picked.length >= count) break;
+    if (!seen.has(cand.segmentIndex)) {
+      picked.push(cand);
+      seen.add(cand.segmentIndex);
+    }
+  }
+  return picked
+    .sort((a, b) => a.segmentIndex - b.segmentIndex)
+    .map((p, i) => ({
+      slot: i,
+      segmentIndex: p.segmentIndex,
+      segmentText: p.seg.text,
+      translation: (p.seg.translation ?? '').trim(),
+    }));
+}
+
+// ─── Parse + validate AI (server là trọng tài cuối) ────────────
+
+function stripCodeFences(raw: string): string {
+  const trimmed = raw.trim();
+  const fenced = /^```(?:json)?\s*\n?([\s\S]*?)\n?```$/.exec(trimmed);
+  return fenced ? fenced[1].trim() : trimmed;
+}
+
+function parseAiJson(raw: string): { value: unknown } | { error: string } {
+  const stripped = stripCodeFences(raw);
+  try {
+    return { value: JSON.parse(stripped) };
+  } catch {
+    const start = stripped.indexOf('{');
+    const end = stripped.lastIndexOf('}');
+    if (start >= 0 && end > start) {
+      try {
+        return { value: JSON.parse(stripped.slice(start, end + 1)) };
+      } catch {
+        /* rơi xuống lỗi chung */
+      }
+    }
+    return { error: 'reply was not valid JSON' };
+  }
+}
+
+function indexRawBySlot(slots: ExerciseSlot[], rawQuestions: unknown): Map<number, any> {
+  const bySlot = new Map<number, any>();
+  if (!Array.isArray(rawQuestions)) return bySlot;
+  for (const q of rawQuestions) {
+    if (q && typeof q === 'object' && Number.isInteger((q as any).slot)) {
+      const s = (q as any).slot as number;
+      if (s >= 0 && s < slots.length && !bySlot.has(s)) bySlot.set(s, q);
+    }
+  }
+  return bySlot;
+}
+
+/**
+ * Validate Điền từ theo khe. Bất biến chốt cơ học (không tin model):
+ *  - targetWord phải là lõi của MỘT token thật trong câu gốc (lần
+ *    xuất hiện đầu tiên), không phải token đầu câu, lõi ≥ 4 ký tự;
+ *  - đúng 3 từ nhiễu: từ đơn, không rỗng, khác nhau từng đôi một
+ *    (thường hoá), không trùng đáp án;
+ *  - đáp án + thứ tự lựa chọn do server chốt (xáo phía server).
+ */
+export function validateFillBlankQuestions(
+  slots: ExerciseSlot[],
+  rawQuestions: unknown
+): { questions: AiFillBlankQuestion[]; dropped: string[] } {
+  const dropped: string[] = [];
+  if (!Array.isArray(rawQuestions)) {
+    return { questions: [], dropped: ['reply questions was not an array'] };
+  }
+  const bySlot = indexRawBySlot(slots, rawQuestions);
+  const questions: AiFillBlankQuestion[] = [];
+
+  for (const slot of slots) {
+    const raw = bySlot.get(slot.slot);
+    if (!raw) {
+      dropped.push(`slot ${slot.slot} missing`);
+      continue;
+    }
+    const targetRaw = typeof raw.targetWord === 'string' ? raw.targetWord.trim() : '';
+    const tokens = tokenizeSentence(slot.segmentText);
+    const targetIndex = tokens.findIndex(
+      (t) => tokenCore(t).toLowerCase() === targetRaw.toLowerCase() && targetRaw.length > 0
+    );
+    if (targetIndex === -1) {
+      dropped.push(`slot ${slot.slot} targetWord "${targetRaw}" is not a word in the sentence`);
+      continue;
+    }
+    if (targetIndex === 0) {
+      dropped.push(`slot ${slot.slot} targetWord must not be the first word of the sentence`);
+      continue;
+    }
+    const answer = tokenCore(tokens[targetIndex]);
+    if (answer.length < 4) {
+      dropped.push(`slot ${slot.slot} targetWord must be at least 4 letters long`);
+      continue;
+    }
+    const distractorsRaw = Array.isArray(raw.distractors) ? raw.distractors : null;
+    if (
+      !distractorsRaw ||
+      distractorsRaw.length !== 3 ||
+      distractorsRaw.some((d: unknown) => typeof d !== 'string' || !String(d).trim())
+    ) {
+      dropped.push(`slot ${slot.slot} distractors must be exactly 3 non-empty strings`);
+      continue;
+    }
+    const distractors = (distractorsRaw as string[]).map((d) => String(d).trim());
+    if (distractors.some((d) => d.includes(' ') || d.length > 32)) {
+      dropped.push(`slot ${slot.slot} distractors must be single words of at most 32 characters`);
+      continue;
+    }
+    const lowered = [answer, ...distractors].map((o) => o.toLowerCase());
+    if (new Set(lowered).size !== 4) {
+      dropped.push(`slot ${slot.slot} options must be distinct and different from the target word`);
+      continue;
+    }
+    const shuffled = shuffleOptions([answer, ...distractors], 0);
+    questions.push({
+      kind: 'fill-blank',
+      sentenceIndex: slot.segmentIndex,
+      sentence: slot.segmentText,
+      before: tokens.slice(0, targetIndex).join(' '),
+      after: tokens.slice(targetIndex + 1).join(' '),
+      answer,
+      options: shuffled.options,
+    });
+  }
+  return { questions, dropped };
+}
+
+/**
+ * Validate Tìm từ sai theo khe. Bất biến chốt cơ học:
+ *  - câu biến đổi có CÙNG số token với câu gốc và khác đúng 1 token;
+ *  - từ đúng gốc do server suy từ token gốc tại vị trí khác đó —
+ *    trường correctWord của model chỉ để đối chiếu chéo, lệch là rớt;
+ *  - token bị thay phải chứa chữ cái (không chấp nhận đổi dấu câu).
+ */
+export function validateSpotErrorQuestions(
+  slots: ExerciseSlot[],
+  rawQuestions: unknown
+): { questions: AiSpotErrorQuestion[]; dropped: string[] } {
+  const dropped: string[] = [];
+  if (!Array.isArray(rawQuestions)) {
+    return { questions: [], dropped: ['reply questions was not an array'] };
+  }
+  const bySlot = indexRawBySlot(slots, rawQuestions);
+  const questions: AiSpotErrorQuestion[] = [];
+
+  for (const slot of slots) {
+    const raw = bySlot.get(slot.slot);
+    if (!raw) {
+      dropped.push(`slot ${slot.slot} missing`);
+      continue;
+    }
+    const modifiedRaw = typeof raw.modifiedSentence === 'string' ? raw.modifiedSentence.trim() : '';
+    const claimedRaw = typeof raw.correctWord === 'string' ? raw.correctWord.trim() : '';
+    if (!modifiedRaw || !claimedRaw) {
+      dropped.push(`slot ${slot.slot} modifiedSentence and correctWord are required`);
+      continue;
+    }
+    const original = tokenizeSentence(slot.segmentText);
+    const modified = tokenizeSentence(modifiedRaw);
+    if (modified.length !== original.length) {
+      dropped.push(`slot ${slot.slot} modified sentence must have the same number of words as the original`);
+      continue;
+    }
+    const diffs: number[] = [];
+    original.forEach((t, i) => {
+      if (t !== modified[i]) diffs.push(i);
+    });
+    if (diffs.length !== 1) {
+      dropped.push(`slot ${slot.slot} modified sentence must differ from the original in exactly one word`);
+      continue;
+    }
+    const errorIndex = diffs[0];
+    if (!/\p{L}/u.test(modified[errorIndex])) {
+      dropped.push(`slot ${slot.slot} changed word must contain a letter`);
+      continue;
+    }
+    if (tokenCore(modified[errorIndex]) === tokenCore(original[errorIndex])) {
+      // Chỉ khác dấu câu dính quanh từ — không phải lỗi từ thật.
+      // (Khác HOA/thường ở lõi, vd "is" → "Is", vẫn là lỗi thật.)
+      dropped.push(`slot ${slot.slot} changed word must differ from the original word, not only in punctuation`);
+      continue;
+    }
+    if (tokenCore(original[errorIndex]).toLowerCase() !== tokenCore(claimedRaw).toLowerCase()) {
+      dropped.push(`slot ${slot.slot} correctWord does not match the word that was changed`);
+      continue;
+    }
+    questions.push({
+      kind: 'spot-error',
+      sentenceIndex: slot.segmentIndex,
+      sentence: slot.segmentText,
+      tokens: modified,
+      errorIndex,
+      wrongWord: modified[errorIndex],
+      correctWord: original[errorIndex],
+    });
+  }
+  return { questions, dropped };
+}
+
+// ─── Đường AI ──────────────────────────────────────────────────
+
+type ExerciseClientFactory = (opts: { timeout: number; maxRetries: number; purpose: 'exercises' }) => ChatClient;
+
+let exerciseClientFactory: ExerciseClientFactory | null = null;
+
+/** Chỉ dùng cho test: thay nhà máy tạo client (null = dùng createChatClient thật). */
+export function _setExerciseChatClientFactory(factory: ExerciseClientFactory | null): void {
+  exerciseClientFactory = factory;
+}
+
+function createExerciseClient(): ChatClient {
+  const opts = { timeout: 30_000, maxRetries: 1, purpose: 'exercises' as const };
+  return exerciseClientFactory ? exerciseClientFactory(opts) : createChatClient(opts);
+}
+
+export interface GeneratedExerciseSet {
+  provider: string | null;
+  model: string | null;
+  promptVersion: string;
+  llmCalls: number;
+  questions: AiExerciseQuestion[];
+}
+
+/**
+ * Sinh bộ câu hỏi bằng AI: tối đa 2 lời gọi (gốc + 1 gọi lại có
+ * nhắc lỗi). Lần đầu đòi đủ mọi khe; lần gọi lại chấp nhận
+ * ≥ EXERCISE_MIN_QUESTIONS. Mọi đường hỏng (không tạo được
+ * client, lỗi gọi, JSON hỏng, validate rớt) đều trả null —
+ * nơi gọi chuyển thành source 'unavailable' cho FE rơi về luật.
+ */
+export async function generateExerciseQuestions(
+  kind: ExerciseAiKind,
+  slots: ExerciseSlot[]
+): Promise<GeneratedExerciseSet | null> {
+  if (slots.length < EXERCISE_MIN_QUESTIONS) return null;
+  let client: ChatClient | null = null;
+  try {
+    client = createExerciseClient();
+  } catch (err) {
+    console.error('[Exercises] createChatClient failed:', err);
+    return null;
+  }
+
+  const basePrompt = kind === 'fill-blank' ? FILL_BLANK_SYSTEM_PROMPT : SPOT_ERROR_SYSTEM_PROMPT;
+  const slotPrompts: ExerciseSlotPrompt[] = slots.map((s) => ({
+    slot: s.slot,
+    sentence: s.segmentText,
+    translation: s.translation,
+  }));
+  const userPrompt = buildExerciseUserPrompt(slotPrompts);
+  let llmCalls = 0;
+  let lastDropped: string[] = [];
+
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const systemPrompt = attempt === 0 ? basePrompt : `${basePrompt}\n\n${buildExerciseRetryNote(lastDropped)}`;
+    try {
+      llmCalls += 1;
+      const completion: any = await client.chat.completions.create({
+        model: chatModel(),
+        messages: [
+          { role: 'system', content: systemPrompt },
+          { role: 'user', content: userPrompt },
+        ],
+        temperature: EXERCISE_TEMPERATURE,
+        max_tokens: EXERCISE_MAX_TOKENS,
+      });
+      const content = completion?.choices?.[0]?.message?.content;
+      if (typeof content !== 'string' || !content.trim()) {
+        lastDropped = ['reply was empty'];
+        continue;
+      }
+      const parsed = parseAiJson(content);
+      if ('error' in parsed) {
+        lastDropped = [parsed.error];
+        continue;
+      }
+      const rawQuestions = (parsed.value as any)?.questions;
+      const validated =
+        kind === 'fill-blank'
+          ? validateFillBlankQuestions(slots, rawQuestions)
+          : validateSpotErrorQuestions(slots, rawQuestions);
+      lastDropped = validated.dropped;
+      if (validated.questions.length === slots.length) {
+        return {
+          provider: llmProvider(),
+          model: chatModel(),
+          promptVersion: PROMPT_VERSION,
+          llmCalls,
+          questions: validated.questions,
+        };
+      }
+      if (attempt === 1 && validated.questions.length >= EXERCISE_MIN_QUESTIONS) {
+        return {
+          provider: llmProvider(),
+          model: chatModel(),
+          promptVersion: PROMPT_VERSION,
+          llmCalls,
+          questions: validated.questions,
+        };
+      }
+      // attempt 0 chưa đủ → gọi lại 1 lần có nhắc lỗi.
+    } catch (err) {
+      console.error('[Exercises] LLM call failed:', err);
+      lastDropped = ['LLM call failed'];
+    }
+  }
+  return null;
+}
+
+// ─── Endpoint (service — route chỉ chép status/body) ───────────
+
+/**
+ * POST /api/practice/:articleId/exercises/:kind
+ *  - 422 EXERCISE_NOT_ENOUGH_CONTENT: bài < 3 câu đạt chuẩn.
+ *  - 200 { source: 'limit', questions: null }: hết 5 bộ AI hôm nay
+ *    cho dạng này.
+ *  - 200 { source: 'unavailable', questions: null }: AI hỏng/sai
+ *    cấu trúc — FE rơi về luật, không báo lỗi người học.
+ *  - 200 { source: 'ai', questions, ... }: bộ AI hợp lệ; lượt này
+ *    đã được đếm vào trần ngày.
+ */
+export async function generateExerciseSet(
+  profileId: string,
+  articleId: string,
+  kind: ExerciseAiKind
+): Promise<ExerciseServiceResult> {
+  try {
+    const segRes = await pool.query(
+      `SELECT text, translation FROM segments WHERE article_id = $1 ORDER BY sort_order ASC`,
+      [articleId]
+    );
+    const segments: ExerciseSegmentInput[] = segRes.rows.map((r: any) => ({
+      text: r.text,
+      translation: r.translation,
+    }));
+    const slots = buildExerciseSlots(segments);
+    if (slots.length < EXERCISE_MIN_QUESTIONS) {
+      return errorResult(422, 'EXERCISE_NOT_ENOUGH_CONTENT', new ExerciseNotEnoughContentError().message);
+    }
+
+    const today = saigonToday();
+    const usageRes = await pool.query(
+      `SELECT sets_generated FROM exercise_ai_usage WHERE profile_id = $1 AND day = $2::date AND kind = $3`,
+      [profileId, today, kind]
+    );
+    const usedToday = (usageRes.rows[0]?.sets_generated as number | undefined) ?? 0;
+    if (usedToday >= EXERCISE_DAILY_LIMIT) {
+      return {
+        status: 200,
+        body: { source: 'limit', questions: null, dailyLimit: EXERCISE_DAILY_LIMIT, usedToday },
+      };
+    }
+
+    const generated = await generateExerciseQuestions(kind, slots);
+    if (!generated) {
+      return { status: 200, body: { source: 'unavailable', questions: null } };
+    }
+
+    // Chỉ đếm lượt sinh THÀNH CÔNG (lượt hỏng không trừ quota).
+    await pool.query(
+      `INSERT INTO exercise_ai_usage (profile_id, day, kind, sets_generated, updated_at)
+       VALUES ($1, $2::date, $3, 1, now())
+       ON CONFLICT (profile_id, day, kind)
+       DO UPDATE SET sets_generated = exercise_ai_usage.sets_generated + 1, updated_at = now()`,
+      [profileId, today, kind]
+    );
+
+    return {
+      status: 200,
+      body: {
+        source: 'ai',
+        provider: generated.provider,
+        model: generated.model,
+        promptVersion: generated.promptVersion,
+        dailyLimit: EXERCISE_DAILY_LIMIT,
+        usedToday: usedToday + 1,
+        questions: generated.questions,
+      },
+    };
+  } catch (err) {
+    console.error('[Exercises] generateExerciseSet error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Không thể sinh bài tập');
+  }
+}

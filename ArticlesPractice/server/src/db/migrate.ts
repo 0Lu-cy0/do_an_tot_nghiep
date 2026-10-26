@@ -221,5 +221,12 @@ export async function runMigrations(): Promise<void> {
   const fillReviewSql = readMigration('030_fill_review_setting.sql');
   await pool.query(fillReviewSql);
 
+  // Migration 031: Gói bài tập nhẹ — bảng đếm lượt sinh câu hỏi
+  // bằng AI theo (profile, ngày, dạng bài) cho trần 5 bộ/ngày/dạng
+  // của Điền từ / Tìm từ sai; chỉ thêm bảng mới, idempotent:
+  // CREATE TABLE IF NOT EXISTS
+  const exerciseAiUsageSql = readMigration('031_exercise_ai_usage.sql');
+  await pool.query(exerciseAiUsageSql);
+
   console.log('[DB] Migrations applied');
 }

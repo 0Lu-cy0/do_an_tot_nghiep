@@ -23,6 +23,7 @@ import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
+import { generateExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
 import {
   ensureDifficulties,
   ensureDifficulty,
@@ -725,6 +726,39 @@ router.post('/:articleId/quiz/:quizId/restart', authenticateProfile, async (req:
   } catch (err: unknown) {
     console.error('[Practice Route] POST /quiz/restart error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể làm lại bài kiểm tra' } });
+  }
+});
+
+/**
+ * Gói bài tập nhẹ (2026-10-26) — sinh câu hỏi BẰNG AI cho hai dạng
+ * Điền từ / Tìm từ sai của khối Bài tập trên trang luyện.
+ * POST /api/practice/:articleId/exercises/:kind
+ *   kind ∈ 'fill-blank' | 'spot-error' (hai dạng còn lại sinh bằng
+ *   luật thuần client, không có endpoint).
+ * Hợp đồng: AI hỏng/hết trần KHÔNG thành lỗi HTTP — service trả
+ * 200 { source: 'ai' | 'limit' | 'unavailable', questions } để FE
+ * rơi về bộ sinh luật; chỉ bài quá ngắn mới 422
+ * EXERCISE_NOT_ENOUGH_CONTENT (FE vẫn rơi về luật, luật tự quyết
+ * có đủ câu hay không). Trần 5 bộ AI/ngày/user mỗi dạng.
+ */
+router.post('/:articleId/exercises/:kind', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const kind = req.params.kind as string;
+    if (kind !== 'fill-blank' && kind !== 'spot-error') {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Dạng bài tập không hợp lệ' } });
+      return;
+    }
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const outcome = await generateExerciseSet(req.profileId!, articleId, kind as ExerciseAiKind);
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /exercises error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể sinh bài tập' } });
   }
 });
 

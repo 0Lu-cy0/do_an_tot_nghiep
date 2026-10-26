@@ -14,6 +14,7 @@ import TypingArea from '../components/TypingArea';
 import AudioPlayer from '../components/AudioPlayer';
 import StatsPanel from '../components/StatsPanel';
 import ArticleQuiz from '../components/ArticleQuiz';
+import ArticleExercises from '../components/ArticleExercises';
 import WordLookup from '../components/WordLookup';
 import SettingsPanel from '../components/SettingsPanel';
 
@@ -930,6 +931,18 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
                 trong cùng trạng thái hoàn thành; không nhét vào
                 StatsPanel (panel đó chỉ hiển thị kết quả gõ). */}
             <ArticleQuiz articleId={data.id} />
+            {/* Gói bài tập nhẹ (2026-10-26): 4 dạng bài sinh từ câu
+                của chính bài này, đặt dưới khối quiz, thuần client.
+                Nghe lại câu dùng đúng cơ chế phát theo câu của trang
+                (useAudio.playSegment qua gói âm thanh hiện có). */}
+            <ArticleExercises
+              articleId={data.id}
+              sentences={data.segments}
+              onPlaySentence={(sentenceIndex) => {
+                const segment = data.segments[sentenceIndex];
+                if (segment) audio.playSegment(segment, data.audioUrl || '');
+              }}
+            />
           </>
         ) : (
           <>
