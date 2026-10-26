@@ -418,6 +418,20 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     }
   }, [data.id, sessionPunctuationMode, keyboardSound]);
 
+  // Vá 2026-10-26 (sau kiểm chứng trực quan đợt phím tắt tự sửa):
+  // khai báo cho engine MỌI tổ hợp đã gán trong bảng phím tắt của
+  // người dùng để engine nhường hẳn — trước đây tổ hợp Shift+ký tự
+  // (vd Shift+K gán cho Phát/dừng) bị engine nuốt thành ký tự gõ đỏ
+  // vì listener engine đăng ký trước handler trang bên dưới, trang
+  // preventDefault đến sau cũng không rút lại được. Chuẩn hoá bằng
+  // đúng chordFromEvent mà handler trang dùng để dispatch, nên hai
+  // phía không bao giờ lệch nhau về "phím này có phải phím tắt X".
+  const isReservedChord = useCallback((e: KeyboardEvent) => {
+    const chord = chordFromEvent(e);
+    if (!chord) return false;
+    return SHORTCUT_ACTION_IDS.some((id) => settings.shortcuts[id] === chord);
+  }, [settings.shortcuts]);
+
   // Typing engine
   const engine = useTypingEngine({
     segments: data.segments as unknown as import('../types').Segment[],
@@ -427,6 +441,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     onComplete: handleComplete,
     onCorrectKey: () => keyboardSound.playKeySound(),
     onWrongKey: () => keyboardSound.playBeep(),
+    isReservedChord,
   });
 
   // FE-06 (page part): `engine` is a new object on every render, so an effect
@@ -481,6 +496,9 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // preventDefault rồi "nhường parent", xem Impl-11 cũ). Tổ hợp được
   // chuẩn hoá bằng chordFromEvent (utils/shortcuts) — cùng hàm ô bắt
   // phím trong Cài đặt dùng — rồi tra trong settings.shortcuts.
+  // Phía "không gõ" do ENGINE tự chốt qua isReservedChord (xem chỗ
+  // tạo engine): listener này đăng ký sau engine nên không tự mình
+  // chặn được ký tự — engine phải nhường từ phía nó.
   // Mặc định giữ đúng hành vi cũ: Tab = nghe lại câu, Esc = gợi ý.
   // Bộ guard giữ nguyên như trước (panel Cài đặt đang mở, IME, target
   // là ô nhập hoặc trong [role="dialog"]). Khác biệt có chủ đích duy

@@ -16,6 +16,22 @@ interface TypingEngineOptions {
   onComplete?: (stats: Stats, segments: Segment[]) => void;
   onCorrectKey?: () => void;
   onWrongKey?: () => void;
+  /**
+   * Vá 2026-10-26 (sau kiểm chứng trực quan đợt phím tắt tự sửa):
+   * trang sở hữu engine khai báo các tổ hợp phím ĐÃ ĐƯỢC NGƯỜI DÙNG
+   * GÁN cho hành động điều khiển của trang (bảng phím tắt tự sửa).
+   * Sự kiện khớp khai báo → engine NHƯỜNG HẲN cho handler của trang:
+   * không gõ, không preventDefault (trang tự lo khâu đó). Đây là mở
+   * rộng của cơ chế "nhường parent" vốn có cho Tab/Escape, và là
+   * điểm chốt duy nhất đáng tin cậy cho bất biến "tổ hợp đã gán thì
+   * không bao giờ thành ký tự gõ": hai listener cùng trên window
+   * chạy theo thứ tự ĐĂNG KÝ (engine trước, handler trang sau) nên
+   * preventDefault/stopPropagation ở trang không rút lại được ký tự
+   * engine đã chốt — trúng duy nhất lớp Shift+ký tự, vì Ctrl/Meta/
+   * Alt engine đã return sớm còn phím tên engine đã nhường sẵn.
+   * Không truyền (vd trang Học từ) → hành vi y như cũ.
+   */
+  isReservedChord?: (e: KeyboardEvent) => boolean;
 }
 
 interface TypingState {
@@ -40,7 +56,7 @@ function wordHadError(word: Word): boolean {
 }
 
 export function useTypingEngine(options: TypingEngineOptions) {
-  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey } = options;
+  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, isReservedChord } = options;
   const punctuationOn = punctuationMode ?? false;
 
   const [state, setState] = useState<TypingState>({
@@ -601,6 +617,14 @@ export function useTypingEngine(options: TypingEngineOptions) {
       return;
     }
 
+    // Tổ hợp trang đã giữ chỗ cho hành động điều khiển (bảng phím
+    // tắt tự sửa của người dùng) → nhường hẳn, xem ghi chú
+    // isReservedChord ở TypingEngineOptions. Đặt TRƯỚC mọi xử lý
+    // gõ và sau các guard FE-04/IME/target ở trên: sự kiện đang
+    // trong phiên IME hoặc nhắm vào ô nhập/dialog thì vẫn thuộc
+    // về UI đó như cũ, không tới lượt trang cũng không tới engine.
+    if (isReservedChord?.(e)) return;
+
     const s = stateRef.current;
     if (s.isEnd || s.segments.length === 0) return;
 
@@ -640,7 +664,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     e.preventDefault();
 
     typeChar(key);
-  }, [typeChar]);
+  }, [typeChar, isReservedChord]);
 
   // ─── Backspace ───
 
