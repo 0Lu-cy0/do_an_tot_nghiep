@@ -4,6 +4,7 @@ import { downloadUrl } from './downloader';
 import { runPipelineFromFile } from './index';
 import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import { saveArticle } from '../db/articles';
+import { computeAndStoreDifficulty } from '../services/articleDifficulty';
 import type { StageCode } from '../types/pipeline';
 
 /** Thứ tự giai đoạn của mode URL (đủ 7, bắt đầu bằng 'downloading'). */
@@ -44,6 +45,15 @@ export async function runUrlPipeline(
 
     await reportStage('saving');
     await saveArticle(practiceData, profileId);
+    // TT-04: tính hồ sơ độ khó ngay khi lưu bài (thiết kế mục 5.3) —
+    // bọc best-effort: lỗi tính độ khó KHÔNG bao giờ được làm hỏng
+    // job tạo bài; thiếu hồ sơ thì đường backfill lười ở endpoint
+    // đọc bù sau.
+    try {
+      await computeAndStoreDifficulty(practiceData.id);
+    } catch (err) {
+      console.error(`[urlPipeline] TT-04 difficulty compute failed for article ${practiceData.id}:`, err);
+    }
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[urlPipeline] ${jobId} — completed`);
   } catch (err: unknown) {

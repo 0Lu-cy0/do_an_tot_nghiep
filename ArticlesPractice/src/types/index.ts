@@ -40,6 +40,28 @@ export interface PracticeData {
   titleTranslation?: string;
   audioUrl?: string;
   segments: SegmentInput[];
+  /** TT-04: hồ sơ độ khó + phán quyết cá nhân hoá do backend cộng
+   *  vào payload chi tiết (GET /api/practice/:articleId); null khi
+   *  bài chưa tính được hồ sơ. */
+  difficulty?: ArticleDifficultyInfo | null;
+}
+
+/**
+ * TT-04 (thiết kế mục 6.1): độ khó của bài theo dataset + phán
+ * quyết so với cấp hiệu lực của người đọc. level null = chưa đủ
+ * bằng chứng chuẩn để kết luận cấp. verdict 'unknown' = không phán
+ * quyết (cấp chưa rõ hoặc độ phủ chuẩn quá mỏng — nhãn là ước lượng).
+ */
+export interface ArticleDifficultyInfo {
+  level: string | null;
+  speechWpm: number | null;
+  outsideRate: number | null;
+  suggestedShare: number | null;
+  standardCoverage: number | null;
+  lowConfidence: boolean;
+  verdict: 'fit' | 'slightly_hard' | 'too_hard' | 'unknown';
+  effectiveLevel: string;
+  levelSource: 'declared' | 'derived' | 'default';
 }
 
 /** Raw segment input before parsing */

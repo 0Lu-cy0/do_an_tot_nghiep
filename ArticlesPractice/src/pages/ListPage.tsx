@@ -1,6 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import DifficultyBadges from '../components/DifficultyBadges';
+import { getNextSuggestion, type NextSuggestion } from '../services/practiceArticles';
+import { updateVocabSettings } from '../services/vocab';
+import type { ArticleDifficultyInfo } from '../types';
 
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -14,6 +18,9 @@ interface ArticleListItem {
   created_at: string;
   segment_count: number;
   duration_seconds: number | null;
+  /** TT-04: độ khó + phán quyết do backend cộng vào (mục 6.1);
+   *  null khi bài chưa tính được hồ sơ ở lần đọc này. */
+  difficulty: ArticleDifficultyInfo | null;
 }
 
 /**
@@ -32,6 +39,7 @@ interface ArticleListItemRaw {
   segmentCount?: number;
   duration_seconds?: number | null;
   durationSeconds?: number | null;
+  difficulty?: ArticleDifficultyInfo | null;
 }
 
 function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
@@ -41,6 +49,7 @@ function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
     created_at: raw.createdAt ?? raw.created_at ?? '',
     segment_count: raw.segmentCount ?? raw.segment_count ?? 0,
     duration_seconds: raw.durationSeconds ?? raw.duration_seconds ?? null,
+    difficulty: raw.difficulty ?? null,
   };
 }
 
@@ -124,6 +133,10 @@ export default function ListPage() {
   const [query, setQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortBy>('newest');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
+  // TT-04: dải gợi ý "bài vừa sức tiếp theo" + chọn nhanh trình độ.
+  const [suggestions, setSuggestions] = useState<NextSuggestion[]>([]);
+  const [levelPickerOpen, setLevelPickerOpen] = useState(false);
+  const [levelSaveState, setLevelSaveState] = useState<'idle' | 'saving' | 'error'>('idle');
 
   // Clear the pending fade-out timeout on unmount (FE-15)
   useEffect(() => {
@@ -132,17 +145,22 @@ export default function ListPage() {
     };
   }, []);
 
+  const fetchArticleList = useCallback(async (): Promise<ArticleListItem[]> => {
+    const res = await fetch('/api/practice', {
+      credentials: 'include',
+    });
+    if (!res.ok) throw new Error(await readErrorMessage(res, 'Không tải được danh sách bài'));
+    const data: ArticleListItemRaw[] = await res.json();
+    return data.map(normalizeArticle);
+  }, []);
+
   useEffect(() => {
     let cancelled = false;
 
     async function fetchArticles() {
       try {
-        const res = await fetch('/api/practice', {
-          credentials: 'include',
-        });
-        if (!res.ok) throw new Error(await readErrorMessage(res, 'Không tải được danh sách bài'));
-        const data: ArticleListItemRaw[] = await res.json();
-        if (!cancelled) setArticles(data.map(normalizeArticle));
+        const items = await fetchArticleList();
+        if (!cancelled) setArticles(items);
       } catch (err) {
         if (!cancelled) {
           setError(err instanceof Error ? err.message : 'Không tải được danh sách bài');
@@ -153,10 +171,50 @@ export default function ListPage() {
     }
 
     fetchArticles();
+    void getNextSuggestion().then((items) => {
+      if (!cancelled) setSuggestions(items);
+    });
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [fetchArticleList]);
+
+  // TT-04: phán quyết trên mọi thẻ phụ thuộc cấp hiệu lực — sau khi
+  // người dùng khai báo trình độ, nạp lại cả danh sách lẫn gợi ý để
+  // huy hiệu phán quyết khớp cấp mới ngay trong phiên này.
+  const reloadLibrary = useCallback(async () => {
+    try {
+      const [items, next] = await Promise.all([fetchArticleList(), getNextSuggestion()]);
+      setArticles(items);
+      setSuggestions(next);
+    } catch {
+      // Nạp lại sau khi đổi trình độ là lớp phụ trợ: lỗi thì giữ
+      // nguyên dữ liệu đang hiện (lần tải trang sau sẽ đúng).
+    }
+  }, [fetchArticleList]);
+
+  const handlePickLevel = useCallback(
+    async (level: string) => {
+      setLevelSaveState('saving');
+      try {
+        await updateVocabSettings({ currentLevel: level });
+        setLevelSaveState('idle');
+        setLevelPickerOpen(false);
+        await reloadLibrary();
+      } catch {
+        setLevelSaveState('error');
+      }
+    },
+    [reloadLibrary]
+  );
+
+  // Cấp hiệu lực + nguồn của nó: lấy từ bất kỳ payload difficulty
+  // nào (mọi payload trong cùng một response dùng chung một cấp
+  // hiệu lực của người đọc).
+  const levelInfo = useMemo<ArticleDifficultyInfo | null>(() => {
+    for (const a of articles) if (a.difficulty) return a.difficulty;
+    return suggestions[0]?.difficulty ?? null;
+  }, [articles, suggestions]);
 
   const handleDelete = useCallback(async (articleId: string) => {
     setDeletingId(articleId);
@@ -326,6 +384,85 @@ export default function ListPage() {
               Hiển thị {visibleArticles.length}/{articles.length} bài
             </p>
 
+            {/* TT-04 (mục 7.2): khi cấp hiệu lực CHƯA do người dùng
+                tự khai báo, nói rõ nó đang là ước lượng và mời khai
+                báo ngay tại chỗ — phán quyết "hợp trình độ" chỉ đáng
+                tin khi cấp hiệu lực là thật. */}
+            {levelInfo && levelInfo.levelSource !== 'declared' && (
+              <div className="mb-4 rounded-2xl border border-white/10 bg-white/5 px-4 py-3">
+                <p className="text-sm text-white/60">
+                  Trình độ hiện tại của bạn đang được ước lượng là{' '}
+                  <span className="font-semibold text-white">{levelInfo.effectiveLevel}</span>
+                  {levelInfo.levelSource === 'derived'
+                    ? ' từ tiến độ học từ của bạn'
+                    : ''}{' '}
+                  — cho chúng tôi biết trình độ của bạn để gợi ý chính xác hơn.{' '}
+                  <button
+                    type="button"
+                    onClick={() => setLevelPickerOpen((v) => !v)}
+                    aria-expanded={levelPickerOpen}
+                    className="font-semibold text-violet-300 underline decoration-violet-300/40 underline-offset-2 hover:text-violet-200"
+                  >
+                    Chọn trình độ của bạn
+                  </button>
+                </p>
+                {levelPickerOpen && (
+                  <div className="mt-3">
+                    <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn trình độ của bạn">
+                      {['A1', 'A2', 'B1', 'B2', 'C1'].map((level) => (
+                        <button
+                          key={level}
+                          type="button"
+                          disabled={levelSaveState === 'saving'}
+                          onClick={() => void handlePickLevel(level)}
+                          className="min-h-[44px] rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/70 transition-colors hover:bg-violet-500/25 hover:text-white disabled:opacity-50"
+                        >
+                          {level}
+                        </button>
+                      ))}
+                    </div>
+                    {levelSaveState === 'saving' && (
+                      <p className="mt-2 text-xs text-white/45">Đang lưu trình độ…</p>
+                    )}
+                    {levelSaveState === 'error' && (
+                      <p role="alert" className="mt-2 text-xs text-red-300">
+                        Không lưu được trình độ. Thử lại sau.
+                      </p>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TT-04 (mục 7.2): dải gợi ý ở đầu thư viện — chỉ hiện
+                khi có ít nhất một bài phán quyết 'fit'; rỗng thì ẩn
+                hẳn, không chừa khung trống. */}
+            {suggestions.length > 0 && (
+              <section
+                aria-label="Gợi ý bài tiếp theo"
+                className="mb-6 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-4"
+              >
+                <h2 className="mb-3 text-sm font-semibold text-emerald-200">
+                  Bài hợp trình độ của bạn — học tiếp
+                </h2>
+                <div className="space-y-2">
+                  {suggestions.map((s) => (
+                    <button
+                      key={s.articleId}
+                      type="button"
+                      onClick={() => navigate(`/practice/${s.articleId}`)}
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/10 bg-[#1a1a2e] px-4 py-3 text-left transition-colors hover:border-emerald-400/40"
+                    >
+                      <span className="min-w-0 flex-1 truncate text-sm font-medium text-white">
+                        {s.title}
+                      </span>
+                      <DifficultyBadges difficulty={s.difficulty} />
+                    </button>
+                  ))}
+                </div>
+              </section>
+            )}
+
             {visibleArticles.length === 0 ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-12 text-center">
                 <h2 className="text-lg font-semibold text-white mb-2">Không tìm thấy bài nào phù hợp</h2>
@@ -366,6 +503,14 @@ export default function ListPage() {
                         <MetaRow icon="▦" text={`${article.segment_count} câu`} />
                         <MetaRow icon="◷" text={formatDate(article.created_at)} />
                       </div>
+
+                      {/* TT-04 (mục 7.1): hàng huy hiệu độ khó ngay
+                          dưới hàng meta của thẻ bài. */}
+                      {article.difficulty && (
+                        <div className="mb-4">
+                          <DifficultyBadges difficulty={article.difficulty} />
+                        </div>
+                      )}
 
                       {/* P1-9/D7: MỘT chỉ số tiến độ duy nhất cho mỗi thẻ —
                           trước đây cùng lúc có huy hiệu % cạnh tiêu đề,

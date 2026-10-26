@@ -24,6 +24,7 @@ import { pool } from '../db';
 import { normalizeLookupToken } from '../routes/wordchain/validation';
 import { resolveHeadword } from '../routes/wordchain/dictionary';
 import { markCardMastered, unmarkCardMastered, type Queryable } from './vocabScheduler';
+import { getEffectiveLevel, isCefrLevel } from './articleDifficulty';
 
 export interface VocabServiceResult {
   status: number;
@@ -43,6 +44,10 @@ export interface VocabSettings {
   goodMaxWrong: number;
   hardMaxWrong: number;
   cefrLevels: string[];
+  /** TT-04 (mục 6.3): cấp người học tự khai báo — tầng 1 của cơ
+   *  chế lai ba tầng; null = chưa khai báo. Khác cefrLevels (cấp
+   *  của TỪ được chọn vào phiên học). */
+  currentLevel: string | null;
 }
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
@@ -55,10 +60,17 @@ export function rowToSettings(row: any): VocabSettings {
     goodMaxWrong: row.good_max_wrong,
     hardMaxWrong: row.hard_max_wrong,
     cefrLevels: Array.isArray(row.cefr_levels) ? row.cefr_levels : [],
+    currentLevel:
+      typeof row.current_level === 'string' && isCefrLevel(row.current_level)
+        ? row.current_level
+        : null,
   };
 }
 
-/** Đọc cấu hình; chưa có dòng thì tạo mặc định (upsert lười) rồi đọc. */
+/** Đọc cấu hình; chưa có dòng thì tạo mặc định (upsert lười) rồi đọc.
+ *  TT-04 mục 6.3: body cộng currentLevel + effectiveLevel +
+ *  levelSource để FE phân biệt "đang tự khai báo" với "đang được
+ *  suy/mặc định" mà không cần gọi thêm endpoint. */
 export async function getSettings(profileId: string): Promise<VocabServiceResult> {
   try {
     await pool.query(
@@ -67,14 +79,19 @@ export async function getSettings(profileId: string): Promise<VocabServiceResult
       [profileId]
     );
     const result = await pool.query(
-      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels
+      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level
          FROM vocab_study_settings WHERE profile_id = $1`,
       [profileId]
     );
     if (result.rows.length === 0) {
       return errorResult(500, 'INTERNAL_ERROR', 'Không đọc được cấu hình học');
     }
-    return { status: 200, body: rowToSettings(result.rows[0]) };
+    const settings = rowToSettings(result.rows[0]);
+    const effective = await getEffectiveLevel(profileId);
+    return {
+      status: 200,
+      body: { ...settings, effectiveLevel: effective.level, levelSource: effective.source },
+    };
   } catch (err) {
     console.error('[Vocab] getSettings error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
@@ -131,6 +148,14 @@ export function validateSettingsPatch(body: unknown): SettingsPatchResult {
     }
     patch.cefrLevels = levels;
   }
+  // TT-04 mục 6.3: currentLevel ∈ {A1..C2} hoặc null (xoá khai báo
+  // → quay về cơ chế suy/mặc định); giá trị khác → 422.
+  if (b.currentLevel !== undefined) {
+    if (b.currentLevel !== null && !isCefrLevel(b.currentLevel)) {
+      return { valid: false, error: 'currentLevel phải là một cấp A1, A2, B1, B2, C1, C2 hoặc null' };
+    }
+    patch.currentLevel = b.currentLevel as string | null;
+  }
 
   return { valid: true, patch };
 }
@@ -145,7 +170,20 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
   try {
     const currentRes = await getSettings(profileId);
     if (currentRes.status !== 200) return currentRes;
-    const merged: VocabSettings = { ...(currentRes.body as VocabSettings), ...validated.patch };
+    // getSettings cộng effectiveLevel/levelSource vào body (TT-04) —
+    // trích đúng các trường cấu hình để bản gộp không lẫn hai trường
+    // suy ra đó.
+    const cb = currentRes.body as VocabSettings;
+    const current: VocabSettings = {
+      newPerDay: cb.newPerDay,
+      reviewRatio: cb.reviewRatio,
+      easyMaxWrong: cb.easyMaxWrong,
+      goodMaxWrong: cb.goodMaxWrong,
+      hardMaxWrong: cb.hardMaxWrong,
+      cefrLevels: cb.cefrLevels,
+      currentLevel: cb.currentLevel ?? null,
+    };
+    const merged: VocabSettings = { ...current, ...validated.patch };
 
     if (!(merged.easyMaxWrong <= merged.goodMaxWrong && merged.goodMaxWrong <= merged.hardMaxWrong)) {
       return errorResult(422, 'VALIDATION_ERROR', 'Ngưỡng sai phải thỏa easyMaxWrong <= goodMaxWrong <= hardMaxWrong');
@@ -155,7 +193,7 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
       `UPDATE vocab_study_settings
           SET new_per_day = $2, review_ratio = $3, easy_max_wrong = $4,
               good_max_wrong = $5, hard_max_wrong = $6, cefr_levels = $7,
-              updated_at = now()
+              current_level = $8, updated_at = now()
         WHERE profile_id = $1`,
       [
         profileId,
@@ -165,9 +203,14 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
         merged.goodMaxWrong,
         merged.hardMaxWrong,
         merged.cefrLevels,
+        merged.currentLevel,
       ]
     );
-    return { status: 200, body: merged };
+    const effective = await getEffectiveLevel(profileId);
+    return {
+      status: 200,
+      body: { ...merged, effectiveLevel: effective.level, levelSource: effective.source },
+    };
   } catch (err) {
     console.error('[Vocab] updateSettings error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
@@ -187,7 +230,7 @@ export async function ensureSettingsRow(queryable: Queryable, profileId: string)
     [profileId]
   );
   const result = await queryable.query(
-    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels
+    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level
        FROM vocab_study_settings WHERE profile_id = $1`,
     [profileId]
   );

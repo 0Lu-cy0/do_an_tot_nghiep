@@ -419,6 +419,57 @@ export function VocabSettingsSection() {
             </SettingsField>
           </div>
 
+          {/* TT-04 (mục 7.2): trình độ CỦA NGƯỜI HỌC — tách bạch
+              nhãn với "Cấp CEFR cho từ mới" ở dưới (cấp của TỪ được
+              chọn học): hai khái niệm khác nhau, trước đây chỉ có
+              một. Khai báo ở đây thắng tuyệt đối trong cơ chế suy
+              cấp hiệu lực cho nhãn độ khó và gợi ý bài. */}
+          <SettingsField label="Trình độ hiện tại của bạn">
+            <div className="flex flex-wrap gap-2" role="group" aria-label="Trình độ hiện tại của bạn">
+              {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => {
+                const active = draft.currentLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => patch({ currentLevel: level })}
+                    className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                        : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
+                    }`}
+                  >
+                    {level}
+                  </button>
+                );
+              })}
+              <button
+                type="button"
+                aria-pressed={!draft.currentLevel}
+                onClick={() => patch({ currentLevel: null })}
+                className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                  !draft.currentLevel
+                    ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                    : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
+                }`}
+              >
+                Chưa khai báo
+              </button>
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-white/50">
+              {draft.currentLevel
+                ? 'Bạn đang tự khai báo trình độ này — nhãn độ khó của bài và gợi ý "hợp trình độ" dùng đúng cấp này.'
+                : `Chưa khai báo — hệ thống đang ước lượng trình độ của bạn là ${
+                    draft.effectiveLevel ?? 'A2'
+                  }${
+                    draft.levelSource === 'derived'
+                      ? ' từ tiến độ học từ của bạn'
+                      : ''
+                  }. Khai báo để gợi ý bài chính xác hơn.`}
+            </p>
+          </SettingsField>
+
           <SettingsField label="Cấp CEFR cho từ mới">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Cấp CEFR cho từ mới">
               {VOCAB_CEFR_LEVELS.map((level) => {

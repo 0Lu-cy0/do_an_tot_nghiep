@@ -1,5 +1,6 @@
 import { runPipeline as runPipelineOrchestrator } from './index';
 import { saveArticle } from '../db/articles';
+import { computeAndStoreDifficulty } from '../services/articleDifficulty';
 import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import type { JobContext, StageCode } from '../types/pipeline';
 
@@ -59,6 +60,15 @@ export async function runPipelineAsync(
     const practiceData = await runPipelineOrchestrator(ctx);
     await reportStage('saving');
     await saveArticle(practiceData, profileId);
+    // TT-04: tính hồ sơ độ khó ngay khi lưu bài (thiết kế mục 5.3) —
+    // bọc best-effort: lỗi tính độ khó KHÔNG bao giờ được làm hỏng
+    // job tạo bài; thiếu hồ sơ thì đường backfill lười ở endpoint
+    // đọc bù sau.
+    try {
+      await computeAndStoreDifficulty(practiceData.id);
+    } catch (err) {
+      console.error(`[Runner] TT-04 difficulty compute failed for article ${practiceData.id}:`, err);
+    }
     await updateJobCompleted(jobId, practiceData.id);
     console.log(`[Runner] Job ${jobId} completed → article ${practiceData.id}`);
   } catch (err: unknown) {

@@ -29,6 +29,7 @@ import {
   type Queryable,
 } from './vocabScheduler';
 import { WORD_TAG_KEYS, isWordTagKey } from './wordTags';
+import { ARTICLE_STOPWORDS } from './contentWords';
 
 // ─── Ngày học + chuỗi dạng bài ──────────────────────────────
 
@@ -610,37 +611,12 @@ interface PickedItem {
 }
 
 /**
- * Từ chức năng bị loại khỏi ứng viên nguồn bài (nhóm 4): chúng CÓ
- * mặt trong word_definitions nên nếu chỉ sắp theo tần suất, gói
- * phiên sẽ toàn mạo từ/đại từ/giới từ/trợ động từ ("the, it, to,
- * is, and...") — vô giá trị để học (phát hiện qua smoke live đợt 2).
- * Chỉ áp cho nguồn bài; các nguồn khác không đổi.
+ * ARTICLE_STOPWORDS (từ chức năng bị loại khỏi ứng viên nguồn bài —
+ * nhóm 4) đã chuyển sang services/contentWords.ts ở đợt TT-04 để
+ * TT-04/TT-03 dùng chung một danh sách (thiết kế TT-04 mục 3.2 chốt
+ * việc tách này); pickArticleWords ở dưới import lại, hành vi không
+ * đổi một chữ.
  */
-const ARTICLE_STOPWORDS = new Set<string>([
-  // Mạo từ
-  'a', 'an', 'the',
-  // Đại từ nhân xưng / sở hữu / phản thân + chỉ định / nghi vấn
-  'i', 'you', 'he', 'she', 'it', 'we', 'they',
-  'me', 'him', 'her', 'us', 'them',
-  'my', 'your', 'his', 'its', 'our', 'their',
-  'myself', 'himself', 'herself', 'itself',
-  'this', 'that', 'these', 'those',
-  'who', 'which', 'what',
-  // Giới từ phổ biến
-  'in', 'on', 'at', 'to', 'from', 'by', 'for', 'with', 'of',
-  'into', 'over', 'under', 'after', 'before', 'between',
-  'through', 'during', 'about', 'off', 'up', 'down', 'out',
-  // Liên từ
-  'and', 'or', 'but', 'so', 'if', 'as', 'because', 'when', 'while',
-  // be / have / do + trợ động từ khuyết thiếu
-  'be', 'am', 'is', 'are', 'was', 'were', 'been', 'being',
-  'have', 'has', 'had',
-  'do', 'does', 'did',
-  'will', 'would', 'shall', 'should', 'can', 'could',
-  'may', 'might', 'must',
-  // Từ nối/phủ định tối cơ bản khác
-  'not', 'just', 'there', 'here', 'where', 'why', 'how',
-]);
 
 /**
  * Nhóm 4 (mục 5.1.4): từ trong các bài của chính người học. Cấu

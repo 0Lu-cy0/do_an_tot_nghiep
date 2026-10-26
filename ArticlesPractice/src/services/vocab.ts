@@ -39,6 +39,14 @@ export interface VocabSettings {
   goodMaxWrong: number;
   hardMaxWrong: number;
   cefrLevels: string[];
+  /** TT-04: cấp người học tự khai báo (null = chưa khai báo).
+   *  Khai optional để các fixture/cấu hình cũ không có trường này
+   *  vẫn hợp lệ; server luôn trả về trong GET/PUT settings. */
+  currentLevel?: string | null;
+  /** TT-04: cấp hiệu lực sau cơ chế lai ba tầng + nguồn của nó —
+   *  chỉ để hiển thị, server tính lại ở mọi lời gọi. */
+  effectiveLevel?: string;
+  levelSource?: 'declared' | 'derived' | 'default';
 }
 
 export interface VocabToday {

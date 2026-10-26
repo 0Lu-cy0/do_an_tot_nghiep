@@ -62,7 +62,10 @@ describe('migration 022 — vocab study FSRS + lookup events (TT-01/TT-05)', () 
     await expect(runMigrations()).resolves.not.toThrow();
 
     const queries = issuedQueries();
-    expect(queries.filter((q) => q.includes('vocab_study_settings'))).toHaveLength(2);
+    // Đếm theo dấu riêng của 022 ('fsrs_state' — chỉ SQL của 022
+    // chứa): từ TT-04, migration 026 cũng nhắc vocab_study_settings
+    // nên chuỗi đó không còn là dấu định danh của riêng 022.
+    expect(queries.filter((q) => q.includes('fsrs_state'))).toHaveLength(2);
   });
 
   it('mở rộng user_vocabularies bằng DO block + ADD COLUMN IF NOT EXISTS, backfill source game chỉ trên dòng NULL', async () => {

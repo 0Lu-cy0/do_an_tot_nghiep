@@ -7,6 +7,7 @@ import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { useSettings } from '../hooks/useSettings';
 import AppHeader from '../components/AppHeader';
+import DifficultyBadges from '../components/DifficultyBadges';
 import TypingArea from '../components/TypingArea';
 import AudioPlayer from '../components/AudioPlayer';
 import StatsPanel from '../components/StatsPanel';
@@ -779,6 +780,19 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         </div>
       </div>
       </div>
+
+      {/* TT-04 (mục 7.3): cụm huy hiệu độ khó ở đầu trang luyện —
+          chỉ khi buổi CHƯA bắt đầu (chưa qua câu đầu, chưa có kết
+          quả cuối buổi): đây là thông tin "bài này có vừa sức không"
+          để quyết định học hay không, không chen vào trạng thái
+          đang gõ. */}
+      {!stats && engine.segmentIndex === 0 && data.difficulty && (
+        <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
+          <div className="max-w-4xl mx-auto px-6 py-2.5">
+            <DifficultyBadges difficulty={data.difficulty} />
+          </div>
+        </div>
+      )}
 
       {/* Session progress (P1-4, Đợt 3) — thanh tiến độ tổng thể buổi học
           dính ngay dưới toolbar: câu hiện tại/tổng câu + % đã hoàn thành. */}

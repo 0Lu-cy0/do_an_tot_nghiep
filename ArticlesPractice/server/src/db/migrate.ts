@@ -178,5 +178,14 @@ export async function runMigrations(): Promise<void> {
   const typingErrorDiagnosisSql = readMigration('025_typing_error_diagnosis.sql');
   await pool.query(typingErrorDiagnosisSql);
 
+  // Migration 026: TT-04 Nhãn độ khó cá nhân hoá — bảng hồ sơ độ
+  // khó của bài (article_difficulty, dữ kiện suy ra có algo_version)
+  // + vocab_study_settings.current_level (cấp tự khai báo, tầng
+  // thắng tuyệt đối của cơ chế lai ba tầng); idempotent:
+  // CREATE TABLE IF NOT EXISTS + DO block ADD COLUMN IF NOT EXISTS
+  // và CHECK chỉ cộng khi chưa tồn tại
+  const articleDifficultySql = readMigration('026_article_difficulty.sql');
+  await pool.query(articleDifficultySql);
+
   console.log('[DB] Migrations applied');
 }

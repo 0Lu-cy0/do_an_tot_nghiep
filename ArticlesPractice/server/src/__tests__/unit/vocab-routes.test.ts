@@ -124,12 +124,20 @@ function createFakeQuery(state: FakeState) {
         good_max_wrong: params[4],
         hard_max_wrong: params[5],
         cefr_levels: params[6],
+        // TT-04: current_level là tham số thứ 8 của UPDATE.
+        current_level: params[7] ?? null,
       });
       return { rows: [] };
     }
     if (/FROM vocab_study_settings/i.test(sql)) {
       const row = state.settings.get(params[0]);
       return { rows: row ? [row] : [] };
+    }
+    // TT-04: truy vấn suy cấp hiệu lực (getEffectiveLevel) — suite
+    // này không gieo tiến độ từ nên luôn 0 dòng; hợp đồng currentLevel
+    // đầy đủ nằm ở vocab-settings-level.test.ts.
+    if (/GROUP BY wd\.cefr_level/i.test(sql)) {
+      return { rows: [] };
     }
 
     // ── dictionary resolve (lookupCacheFull của dictionary.ts) ──
@@ -313,6 +321,10 @@ describe('GET /api/vocab/settings', () => {
       goodMaxWrong: 3,
       hardMaxWrong: 6,
       cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1'],
+      // TT-04 (mục 6.3): GET settings cộng ba trường cấp người học.
+      currentLevel: null,
+      effectiveLevel: 'A2',
+      levelSource: 'default',
     });
     expect(state.settings.has(PROF)).toBe(true);
   });
@@ -344,6 +356,10 @@ describe('PUT /api/vocab/settings', () => {
       goodMaxWrong: 3,
       hardMaxWrong: 6,
       cefrLevels: ['A2', 'B1'],
+      // TT-04 (mục 6.3): PUT settings cũng trả kèm ba trường cấp.
+      currentLevel: null,
+      effectiveLevel: 'A2',
+      levelSource: 'default',
     });
 
     const res2 = makeRes();

@@ -15,6 +15,13 @@ import { idempotentReplay } from '../middleware/idempotency';
 import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
+import {
+  ensureDifficulties,
+  ensureDifficulty,
+  getEffectiveLevel,
+  toApiDifficulty,
+  verdictForProfile,
+} from '../services/articleDifficulty';
 import { resolveHeadwords } from './wordchain/dictionary';
 import { pool } from '../db';
 
@@ -146,10 +153,101 @@ router.get('/', authenticateProfile, async (req: Request, res: Response): Promis
        ORDER BY pa.created_at DESC`,
       [req.profileId]
     );
-    res.json(result.rows);
+    const rows = result.rows as Array<Record<string, unknown> & { id: string }>;
+    // TT-04 mục 6.1: cộng trường difficulty vào mỗi dòng (null khi
+    // bài chưa tính được trong trần backfill của request này).
+    // Độ khó là siêu dữ kiện cộng thêm — lỗi ở tầng này không được
+    // làm hỏng danh sách: rơi về difficulty: null cho cả trang.
+    try {
+      const effective = await getEffectiveLevel(req.profileId!);
+      const profiles = await ensureDifficulties(rows.map((r) => r.id));
+      for (const row of rows) {
+        const profile = profiles.get(row.id);
+        row.difficulty = profile ? toApiDifficulty(profile, effective) : null;
+      }
+    } catch (diffErr) {
+      console.error('[Practice Route] TT-04 difficulty attach error:', diffErr);
+      for (const row of rows) row.difficulty = null;
+    }
+    res.json(rows);
   } catch (err: unknown) {
     console.error('[Practice Route] List articles error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy danh sách bài viết' } });
+  }
+});
+
+/**
+ * GET /api/practice/next-suggestion — TT-04 mục 6.2.
+ * Tối đa 3 bài của chính người dùng có phán quyết 'fit' với cấp
+ * hiệu lực hiện tại, ưu tiên: bài chưa từng có attempt hoàn thành
+ * trước → trong cùng nhóm, cấp bài cao nhất còn fit trước → mới
+ * nhất trước. Không có bài fit → mảng rỗng (FE ẩn dải gợi ý).
+ * ĐĂNG KÝ TRƯỚC route '/:articleId' — nếu không, Express khớp
+ * 'next-suggestion' thành articleId.
+ */
+router.get('/next-suggestion', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const profileId = req.profileId!;
+    const effective = await getEffectiveLevel(profileId);
+
+    const idsRes = await pool.query(
+      `SELECT id FROM practice_articles WHERE profile_id = $1 ORDER BY created_at DESC`,
+      [profileId]
+    );
+    const ids = idsRes.rows.map((r: any) => r.id as string);
+    const profiles = await ensureDifficulties(ids);
+    const fitIds = ids.filter((id) => {
+      const profile = profiles.get(id);
+      return !!profile && verdictForProfile(profile, effective.level) === 'fit';
+    });
+    if (fitIds.length === 0) {
+      res.json({ suggestions: [] });
+      return;
+    }
+
+    const attRes = await pool.query(
+      `SELECT article_id, COUNT(*)::int AS attempts FROM article_attempts
+        WHERE profile_id = $1 AND article_id = ANY($2::uuid[])
+        GROUP BY article_id`,
+      [profileId, fitIds]
+    );
+    const attemptsBy = new Map<string, number>(
+      attRes.rows.map((r: any) => [r.article_id as string, Number(r.attempts) || 0])
+    );
+
+    const infoRes = await pool.query(
+      `SELECT id, title, created_at FROM practice_articles WHERE id = ANY($1::uuid[])`,
+      [fitIds]
+    );
+    const infoBy = new Map<string, { title: string; createdAt: number }>(
+      infoRes.rows.map((r: any) => [
+        r.id as string,
+        { title: r.title as string, createdAt: new Date(r.created_at as string).getTime() || 0 },
+      ])
+    );
+    const levelIdx = (lvl: string | null): number =>
+      lvl ? ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].indexOf(lvl) : -1;
+
+    const sorted = [...fitIds].sort((a, b) => {
+      const neverA = (attemptsBy.get(a) ?? 0) === 0 ? 0 : 1;
+      const neverB = (attemptsBy.get(b) ?? 0) === 0 ? 0 : 1;
+      if (neverA !== neverB) return neverA - neverB;
+      const lvlDiff =
+        levelIdx(profiles.get(b)?.level ?? null) - levelIdx(profiles.get(a)?.level ?? null);
+      if (lvlDiff !== 0) return lvlDiff;
+      return (infoBy.get(b)?.createdAt ?? 0) - (infoBy.get(a)?.createdAt ?? 0);
+    });
+
+    res.json({
+      suggestions: sorted.slice(0, 3).map((id) => ({
+        articleId: id,
+        title: infoBy.get(id)?.title ?? '',
+        difficulty: toApiDifficulty(profiles.get(id)!, effective),
+      })),
+    });
+  } catch (err: unknown) {
+    console.error('[Practice Route] Next suggestion error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy gợi ý bài tiếp theo' } });
   }
 });
 
@@ -535,7 +633,21 @@ router.get('/:articleId', authenticateProfile, async (req: Request, res: Respons
       res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
       return;
     }
-    res.json(article);
+    // TT-04 mục 6.1: payload chi tiết cộng trường difficulty (tính
+    // lười khi thiếu — đường đọc chi tiết không bị trần ngân sách
+    // của danh sách). Lỗi tầng độ khó rơi về difficulty: null, không
+    // chặn việc mở bài.
+    let difficulty: ReturnType<typeof toApiDifficulty> | null = null;
+    try {
+      const [profile, effective] = await Promise.all([
+        ensureDifficulty(articleId),
+        getEffectiveLevel(req.profileId!),
+      ]);
+      if (profile) difficulty = toApiDifficulty(profile, effective);
+    } catch (diffErr) {
+      console.error('[Practice Route] TT-04 detail difficulty error:', diffErr);
+    }
+    res.json({ ...article, difficulty });
   } catch (err: unknown) {
     console.error('[Practice Route] Get article error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy bài viết' } });
