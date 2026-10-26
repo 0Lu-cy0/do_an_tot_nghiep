@@ -31,6 +31,17 @@ function isUndefinedColumnError(err: unknown): boolean {
   return (err as { code?: string })?.code === '42703';
 }
 
+/**
+ * Postgres ném 22P02 (invalid_text_representation) khi jobId do
+ * client truyền không phải UUID hợp lệ cho cột jobs.id (kiểu uuid) —
+ * vd id bị cắt cụt khi chép tay ("71a5f06a-…-24708b7b8a" chỉ 34 ký
+ * tự). Đó là "không tìm thấy job", không phải lỗi máy chủ: getJob
+ * trả null để route trả 404 thay vì 500.
+ */
+function isInvalidUuidError(err: unknown): boolean {
+  return (err as { code?: string })?.code === '22P02';
+}
+
 // ─── jobs.stage + cột tiến độ (migration 017) ───────────────
 // Cùng cơ chế phòng thủ như profile_id ở trên: trước khi migration 017
 // chạy trên DB thật, getJob/updateJobStage phải thoái hoá êm thay vì
@@ -260,6 +271,7 @@ export async function getJob(jobId: string): Promise<JobRecord | null> {
     if (result.rows.length === 0) return null;
     return normalizeJobRow(result.rows[0]);
   } catch (err) {
+    if (isInvalidUuidError(err)) return null;
     if (!isUndefinedColumnError(err)) throw err;
     // Một cột bị xoá giữa chừng (DB chưa chạy đủ migration) — hạ cache
     // và rơi xuống SELECT tối thiểu như hành vi trước 017.
@@ -267,12 +279,17 @@ export async function getJob(jobId: string): Promise<JobRecord | null> {
     progressColumnsCache = false;
     diagnosticsColumnCache = false;
   }
-  const result = await pool.query(
-    `SELECT status, article_id, error_message FROM jobs WHERE id = $1`,
-    [jobId],
-  );
-  if (result.rows.length === 0) return null;
-  return normalizeJobRow(result.rows[0]);
+  try {
+    const result = await pool.query(
+      `SELECT status, article_id, error_message FROM jobs WHERE id = $1`,
+      [jobId],
+    );
+    if (result.rows.length === 0) return null;
+    return normalizeJobRow(result.rows[0]);
+  } catch (err) {
+    if (isInvalidUuidError(err)) return null;
+    throw err;
+  }
 }
 
 // ─── Ghi tiến độ (migration 017) ────────────────────────────
