@@ -10,7 +10,7 @@ import {
 } from '../components/dictionary/DictionaryExtras';
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
-import { setWordSaved } from '../services/vocab';
+import { getWordSaved, setWordSaved } from '../services/vocab';
 
 /**
  * Trang tra từ điển độc lập (route /dictionary) — user duyệt 2026-10-26.
@@ -99,19 +99,41 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
   const { status, result } = nav;
   const displayWord = result?.word ?? nav.currentWord ?? rootWord;
 
-  // Nút Lưu từ — cùng hành vi với popup khi mở từ nơi không có ngữ
-  // cảnh bài (vd StatsPanel): trạng thái lưu chỉ biết chắc sau lần
-  // bấm đầu, lấy từ response của chính endpoint favorite.
+  // Nút Lưu từ — trạng thái thật nằm ở server (is_saved trên thẻ
+  // của người dùng). Trang này không ghi vết tra nên không nhận
+  // được cờ saved từ recordLookup như popup trong bài; thay vào đó,
+  // mỗi khi một thẻ từ hiển thị thành công, trạng thái được nạp từ
+  // endpoint chỉ đọc GET /words/:word/favorite — nên mở lần đầu, mở
+  // qua liên kết sâu, quay lại từ từ họ hàng hay tải lại trang đều
+  // đúng ngay. Hai chốt chống ghi đè sai (cùng mẫu popup): response
+  // nạp chỉ áp khi thẻ vẫn đang ở đúng từ đã hỏi, và người dùng chưa
+  // tự tay bấm nút Lưu trong lúc chờ response. Khi bấm nút, trạng
+  // thái vẫn lấy từ chính response của endpoint ghi như trước.
   const [saved, setSaved] = useState(false);
   const [saving, setSaving] = useState(false);
   const resultWord = result?.word ?? null;
+  const resultWordRef = useRef<string | null>(null);
+  resultWordRef.current = resultWord;
+  const savedTouchedRef = useRef(false);
   useEffect(() => {
     setSaved(false);
     setSaving(false);
+    savedTouchedRef.current = false;
   }, [resultWord]);
+
+  useEffect(() => {
+    if (status !== 'success' || !resultWord) return;
+    void getWordSaved(resultWord).then((current) => {
+      if (current === null) return;
+      if (resultWordRef.current !== resultWord) return;
+      if (savedTouchedRef.current) return;
+      setSaved(current);
+    });
+  }, [status, resultWord]);
 
   const handleToggleSaved = async () => {
     if (!resultWord || saving) return;
+    savedTouchedRef.current = true;
     setSaving(true);
     const next = await setWordSaved(resultWord, !saved);
     if (next !== null) setSaved(next);

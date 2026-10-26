@@ -12,6 +12,9 @@
  * - POST /words/:word/favorite: đặt/bỏ is_saved (thẻ mới source
  *   'manual'), resolve cả dạng biến hình; saved không phải boolean →
  *   422; từ không có trong từ điển → 404.
+ * - GET /words/:word/favorite: đọc trạng thái is_saved hiện tại
+ *   (chỉ đọc — không upsert thẻ, không ghi event), resolve cả dạng
+ *   biến hình; từ không có trong từ điển → 404.
  * - Mọi endpoint: không JWT tài khoản → 401 UNAUTHENTICATED và không
  *   ghi bất kỳ dữ liệu nào.
  *
@@ -646,5 +649,104 @@ describe('POST /api/vocab/words/:word/favorite', () => {
     expect(bodyOf(res3)).toEqual(UNAUTH_BODY);
 
     expect(state.cards.size).toBe(0);
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// Favorite — đọc trạng thái (vá trạng thái nút Lưu trang Từ điển)
+// ═══════════════════════════════════════════════════════════════
+
+describe('GET /api/vocab/words/:word/favorite', () => {
+  it('chưa có thẻ → 200 saved=false và KHÔNG ghi bất cứ dữ liệu nào', async () => {
+    const res = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' } }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res)).toEqual({ word: 'cancel', saved: false });
+    expect(state.cards.size).toBe(0);
+    expect(state.events).toHaveLength(0);
+    expect(
+      state.calls.some((c) => /INSERT INTO user_vocabularies/i.test(c.sql))
+    ).toBe(false);
+  });
+
+  it('phản ánh đúng trạng thái thật sau khi lưu rồi bỏ lưu qua POST', async () => {
+    const resPost1 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'post', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' }, body: { saved: true } }),
+      resPost1
+    );
+
+    const resGet1 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' } }),
+      resGet1
+    );
+    expect(statusOf(resGet1)).toBe(200);
+    expect(bodyOf(resGet1)).toEqual({ word: 'cancel', saved: true });
+
+    const resPost2 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'post', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' }, body: { saved: false } }),
+      resPost2
+    );
+
+    const resGet2 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      authReq({ params: { word: 'cancel' } }),
+      resGet2
+    );
+    expect(statusOf(resGet2)).toBe(200);
+    expect(bodyOf(resGet2)).toEqual({ word: 'cancel', saved: false });
+  });
+
+  it('param là biến hình → resolve về headword trước khi đọc', async () => {
+    const resPost = makeRes();
+    await invokeRoute(
+      vocabRouter, 'post', '/words/:word/favorite',
+      authReq({ params: { word: 'simmering' }, body: { saved: true } }),
+      resPost
+    );
+
+    const res = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      authReq({ params: { word: 'simmering' } }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res)).toEqual({ word: 'simmer', saved: true });
+  });
+
+  it('từ không có trong từ điển → 404; không đăng nhập → 401; vẫn không ghi gì', async () => {
+    const res1 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      authReq({ params: { word: 'zzqxunknown' } }),
+      res1
+    );
+    expect(statusOf(res1)).toBe(404);
+    expect(bodyOf(res1).error.code).toBe('NOT_FOUND');
+
+    const res2 = makeRes();
+    await invokeRoute(
+      vocabRouter, 'get', '/words/:word/favorite',
+      makeReq({ params: { word: 'cancel' } }),
+      res2
+    );
+    expect(statusOf(res2)).toBe(401);
+    expect(bodyOf(res2)).toEqual(UNAUTH_BODY);
+
+    expect(state.cards.size).toBe(0);
+    expect(state.events).toHaveLength(0);
   });
 });

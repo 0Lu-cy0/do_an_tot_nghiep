@@ -443,6 +443,31 @@ export async function setWordSaved(word: string, saved: boolean): Promise<boolea
   }
 }
 
+/**
+ * Đọc trạng thái Lưu HIỆN TẠI của một từ (GET /words/:word/favorite —
+ * endpoint chỉ đọc, không ghi vết tra, không đụng hàng đợi ôn) cho
+ * các bề mặt không có ngữ cảnh ghi vết như trang Từ điển độc lập:
+ * nhờ nó nút Lưu khởi tạo đúng ngay khi thẻ từ hiển thị, kể cả khi
+ * mở qua liên kết sâu hoặc quay lại từ từ họ hàng. Trả null khi đọc
+ * thất bại để UI giữ nguyên trạng thái đang có (suy giảm mềm).
+ */
+export async function getWordSaved(word: string): Promise<boolean | null> {
+  try {
+    const res = await fetch(
+      `/api/vocab/words/${encodeURIComponent(word)}/favorite`,
+      { credentials: 'include' },
+    );
+    if (!res.ok) return null;
+    const body: unknown = await res.json();
+    if (body && typeof body === 'object' && typeof (body as { saved?: unknown }).saved === 'boolean') {
+      return (body as { saved: boolean }).saved;
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 /** Đặt/bỏ ĐÃ THUỘC (POST /words/:word/mastered) — cùng quy ước trả null khi thất bại. */
 export async function setWordMastered(word: string, mastered: boolean): Promise<boolean | null> {
   try {

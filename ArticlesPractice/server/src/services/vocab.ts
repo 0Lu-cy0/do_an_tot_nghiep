@@ -526,6 +526,43 @@ export async function setFavorite(profileId: string, rawWord: unknown, body: unk
   }
 }
 
+/**
+ * Đọc trạng thái Lưu hiện tại của một từ (chỉ đọc, KHÔNG ghi gì):
+ * resolve param về headword như setFavorite (từ không có trong từ
+ * điển → 404), rồi đọc is_saved của thẻ; chưa có thẻ → saved=false.
+ * Phục vụ các bề mặt không ghi vết tra (trang Từ điển độc lập):
+ * chúng không gọi được recordLookup (endpoint đó upsert thẻ + ghi
+ * event vào hàng đợi ôn) nên cần một đường đọc thuần để khởi tạo
+ * đúng nút Lưu khi thẻ từ hiển thị.
+ */
+export async function getFavoriteStatus(profileId: string, rawWord: unknown): Promise<VocabServiceResult> {
+  let resolved: Awaited<ReturnType<typeof resolveTokenToHeadword>>;
+  try {
+    resolved = await resolveTokenToHeadword(rawWord);
+  } catch (err) {
+    console.error('[Vocab] getFavoriteStatus resolve error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+  if (!resolved.ok) {
+    if (resolved.error === 'NOT_FOUND') {
+      return errorResult(404, 'NOT_FOUND', 'Không tìm thấy từ trong từ điển');
+    }
+    return errorResult(422, 'VALIDATION_ERROR', resolved.error);
+  }
+
+  try {
+    const res = await pool.query(
+      `SELECT is_saved FROM user_vocabularies WHERE profile_id = $1 AND word = $2`,
+      [profileId, resolved.headword]
+    );
+    const saved = res.rows.length > 0 && res.rows[0].is_saved === true;
+    return { status: 200, body: { word: resolved.headword, saved } };
+  } catch (err) {
+    console.error('[Vocab] getFavoriteStatus error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Lỗi máy chủ nội bộ');
+  }
+}
+
 // ─── Đặt / bỏ ĐÃ THUỘC (mục 3.7 — mastered, quy tắc 2.5) ────
 
 /**

@@ -2,6 +2,7 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   recordLookup,
   setWordSaved,
+  getWordSaved,
   setWordMastered,
   enqueueWord,
   getToday,
@@ -127,6 +128,45 @@ describe('setWordSaved (nút Lưu từ)', () => {
     }));
 
     await expect(setWordSaved('cancel', true)).resolves.toBeNull();
+  });
+});
+
+describe('getWordSaved (đọc trạng thái Lưu — vá nút Lưu trang Từ điển)', () => {
+  it('GET favorite và trả cờ saved từ response (đã lưu)', async () => {
+    const fetchMock = mockFetchOnce({ status: 200, body: { word: 'journey', saved: true } });
+
+    const saved = await getWordSaved('journey');
+
+    expect(saved).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
+    expect(url).toBe('/api/vocab/words/journey/favorite');
+    expect(init.method ?? 'GET').toBe('GET');
+  });
+
+  it('chưa lưu → trả false (không phải null)', async () => {
+    mockFetchOnce({ status: 200, body: { word: 'journey', saved: false } });
+
+    await expect(getWordSaved('journey')).resolves.toBe(false);
+  });
+
+  it('endpoint lỗi (404) → trả null để UI giữ nguyên trạng thái đang có', async () => {
+    mockFetchOnce({ status: 404, body: { error: { code: 'NOT_FOUND', message: 'x' } } });
+
+    await expect(getWordSaved('zzqx')).resolves.toBeNull();
+  });
+
+  it('body thiếu cờ saved dạng boolean → trả null', async () => {
+    mockFetchOnce({ status: 200, body: { word: 'journey' } });
+
+    await expect(getWordSaved('journey')).resolves.toBeNull();
+  });
+
+  it('lỗi mạng → trả null, không ném', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => {
+      throw new Error('network down');
+    }));
+
+    await expect(getWordSaved('journey')).resolves.toBeNull();
   });
 });
 

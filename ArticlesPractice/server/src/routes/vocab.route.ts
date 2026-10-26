@@ -16,6 +16,7 @@
  *   POST /api/vocab/sessions/:id/abandon              — bỏ phiên (3.5)
  *   GET  /api/vocab/words?book=...                    — các sổ từ (3.7)
  *   POST /api/vocab/words/:word/favorite              — Lưu/bỏ lưu (3.7)
+ *   GET  /api/vocab/words/:word/favorite              — Đọc trạng thái Lưu (chỉ đọc; vá trạng thái nút Lưu từ điển, 2026-10-26)
  *   POST /api/vocab/words/:word/mastered              — Đã thuộc/bỏ thuộc (3.7)
  *   POST /api/vocab/words/:word/enqueue               — vào hàng đợi ôn (3.7)
  *   GET  /api/vocab/progress                          — bản đồ tiến độ theo cấp (3.7, đợt 4)
@@ -31,6 +32,7 @@ import {
   updateSettings,
   recordLookup,
   setFavorite,
+  getFavoriteStatus,
   setMastered,
   enqueueWord,
 } from '../services/vocab';
@@ -115,6 +117,11 @@ router.post('/sessions/:id/abandon', authenticateProfile, async (req: Request, r
 
 router.get('/words', authenticateProfile, async (req: Request, res: Response) => {
   const result = await listWords(req.profileId!, req.query as Record<string, unknown>);
+  res.status(result.status).json(result.body);
+});
+
+router.get('/words/:word/favorite', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getFavoriteStatus(req.profileId!, req.params.word as string);
   res.status(result.status).json(result.body);
 });
 
