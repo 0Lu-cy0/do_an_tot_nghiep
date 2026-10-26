@@ -206,6 +206,18 @@ function parseAiJson(raw: string): { value: unknown } | { error: string } {
   }
 }
 
+/**
+ * Trích mảng câu hỏi từ reply đã parse: chấp nhận cả hai hình
+ * {"questions": [...]} đúng hợp đồng và mảng trần [...] — model
+ * thỉnh thoảng bỏ lớp bọc; hình dạng từng câu vẫn qua validate
+ * nghiêm như thường, nới ở đây không nới chuẩn câu hỏi.
+ */
+export function extractRawQuestions(parsed: unknown): unknown {
+  if (Array.isArray(parsed)) return parsed;
+  if (parsed && typeof parsed === 'object') return (parsed as any).questions;
+  return undefined;
+}
+
 function indexRawBySlot(slots: ExerciseSlot[], rawQuestions: unknown): Map<number, any> {
   const bySlot = new Map<number, any>();
   if (!Array.isArray(rawQuestions)) return bySlot;
@@ -243,7 +255,12 @@ export function validateFillBlankQuestions(
       dropped.push(`slot ${slot.slot} missing`);
       continue;
     }
-    const targetRaw = typeof raw.targetWord === 'string' ? raw.targetWord.trim() : '';
+    const targetRaw =
+      typeof raw.targetWord === 'string'
+        ? raw.targetWord.trim()
+        : typeof raw.target_word === 'string'
+          ? raw.target_word.trim()
+          : '';
     const tokens = tokenizeSentence(slot.segmentText);
     const targetIndex = tokens.findIndex(
       (t) => tokenCore(t).toLowerCase() === targetRaw.toLowerCase() && targetRaw.length > 0
@@ -318,8 +335,18 @@ export function validateSpotErrorQuestions(
       dropped.push(`slot ${slot.slot} missing`);
       continue;
     }
-    const modifiedRaw = typeof raw.modifiedSentence === 'string' ? raw.modifiedSentence.trim() : '';
-    const claimedRaw = typeof raw.correctWord === 'string' ? raw.correctWord.trim() : '';
+    const modifiedRaw =
+      typeof raw.modifiedSentence === 'string'
+        ? raw.modifiedSentence.trim()
+        : typeof raw.modified_sentence === 'string'
+          ? raw.modified_sentence.trim()
+          : '';
+    const claimedRaw =
+      typeof raw.correctWord === 'string'
+        ? raw.correctWord.trim()
+        : typeof raw.correct_word === 'string'
+          ? raw.correct_word.trim()
+          : '';
     if (!modifiedRaw || !claimedRaw) {
       dropped.push(`slot ${slot.slot} modifiedSentence and correctWord are required`);
       continue;
@@ -419,6 +446,7 @@ export async function generateExerciseQuestions(
   const userPrompt = buildExerciseUserPrompt(slotPrompts);
   let llmCalls = 0;
   let lastDropped: string[] = [];
+  let lastRawSnippet = '';
 
   for (let attempt = 0; attempt < 2; attempt++) {
     const systemPrompt = attempt === 0 ? basePrompt : `${basePrompt}\n\n${buildExerciseRetryNote(lastDropped)}`;
@@ -438,12 +466,13 @@ export async function generateExerciseQuestions(
         lastDropped = ['reply was empty'];
         continue;
       }
+      lastRawSnippet = content.slice(0, 400).replace(/\s+/g, ' ');
       const parsed = parseAiJson(content);
       if ('error' in parsed) {
         lastDropped = [parsed.error];
         continue;
       }
-      const rawQuestions = (parsed.value as any)?.questions;
+      const rawQuestions = extractRawQuestions(parsed.value);
       const validated =
         kind === 'fill-blank'
           ? validateFillBlankQuestions(slots, rawQuestions)
@@ -478,7 +507,7 @@ export async function generateExerciseQuestions(
   // kiểm — im lặng hoàn toàn thì không phân biệt được AI hỏng thật
   // với validate quá tay.
   console.error(
-    `[Exercises] generation unavailable (kind=${kind}, slots=${slots.length}): ${lastDropped.join(' | ') || 'no questions validated'}`
+    `[Exercises] generation unavailable (kind=${kind}, slots=${slots.length}): ${lastDropped.join(' | ') || 'no questions validated'} :: raw: ${lastRawSnippet}`
   );
   return null;
 }
