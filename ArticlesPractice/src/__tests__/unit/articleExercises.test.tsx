@@ -116,13 +116,14 @@ afterEach(() => {
 });
 
 describe('ArticleExercises — menu', () => {
-  it('hiện đủ 4 thẻ dạng bài và ghi chú kết quả chỉ ở phiên', () => {
+  it('hiện đủ 5 thẻ dạng bài (gồm Trộn các dạng) và ghi chú kết quả được lưu thống kê', () => {
     mount();
     expect(text()).toContain('Sắp xếp từ');
     expect(text()).toContain('Sắp xếp câu');
     expect(text()).toContain('Điền từ còn thiếu');
     expect(text()).toContain('Tìm từ sai');
-    expect(text()).toContain('chưa lưu vào thống kê');
+    expect(text()).toContain('Trộn các dạng');
+    expect(text()).toContain('tổng hợp ở trang Thống kê');
   });
 
   it('bài quá ngắn → thông điệp chưa đủ câu, vẫn ở menu', () => {

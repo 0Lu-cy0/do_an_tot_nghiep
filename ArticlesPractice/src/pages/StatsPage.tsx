@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
+import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
 
 // Hợp đồng với backend (Đợt 2, P0-1): GET /api/practice/stats/summary
 // trả tổng hợp mọi lượt luyện đã ghi của profile hiện tại.
@@ -219,6 +220,14 @@ export default function StatsPage() {
                 APP-LAYOUT 2026-10-26, xem comment tại banner. */}
           </>
         )}
+
+        {/* Gói bài tập 2 (2026-10-26): khối Bài tập tự fetch và
+            tự ẩn khi tài khoản chưa có phiên bài tập nào đã lưu
+            — đặt ngoài cả hai nhánh nội dung để tài khoản có
+            bài tập nhưng chưa có buổi luyện vẫn thấy được khối
+            của mình; tài khoản trống hẳn thì khối không hiện,
+            màn trống chung ở trên giữ nguyên như user đã chốt. */}
+        {loadState === 'success' && summary && <ExerciseStatsBlock />}
       </main>
     </div>
   );

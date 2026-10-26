@@ -23,7 +23,8 @@ import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
-import { generateExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
+import { generateExerciseSet, generateMixedExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
+import { getExerciseStats, saveExerciseResult } from '../services/exerciseResults';
 import {
   getArticleProgress,
   upsertArticleProgress,
@@ -611,6 +612,27 @@ router.get('/stats/summary', authenticateProfile, async (req: Request, res: Resp
 });
 
 /**
+ * GET /api/practice/stats/exercises  (gói bài tập 2, 2026-10-26)
+ * Tổng hợp kết quả bài tập của profile hiện tại từ
+ * exercise_sessions: { sessions, totalQuestions, correctAnswers,
+ * accuracy, byKind } — byKind cộng dồn từ breakdown (câu của
+ * phiên Mixed tính vào dạng gốc). Chưa có phiên nào → sessions 0
+ * và byKind rỗng (FE ẩn cả khối, không hiện số 0).
+ *
+ * VỊ TRÍ ROUTE: cùng nhóm /stats/* — phải đứng TRƯỚC GET
+ * /:articleId như /stats/summary.
+ */
+router.get('/stats/exercises', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const stats = await getExerciseStats(req.profileId!);
+    res.json(stats);
+  } catch (err: unknown) {
+    console.error('[Practice Route] GET /stats/exercises error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy thống kê bài tập' } });
+  }
+});
+
+/**
  * GET /api/practice/stats/error-diagnosis  (TT-02 đợt 2)
  * Trạng thái chẩn đoán mẫu lỗi gõ của profile hiện tại — KHÔNG
  * sinh gì mới, KHÔNG gọi LLM: cổng dữ liệu tính tươi từ chi tiết
@@ -750,6 +772,33 @@ router.post('/:articleId/quiz/:quizId/restart', authenticateProfile, async (req:
 });
 
 /**
+ * Gói bài tập 2 (2026-10-26) — LƯU kết quả một phiên bài tập vừa
+ * hoàn tất (mọi dạng, kể cả 'mixed'). POST
+ * /api/practice/:articleId/exercises/results, body
+ * { kind, total, correct, breakdown } — service là trọng tài về
+ * hình dạng (lệch → 422, không ghi); bài không thuộc chủ → 404
+ * như mọi route practice.
+ *
+ * VỊ TRÍ ROUTE: khai báo TRƯỚC route /:articleId/exercises/:kind
+ * bên dưới — nếu không, đoạn 'results' bị nuốt thành :kind.
+ */
+router.post('/:articleId/exercises/results', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const outcome = await saveExerciseResult(req.profileId!, articleId, req.body ?? {});
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /exercises/results error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lưu kết quả bài tập' } });
+  }
+});
+
+/**
  * Gói bài tập nhẹ (2026-10-26) — sinh câu hỏi BẰNG AI cho hai dạng
  * Điền từ / Tìm từ sai của khối Bài tập trên trang luyện.
  * POST /api/practice/:articleId/exercises/:kind
@@ -760,12 +809,16 @@ router.post('/:articleId/quiz/:quizId/restart', authenticateProfile, async (req:
  * rơi về bộ sinh luật; chỉ bài quá ngắn mới 422
  * EXERCISE_NOT_ENOUGH_CONTENT (FE vẫn rơi về luật, luật tự quyết
  * có đủ câu hay không). Trần 5 bộ AI/ngày/user mỗi dạng.
+ *
+ * Gói 2 cộng kind 'mixed': bộ 5 câu trộn cả 4 dạng trong một
+ * response khép kín (mỗi câu mang kind + source 'ai'|'rule';
+ * trần riêng kind='mixed'; xem generateMixedExerciseSet).
  */
 router.post('/:articleId/exercises/:kind', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     const kind = req.params.kind as string;
-    if (kind !== 'fill-blank' && kind !== 'spot-error') {
+    if (kind !== 'fill-blank' && kind !== 'spot-error' && kind !== 'mixed') {
       res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Dạng bài tập không hợp lệ' } });
       return;
     }
@@ -774,7 +827,10 @@ router.post('/:articleId/exercises/:kind', authenticateProfile, async (req: Requ
       res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
       return;
     }
-    const outcome = await generateExerciseSet(req.profileId!, articleId, kind as ExerciseAiKind);
+    const outcome =
+      kind === 'mixed'
+        ? await generateMixedExerciseSet(req.profileId!, articleId)
+        : await generateExerciseSet(req.profileId!, articleId, kind as ExerciseAiKind);
     res.status(outcome.status).json(outcome.body);
   } catch (err: unknown) {
     console.error('[Practice Route] POST /exercises error:', err);

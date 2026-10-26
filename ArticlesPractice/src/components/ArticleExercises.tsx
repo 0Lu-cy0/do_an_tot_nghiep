@@ -26,8 +26,14 @@
  * dạng khác. Mỗi câu hỏi có nút nghe lại câu (tái dùng cơ chế phát
  * theo câu + gói âm thanh của trang luyện qua onPlaySentence).
  *
- * Phạm vi đợt 1: kết quả phiên CHỈ ở client — endpoint chỉ sinh
- * đề, không lưu đáp án/không chấm/không vào thống kê.
+ * Gói 2 (2026-10-26): cộng dạng thứ năm "Trộn các dạng" (mixed) —
+ * một phiên 5 câu trộn cả 4 dạng qua endpoint
+ * POST /:articleId/exercises/mixed (server lắp bộ, mỗi câu mang
+ * nguồn ai/rule; hỏng thì client tự lắp bộ trộn bằng luật);
+ * cuối phiên mixed hiện thêm bảng phân rã đúng/tổng theo dạng.
+ * Và kết quả MỌI phiên nay được LƯU lên server (đúng một lần khi
+ * phiên hoàn tất, lưu nền — lỗi không phá màn kết quả) để trang
+ * Thống kê tổng hợp; gói 1 kết quả chỉ ở client.
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -41,7 +47,74 @@ import {
   type SpotErrorQuestion,
   type WordOrderQuestion,
 } from '../utils/exercises';
-import { fetchAiExerciseSet } from '../services/exercises';
+import {
+  fetchAiExerciseSet,
+  fetchMixedExerciseSet,
+  saveExerciseResult,
+} from '../services/exercises';
+
+/** Dạng của một PHIÊN: 4 dạng gốc hoặc phiên trộn 'mixed'. */
+export type SessionKind = ExerciseKind | 'mixed';
+
+/** Thứ tự cố định khi trình bày/lưu phân rã theo dạng. */
+const BASE_KINDS: ExerciseKind[] = ['word-order', 'order-lines', 'fill-blank', 'spot-error'];
+
+/** Thứ tự ưu tiên nhận câu thứ 5 trong bộ trộn (khớp server). */
+const MIXED_PRIORITY: ExerciseKind[] = ['fill-blank', 'spot-error', 'word-order', 'order-lines'];
+
+/**
+ * Lắp bộ trộn bằng LUẬT thuần client — đường lui khi endpoint
+ * Mixed không dùng được (đúng triết lý gói 1: không báo lỗi cho
+ * người học). Phân bổ như server: nền mỗi dạng 1 câu, câu thứ
+ * 5 theo MIXED_PRIORITY, thứ tự chơi xáo trộn.
+ */
+export function buildRuleMixedSession(
+  sentences: readonly { text: string }[],
+  rng: Rng
+): ExerciseQuestion[] {
+  const pools = new Map<ExerciseKind, ExerciseQuestion[]>();
+  for (const kind of BASE_KINDS) pools.set(kind, generateSession(kind, sentences, rng, 2));
+  const cursor = new Map<ExerciseKind, number>(BASE_KINDS.map((k) => [k, 0]));
+  const picked: ExerciseQuestion[] = [];
+  const takeFrom = (kind: ExerciseKind): boolean => {
+    const pool = pools.get(kind) ?? [];
+    const i = cursor.get(kind) ?? 0;
+    if (i >= pool.length) return false;
+    picked.push(pool[i]);
+    cursor.set(kind, i + 1);
+    return true;
+  };
+  for (const kind of BASE_KINDS) takeFrom(kind);
+  for (const kind of MIXED_PRIORITY) {
+    if (picked.length >= 5) break;
+    takeFrom(kind);
+  }
+  for (const kind of MIXED_PRIORITY) {
+    while (picked.length < 5 && takeFrom(kind)) {
+      /* lấy tiếp từ bể còn dư của dạng này */
+    }
+  }
+  for (let i = picked.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [picked[i], picked[j]] = [picked[j], picked[i]];
+  }
+  return picked;
+}
+
+/** Phân rã kết quả một phiên theo dạng gốc của từng câu. */
+export function breakdownOf(session: {
+  questions: readonly ExerciseQuestion[];
+  results: readonly boolean[];
+}): Array<{ kind: ExerciseKind; total: number; correct: number }> {
+  const map = new Map<ExerciseKind, { total: number; correct: number }>();
+  session.questions.forEach((q, i) => {
+    const entry = map.get(q.kind) ?? { total: 0, correct: 0 };
+    entry.total += 1;
+    if (session.results[i]) entry.correct += 1;
+    map.set(q.kind, entry);
+  });
+  return BASE_KINDS.filter((k) => map.has(k)).map((k) => ({ kind: k, ...map.get(k)! }));
+}
 
 const PRIMARY_BUTTON_CLASS =
   'px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
@@ -51,10 +124,12 @@ const LISTEN_BUTTON_CLASS =
   'px-4 py-2 min-h-[44px] rounded-xl border border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50 disabled:cursor-not-allowed';
 
 const KIND_META: Array<{
-  kind: ExerciseKind;
+  kind: SessionKind;
   icon: string;
   title: string;
   description: string;
+  /** Thẻ chiếm cả hàng ngang (thẻ Mixed ở hàng cuối của lưới 2 cột). */
+  wide?: boolean;
 }> = [
   {
     kind: 'word-order',
@@ -80,9 +155,16 @@ const KIND_META: Array<{
     title: 'Tìm từ sai',
     description: 'Mỗi câu bị cài sẵn một từ sai — hãy chạm vào từ đó.',
   },
+  {
+    kind: 'mixed',
+    icon: '🔀',
+    title: 'Trộn các dạng',
+    description: 'Một phiên 5 câu trộn cả bốn dạng trên — mỗi câu một bất ngờ.',
+    wide: true,
+  },
 ];
 
-function kindTitle(kind: ExerciseKind): string {
+function kindTitle(kind: SessionKind): string {
   return KIND_META.find((m) => m.kind === kind)?.title ?? kind;
 }
 
@@ -90,7 +172,7 @@ function kindTitle(kind: ExerciseKind): string {
 const LIMIT_NOTE = 'Đã hết lượt tạo bằng AI hôm nay — đang dùng bộ câu hỏi thường.';
 
 interface Session {
-  kind: ExerciseKind;
+  kind: SessionKind;
   questions: ExerciseQuestion[];
   index: number;
   results: boolean[];
@@ -113,8 +195,8 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
   const random = useMemo<Rng>(() => rng ?? Math.random, [rng]);
   const [session, setSession] = useState<Session | null>(null);
   const [finished, setFinished] = useState<Session | null>(null);
-  const [notEnoughKind, setNotEnoughKind] = useState<ExerciseKind | null>(null);
-  const [generatingKind, setGeneratingKind] = useState<ExerciseKind | null>(null);
+  const [notEnoughKind, setNotEnoughKind] = useState<SessionKind | null>(null);
+  const [generatingKind, setGeneratingKind] = useState<SessionKind | null>(null);
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
 
@@ -125,9 +207,57 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
     };
   }, []);
 
+  // Gói 2: LƯU kết quả lên server đúng MỘT lần cho mỗi phiên
+  // hoàn tất. `finished` là object mới duy nhất của phiên đó;
+  // ref giữ object đã lưu để render lại (kể cả StrictMode chạy
+  // effect hai lần) không ghi trùng. Lưu nền — service tự nuốt
+  // lỗi, màn kết quả không bao giờ vỡ vì việc lưu.
+  const savedSessionRef = useRef<Session | null>(null);
+  useEffect(() => {
+    if (!finished || savedSessionRef.current === finished) return;
+    if (finished.results.length !== finished.questions.length) return;
+    savedSessionRef.current = finished;
+    const breakdown: Record<string, { total: number; correct: number }> = {};
+    for (const row of breakdownOf(finished)) {
+      breakdown[row.kind] = { total: row.total, correct: row.correct };
+    }
+    void saveExerciseResult(articleId, {
+      kind: finished.kind,
+      total: finished.questions.length,
+      correct: finished.results.filter(Boolean).length,
+      breakdown,
+    });
+  }, [finished, articleId]);
+
   const startSession = useCallback(
-    async (kind: ExerciseKind) => {
+    async (kind: SessionKind) => {
       if (generatingKind) return;
+      // Mixed (gói 2): server lắp bộ trộn khép kín; không dùng
+      // được thì client tự lắp bộ trộn bằng luật.
+      if (kind === 'mixed') {
+        const requestId = ++requestIdRef.current;
+        setGeneratingKind('mixed');
+        const result = await fetchMixedExerciseSet(articleId);
+        if (!mountedRef.current || requestIdRef.current !== requestId) return;
+        setGeneratingKind(null);
+        const questions: ExerciseQuestion[] =
+          result.questions ?? buildRuleMixedSession(sentences, random);
+        if (questions.length < 3) {
+          setFinished(null);
+          setNotEnoughKind('mixed');
+          return;
+        }
+        setNotEnoughKind(null);
+        setFinished(null);
+        setSession({
+          kind: 'mixed',
+          questions,
+          index: 0,
+          results: [],
+          note: result.source === 'limit' ? LIMIT_NOTE : null,
+        });
+        return;
+      }
       // Hai dạng luật: sinh ngay tại client, không chờ đợi gì.
       if (kind === 'word-order' || kind === 'order-lines') {
         const questions = generateSession(kind, sentences, random);
@@ -210,8 +340,8 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
         <div>
           <h2 className="text-lg font-semibold text-white">Bài tập</h2>
           <p className="text-sm text-white/45">
-            Bốn dạng bài ngắn sinh từ chính các câu của bài này — mỗi phiên tối đa 5
-            câu, chấm ngay tại chỗ.
+            Bốn dạng bài ngắn — hoặc một phiên trộn cả bốn — sinh từ chính các câu của
+            bài này; mỗi phiên tối đa 5 câu, chấm ngay tại chỗ.
           </p>
         </div>
       </div>
@@ -238,7 +368,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
                 key={meta.kind}
                 type="button"
                 onClick={() => void startSession(meta.kind)}
-                className="min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-left transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className={`min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-left transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500${meta.wide ? ' sm:col-span-2' : ''}`}
               >
                 <span className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-white">
                   <span aria-hidden="true">{meta.icon}</span>
@@ -257,8 +387,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
             </p>
           )}
           <p className="mt-4 text-xs text-white/35">
-            Kết quả các bài tập này chỉ tính trong phiên đang mở — chưa lưu vào
-            thống kê.
+            Kết quả mỗi phiên bài tập sẽ được lưu và tổng hợp ở trang Thống kê.
           </p>
         </div>
       )}
@@ -272,7 +401,10 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
           )}
           <div className="mb-1 flex items-baseline justify-between text-sm">
             <span className="font-semibold text-white">
-              {kindTitle(session.kind)} — Câu {session.index + 1}/{session.questions.length}
+              {session.kind === 'mixed'
+                ? `Trộn các dạng · ${kindTitle(current.kind)}`
+                : kindTitle(session.kind)}{' '}
+              — Câu {session.index + 1}/{session.questions.length}
             </span>
             <span className="text-white/50">
               Đã trả lời {session.results.length}/{session.questions.length} câu
@@ -350,6 +482,21 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
           <p className="mb-5 text-center text-sm text-white/50">
             Bạn đã hoàn thành phiên {kindTitle(finished.kind).toLowerCase()} này.
           </p>
+          {finished.kind === 'mixed' && (
+            <div className="mx-auto mb-5 max-w-md rounded-xl border border-white/10 bg-[#111122] px-4 py-3">
+              <p className="mb-2 text-sm font-semibold text-white">Kết quả theo dạng</p>
+              <ul className="space-y-1.5">
+                {breakdownOf(finished).map((row) => (
+                  <li key={row.kind} className="flex items-center justify-between text-sm">
+                    <span className="text-white/65">{kindTitle(row.kind)}</span>
+                    <span className="font-mono text-white">
+                      {row.correct}/{row.total}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           {finished.note && (
             <p className="mx-auto mb-5 max-w-md rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-center text-sm text-amber-200">
               {finished.note}

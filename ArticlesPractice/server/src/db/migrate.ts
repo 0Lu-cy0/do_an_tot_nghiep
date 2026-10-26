@@ -236,5 +236,13 @@ export async function runMigrations(): Promise<void> {
   const articleProgressSql = readMigration('032_article_progress.sql');
   await pool.query(articleProgressSql);
 
+  // Migration 033: Gói bài tập 2 — bảng exercise_sessions (lưu
+  // kết quả từng phiên bài tập cho trang Thống kê) + nới CHECK
+  // exercise_ai_usage.kind thêm 'mixed' cho trần AI của dạng
+  // Mixed; idempotent: CREATE TABLE/INDEX IF NOT EXISTS + khối
+  // nới CHECK chỉ chạy khi định nghĩa chưa chứa 'mixed'
+  const exerciseSessionsSql = readMigration('033_exercise_sessions.sql');
+  await pool.query(exerciseSessionsSql);
+
   console.log('[DB] Migrations applied');
 }

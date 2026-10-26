@@ -30,6 +30,14 @@ import { chatModel, createChatClient, llmProvider, type ChatClient } from '../pi
 import { shuffleOptions } from './articleQuiz';
 import { saigonToday } from './vocabSessions';
 import {
+  generateRuleFillBlank,
+  generateRuleOrderLines,
+  generateRuleSpotError,
+  generateRuleWordOrder,
+  ruleCandidateCounts,
+  type RuleQuestion,
+} from './articleExerciseRules';
+import {
   buildExerciseRetryNote,
   buildExerciseUserPrompt,
   FILL_BLANK_SYSTEM_PROMPT,
@@ -428,15 +436,19 @@ export interface GeneratedExerciseSet {
 /**
  * Sinh bộ câu hỏi bằng AI: tối đa 2 lời gọi (gốc + 1 gọi lại có
  * nhắc lỗi). Lần đầu đòi đủ mọi khe; lần gọi lại chấp nhận
- * ≥ EXERCISE_MIN_QUESTIONS. Mọi đường hỏng (không tạo được
- * client, lỗi gọi, JSON hỏng, validate rớt) đều trả null —
- * nơi gọi chuyển thành source 'unavailable' cho FE rơi về luật.
+ * ≥ `minQuestions` (mặc định EXERCISE_MIN_QUESTIONS — đường gói 1
+ * giữ nguyên hành vi; đường Mixed truyền 1 vì mỗi dạng trong bộ
+ * trộn chỉ có 1–2 khe và phần thiếu sẽ bù bằng luật). Mọi đường
+ * hỏng (không tạo được client, lỗi gọi, JSON hỏng, validate rớt)
+ * đều trả null — nơi gọi chuyển thành source 'unavailable' cho
+ * FE rơi về luật.
  */
 export async function generateExerciseQuestions(
   kind: ExerciseAiKind,
-  slots: ExerciseSlot[]
+  slots: ExerciseSlot[],
+  minQuestions: number = EXERCISE_MIN_QUESTIONS
 ): Promise<GeneratedExerciseSet | null> {
-  if (slots.length < EXERCISE_MIN_QUESTIONS) return null;
+  if (slots.length < minQuestions) return null;
   let client: ChatClient | null = null;
   try {
     client = createExerciseClient();
@@ -495,7 +507,7 @@ export async function generateExerciseQuestions(
           questions: validated.questions,
         };
       }
-      if (attempt === 1 && validated.questions.length >= EXERCISE_MIN_QUESTIONS) {
+      if (attempt === 1 && validated.questions.length >= minQuestions) {
         return {
           provider: llmProvider(),
           model: chatModel(),
@@ -592,6 +604,272 @@ export async function generateExerciseSet(
     };
   } catch (err) {
     console.error('[Exercises] generateExerciseSet error:', err);
+    return errorResult(500, 'INTERNAL_ERROR', 'Không thể sinh bài tập');
+  }
+}
+
+// ─── Mixed (gói bài tập 2, 2026-10-26) ─────────────────────────
+
+/**
+ * MIXED — bộ 5 câu trộn cả 4 dạng trong MỘT response khép kín.
+ *
+ * Phân bổ (chốt ở checkpoint đợt gói 2): nền mỗi dạng 1 câu; câu
+ * thứ 5 theo thứ tự ưu tiên fill-blank → spot-error → word-order
+ * → order-lines (dạng AI trước; dạng đầu tiên còn sinh thêm được
+ * thì lấy). Thứ tự chơi được xáo trộn ở cuối — không dồn dạng.
+ *
+ * Nguồn câu: hai dạng sắp xếp luôn sinh bằng luật phía server
+ * (articleExerciseRules — port của luật FE). Hai dạng AI đi đúng
+ * đường gói 1 (chọn khe + generateExerciseQuestions + kiểm cấu
+ * trúc); khe AI thiếu/hỏng được bù bằng câu LUẬT của chính dạng
+ * đó tại server (mỗi câu mang `source` 'ai' | 'rule' để FE hiện
+ * trung thực). Tránh trùng câu giữa các dạng khi còn lựa chọn:
+ * khe AI loại các câu đã dùng, câu luật bị trùng chỉ số câu với
+ * câu đã chọn cũng bị bỏ qua.
+ *
+ * Trần: hàng usage riêng kind='mixed' (migration 033 nới CHECK),
+ * cùng trần 5 bộ/ngày; CHỈ đếm khi bộ có ≥ 1 câu AI thành công.
+ * Hết trần → không gọi AI, source bộ 'limit'. AI hỏng toàn bộ →
+ * source bộ 'unavailable', không đếm. Tổng câu cuối < 3 (ngưỡng
+ * gói 1) → 422 EXERCISE_NOT_ENOUGH_CONTENT.
+ */
+
+export type ExerciseAllKind = ExerciseAiKind | 'word-order' | 'order-lines';
+
+/** Câu hỏi trong bộ Mixed — hình dạng của dạng gốc + nguồn sinh. */
+export type MixedExerciseQuestion = (AiExerciseQuestion | RuleQuestion) & {
+  source: 'ai' | 'rule';
+};
+
+const ALL_EXERCISE_KINDS: ExerciseAllKind[] = ['word-order', 'order-lines', 'fill-blank', 'spot-error'];
+/** Thứ tự ưu tiên nhận câu thứ 5 (và lấp thiếu khi một dạng cạn). */
+const MIXED_PRIORITY: ExerciseAllKind[] = ['fill-blank', 'spot-error', 'word-order', 'order-lines'];
+export const MIXED_USAGE_KIND = 'mixed';
+
+/** Mọi chỉ số câu mà một câu hỏi chiếm (order-lines chiếm cả cửa sổ). */
+function sentenceIndicesOf(q: AiExerciseQuestion | RuleQuestion): number[] {
+  return q.kind === 'order-lines' ? q.lines.map((l) => l.sentenceIndex) : [q.sentenceIndex];
+}
+
+/**
+ * Chọn khe cho một dạng AI trong bộ Mixed: cùng luật dàn đều của
+ * buildExerciseSlots nhưng loại các câu đã dùng cho dạng khác.
+ */
+export function buildMixedSlots(
+  segments: readonly ExerciseSegmentInput[],
+  count: number,
+  exclude: ReadonlySet<number>
+): ExerciseSlot[] {
+  if (count <= 0) return [];
+  const eligible = segments
+    .map((seg, i) => ({ seg, segmentIndex: i }))
+    .filter(({ seg, segmentIndex }) => isEligibleExerciseSegment(seg) && !exclude.has(segmentIndex));
+  if (eligible.length === 0) return [];
+
+  const pickedIdx: number[] = [];
+  const seen = new Set<number>();
+  for (let k = 0; k < count; k++) {
+    const cand = eligible[Math.floor((k * eligible.length) / count)];
+    if (cand && !seen.has(cand.segmentIndex)) {
+      pickedIdx.push(cand.segmentIndex);
+      seen.add(cand.segmentIndex);
+    }
+  }
+  for (const cand of eligible) {
+    if (pickedIdx.length >= count) break;
+    if (!seen.has(cand.segmentIndex)) {
+      pickedIdx.push(cand.segmentIndex);
+      seen.add(cand.segmentIndex);
+    }
+  }
+  return pickedIdx
+    .sort((a, b) => a - b)
+    .map((segmentIndex, i) => ({
+      slot: i,
+      segmentIndex,
+      segmentText: segments[segmentIndex].text,
+      translation: (segments[segmentIndex].translation ?? '').trim(),
+    }));
+}
+
+function shuffleInPlace<T>(arr: T[]): T[] {
+  for (let i = arr.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr;
+}
+
+/**
+ * POST /api/practice/:articleId/exercises/mixed
+ *  - 422 EXERCISE_NOT_ENOUGH_CONTENT: tổng câu sinh được < 3.
+ *  - 200 { source: 'ai' | 'limit' | 'unavailable', questions,
+ *    dailyLimit, usedToday } — ngữ nghĩa source như gói 1, cộng
+ *    `source` trên TỪNG câu hỏi.
+ */
+export async function generateMixedExerciseSet(
+  profileId: string,
+  articleId: string
+): Promise<ExerciseServiceResult> {
+  try {
+    const segRes = await pool.query(
+      `SELECT text, translation FROM segments WHERE article_id = $1 ORDER BY sort_order ASC`,
+      [articleId]
+    );
+    const segments: ExerciseSegmentInput[] = segRes.rows.map((r: any) => ({
+      text: r.text,
+      translation: r.translation,
+    }));
+    if (segments.length === 0) {
+      return errorResult(422, 'EXERCISE_NOT_ENOUGH_CONTENT', new ExerciseNotEnoughContentError().message);
+    }
+
+    const today = saigonToday();
+    const usageRes = await pool.query(
+      `SELECT sets_generated FROM exercise_ai_usage WHERE profile_id = $1 AND day = $2::date AND kind = $3`,
+      [profileId, today, MIXED_USAGE_KIND]
+    );
+    const usedToday = (usageRes.rows[0]?.sets_generated as number | undefined) ?? 0;
+    const atLimit = usedToday >= EXERCISE_DAILY_LIMIT;
+
+    // Sức chứa ước lượng theo ứng viên luật (order-lines tính
+    // theo cửa sổ: có ≥ 4 câu là sinh được, tối đa 2 câu hỏi
+    // cho phân bổ). Dạng AI khi chưa hết trần còn có thể sinh
+    // từ mọi khe đạt chuẩn kể cả khi luật cạn.
+    const counts = ruleCandidateCounts(segments);
+    const eligibleCount = segments.filter((s) => isEligibleExerciseSegment(s)).length;
+    const aiCapacity = (ruleCount: number): number =>
+      atLimit ? ruleCount : Math.max(ruleCount, Math.min(2, eligibleCount));
+    const capacity: Record<ExerciseAllKind, number> = {
+      'word-order': counts['word-order'],
+      'order-lines': segments.length >= 4 ? 2 : 0,
+      'fill-blank': aiCapacity(counts['fill-blank']),
+      'spot-error': aiCapacity(counts['spot-error']),
+    };
+
+    // Phân bổ: nền 1 câu mỗi dạng còn sinh được + câu thứ 5 theo
+    // thứ tự ưu tiên (mỗi dạng tối đa 2 để giữ tính trộn).
+    const alloc: Record<ExerciseAllKind, number> = {
+      'word-order': 0,
+      'order-lines': 0,
+      'fill-blank': 0,
+      'spot-error': 0,
+    };
+    for (const kind of ALL_EXERCISE_KINDS) {
+      if (capacity[kind] >= 1) alloc[kind] = 1;
+    }
+    let remaining = EXERCISE_MAX_QUESTIONS - ALL_EXERCISE_KINDS.reduce((sum, k) => sum + alloc[k], 0);
+    for (const kind of MIXED_PRIORITY) {
+      while (remaining > 0 && alloc[kind] < Math.min(2, capacity[kind])) {
+        alloc[kind] += 1;
+        remaining -= 1;
+      }
+    }
+
+    const used = new Set<number>();
+    const picked: MixedExerciseQuestion[] = [];
+    /** Đưa câu vào bộ + đánh dấu mọi chỉ số câu nó chiếm đã dùng. */
+    const take = (poolQs: MixedExerciseQuestion[], want: number): number => {
+      let got = 0;
+      for (const q of poolQs) {
+        if (got >= want) break;
+        const idxs = sentenceIndicesOf(q);
+        if (idxs.some((i) => used.has(i))) continue;
+        picked.push(q);
+        idxs.forEach((i) => used.add(i));
+        got += 1;
+      }
+      return got;
+    };
+    const asRule = (qs: RuleQuestion[]): MixedExerciseQuestion[] =>
+      qs.map((q) => ({ ...q, source: 'rule' as const }));
+    /** Sinh luật TẠI CHỖ cho một dạng với các câu đã dùng bị loại
+     *  — sinh cố định từ đầu sẽ cạn giả tạo khi bài ngắn (câu sinh
+     *  ra trùng đúng các câu dạng khác đã lấy). */
+    const genRule = (kind: ExerciseAllKind, want: number): MixedExerciseQuestion[] => {
+      if (want <= 0) return [];
+      switch (kind) {
+        case 'word-order':
+          return asRule(generateRuleWordOrder(segments, want, Math.random, used));
+        case 'order-lines':
+          return asRule(generateRuleOrderLines(segments, want, Math.random, used));
+        case 'fill-blank':
+          return asRule(generateRuleFillBlank(segments, want, Math.random, used));
+        case 'spot-error':
+          return asRule(generateRuleSpotError(segments, want, Math.random, used));
+      }
+    };
+
+    take(genRule('word-order', alloc['word-order']), alloc['word-order']);
+    take(genRule('order-lines', alloc['order-lines']), alloc['order-lines']);
+
+    // Hai dạng AI: sinh + lấy xen kẽ từng dạng (khe của dạng sau
+    // loại trừ câu dạng trước đã lấy — hai dạng AI loại trừ nhau);
+    // AI trước (nếu còn trần), luật bù phần thiếu của chính dạng.
+    const takeAiKind = async (kind: ExerciseAiKind): Promise<void> => {
+      let got = 0;
+      if (!atLimit && alloc[kind] > 0) {
+        const slots = buildMixedSlots(segments, alloc[kind], used);
+        if (slots.length > 0) {
+          const generated = await generateExerciseQuestions(kind, slots, 1);
+          if (generated) {
+            got += take(
+              generated.questions.map((q) => ({ ...q, source: 'ai' as const })),
+              alloc[kind]
+            );
+          }
+        }
+      }
+      if (got < alloc[kind]) {
+        take(genRule(kind, alloc[kind] - got), alloc[kind] - got);
+      }
+    };
+    await takeAiKind('fill-blank');
+    await takeAiKind('spot-error');
+
+    // Lấp thiếu: dạng nào cạn sớm thì dạng khác bù bằng LUẬT
+    // (không gọi thêm LLM), theo cùng thứ tự ưu tiên, tới khi
+    // đủ 5 hoặc cạn mọi dạng.
+    for (const kind of MIXED_PRIORITY) {
+      if (picked.length >= EXERCISE_MAX_QUESTIONS) break;
+      take(genRule(kind, EXERCISE_MAX_QUESTIONS - picked.length), EXERCISE_MAX_QUESTIONS - picked.length);
+    }
+
+    if (picked.length < EXERCISE_MIN_QUESTIONS) {
+      return errorResult(422, 'EXERCISE_NOT_ENOUGH_CONTENT', new ExerciseNotEnoughContentError().message);
+    }
+
+    // Trần ngày: chỉ đếm khi bộ có ít nhất một câu AI thành công.
+    const aiCount = picked.filter((q) => q.source === 'ai').length;
+    let source: 'ai' | 'limit' | 'unavailable';
+    let usedTodayOut = usedToday;
+    if (atLimit) {
+      source = 'limit';
+    } else if (aiCount >= 1) {
+      await pool.query(
+        `INSERT INTO exercise_ai_usage (profile_id, day, kind, sets_generated, updated_at)
+         VALUES ($1, $2::date, $3, 1, now())
+         ON CONFLICT (profile_id, day, kind)
+         DO UPDATE SET sets_generated = exercise_ai_usage.sets_generated + 1, updated_at = now()`,
+        [profileId, today, MIXED_USAGE_KIND]
+      );
+      usedTodayOut = usedToday + 1;
+      source = 'ai';
+    } else {
+      source = 'unavailable';
+    }
+
+    return {
+      status: 200,
+      body: {
+        source,
+        dailyLimit: EXERCISE_DAILY_LIMIT,
+        usedToday: usedTodayOut,
+        questions: shuffleInPlace(picked),
+      },
+    };
+  } catch (err) {
+    console.error('[Exercises] generateMixedExerciseSet error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Không thể sinh bài tập');
   }
 }
