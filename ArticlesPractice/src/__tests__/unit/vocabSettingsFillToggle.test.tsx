@@ -111,3 +111,43 @@ describe('VocabSettingsSection — công tắc ôn bù', () => {
     expect(container.textContent).toContain('Đã lưu cấu hình học.');
   });
 });
+
+describe('VocabSettingsSection — footerExtra nằm trong thẻ', () => {
+  it('nút truyền qua footerExtra render BÊN TRONG thẻ Học từ vựng và bấm được', async () => {
+    const onReset = vi.fn();
+    await act(async () => {
+      root.render(
+        createElement(VocabSettingsSection, {
+          footerExtra: createElement(
+            'button',
+            { onClick: onReset },
+            'Khôi phục mặc định'
+          ),
+        })
+      );
+    });
+    await flush();
+    // Thẻ là <section> chứa tiêu đề "Học từ vựng"; nút phải thuộc
+    // đúng section đó (trước đợt vá nó là khối độc lập nằm ngoài thẻ).
+    const card = [...container.querySelectorAll('section')].find((s) =>
+      s.querySelector('h3')?.textContent?.includes('Học từ vựng')
+    );
+    expect(card).toBeDefined();
+    const btn = [...card!.querySelectorAll('button')].find((b) =>
+      b.textContent?.includes('Khôi phục mặc định')
+    ) as HTMLButtonElement | undefined;
+    expect(btn).toBeDefined();
+    await act(async () => {
+      btn!.click();
+    });
+    expect(onReset).toHaveBeenCalledTimes(1);
+  });
+
+  it('không truyền footerExtra thì không có nút Khôi phục mặc định nào trong thẻ', async () => {
+    await act(async () => {
+      root.render(createElement(VocabSettingsSection));
+    });
+    await flush();
+    expect(container.textContent).not.toContain('Khôi phục mặc định');
+  });
+});

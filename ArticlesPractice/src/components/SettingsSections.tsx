@@ -689,7 +689,17 @@ function ShortcutBindings({
  */
 const VOCAB_CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
 
-export function VocabSettingsSection() {
+export interface VocabSettingsSectionProps {
+  /** Nút/hành động phụ do trang đặt ở CHÂN THẺ (trang Cài đặt truyền
+   *  nút "Khôi phục mặc định" vào đây). Trước đây nút này là khối độc
+   *  lập nằm NGOÀI thẻ — ngay dưới thẻ Học từ vựng, canh phải trong
+   *  khoảng trống trước hàng tài khoản — trông như nút của thẻ nhưng
+   *  không thuộc thẻ; nay render trong thẻ để đúng ngữ nghĩa thị giác.
+   *  Không truyền thì thẻ giữ nguyên như cũ. */
+  footerExtra?: ReactNode;
+}
+
+export function VocabSettingsSection({ footerExtra }: VocabSettingsSectionProps) {
   const [draft, setDraft] = useState<VocabSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
@@ -966,6 +976,7 @@ export function VocabSettingsSection() {
           </div>
         </>
       )}
+      {footerExtra ? <div className="flex justify-end">{footerExtra}</div> : null}
     </SettingsSection>
   );
 }

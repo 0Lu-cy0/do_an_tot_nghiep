@@ -37,26 +37,32 @@ export default function SettingsPage() {
             variant="page"/> dàn HAI CỘT ĐỘC LẬP — trái: Luyện tập +
             Phím tắt; phải: Âm thanh + Học từ vựng (truyền vào qua
             rightColumnExtra) — mỗi thẻ cao theo nội dung của nó. Nút
-            khôi phục giữ nguyên vị trí sau khối luyện tập. Tài khoản
-            (ít khi đổi) ở cuối, tách thành HAI thẻ độc lập cạnh nhau
-            (Hồ sơ | Đổi mật khẩu) thay cho một thẻ full-width bị trống
-            1/3 phía dưới như trước. Panel chỉnh nhanh ở trang Practice
-            vẫn dùng variant mặc định (một cột) của cùng component. */}
+            "Khôi phục mặc định" nằm ở CHÂN THẺ Học từ vựng (truyền qua
+            footerExtra của VocabSettingsSection): trước đây nó là một
+            khối độc lập nằm ngoài thẻ, lơ lửng canh phải ngay dưới thẻ
+            trong khoảng trống trước hàng tài khoản nên trông như nút
+            của thẻ mà không thuộc thẻ. Tài khoản (ít khi đổi) ở cuối,
+            tách thành HAI thẻ độc lập cạnh nhau (Hồ sơ | Đổi mật khẩu)
+            thay cho một thẻ full-width bị trống 1/3 phía dưới như
+            trước. Panel chỉnh nhanh ở trang Practice vẫn dùng variant
+            mặc định (một cột) của cùng component. */}
         <SettingsSections
           settings={settings}
           onUpdate={updateSettings}
           variant="page"
-          rightColumnExtra={<VocabSettingsSection />}
+          rightColumnExtra={
+            <VocabSettingsSection
+              footerExtra={
+                <button
+                  onClick={resetSettings}
+                  className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+                >
+                  Khôi phục mặc định
+                </button>
+              }
+            />
+          }
         />
-
-        <div className="mt-5 flex justify-end">
-          <button
-            onClick={resetSettings}
-            className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
-          >
-            Khôi phục mặc định
-          </button>
-        </div>
 
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
           <SettingsSection title="Hồ sơ" variant="card">

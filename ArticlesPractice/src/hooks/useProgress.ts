@@ -3,9 +3,22 @@ import type { Progress } from '../types';
 
 const STORAGE_PREFIX = 'practice_progress_';
 
-export function useProgress(articleId: string) {
+export interface ProgressSaveEvent {
+  /** true khi đây là lượt ghi chốt lúc ẩn tab/rời trang (cần gửi ngay, không gom). */
+  immediate: boolean;
+}
+
+export function useProgress(
+  articleId: string,
+  opts?: { onSave?: (progress: Progress, event: ProgressSaveEvent) => void }
+) {
   const [loaded, setLoaded] = useState(false);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  // Callback đồng bộ lên server (đợt tiến trình theo tài khoản):
+  // giữ qua ref để các hàm save bên dưới không phải đổi danh tính
+  // theo mỗi render — engine chỉ đăng ký một lần lúc mount.
+  const onSaveRef = useRef(opts?.onSave);
+  onSaveRef.current = opts?.onSave;
 
   // Load progress from localStorage
   const loadProgress = useCallback((): Progress | null => {
@@ -32,6 +45,7 @@ export function useProgress(articleId: string) {
           savedAt: new Date().toISOString(),
         };
         localStorage.setItem(key, JSON.stringify(data));
+        onSaveRef.current?.(data, { immediate: false });
       } catch {
         // localStorage might be full or disabled
       }
@@ -48,6 +62,7 @@ export function useProgress(articleId: string) {
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem(key, JSON.stringify(data));
+      onSaveRef.current?.(data, { immediate: true });
     } catch {
       // localStorage might be full or disabled
     }

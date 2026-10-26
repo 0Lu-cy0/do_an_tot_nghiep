@@ -21,6 +21,9 @@ interface ArticleListItem {
   /** TT-04: độ khó + phán quyết do backend cộng vào (mục 6.1);
    *  null khi bài chưa tính được hồ sơ ở lần đọc này. */
   difficulty: ArticleDifficultyInfo | null;
+  /** Tiến trình theo tài khoản (migration 032) do backend cộng
+   *  vào: null khi bài chưa từng học trên BẤT KỲ thiết bị nào. */
+  progress: { segmentIndex: number; completed: boolean } | null;
 }
 
 /**
@@ -40,6 +43,7 @@ interface ArticleListItemRaw {
   duration_seconds?: number | null;
   durationSeconds?: number | null;
   difficulty?: ArticleDifficultyInfo | null;
+  progress?: { segmentIndex: number; completed: boolean } | null;
 }
 
 function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
@@ -50,6 +54,7 @@ function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
     segment_count: raw.segmentCount ?? raw.segment_count ?? 0,
     duration_seconds: raw.durationSeconds ?? raw.duration_seconds ?? null,
     difficulty: raw.difficulty ?? null,
+    progress: raw.progress ?? null,
   };
 }
 
@@ -71,11 +76,11 @@ function formatDate(isoString: string): string {
 }
 
 /**
- * P1-9: trạng thái học của một bài. API danh sách chỉ trả id/title/
- * created_at/segment_count/duration_seconds — KHÔNG có trường nguồn hay
- * trạng thái — nên trạng thái học suy từ localStorage phía client (nơi
- * trang luyện tập vẫn đang ghi tiến độ/hoàn thành). Lọc theo nguồn không
- * làm được phía client; lọc theo trạng thái học thì được.
+ * Trạng thái học của một bài — từ trường progress của API danh
+ * sách (tiến trình theo tài khoản, migration 032). Trước đợt
+ * 2026-10-26 trạng thái suy từ localStorage của chính trình
+ * duyệt đang xem (ghi chú P1-9 cũ) nên học ở thiết bị khác là
+ * thẻ hiện 0% — nay server là nguồn sự thật cho mọi thiết bị.
  */
 type LearningStatus =
   | { kind: 'in_progress'; segmentIndex: number; percent: number }
@@ -83,21 +88,16 @@ type LearningStatus =
   | { kind: 'not_started' };
 
 function getLearningStatus(article: ArticleListItem): LearningStatus {
-  const rawProgress = localStorage.getItem(`practice_progress_${article.id}`);
-  if (rawProgress) {
-    try {
-      const progress = JSON.parse(rawProgress);
-      const segmentIndex = typeof progress?.segmentIndex === 'number' ? progress.segmentIndex : 0;
-      // segment_count can be 0 — guard against NaN% (FE-15)
-      const percent =
-        article.segment_count > 0 ? Math.round((segmentIndex / article.segment_count) * 100) : 0;
-      return { kind: 'in_progress', segmentIndex, percent };
-    } catch {
-      // Tiến độ hỏng → coi như chưa có tiến độ, xét tiếp dấu hoàn thành.
-    }
-  }
-  if (localStorage.getItem(`practice_completed_${article.id}`)) {
+  const progress = article.progress;
+  if (progress?.completed) {
     return { kind: 'completed' };
+  }
+  if (progress) {
+    const segmentIndex = progress.segmentIndex;
+    // segment_count can be 0 — guard against NaN% (FE-15)
+    const percent =
+      article.segment_count > 0 ? Math.round((segmentIndex / article.segment_count) * 100) : 0;
+    return { kind: 'in_progress', segmentIndex, percent };
   }
   return { kind: 'not_started' };
 }

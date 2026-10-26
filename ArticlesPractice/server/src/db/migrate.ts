@@ -228,5 +228,13 @@ export async function runMigrations(): Promise<void> {
   const exerciseAiUsageSql = readMigration('031_exercise_ai_usage.sql');
   await pool.query(exerciseAiUsageSql);
 
+  // Migration 032: Tiến trình học theo tài khoản — bảng
+  // article_progress (vị trí học dở + thống kê khôi phục +
+  // completed_at) thay cho tiến trình chỉ ở localStorage từng
+  // thiết bị; chỉ thêm bảng mới, idempotent:
+  // CREATE TABLE IF NOT EXISTS
+  const articleProgressSql = readMigration('032_article_progress.sql');
+  await pool.query(articleProgressSql);
+
   console.log('[DB] Migrations applied');
 }

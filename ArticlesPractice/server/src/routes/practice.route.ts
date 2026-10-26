@@ -25,6 +25,13 @@ import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosi
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
 import { generateExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
 import {
+  getArticleProgress,
+  upsertArticleProgress,
+  deleteArticleProgress,
+  getProgressSummaries,
+  type ArticleProgressInput,
+} from '../services/articleProgress';
+import {
   ensureDifficulties,
   ensureDifficulty,
   getEffectiveLevel,
@@ -176,6 +183,19 @@ router.get('/', authenticateProfile, async (req: Request, res: Response): Promis
     } catch (diffErr) {
       console.error('[Practice Route] TT-04 difficulty attach error:', diffErr);
       for (const row of rows) row.difficulty = null;
+    }
+    // Tiến trình theo tài khoản (migration 032): cộng trường
+    // progress rút gọn cho thẻ thư viện — thay cho cách suy trạng
+    // thái học từ localStorage từng trình duyệt (P1-9 cũ). Lỗi
+    // tầng này rơi về progress: null như độ khó, không hỏng danh sách.
+    try {
+      const summaries = await getProgressSummaries(req.profileId!, rows.map((r) => r.id));
+      for (const row of rows) {
+        row.progress = summaries.get(row.id) ?? null;
+      }
+    } catch (progressErr) {
+      console.error('[Practice Route] progress attach error:', progressErr);
+      for (const row of rows) row.progress = null;
     }
     res.json(rows);
   } catch (err: unknown) {
@@ -853,6 +873,111 @@ router.delete('/:articleId', authenticateProfile, async (req: Request, res: Resp
   } catch (err: unknown) {
     console.error('[Practice Route] Delete article error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể xoá bài viết' } });
+  }
+});
+
+/**
+ * Tiến trình học theo tài khoản (migration 032, đợt 2026-10-26):
+ * GET/PUT/DELETE /api/practice/:articleId/progress.
+ * Own-only như attempts (resolveArticleAccess — bài của người
+ * khác/không tồn tại đều 404). Quy tắc đơn điệu + completed dính
+ * nằm ở services/articleProgress.ts.
+ */
+router.get('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const progress = await getArticleProgress(req.profileId!, articleId);
+    res.json({ progress });
+  } catch (err: unknown) {
+    console.error('[Practice Route] Get progress error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy tiến trình học' } });
+  }
+});
+
+router.put('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const nonNegativeInt = (value: unknown): number | null => {
+      if (value === undefined) return 0;
+      if (typeof value !== 'number' || !Number.isInteger(value) || value < 0) return null;
+      return value;
+    };
+    const segmentIndex = nonNegativeInt(body.segmentIndex);
+    const wordIndex = nonNegativeInt(body.wordIndex);
+    const correct = nonNegativeInt(body.correct);
+    const wrong = nonNegativeInt(body.wrong);
+    const timeSpentSeconds = nonNegativeInt(body.timeSpentSeconds);
+    if (
+      segmentIndex === null || wordIndex === null || correct === null ||
+      wrong === null || timeSpentSeconds === null || segmentIndex > 100000
+    ) {
+      res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Tiến trình không hợp lệ: các chỉ số vị trí/thống kê/thời gian phải là số nguyên không âm' },
+      });
+      return;
+    }
+
+    let wrongWords: string[] = [];
+    if (body.wrongWords !== undefined) {
+      if (
+        !Array.isArray(body.wrongWords) ||
+        body.wrongWords.length > 500 ||
+        body.wrongWords.some((w) => typeof w !== 'string' || w.length > 100)
+      ) {
+        res.status(422).json({
+          error: { code: 'VALIDATION_ERROR', message: 'Danh sách từ sai (wrongWords) không hợp lệ' },
+        });
+        return;
+      }
+      wrongWords = body.wrongWords as string[];
+    }
+
+    const input: ArticleProgressInput = {
+      segmentIndex,
+      wordIndex,
+      // Khớp khuôn attempts: chỉ boolean true mới tính là bật.
+      punctuationMode: body.punctuationMode === true,
+      correct,
+      wrong,
+      wrongWords,
+      timeSpentSeconds,
+      completed: body.completed === true,
+      reset: body.reset === true,
+    };
+
+    const progress = await upsertArticleProgress(req.profileId!, articleId, input);
+    res.json({ progress });
+  } catch (err: unknown) {
+    console.error('[Practice Route] Put progress error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lưu tiến trình học' } });
+  }
+});
+
+router.delete('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    await deleteArticleProgress(req.profileId!, articleId);
+    res.json({ progress: null });
+  } catch (err: unknown) {
+    console.error('[Practice Route] Delete progress error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể xoá tiến trình học' } });
   }
 });
 

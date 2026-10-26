@@ -57,7 +57,14 @@ describe('migration 021 — punctuation_mode (PM-01)', () => {
     await expect(runMigrations()).resolves.not.toThrow();
 
     const queries = issuedQueries();
-    expect(queries.filter((q) => q.includes('punctuation_mode'))).toHaveLength(2);
+    // Đếm theo câu lệnh ĐẶC TRƯNG của 021 (ADD COLUMN ... trên
+    // article_attempts): từ migration 032 (2026-10-26), bảng
+    // article_progress cũng có cột punctuation_mode nên từ khoá
+    // trần "punctuation_mode" không còn nhận diện duy nhất 021.
+    // Kỳ vọng giữ nguyên: SQL của 021 phát hành đúng 1 lần/boot.
+    expect(
+      queries.filter((q) => q.includes('ADD COLUMN IF NOT EXISTS punctuation_mode'))
+    ).toHaveLength(2);
   });
 
   it('SQL 021 có chốt idempotent IF NOT EXISTS + DO block, cột BOOLEAN NOT NULL DEFAULT false', async () => {

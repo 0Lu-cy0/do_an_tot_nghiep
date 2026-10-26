@@ -32,6 +32,15 @@ interface TypingEngineOptions {
    * Không truyền (vd trang Học từ) → hành vi y như cũ.
    */
   isReservedChord?: (e: KeyboardEvent) => boolean;
+  /**
+   * Đợt tiến trình theo tài khoản (2026-10-26): phát mỗi khi
+   * engine ghi bản ghi tiến trình vào localStorage — trang sở
+   * hữu dùng để đồng bộ bản ghi đó lên server. `immediate` =
+   * lượt ghi chốt lúc ẩn tab/rời trang (trang gửi ngay bằng
+   * keepalive, không gom). Không truyền → không đồng bộ (hành
+   * vi cũ nguyên vẹn).
+   */
+  onProgressSaved?: (progress: Progress, event: { immediate: boolean }) => void;
 }
 
 interface TypingState {
@@ -56,7 +65,7 @@ function wordHadError(word: Word): boolean {
 }
 
 export function useTypingEngine(options: TypingEngineOptions) {
-  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, isReservedChord } = options;
+  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, isReservedChord, onProgressSaved } = options;
   const punctuationOn = punctuationMode ?? false;
 
   const [state, setState] = useState<TypingState>({
@@ -103,7 +112,9 @@ export function useTypingEngine(options: TypingEngineOptions) {
   }, []);
 
   // Progress persistence
-  const { loadProgress, saveProgress, saveProgressImmediate, clearProgress } = useProgress(articleId);
+  const { loadProgress, saveProgress, saveProgressImmediate, clearProgress } = useProgress(articleId, {
+    onSave: onProgressSaved,
+  });
 
   const commit = useCallback((next: TypingState) => {
     stateRef.current = next;

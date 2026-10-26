@@ -1,7 +1,14 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import type { Stats, PracticeMode, PracticeData, Segment } from '../types';
+import type { Stats, PracticeMode, PracticeData, Progress, Segment } from '../types';
 import { useTypingEngine } from '../hooks/useTypingEngine';
+import {
+  fetchServerProgress,
+  putServerProgress,
+  deleteServerProgress,
+  reconcileProgress,
+  localProgressToServer,
+} from '../services/practiceProgress';
 import { extractWordErrors } from '../utils/extractWordErrors';
 import { effectiveArticleSpeed, effectiveArticleVolume } from '../utils/audioLevels';
 import { useAudio } from '../hooks/useAudio';
@@ -31,6 +38,10 @@ export default function PracticePage() {
   const [resumeState, setResumeState] = useState<'checking' | 'show_modal' | 'ready'>('checking');
   const [savedProgress, setSavedProgress] = useState<any | null>(null);
   const [resumeSegmentIndex, setResumeSegmentIndex] = useState<number>(0);
+  // Tiến trình theo tài khoản (migration 032): hoà giải lúc mở bài
+  // phát hiện server đang giữ mốc completed của bài này → phiên
+  // học mới phải gỡ mốc đó ở lượt lưu server đầu tiên (reset).
+  const [progressResetPending, setProgressResetPending] = useState(false);
   // P2-6 (Đợt 4): quản lý focus cho modal Học tiếp — focus vào nút hành
   // động chính khi modal mở; Tab được giữ vòng trong hai nút của modal.
   const resumeDialogRef = useRef<HTMLDivElement>(null);
@@ -88,6 +99,11 @@ export default function PracticePage() {
           );
         }
         const data: PracticeData = await res.json();
+        // Hoà giải tiến trình server ↔ local TRƯỚC khi PracticeUI
+        // (và engine) mount: bản thắng được gieo vào localStorage
+        // để engine khôi phục bằng đúng cơ chế cũ, và effect quyết
+        // định modal Học tiếp bên dưới cũng đọc từ bản đã gieo này.
+        await reconcileAndSeedProgress(data.id);
         if (!cancelled) {
           setPracticeData(data);
           setLoading(false);
@@ -98,6 +114,69 @@ export default function PracticePage() {
           setLoading(false);
         }
       }
+    }
+
+    /**
+     * Tiến trình theo tài khoản (migration 032): server là nguồn
+     * sự thật; localStorage là bộ đệm của engine trên thiết bị
+     * này. Không hỏi được server (mạng lỗi) → giữ nguyên hành vi
+     * local cũ, không gieo/đẩy mù. Xem services/practiceProgress.
+     */
+    async function reconcileAndSeedProgress(id: string) {
+      const progressKey = `practice_progress_${id}`;
+      const completedKey = `practice_completed_${id}`;
+      let local: Progress | null = null;
+      let localCompleted = false;
+      try {
+        const raw = localStorage.getItem(progressKey);
+        if (raw) local = JSON.parse(raw) as Progress;
+        localCompleted = !!localStorage.getItem(completedKey);
+      } catch {
+        local = null;
+      }
+
+      let server;
+      try {
+        server = await fetchServerProgress(id);
+      } catch {
+        return; // Không biết trạng thái server → để nguyên local.
+      }
+
+      const r = reconcileProgress(local, localCompleted, server);
+      try {
+        if (r.effective) {
+          localStorage.setItem(progressKey, JSON.stringify(r.effective));
+        } else {
+          localStorage.removeItem(progressKey);
+        }
+        if (r.completed && !localCompleted) {
+          localStorage.setItem(
+            completedKey,
+            JSON.stringify({ completedAt: new Date().toISOString() })
+          );
+        }
+      } catch {
+        // localStorage không khả dụng — engine tự xử như cũ.
+      }
+      if (r.pushToServer) {
+        void putServerProgress(
+          id,
+          localProgressToServer(r.pushToServer, { reset: r.pushReset || undefined })
+        );
+      }
+      if (r.pushCompletedOnly) {
+        void putServerProgress(id, {
+          segmentIndex: 0,
+          wordIndex: 0,
+          punctuationMode: false,
+          correct: 0,
+          wrong: 0,
+          wrongWords: [],
+          timeSpentSeconds: 0,
+          completed: true,
+        });
+      }
+      if (!cancelled) setProgressResetPending(r.pendingReset);
     }
 
     fetchArticle();
@@ -146,6 +225,10 @@ export default function PracticePage() {
     if (practiceData) {
       localStorage.removeItem(`practice_progress_${practiceData.id}`);
       localStorage.removeItem(`practice_completed_${practiceData.id}`);
+      // Học lại từ đầu: xoá cả tiến trình phía server (nếu chỉ xoá
+      // local, lần mở sau hoà giải sẽ gieo lại bản server cũ).
+      void deleteServerProgress(practiceData.id);
+      setProgressResetPending(false);
     }
     setResumeSegmentIndex(0);
     setResumeState('ready');
@@ -254,7 +337,13 @@ export default function PracticePage() {
     );
   }
 
-  return <PracticeUI data={practiceData} resumeSegmentIndex={resumeSegmentIndex} />;
+  return (
+    <PracticeUI
+      data={practiceData}
+      resumeSegmentIndex={resumeSegmentIndex}
+      progressResetPending={progressResetPending}
+    />
+  );
 }
 
 // ─── Practice UI (extracted from old App.tsx) ────────────────
@@ -262,9 +351,11 @@ export default function PracticePage() {
 interface PracticeUIProps {
   data: PracticeData;
   resumeSegmentIndex?: number;
+  /** Server đang giữ mốc completed cho bài này: lượt lưu tiến trình đầu tiên của phiên phải kèm reset để gỡ mốc đó. */
+  progressResetPending?: boolean;
 }
 
-function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
+function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: PracticeUIProps) {
   const navigate = useNavigate();
   const { settings, updateSettings, resetSettings } = useSettings();
   const [mode, setMode] = useState<PracticeMode>(settings.defaultMode);
@@ -295,6 +386,58 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   // Đợt 2 (P0-1): khoá ghi attempt — mỗi lần hoàn thành chỉ POST đúng một
   // lần, chống nhân đôi khi re-render/StrictMode gọi lại handleComplete.
   const attemptRecordedRef = useRef(false);
+
+  // Tiến trình theo tài khoản (migration 032): engine phát sự kiện
+  // mỗi lần ghi bản ghi local → đẩy bản mới nhất lên server. Lượt
+  // thường gom 1 giây (bản ghi local vốn đã debounce 500ms ở
+  // useProgress); lượt chốt lúc ẩn tab/rời trang gửi NGAY bằng
+  // keepalive. pendingReset: server đang giữ mốc completed của
+  // bài này → lượt đẩy đầu tiên của phiên kèm reset:true để gỡ
+  // mốc, nếu không quy tắc đơn điệu phía server sẽ nuốt tiến
+  // trình phiên mới (vị trí thấp hơn bản đã hoàn thành).
+  const pendingResetRef = useRef(progressResetPending ?? false);
+  useEffect(() => {
+    if (progressResetPending) pendingResetRef.current = true;
+  }, [progressResetPending]);
+  const progressPushTimerRef = useRef<ReturnType<typeof setTimeout>>();
+  const latestProgressRef = useRef<Progress | null>(null);
+  const sendProgressToServer = useCallback(
+    (progress: Progress, keepalive: boolean) => {
+      const reset = pendingResetRef.current;
+      pendingResetRef.current = false;
+      void putServerProgress(
+        data.id,
+        localProgressToServer(progress, { reset: reset || undefined }),
+        { keepalive }
+      );
+    },
+    [data.id]
+  );
+  const handleProgressSaved = useCallback(
+    (progress: Progress, event: { immediate: boolean }) => {
+      latestProgressRef.current = progress;
+      if (event.immediate) {
+        if (progressPushTimerRef.current) {
+          clearTimeout(progressPushTimerRef.current);
+          progressPushTimerRef.current = undefined;
+        }
+        sendProgressToServer(progress, true);
+        return;
+      }
+      if (progressPushTimerRef.current) return; // đang trong cửa sổ gom — ref đã giữ bản mới nhất
+      progressPushTimerRef.current = setTimeout(() => {
+        progressPushTimerRef.current = undefined;
+        const latest = latestProgressRef.current;
+        if (latest) sendProgressToServer(latest, false);
+      }, 1000);
+    },
+    [sendProgressToServer]
+  );
+  useEffect(() => {
+    return () => {
+      if (progressPushTimerRef.current) clearTimeout(progressPushTimerRef.current);
+    };
+  }, []);
 
   // P1-5 (Đợt 3): đồng bộ seek ↔ vị trí gõ. useAudio được khởi tạo TRƯỚC
   // engine nên onSeek đi qua ref trung gian — handler thật được gán sau
@@ -416,8 +559,23 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       }).catch(() => {
         // Bỏ qua: mất một attempt không được ảnh hưởng buổi luyện.
       });
+      // Tiến trình theo tài khoản: chốt mốc hoàn thành phía server
+      // (thay dấu practice_completed_ chỉ ở localStorage trước đây).
+      // Vị trí chốt = cuối bài; thống kê lấy từ Stats của buổi.
+      void putServerProgress(data.id, {
+        segmentIndex: data.segments.length,
+        wordIndex: 0,
+        punctuationMode: sessionPunctuationMode,
+        correct: s.correctWords,
+        wrong: s.wrongWords,
+        wrongWords: wordErrors.map((e) => e.word),
+        timeSpentSeconds: s.timeSpent,
+        completed: true,
+        ...(pendingResetRef.current ? { reset: true } : {}),
+      });
+      pendingResetRef.current = false;
     }
-  }, [data.id, sessionPunctuationMode, keyboardSound]);
+  }, [data.id, data.segments.length, sessionPunctuationMode, keyboardSound]);
 
   // Vá 2026-10-26 (sau kiểm chứng trực quan đợt phím tắt tự sửa):
   // khai báo cho engine MỌI tổ hợp đã gán trong bảng phím tắt của
@@ -443,6 +601,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     onCorrectKey: () => keyboardSound.playKeySound(),
     onWrongKey: () => keyboardSound.playBeep(),
     isReservedChord,
+    onProgressSaved: handleProgressSaved,
   });
 
   // FE-06 (page part): `engine` is a new object on every render, so an effect
@@ -642,9 +801,13 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     // Buổi luyện mới: lần hoàn thành tiếp theo là một attempt mới.
     attemptRecordedRef.current = false;
     engine.reset();
+    // Học lại từ đầu: xoá tiến trình phía server như ở modal Học
+    // tiếp — nếu không, hoà giải lần mở sau sẽ gieo lại bản cũ.
+    void deleteServerProgress(data.id);
+    pendingResetRef.current = false;
     setDisplayTime(0);
     startElapsedTimer();
-  }, [engine, startElapsedTimer]);
+  }, [engine, startElapsedTimer, data.id]);
 
   // Replay current segment
   const handleReplay = useCallback(() => {
