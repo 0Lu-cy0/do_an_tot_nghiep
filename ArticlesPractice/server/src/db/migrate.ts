@@ -205,5 +205,13 @@ export async function runMigrations(): Promise<void> {
   const cefrBasisSql = readMigration('028_cefr_basis.sql');
   await pool.query(cefrBasisSql);
 
+  // Migration 029: Chẩn đoán theo job — jobs.diagnostics JSONB (số từ
+  // bản chép/đầu ra, độ phủ toàn bài, provider/model/route tách câu,
+  // giai đoạn lỗi) cho đợt khoá tách câu + cổng phủ cứng 2026-10-26;
+  // chỉ cộng cột, không backfill; idempotent: DO block +
+  // ADD COLUMN IF NOT EXISTS
+  const jobDiagnosticsSql = readMigration('029_job_diagnostics.sql');
+  await pool.query(jobDiagnosticsSql);
+
   console.log('[DB] Migrations applied');
 }

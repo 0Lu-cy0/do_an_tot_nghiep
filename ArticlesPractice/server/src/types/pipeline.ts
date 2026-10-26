@@ -52,6 +52,36 @@ export interface StageSubProgress {
   total: number;
 }
 
+/**
+ * Chẩn đoán theo job (migration 029 — đợt khoá tách câu + cổng phủ
+ * cứng 2026-10-26): các số đo của riêng lượt chạy này, ghi best-effort
+ * vào jobs.diagnostics để hồi cứu dao động về sau (trước đợt này jobs
+ * không lưu bản chép/độ phủ/model nên điều tra phải suy từ segments).
+ * Mọi trường đều tuỳ chọn — job chết sớm thì chỉ có phần đã kịp đo.
+ */
+export interface JobDiagnostics {
+  /** Số từ bản chép (token nguồn của bước tách câu: Whisper words, thiếu thì tokenize fullText). */
+  transcriptWords?: number;
+  /** Tổng số từ của các câu đầu ra bước tách câu. */
+  outputWords?: number;
+  /** Số câu đầu ra bước tách câu. */
+  outputSentences?: number;
+  /** Độ phủ toàn bài % (outputWords / transcriptWords × 100, 1 chữ số lẻ). */
+  coveragePct?: number;
+  /** Provider LLM theo cấu hình env tại lúc tách câu ('groq' | 'gemini'). */
+  splitProvider?: string;
+  /** Model LLM theo cấu hình env tại lúc tách câu. */
+  splitModel?: string;
+  /**
+   * Route thực served ở lời gọi tách câu cuối: 'gemini' | 'groq' |
+   * 'groq-failover' (Gemini dính 429, Groq dự phòng served) — xem
+   * lastChatRouteInfo trong pipeline/llm.ts.
+   */
+  splitRoute?: string;
+  /** Giai đoạn pipeline đang chạy khi job failed (chỉ có ở job failed). */
+  failedStage?: StageCode;
+}
+
 // Context truyền qua pipeline
 export interface JobContext {
   jobId: string;
@@ -65,6 +95,14 @@ export interface JobContext {
    * lần gọi trong best-effort — callback ném lỗi không được làm hỏng job.
    */
   onStage?: (stage: StageCode, sub?: StageSubProgress) => Promise<void>;
+  /**
+   * Callback ghi chẩn đoán (tuỳ chọn, đợt 2026-10-26): pipeline gọi
+   * dạng PATCH (gộp vào chẩn đoán đã ghi) sau các mốc đo được và khi
+   * job sắp failed. Bên nhận (runner) ghi xuống jobs.diagnostics.
+   * Pipeline LUÔN bọc best-effort — ghi chẩn đoán không bao giờ được
+   * làm hỏng job.
+   */
+  onDiagnostics?: (patch: Partial<JobDiagnostics>) => Promise<void>;
 }
 
 export interface WhisperWord {

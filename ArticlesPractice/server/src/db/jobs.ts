@@ -1,5 +1,5 @@
 import { pool } from './index';
-import type { StageCode, StageSubProgress } from '../types/pipeline';
+import type { JobDiagnostics, StageCode, StageSubProgress } from '../types/pipeline';
 
 // ─── jobs.profile_id (B-04) ─────────────────────────────────
 // GET /job/:jobId cần biết job thuộc profile nào để chặn IDOR. Cột
@@ -88,6 +88,71 @@ export async function updateJobFailed(jobId: string, message: string): Promise<v
   );
 }
 
+// ─── Chẩn đoán theo job (migration 029) ─────────────────────
+// Cùng cơ chế phòng thủ như cột tiến độ: trước khi migration 029
+// chạy trên DB thật, đọc/ghi diagnostics phải thoái hoá êm thay vì
+// crash. Kiểm tra cột được cache trong suốt vòng đời tiến trình.
+
+let diagnosticsColumnCache: boolean | null = null;
+
+async function hasDiagnosticsColumn(): Promise<boolean> {
+  if (diagnosticsColumnCache !== null) return diagnosticsColumnCache;
+  try {
+    const result = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'jobs' AND column_name = 'diagnostics'
+       LIMIT 1`
+    );
+    diagnosticsColumnCache = result.rows.length > 0;
+  } catch {
+    diagnosticsColumnCache = false;
+  }
+  return diagnosticsColumnCache;
+}
+
+/**
+ * Ghi đè toàn bộ chẩn đoán của job. Hàm này NÉM lỗi như các hàm
+ * update khác — bên gọi phải bọc best-effort (ghi chẩn đoán không
+ * bao giờ được làm hỏng job). DB chưa có cột diagnostics (chưa
+ * migrate) thì bỏ qua êm.
+ */
+export async function updateJobDiagnostics(
+  jobId: string,
+  diagnostics: JobDiagnostics,
+): Promise<void> {
+  if (!(await hasDiagnosticsColumn())) return;
+  try {
+    await pool.query(
+      `UPDATE jobs SET diagnostics = $1::jsonb, updated_at = NOW() WHERE id = $2`,
+      [JSON.stringify(diagnostics), jobId],
+    );
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    diagnosticsColumnCache = false;
+  }
+}
+
+/**
+ * Dựng reporter chẩn đoán cho một job: các patch được GỘP trong bộ
+ * nhớ (patch sau thắng ở các khoá trùng) và ghi toàn bộ object sau
+ * mỗi patch. Mọi lỗi ghi DB đều được nuốt kèm console.warn —
+ * reporter không bao giờ ném lỗi ra ngoài (mẫu
+ * createJobStageReporter).
+ */
+export function createJobDiagnosticsReporter(
+  jobId: string,
+): (patch: Partial<JobDiagnostics>) => Promise<void> {
+  let merged: JobDiagnostics = {};
+  return async (patch) => {
+    merged = { ...merged, ...patch };
+    try {
+      await updateJobDiagnostics(jobId, merged);
+    } catch (err) {
+      console.warn(`[Jobs] Không ghi được chẩn đoán job ${jobId} — bỏ qua:`, err);
+    }
+  };
+}
+
 // ─── Reaper job mồ côi (services/jobReaper.ts) ───────────────
 // Job 'processing' thuộc về một tiến trình: tiến trình đó chết
 // (OOM/restart/deploy) thì không ai cập nhật job nữa và nó kẹt
@@ -148,9 +213,23 @@ export interface JobRecord {
   /** Tiến độ con trong giai đoạn (vd đoạn tách câu / batch dịch đã xong). */
   sub_done: number | null;
   sub_total: number | null;
+  /** Chẩn đoán theo job (migration 029); null = chưa ghi / DB chưa migrate. */
+  diagnostics: JobDiagnostics | null;
 }
 
 function normalizeJobRow(row: Record<string, unknown>): JobRecord {
+  // pg trả JSONB dạng object đã parse; phòng thủ thêm dạng chuỗi.
+  let diagnostics: JobDiagnostics | null = null;
+  const rawDiag = row.diagnostics;
+  if (rawDiag && typeof rawDiag === 'object') {
+    diagnostics = rawDiag as JobDiagnostics;
+  } else if (typeof rawDiag === 'string' && rawDiag.length > 0) {
+    try {
+      diagnostics = JSON.parse(rawDiag) as JobDiagnostics;
+    } catch {
+      diagnostics = null;
+    }
+  }
   return {
     status: row.status as string,
     article_id: (row.article_id as string | null) ?? null,
@@ -161,15 +240,18 @@ function normalizeJobRow(row: Record<string, unknown>): JobRecord {
     stage_total: (row.stage_total as number | null) ?? null,
     sub_done: (row.sub_done as number | null) ?? null,
     sub_total: (row.sub_total as number | null) ?? null,
+    diagnostics,
   };
 }
 
 export async function getJob(jobId: string): Promise<JobRecord | null> {
   const withProfile = await hasProfileIdColumn();
   const withProgress = await hasProgressColumns();
+  const withDiagnostics = await hasDiagnosticsColumn();
   const columns = ['status', 'article_id', 'error_message'];
   if (withProfile) columns.push('profile_id');
   if (withProgress) columns.push('stage', 'stage_index', 'stage_total', 'sub_done', 'sub_total');
+  if (withDiagnostics) columns.push('diagnostics');
   try {
     const result = await pool.query(
       `SELECT ${columns.join(', ')} FROM jobs WHERE id = $1`,
@@ -183,6 +265,7 @@ export async function getJob(jobId: string): Promise<JobRecord | null> {
     // và rơi xuống SELECT tối thiểu như hành vi trước 017.
     profileColumnCache = false;
     progressColumnsCache = false;
+    diagnosticsColumnCache = false;
   }
   const result = await pool.query(
     `SELECT status, article_id, error_message FROM jobs WHERE id = $1`,

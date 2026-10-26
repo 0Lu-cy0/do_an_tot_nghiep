@@ -72,6 +72,70 @@ export function wordCoverage(inputText: string, outputLines: string[]): number {
   return outputCount / inputCount;
 }
 
+/** Số từ của một đoạn text theo đúng tokenize dùng cho độ phủ. */
+export function countTokens(text: string): number {
+  return tokenize(text).length;
+}
+
+// ─── Cổng phủ cứng CẤP TOÀN BÀI (đợt 2026-10-26) ─────────────────────────
+//
+// Lưới phủ 95% theo từng đoạn ở trên chỉ là lưới MỀM: đoạn nào cũng
+// trả bestLines vô điều kiện, nên một bài mất ~25% nội dung (điều tra
+// TikTok: đoạn hát trên nhạc bị Whisper chép dao động + splitter bỏ
+// khối) vẫn được lưu im lặng. Cổng này đo lại ở cấp TOÀN BÀI bằng đúng
+// thước tokenize của lưới mềm: tổng từ đầu ra / tổng từ bản chép.
+// Dưới ngưỡng → job failed, KHÔNG lưu bài thiếu (xem LowCoverageError
+// và điểm đặt cổng trong pipeline/index.ts).
+
+export interface ArticleCoverageVerdict {
+  /** Tỉ lệ phủ 0..1 (có thể > 1 khi đầu ra nhiều từ hơn bản chép). */
+  coverage: number;
+  /** true = cho qua; false = cổng chặn. */
+  pass: boolean;
+}
+
+/**
+ * Quyết định thuần của cổng phủ toàn bài — tiêm số liệu giả để test.
+ * Bản chép 0 từ → pass với coverage 1: ca đó để chốt cũ "0 câu tách
+ * được = job failed" xử lý, cổng không giành phần.
+ */
+export function evaluateArticleCoverage(
+  transcriptWordCount: number,
+  outputWordCount: number,
+): ArticleCoverageVerdict {
+  if (transcriptWordCount <= 0) return { coverage: 1, pass: true };
+  const coverage = outputWordCount / transcriptWordCount;
+  return { coverage, pass: coverage >= SPLIT_MIN_COVERAGE };
+}
+
+/** Định dạng phần trăm kiểu Việt Nam (dấu phẩy thập phân, tối đa 1 chữ số lẻ). */
+export function formatCoveragePct(coverage: number): string {
+  const pct = Math.round(coverage * 1000) / 10;
+  return (Number.isInteger(pct) ? String(pct) : String(pct).replace('.', ','));
+}
+
+/**
+ * Lỗi cổng phủ cứng: độ phủ toàn bài dưới ngưỡng sau mọi retry/chia
+ * đôi. pipeline/index.ts giữ NGUYÊN thông điệp này vào
+ * jobs.error_message (mẫu NonEnglishVideoError) thay vì bọc thành
+ * "Tách câu thất bại" chung chung.
+ */
+export class LowCoverageError extends Error {
+  readonly coveragePct: number;
+
+  constructor(coverage: number) {
+    const pct = Math.round(coverage * 1000) / 10;
+    super(
+      `Bài chỉ nhận diện được khoảng ${formatCoveragePct(coverage)}% nội dung lời nói, ` +
+      `dưới mức tối thiểu ${SPLIT_MIN_COVERAGE * 100}% nên không được lưu để tránh bài thiếu nội dung. ` +
+      `Việc này thường xảy ra khi video có nhiều đoạn hát hoặc nhạc nền, hoặc giọng nói không rõ. ` +
+      `Vui lòng thử một video khác có lời nói rõ ràng hơn.`,
+    );
+    this.name = 'LowCoverageError';
+    this.coveragePct = pct;
+  }
+}
+
 async function splitChunkOnce(
   groq: ChatClient,
   chunkText: string,
@@ -82,6 +146,15 @@ async function splitChunkOnce(
     // GROQ_CHAT_MODEL / GEMINI_MODEL).
     model: chatModel(),
     max_tokens: 4096,
+    // Khoá temperature = 0 (đợt 2026-10-26, từ điều tra TikTok 96 vs
+    // 112 câu): tách câu là tác vụ XÁC ĐỊNH — trước đây không khoá
+    // tham số sinh nên cùng một bản chép cho số câu/ranh giới khác
+    // nhau giữa các lượt (cặp đối chứng YouTube: lệch từ 0,03% nhưng
+    // chỉ ~36% ranh giới trùng, 626 vs 635 câu). Một điểm đặt này áp
+    // cho cả hai provider: Gemini (pool client) lẫn Groq (đường lui
+    // failover giữ nguyên params, chỉ viết lại model). Translator
+    // KHÔNG đổi (vẫn 0.2 — dịch cần mềm hơn tách câu).
+    temperature: 0,
     messages: [
       { role: 'system', content: SPLIT_SYSTEM_PROMPT },
       {

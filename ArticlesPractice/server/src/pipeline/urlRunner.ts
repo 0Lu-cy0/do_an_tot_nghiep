@@ -3,7 +3,7 @@ import fs from 'fs';
 import { downloadUrl } from './downloader';
 import { runPipelineFromFile } from './index';
 import { runWithPipelineGate } from './pipelineGate';
-import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
+import { createJobDiagnosticsReporter, createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import { saveArticle } from '../db/articles';
 import { computeAndStoreDifficulty } from '../services/articleDifficulty';
 import type { StageCode } from '../types/pipeline';
@@ -58,8 +58,15 @@ async function runUrlPipelineInner(
 
     console.log(`[urlPipeline] ${jobId} — downloaded to ${filePath}`);
 
-    // Reuse existing pipeline — pass file path instead of Multer file
-    const practiceData = await runPipelineFromFile(filePath, title, jobId, reportStage);
+    // Reuse existing pipeline — pass file path instead of Multer file.
+    // Kèm reporter chẩn đoán (migration 029) — tự nuốt lỗi ghi.
+    const practiceData = await runPipelineFromFile(
+      filePath,
+      title,
+      jobId,
+      reportStage,
+      createJobDiagnosticsReporter(jobId),
+    );
 
     await reportStage('saving');
     await saveArticle(practiceData, profileId);

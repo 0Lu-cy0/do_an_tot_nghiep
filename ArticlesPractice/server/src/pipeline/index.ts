@@ -4,9 +4,15 @@ import { extractAndCompressAudio } from './audioExtractor';
 import { ensureBucket, uploadFile } from './uploader';
 import { transcribe, NonEnglishVideoError } from './transcriber';
 import { translateBatch } from './translator';
-import { splitIntoSentences, mapSentencesToTimestamps } from './sentenceSplitter';
-import { llmProvider, chatModel } from './llm';
-import type { JobContext, PracticeData, Segment, StageCode, StageSubProgress } from '../types/pipeline';
+import {
+  splitIntoSentences,
+  mapSentencesToTimestamps,
+  countTokens,
+  evaluateArticleCoverage,
+  LowCoverageError,
+} from './sentenceSplitter';
+import { llmProvider, chatModel, lastChatRouteInfo } from './llm';
+import type { JobContext, JobDiagnostics, PracticeData, Segment, StageCode, StageSubProgress } from '../types/pipeline';
 
 /** Callback báo tiến độ mà runner truyền vào pipeline (xem JobContext.onStage). */
 type StageReporter = (stage: StageCode, sub?: StageSubProgress) => Promise<void>;
@@ -40,7 +46,7 @@ function bestEffortReporter(onStage?: StageReporter): StageReporter {
  * Cleanup: Xóa thư mục temp
  */
 export async function runPipeline(ctx: JobContext): Promise<PracticeData> {
-  return _runPipeline(ctx.originalFilePath, ctx.title, ctx.jobId, ctx.tempDir, ctx.onStage);
+  return _runPipeline(ctx.originalFilePath, ctx.title, ctx.jobId, ctx.tempDir, ctx.onStage, ctx.onDiagnostics);
 }
 
 /**
@@ -52,10 +58,11 @@ export async function runPipelineFromFile(
   title: string,
   jobId: string,
   onStage?: StageReporter,
+  onDiagnostics?: (patch: Partial<JobDiagnostics>) => Promise<void>,
 ): Promise<PracticeData> {
   const tempDir = path.join(process.cwd(), 'temp', jobId);
   fs.mkdirSync(tempDir, { recursive: true });
-  return _runPipeline(filePath, title, jobId, tempDir, onStage);
+  return _runPipeline(filePath, title, jobId, tempDir, onStage, onDiagnostics);
 }
 
 /**
@@ -67,13 +74,35 @@ async function _runPipeline(
   jobId: string,
   tempDir: string,
   onStage?: StageReporter,
+  onDiagnostics?: (patch: Partial<JobDiagnostics>) => Promise<void>,
 ): Promise<PracticeData> {
   console.log(`\n========== JOB ${jobId} STARTED ==========`);
   console.log(`Title: "${title}"`);
   console.log(`Input: ${originalFilePath}`);
 
   // Reporter đã bọc best-effort — mọi lần gọi report(...) đều an toàn.
-  const report = bestEffortReporter(onStage);
+  const innerReport = bestEffortReporter(onStage);
+
+  // Giai đoạn hiện tại của lượt chạy (nội bộ): dùng cho chẩn đoán
+  // failedStage khi job hỏng — jobs.stage phía DB chỉ có mốc ĐÃ ghi
+  // thành công, còn biến này luôn bám lần report gần nhất.
+  let currentStage: StageCode = 'extracting';
+  const report: StageReporter = async (stage, sub) => {
+    currentStage = stage;
+    await innerReport(stage, sub);
+  };
+
+  // Ghi chẩn đoán best-effort (migration 029): lỗi ghi chỉ cảnh báo
+  // rồi nuốt — chẩn đoán là tín hiệu hồi cứu, KHÔNG BAO GIỜ được làm
+  // hỏng job (kể cả khi DB chưa migrate).
+  const reportDiagnostics = async (patch: Partial<JobDiagnostics>): Promise<void> => {
+    if (!onDiagnostics) return;
+    try {
+      await onDiagnostics(patch);
+    } catch (err) {
+      console.warn(`[Pipeline] Ghi chẩn đoán job ${jobId} thất bại — bỏ qua:`, err);
+    }
+  };
 
   try {
     // ───────────────────────────────────────────────
@@ -118,12 +147,18 @@ async function _runPipeline(
     // ───────────────────────────────────────────────
     let fullText = '';
     let words: any[] = [];
+    // Số từ bản chép theo ĐÚNG nguồn token của bước tách câu (Whisper
+    // words khi có, không thì tokenize fullText) — thước của cổng phủ
+    // cứng + chẩn đoán (migration 029).
+    let transcriptWords = 0;
     await report('transcribing');
     try {
       console.log('\n[Step 3] Transcribing with Groq Whisper (word-level)...');
       const result = await transcribe(compressedAudioPath);
       fullText = result.text;
       words = result.words;
+      transcriptWords = words.length > 0 ? words.length : countTokens(fullText);
+      await reportDiagnostics({ transcriptWords });
       console.log(`[Step 3] Done → ${words.length} words with timestamps`);
     } catch (err: any) {
       console.error('[Step 3] Transcription FAILED:', err);
@@ -144,6 +179,23 @@ async function _runPipeline(
       sentences = await splitIntoSentences(fullText, words, (done, total) =>
         report('splitting', { done, total }),
       );
+      // Chẩn đoán bước tách (migration 029): ghi TRƯỚC các chốt chặn
+      // để cả job bị cổng chặn vẫn hồi cứu được số đo + route thực
+      // served (llm.ts ghi nhận route của lời gọi cuối — đọc ngay tại
+      // đây, trước bước dịch ghi đè).
+      const outputWords = sentences.reduce((sum, s) => sum + countTokens(s), 0);
+      const coverageVerdict = evaluateArticleCoverage(transcriptWords, outputWords);
+      const route = lastChatRouteInfo();
+      await reportDiagnostics({
+        outputWords,
+        outputSentences: sentences.length,
+        coveragePct: Math.round(coverageVerdict.coverage * 1000) / 10,
+        splitProvider: llmProvider(),
+        splitModel: chatModel(),
+        ...(route
+          ? { splitRoute: route.failover ? 'groq-failover' : route.provider }
+          : {}),
+      });
       // Chốt chặn bài rỗng (bài học live 2026-10-23): provider chết 100%
       // (mọi lần gọi lỗi) từng cho ra 0 câu mà job vẫn "completed" và lưu
       // bài trống. 0 câu = tách câu THẤT BẠI — thà job failed còn hơn
@@ -151,9 +203,21 @@ async function _runPipeline(
       if (sentences.length === 0) {
         throw new Error('Model không trả về câu nào — từ chối lưu bài rỗng');
       }
+      // Cổng phủ CỨNG cấp toàn bài (đợt 2026-10-26): lưới phủ theo đoạn
+      // trong splitter chỉ là lưới mềm (trả bản tốt nhất vô điều kiện)
+      // nên bài mất ~25% nội dung ở đoạn hát/nhạc vẫn từng được lưu im
+      // lặng. Nay: phủ toàn bài < 95% → job failed, KHÔNG lưu bài
+      // thiếu; thông điệp của LowCoverageError được giữ nguyên xuống
+      // jobs.error_message qua catch ở dưới.
+      if (!coverageVerdict.pass) {
+        throw new LowCoverageError(coverageVerdict.coverage);
+      }
       console.log(`[Step 3.5] Done → ${sentences.length} sentences`);
     } catch (err: any) {
       console.error('[Step 3.5] Sentence splitting FAILED:', err);
+      // Giữ nguyên thông điệp cổng phủ cho user đọc (như
+      // NonEnglishVideoError ở bước chép lời).
+      if (err instanceof LowCoverageError) throw err;
       throw new Error('Tách câu thất bại');
     }
 
@@ -205,6 +269,12 @@ async function _runPipeline(
 
     console.log('\n========== JOB COMPLETE ==========');
     return practiceData;
+  } catch (err) {
+    // Chẩn đoán job failed: ghi giai đoạn đang chạy khi hỏng (kèm mọi
+    // số đo đã kịp ghi ở các mốc trước) rồi ném lại nguyên vẹn cho
+    // runner đánh failed như cũ.
+    await reportDiagnostics({ failedStage: currentStage });
+    throw err;
   } finally {
     // Cleanup temp dir dù thành công hay lỗi
     cleanup(tempDir);

@@ -201,6 +201,42 @@ export function geminiKeyCooldownMs(err: any, nowMs: number = Date.now()): numbe
   return ra ?? 60_000;
 }
 
+// ─── Ghi nhận route LLM thực served gần nhất (chẩn đoán theo job) ────
+//
+// Diagnostics của job (migration 029) cần biết bước tách câu ĐÃ THỰC
+// SỰ chạy qua provider nào — cấu hình env chỉ nói provider DỰ KIẾN,
+// còn failover Gemini→Groq đổi đường giữa chừng mà điểm gọi không
+// hay. Mỗi đường served ghi nhận tại đây ngay khi lời gọi thành công:
+// pool Gemini → { provider: 'gemini', failover: false }; lớp failover
+// trả bằng Groq → { provider: 'groq', failover: true }; client Groq
+// trần → { provider: 'groq', failover: false }. Chỉ là tín hiệu
+// best-effort trong bộ nhớ (tiến trình chạy 1 pipeline đồng thời theo
+// mặc định nên không lẫn giữa các job); pipeline đọc ngay sau bước
+// tách câu. KHÔNG chứa key hay nội dung lời gọi.
+
+export interface ChatRouteInfo {
+  provider: LlmProvider;
+  model: string;
+  /** true khi lời gọi được served bởi đường lui Groq sau khi Gemini dính 429. */
+  failover: boolean;
+}
+
+let lastChatRoute: ChatRouteInfo | null = null;
+
+function noteChatRoute(provider: LlmProvider, model: string, failover: boolean): void {
+  lastChatRoute = { provider, model, failover };
+}
+
+/** Route của lời gọi chat thành công gần nhất; null khi chưa lời gọi nào xong. */
+export function lastChatRouteInfo(): ChatRouteInfo | null {
+  return lastChatRoute;
+}
+
+/** Chỉ dùng cho test: xoá ghi nhận route. */
+export function _resetLastChatRoute(): void {
+  lastChatRoute = null;
+}
+
 function markGeminiKeyCooling(keys: string[], index: number, err: any): void {
   const ms = geminiKeyCooldownMs(err);
   geminiCooldownUntil.set(keys[index], Date.now() + ms);
@@ -260,7 +296,9 @@ function createGeminiPoolClient(opts: { timeout: number; maxRetries: number }): 
           for (let i = 0; i < keys.length; i++) {
             if ((geminiCooldownUntil.get(keys[i]) ?? 0) > now) continue; // đang nguội → bỏ qua
             try {
-              return await clients[i].chat.completions.create(params);
+              const result = await clients[i].chat.completions.create(params);
+              noteChatRoute('gemini', params.model, false);
+              return result;
             } catch (err) {
               if (!isRateLimitError(err)) throw err;
               markGeminiKeyCooling(keys, i, err);
@@ -280,7 +318,9 @@ function createGeminiPoolClient(opts: { timeout: number; maxRetries: number }): 
             }
           }
           try {
-            return await clients[idx].chat.completions.create(params);
+            const result = await clients[idx].chat.completions.create(params);
+            noteChatRoute('gemini', params.model, false);
+            return result;
           } catch (err) {
             if (!isRateLimitError(err)) throw err;
             markGeminiKeyCooling(keys, idx, err);
@@ -310,6 +350,8 @@ function withGroqFailover(primary: ChatClient, fallback: ChatClient): ChatClient
         create: async (params: any) => {
           if (Date.now() >= failoverUntil) {
             try {
+              // Đường chính served thành công tự ghi nhận route ở pool
+              // client (noteChatRoute 'gemini') — không ghi đè ở đây.
               return await primary.chat.completions.create(params);
             } catch (err) {
               if (!isRateLimitError(err)) throw err;
@@ -319,10 +361,13 @@ function withGroqFailover(primary: ChatClient, fallback: ChatClient): ChatClient
               );
             }
           }
-          return fallback.chat.completions.create({
+          const fallbackModel = process.env.GROQ_CHAT_MODEL || DEFAULT_GROQ_MODEL;
+          const result = await fallback.chat.completions.create({
             ...params,
-            model: process.env.GROQ_CHAT_MODEL || DEFAULT_GROQ_MODEL,
+            model: fallbackModel,
           });
+          noteChatRoute('groq', fallbackModel, true);
+          return result;
         },
       },
     },
@@ -350,10 +395,20 @@ export function createChatClient(opts: {
   }
   const apiKey = process.env.GROQ_API_KEY;
   if (!apiKey) throw new Error('GROQ_API_KEY không được để trống trong .env');
-  return withUsageCounting(
-    new Groq({ apiKey, timeout: opts.timeout, maxRetries: opts.maxRetries }),
-    purpose,
-  );
+  const groq = new Groq({ apiKey, timeout: opts.timeout, maxRetries: opts.maxRetries });
+  // Bọc ghi nhận route thực served (chẩn đoán theo job) trước lớp đếm.
+  const routeNoted: ChatClient = {
+    chat: {
+      completions: {
+        create: async (params: any) => {
+          const result = await groq.chat.completions.create(params);
+          noteChatRoute('groq', params.model, false);
+          return result;
+        },
+      },
+    },
+  };
+  return withUsageCounting(routeNoted, purpose);
 }
 
 // ─── DX-31 TỐI THIỂU: bộ đếm lời gọi LLM theo ngày (TT-02 đợt 2) ────────

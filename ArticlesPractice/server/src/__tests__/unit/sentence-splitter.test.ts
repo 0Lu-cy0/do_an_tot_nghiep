@@ -21,7 +21,12 @@ import {
   splitIntoSentences,
   chunkTokens,
   wordCoverage,
+  countTokens,
+  evaluateArticleCoverage,
+  formatCoveragePct,
+  LowCoverageError,
   SPLIT_CHUNK_WORDS,
+  SPLIT_MIN_COVERAGE,
 } from '../../pipeline/sentenceSplitter';
 import type { WhisperWord } from '../../types/pipeline';
 
@@ -187,4 +192,59 @@ describe('sentenceSplitter — splitIntoSentences (mock Groq)', () => {
     expect(createMock).toHaveBeenCalledTimes(3);
     expect(sentences).toEqual([]);
   }, 20000);
+
+  it('lời gọi tách câu luôn khoá temperature = 0 (đợt khoá tách câu 2026-10-26)', async () => {
+    const words = makeWords(50);
+    createMock.mockImplementation(echoImpl);
+    await splitIntoSentences(words.map(w => w.word).join(' '), words);
+    expect(createMock).toHaveBeenCalled();
+    for (const call of createMock.mock.calls) {
+      expect(call[0].temperature).toBe(0);
+    }
+  }, 20000);
+});
+
+describe('sentenceSplitter — cổng phủ cứng toàn bài (evaluateArticleCoverage)', () => {
+  it('phủ ≥ 95% thì cho qua', () => {
+    expect(evaluateArticleCoverage(1000, 990)).toEqual({ coverage: 0.99, pass: true });
+    expect(evaluateArticleCoverage(1000, 1000).pass).toBe(true);
+    // Đầu ra nhiều từ hơn bản chép (model thêm dấu/ký tự tách từ) vẫn qua.
+    expect(evaluateArticleCoverage(1000, 1010).pass).toBe(true);
+  });
+
+  it('phủ < 95% thì cổng chặn', () => {
+    const v = evaluateArticleCoverage(477, 360); // đúng tỉ lệ bài TikTok 84 mất khối hát
+    expect(v.pass).toBe(false);
+    expect(v.coverage).toBeCloseTo(360 / 477, 10);
+    expect(evaluateArticleCoverage(1000, 900).pass).toBe(false);
+  });
+
+  it('ca biên: phủ đúng 95% thì qua, sát dưới 95% thì chặn', () => {
+    expect(evaluateArticleCoverage(1000, 950)).toEqual({
+      coverage: SPLIT_MIN_COVERAGE,
+      pass: true,
+    });
+    expect(evaluateArticleCoverage(1000, 949).pass).toBe(false);
+  });
+
+  it('bản chép rỗng: pass với coverage 1 — để chốt cũ 0 câu xử lý', () => {
+    expect(evaluateArticleCoverage(0, 0)).toEqual({ coverage: 1, pass: true });
+    expect(evaluateArticleCoverage(0, 5)).toEqual({ coverage: 1, pass: true });
+  });
+
+  it('LowCoverageError mang % thực tế và thông điệp tiếng Việt rõ ràng', () => {
+    const err = new LowCoverageError(360 / 477);
+    expect(err).toBeInstanceOf(Error);
+    expect(err.name).toBe('LowCoverageError');
+    expect(err.coveragePct).toBeCloseTo(75.5, 1);
+    expect(err.message).toContain('75,5%');
+    expect(err.message).toContain('95%');
+    expect(err.message).toMatch(/nhạc nền|hát/);
+  });
+
+  it('formatCoveragePct: nguyên thì không lẻ, lẻ thì dấu phẩy', () => {
+    expect(formatCoveragePct(0.8)).toBe('80');
+    expect(formatCoveragePct(0.755)).toBe('75,5');
+    expect(countTokens('One two   three.')).toBe(3);
+  });
 });

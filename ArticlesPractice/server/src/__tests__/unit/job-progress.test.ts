@@ -49,6 +49,7 @@ vi.mock('../../pipeline/uploader', () => ({
 
 // ─── Mock các bước pipeline cho ca kiểm chứng _runPipeline ──
 const pipeCapture = vi.hoisted(() => ({
+  splitResult: undefined as string[] | undefined,
   splitOnProgress: undefined as undefined | ((done: number, total: number) => unknown),
   translateOnProgress: undefined as undefined | ((done: number, total: number) => unknown),
 }));
@@ -73,10 +74,28 @@ vi.mock('../../pipeline/sentenceSplitter', () => ({
     async (_text: string, _words: unknown, onProgress?: (done: number, total: number) => unknown) => {
       pipeCapture.splitOnProgress = onProgress;
       if (onProgress) await onProgress(1, 1);
-      return ['Hello world.'];
+      return pipeCapture.splitResult ?? ['Hello world.'];
     },
   ),
   mapSentencesToTimestamps: vi.fn(() => [{ text: 'Hello world.', startTime: 0, endTime: 1 }]),
+  // Bề mặt mới của module thật mà pipeline/index.ts dùng từ đợt khoá
+  // tách câu + cổng phủ cứng (2026-10-26): mock tối thiểu cùng ngữ nghĩa.
+  countTokens: (text: string) => text.split(/\s+/).filter(Boolean).length,
+  evaluateArticleCoverage: (transcriptWordCount: number, outputWordCount: number) =>
+    transcriptWordCount <= 0
+      ? { coverage: 1, pass: true }
+      : {
+          coverage: outputWordCount / transcriptWordCount,
+          pass: outputWordCount / transcriptWordCount >= 0.95,
+        },
+  LowCoverageError: class LowCoverageError extends Error {
+    coveragePct = 0;
+    constructor(coverage?: number) {
+      super('phủ thấp (mock)');
+      this.name = 'LowCoverageError';
+      this.coveragePct = coverage !== undefined ? Math.round(coverage * 1000) / 10 : 0;
+    }
+  },
 }));
 vi.mock('../../pipeline/translator', () => ({
   translateBatch: vi.fn(
@@ -351,6 +370,8 @@ describe('job progress — GET /api/practice/job/:jobId', () => {
       status: 'failed',
       message: 'Dịch bài viết thất bại',
       stage: 'translating',
+      // diagnostics (migration 029): job giả không có chẩn đoán → null.
+      diagnostics: null,
     });
   });
 });
@@ -410,5 +431,37 @@ describe('job progress — pipeline best-effort', () => {
       ['translating', null],
       ['translating', { done: 1, total: 1 }],
     ]);
+  });
+
+  it('cổng phủ cứng: đầu ra thiếu một nửa bản chép → job ném LowCoverageError và chẩn đoán ghi failedStage=splitting', async () => {
+    const { runPipeline } = await import('../../pipeline/index');
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'job-progress-'));
+    const diagPatches: Array<Record<string, unknown>> = [];
+    // Bản chép mock có 2 từ (Hello / world.); splitter chỉ trả 1 từ →
+    // phủ 50% < 95% → cổng chặn, không tới bước dịch.
+    pipeCapture.splitResult = ['Hello.'];
+    try {
+      await expect(
+        runPipeline({
+          jobId: 'job-progress-3',
+          tempDir,
+          title: 'Bài phủ thấp',
+          originalFilePath: path.join(tempDir, 'input.mp4'),
+          onDiagnostics: async (patch) => {
+            diagPatches.push(patch as Record<string, unknown>);
+          },
+        }),
+      ).rejects.toMatchObject({ name: 'LowCoverageError' });
+    } finally {
+      pipeCapture.splitResult = undefined;
+    }
+    // Chẩn đoán đã kịp ghi số đo tách câu TRƯỚC khi cổng chặn, và
+    // failedStage được ghi khi job sắp ném lỗi.
+    const merged = Object.assign({}, ...diagPatches);
+    expect(merged.transcriptWords).toBe(2);
+    expect(merged.outputWords).toBe(1);
+    expect(merged.outputSentences).toBe(1);
+    expect(merged.coveragePct).toBe(50);
+    expect(merged.failedStage).toBe('splitting');
   });
 });

@@ -403,11 +403,15 @@ router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Respons
         subTotal: job.sub_total,
       });
     } else if (job.status === 'completed') {
-      res.json({ status: 'completed', articleId: job.article_id });
+      // Kèm chẩn đoán (migration 029) ở cả hai nhánh terminal: dữ liệu
+      // của chính chủ job, phục vụ truy vết/hồi cứu (vd độ phủ của bài
+      // vừa tạo); null khi job chạy trước 029 hoặc chưa đo được.
+      res.json({ status: 'completed', articleId: job.article_id, diagnostics: job.diagnostics });
     } else {
       // Kèm giai đoạn cuối trước khi hỏng để FE/người dùng biết job
-      // chết ở bước nào (null nếu hỏng trước mốc tiến độ đầu tiên).
-      res.json({ status: 'failed', message: job.error_message, stage: job.stage });
+      // chết ở bước nào (null nếu hỏng trước mốc tiến độ đầu tiên) +
+      // chẩn đoán đã đo được (độ phủ khi bị cổng phủ cứng chặn...).
+      res.json({ status: 'failed', message: job.error_message, stage: job.stage, diagnostics: job.diagnostics });
     }
   } catch (err: unknown) {
     console.error('[Practice Route] Get job status error:', err);

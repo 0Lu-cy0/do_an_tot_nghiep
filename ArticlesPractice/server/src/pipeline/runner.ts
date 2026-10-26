@@ -2,7 +2,7 @@ import { runPipeline as runPipelineOrchestrator } from './index';
 import { runWithPipelineGate } from './pipelineGate';
 import { saveArticle } from '../db/articles';
 import { computeAndStoreDifficulty } from '../services/articleDifficulty';
-import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
+import { createJobDiagnosticsReporter, createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import type { JobContext, StageCode } from '../types/pipeline';
 
 /** Thứ tự giai đoạn của mode file (không có 'downloading') — tổng 6. */
@@ -74,6 +74,8 @@ async function runPipelineAsyncInner(
       title,
       originalFilePath: destPath,
       onStage: reportStage,
+      // Chẩn đoán theo job (migration 029) — reporter tự nuốt lỗi ghi.
+      onDiagnostics: createJobDiagnosticsReporter(jobId),
     };
 
     const practiceData = await runPipelineOrchestrator(ctx);
