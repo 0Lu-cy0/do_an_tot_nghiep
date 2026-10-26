@@ -267,5 +267,13 @@ export async function runMigrations(): Promise<void> {
   const wordFormsLemmaIndexSql = readMigration('036_word_forms_lemma_index.sql');
   await pool.query(wordFormsLemmaIndexSql);
 
+  // Migration 037: Index word_definitions (word varchar_pattern_ops)
+  // — đảm bảo LIKE tiền tố của gợi ý từ điển dùng được index bất kể
+  // collation DB (FETCH-INFO-OPT: Seq Scan 34–98ms với collation
+  // C.UTF-8/en_US.UTF-8 trên dữ liệu cỡ production); chỉ thêm
+  // index, idempotent: CREATE INDEX IF NOT EXISTS
+  const wordDefinitionsWordPatternIndexSql = readMigration('037_word_definitions_word_pattern_index.sql');
+  await pool.query(wordDefinitionsWordPatternIndexSql);
+
   console.log('[DB] Migrations applied');
 }

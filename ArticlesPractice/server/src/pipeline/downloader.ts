@@ -5,6 +5,7 @@ import net from 'net';
 import path from 'path';
 import fs from 'fs';
 import { buildYtDlpBaseArgs } from './ytdlp';
+import { LruCache } from '../services/lruCache';
 
 const execFileAsync = promisify(execFile);
 
@@ -198,6 +199,76 @@ export function extractUrlErrorText(err: unknown): string {
   return '';
 }
 
+// ─── Cache metadata url-info trong tiến trình (FETCH-INFO-OPT, 2026-10-26) ────
+//
+// Một lượt trích xuất yt-dlp cho YouTube từ IP máy chủ mất ~38–45s
+// (chi phí chống bot phía nền tảng — xem FETCH-INFO-OPT-CHECKPOINT.md),
+// trong khi metadata của một video gần như bất biến. Cache theo ĐỊNH
+// DANH CHUẨN HOÁ của video (không phải theo chuỗi URL thô) để mọi
+// dạng link của cùng một video — watch kèm list, watch sạch, youtu.be,
+// shorts... — dùng chung một mục: lượt lặp trong TTL trả ngay, không
+// sinh thêm tiến trình yt-dlp. CHỈ cache thành công — lỗi không bao
+// giờ được cache, lượt gọi sau lỗi luôn chạy lại yt-dlp thật.
+// Khử trùng lặp in-flight: hai request đồng thời cùng khoá dùng chung
+// một promise yt-dlp (chống bấm đúp/dán lại trong lúc đang chờ sinh
+// hai tiến trình ~40s).
+
+const urlMetadataCache = new LruCache<UrlMetadata>({ maxEntries: 500, ttlMs: 30 * 60 * 1000 });
+const urlMetadataInflight = new Map<string, Promise<UrlMetadata>>();
+
+let urlInfoCacheHits = 0;
+let urlInfoCacheMisses = 0;
+
+/** Trạng thái cache metadata url-info (phơi qua /health cạnh dictionaryCache). */
+export function urlInfoCacheStatus(): { size: number; hits: number; misses: number } {
+  return { size: urlMetadataCache.size, hits: urlInfoCacheHits, misses: urlInfoCacheMisses };
+}
+
+/** Xoá cache + in-flight + zero bộ đếm — dùng cho test cô lập trạng thái. */
+export function resetUrlMetadataCache(): void {
+  urlMetadataCache.clear();
+  urlMetadataInflight.clear();
+  urlInfoCacheHits = 0;
+  urlInfoCacheMisses = 0;
+}
+
+const VIDEO_ID_PATTERN = /^[\w-]{6,}$/;
+
+/**
+ * Khoá cache chuẩn hoá cho một URL (đã qua assertPublicHttpUrl):
+ * trích định danh video của các nền tảng có dạng link đa dạng về
+ * một khoá duy nhất; nền tảng/dạng không trích được thì rơi xuống
+ * khoá URL đầy đủ (bỏ hash — fragment không đổi nội dung video).
+ */
+export function canonicalMetadataKey(u: URL): string {
+  const host = u.hostname.toLowerCase();
+  const segments = u.pathname.split('/').filter((s) => s !== '');
+
+  if (/(^|\.)youtube\.com$/.test(host)) {
+    let id: string | null = null;
+    if (u.pathname === '/watch') {
+      id = u.searchParams.get('v');
+    } else if (
+      segments.length >= 2 &&
+      (segments[0] === 'shorts' || segments[0] === 'live' || segments[0] === 'embed' || segments[0] === 'v')
+    ) {
+      id = segments[1];
+    }
+    if (id && VIDEO_ID_PATTERN.test(id)) return `youtube:${id}`;
+  } else if (host === 'youtu.be') {
+    const id = segments[0];
+    if (id && VIDEO_ID_PATTERN.test(id)) return `youtube:${id}`;
+  } else if (/(^|\.)tiktok\.com$/.test(host)) {
+    const m = /\/video\/(\d+)/.exec(u.pathname);
+    if (m) return `tiktok:${m[1]}`;
+  } else if (host === 'vimeo.com' || /(^|\.)vimeo\.com$/.test(host)) {
+    const id = segments[0];
+    if (id && /^\d+$/.test(id)) return `vimeo:${id}`;
+  }
+
+  return `url:${u.protocol}//${u.host}${u.pathname}${u.search}`;
+}
+
 /**
  * Fetch metadata only — no download.
  * Throws if URL is unsupported or unreachable.
@@ -205,34 +276,64 @@ export function extractUrlErrorText(err: unknown): string {
 export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
   const u = await assertPublicHttpUrl(rawUrl);
 
-  // execFile + mảng args: URL là MỘT argv riêng, shell không hề tham gia —
-  // hết hẳn command injection qua dấu ngoặc kép/$()/backtick trong URL (B-01).
-  // buildYtDlpBaseArgs(): args bổ sung từ env (xem pipeline/ytdlp.ts) —
-  // --cookies <file> + --js-runtimes khi vận hành có cấu hình. Cơ chế này
-  // KHÁC hẳn --cookies-from-browser đã gỡ trước đây: không đọc cookies
-  // trình duyệt của server (server không có), mà dùng cookies của tài
-  // khoản phụ do phía vận hành cấp qua biến môi trường, ghi ra file 0600.
-  // Chưa cấu hình env → mảng rỗng, hành vi như cũ.
-  const { stdout } = await execFileAsync(
-    'yt-dlp',
-    [...buildYtDlpBaseArgs(), '--dump-json', '--no-playlist', '--', u.toString()],
-    // 90 giây: khi có cookies + JS runtime (Deno), yt-dlp phải giải JS
-    // challenge và thử nhiều player client — lúc YouTube giới hạn tốc độ
-    // IP máy chủ (HTTP 429) quá trình này vượt 30 giây cũ và bị timeout
-    // giết giữa chừng (kiểm chứng live 2026-10-23: request chết ở 30,6s,
-    // log yt-dlp bị cắt cụt ngay sau cảnh báo 429). Frontend gọi bằng
-    // fetch thường, không đặt timeout riêng, nên chờ được trọn 90 giây.
-    { timeout: 90000, maxBuffer: MAX_BUFFER }
-  );
+  // Cache/in-flight xét SAU SSRF guard: URL nội bộ luôn bị từ chối
+  // trước mọi đường tắt, không bao giờ chạm yt-dlp hay cache.
+  const cacheKey = canonicalMetadataKey(u);
+  const cached = urlMetadataCache.get(cacheKey);
+  if (cached !== undefined) {
+    urlInfoCacheHits++;
+    return cached;
+  }
+  const inflight = urlMetadataInflight.get(cacheKey);
+  if (inflight) {
+    // Lượt chờ chung một trích xuất đang chạy cũng tính là hit:
+    // không sinh thêm tiến trình yt-dlp nào.
+    urlInfoCacheHits++;
+    return inflight;
+  }
+  urlInfoCacheMisses++;
 
-  const info = JSON.parse(stdout);
-  return {
-    title: info.title || 'Bài chưa có tiêu đề',
-    duration: info.duration || 0,
-    thumbnail: info.thumbnail || null,
-    uploader: info.uploader || null,
-    webpage_url: info.webpage_url || u.toString(),
-  };
+  const promise = (async (): Promise<UrlMetadata> => {
+    // execFile + mảng args: URL là MỘT argv riêng, shell không hề tham gia —
+    // hết hẳn command injection qua dấu ngoặc kép/$()/backtick trong URL (B-01).
+    // buildYtDlpBaseArgs(): args bổ sung từ env (xem pipeline/ytdlp.ts) —
+    // --cookies <file> + --js-runtimes khi vận hành có cấu hình. Cơ chế này
+    // KHÁC hẳn --cookies-from-browser đã gỡ trước đây: không đọc cookies
+    // trình duyệt của server (server không có), mà dùng cookies của tài
+    // khoản phụ do phía vận hành cấp qua biến môi trường, ghi ra file 0600.
+    // Chưa cấu hình env → mảng rỗng, hành vi như cũ.
+    const { stdout } = await execFileAsync(
+      'yt-dlp',
+      [...buildYtDlpBaseArgs(), '--dump-json', '--no-playlist', '--', u.toString()],
+      // 90 giây: khi có cookies + JS runtime (Deno), yt-dlp phải giải JS
+      // challenge và thử nhiều player client — lúc YouTube giới hạn tốc độ
+      // IP máy chủ (HTTP 429) quá trình này vượt 30 giây cũ và bị timeout
+      // giết giữa chừng (kiểm chứng live 2026-10-23: request chết ở 30,6s,
+      // log yt-dlp bị cắt cụt ngay sau cảnh báo 429). Frontend gọi bằng
+      // fetch thường, không đặt timeout riêng, nên chờ được trọn 90 giây.
+      { timeout: 90000, maxBuffer: MAX_BUFFER }
+    );
+
+    const info = JSON.parse(stdout);
+    return {
+      title: info.title || 'Bài chưa có tiêu đề',
+      duration: info.duration || 0,
+      thumbnail: info.thumbnail || null,
+      uploader: info.uploader || null,
+      webpage_url: info.webpage_url || u.toString(),
+    };
+  })();
+
+  urlMetadataInflight.set(cacheKey, promise);
+  try {
+    const result = await promise;
+    urlMetadataCache.set(cacheKey, result);
+    return result;
+  } finally {
+    // Lỗi thì không có gì được cache ở trên — chỉ luôn dọn in-flight
+    // để lượt gọi sau chạy lại yt-dlp thật.
+    urlMetadataInflight.delete(cacheKey);
+  }
 }
 
 // ─── Chạy tiến trình con với timeout giết CẢ cây tiến trình ─

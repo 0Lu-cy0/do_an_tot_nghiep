@@ -366,7 +366,11 @@ export function escapeLikePattern(value: string): string {
 
 /**
  * Gợi ý các headword bắt đầu bằng tiền tố, lấy thẳng từ kho từ điển nội
- * bộ (word_definitions — PK `word` nên LIKE tiền tố đi theo index).
+ * bộ (word_definitions). Việc dùng index cho LIKE tiền tố được
+ * migration 037 đảm bảo bằng index (word varchar_pattern_ops), hoạt
+ * động bất kể collation của DB; với collation khác C, PK thường KHÔNG
+ * phục vụ được LIKE tiền tố (đã kiểm chứng EXPLAIN trên dữ liệu cỡ
+ * production — FETCH-INFO-OPT-CHECKPOINT.md).
  * Sắp xếp từ ngắn trước (từ khớp trọn tiền tố đứng đầu vì nó là từ ngắn
  * nhất có thể), rồi theo bảng chữ cái. DB chưa có bảng từ điển (schema
  * 014 chưa áp) thì trả rỗng như triết lý suy giảm mềm của lookupCache —

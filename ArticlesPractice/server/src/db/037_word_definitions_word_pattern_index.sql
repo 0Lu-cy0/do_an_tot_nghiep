@@ -1,0 +1,32 @@
+-- =====================================================
+-- Migration 037: Index word_definitions (word varchar_pattern_ops)
+-- — tối ưu gợi ý tiền tố từ điển (2026-10-26)
+-- =====================================================
+-- Bối cảnh:
+--   * Query gợi ý theo tiền tố (searchWordSuggestions trong
+--     routes/wordchain/dictionary.ts) lọc
+--     `word_definitions.word LIKE '<tiền tố>%'`. Comment cũ trong
+--     code khẳng định "PK word nên LIKE tiền tố đi theo index" —
+--     điều đó CHỈ đúng khi collation của cột là C trần.
+--   * Kiểm chứng EXPLAIN (ANALYZE, BUFFERS) trên bản sao dữ liệu
+--     cỡ production (92.729 dòng, PostgreSQL 16 local; production
+--     Neon là PG18 — hành vi planner cho LIKE tiền tố/pattern_ops
+--     ổn định giữa 16→18; hồ sơ FETCH-INFO-OPT-CHECKPOINT.md):
+--       - Collation C: PK phục vụ LIKE tiền tố bằng Index Scan.
+--       - Collation C.UTF-8 / en_US.UTF-8 (các mặc định phổ biến
+--         của host Postgres): PK KHÔNG phục vụ được → Seq Scan
+--         34–98ms mỗi tiền tố lạnh.
+--       - Sau khi thêm index (word varchar_pattern_ops): chuyển
+--         thành Index Scan 0,16–0,45ms ở cả hai collation trên.
+--   * Index này VÔ HẠI nếu production hoá ra là collation C
+--     (planner tự chọn kế hoạch rẻ hơn; bảng từ điển gần như tĩnh
+--     nên chi phí ghi của thêm một index không đáng kể) — vì vậy
+--     áp dứt điểm thay vì đoán collation của production.
+--
+-- Nguyên tắc an toàn (như 013–036):
+--   * IDEMPOTENT TUYỆT ĐỐI: CREATE INDEX IF NOT EXISTS — runner
+--     chạy lại mỗi lần boot vẫn vô hại.
+--   * CHỈ THÊM INDEX: không bảng mới (số bảng giữ 37), không
+--     sửa/xoá dữ liệu hay cột hiện hữu.
+
+CREATE INDEX IF NOT EXISTS idx_word_definitions_word_pattern ON word_definitions (word varchar_pattern_ops);

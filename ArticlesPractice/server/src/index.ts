@@ -20,6 +20,7 @@ import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { resolvePracticeIdentity, checkOwnership } from './middleware/auth';
 import { geminiKeyPoolStatus, llmUsageStatus } from './pipeline/llm';
 import { dictionaryCacheStatus } from './routes/wordchain/dictionary';
+import { urlInfoCacheStatus } from './pipeline/downloader';
 
 // ─── Check external dependencies ────────────────────────────
 function checkDependencies() {
@@ -271,6 +272,8 @@ app.get('/api/audio/*', resolvePracticeIdentity, async (req: express.Request, re
 // restart là về 0; xem pipeline/llm.ts).
 // dictionaryCache là bộ đếm hit/miss + size của cache tra từ trong
 // tiến trình (cùng tiền lệ chỉ-số-đếm như llmUsage).
+// urlInfoCache là bộ đếm hit/miss + size của cache metadata url-info
+// trong tiến trình (FETCH-INFO-OPT — cùng tiền lệ chỉ-số-đếm).
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
@@ -278,6 +281,7 @@ app.get('/health', (_req, res) => {
     geminiKeys: geminiKeyPoolStatus(),
     llmUsage: llmUsageStatus(),
     dictionaryCache: dictionaryCacheStatus(),
+    urlInfoCache: urlInfoCacheStatus(),
   });
 });
 
