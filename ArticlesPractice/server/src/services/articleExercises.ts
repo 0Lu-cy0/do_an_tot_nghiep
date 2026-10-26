@@ -42,8 +42,8 @@ import {
 
 /** Ngân sách token cho lời gọi sinh bài tập: đầu ra 5 câu rất gọn
  *  (fill-blank: 1 từ + 3 nhiễu/câu; spot-error: 1 câu + 1 từ/câu)
- *  ≈ 400–800 token văn bản + reasoning của model — 2500 cho dư địa. */
-export const EXERCISE_MAX_TOKENS = 2500;
+ *  ≈ 400–800 token văn bản + reasoning của model — 3000 cho dư địa. */
+export const EXERCISE_MAX_TOKENS = 3000;
 /** Nhiệt độ CAO CỐ Ý theo chủ đích đa dạng (prompt exercises-v1):
  *  các bộ câu hỏi phải khác nhau giữa các lần sinh; độ an toàn do
  *  kiểm cấu trúc phía server gánh, không khoá 0 như tách câu. */
@@ -473,6 +473,13 @@ export async function generateExerciseQuestions(
       lastDropped = ['LLM call failed'];
     }
   }
+  // Chẩn đoán vận hành: rơi về luật là hành vi đúng thiết kế, nhưng
+  // phải nhìn thấy LÝ DO rớt trong log để còn chỉnh prompt/luật
+  // kiểm — im lặng hoàn toàn thì không phân biệt được AI hỏng thật
+  // với validate quá tay.
+  console.error(
+    `[Exercises] generation unavailable (kind=${kind}, slots=${slots.length}): ${lastDropped.join(' | ') || 'no questions validated'}`
+  );
   return null;
 }
 

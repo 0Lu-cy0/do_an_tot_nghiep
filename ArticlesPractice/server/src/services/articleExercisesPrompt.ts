@@ -20,7 +20,7 @@
  * chủ đích đa dạng để các bộ câu hỏi không đơn điệu như luật
  * cứng (khác hẳn tách câu của pipeline khoá 0 và quiz 0.3);
  * độ đa dạng được phép vì mọi đầu ra đều qua kiểm cấu trúc
- * nghiêm phía server. max_tokens 2500.
+ * nghiêm phía server. max_tokens 3000.
  */
 
 export const PROMPT_VERSION = 'exercises-v1';
