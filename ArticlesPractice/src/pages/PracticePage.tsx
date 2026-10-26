@@ -644,7 +644,13 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           giữ nguyên bg/blur của nó bên trong nên lúc ở đỉnh trang giao
           diện không thay đổi. KHÔNG cho AppHeader tự sticky: component
           dùng chung cho mọi trang (Danh sách/Học từ/Tạo bài/Cài đặt…)
-          mà chỉ trang luyện cần hành vi này. */}
+          mà chỉ trang luyện cần hành vi này.
+          Từ 2026-10-26 (user duyệt): cụm huy hiệu độ khó TT-04 và
+          thanh tiến độ buổi học cũng nằm TRONG wrapper này. Huy hiệu
+          được đưa vào cùng tiến độ để giữ nguyên thứ tự hiển thị
+          (huy hiệu trên, tiến độ dưới) như khi cả hai còn ở ngoài —
+          nếu chỉ đưa tiến độ vào, thứ tự sẽ đảo khi cả hai cùng hiện
+          ở đầu buổi. Điều kiện hiển thị của từng khối không đổi. */}
       <div className="sticky top-0 z-sticky bg-[var(--overlay)] backdrop-blur-sm">
       {/* Header */}
       <AppHeader
@@ -780,7 +786,6 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           </div>
         </div>
       </div>
-      </div>
 
       {/* TT-04 (mục 7.3): cụm huy hiệu độ khó ở đầu trang luyện —
           chỉ khi buổi CHƯA bắt đầu (chưa qua câu đầu, chưa có kết
@@ -796,7 +801,10 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       )}
 
       {/* Session progress (P1-4, Đợt 3) — thanh tiến độ tổng thể buổi học
-          dính ngay dưới toolbar: câu hiện tại/tổng câu + % đã hoàn thành. */}
+          ngay dưới toolbar: câu hiện tại/tổng câu + % đã hoàn thành.
+          Từ 2026-10-26 khối này nằm TRONG wrapper sticky ở trên (user
+          duyệt) nên cuộn trang vẫn thấy tiến độ buổi học; trước đó nó
+          nằm ngoài wrapper và trôi đi cùng nội dung. */}
       {!stats && totalSentences > 0 && (
         <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
           <div className="max-w-4xl mx-auto px-6 pt-2.5 pb-2.5">
@@ -823,6 +831,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
           </div>
         </div>
       )}
+      </div>
 
       {/* Audio error banner — nối từ useAudio.onError (Impl-11) */}
       {audioError && !stats && (
