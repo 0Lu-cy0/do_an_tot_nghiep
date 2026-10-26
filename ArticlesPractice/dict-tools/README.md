@@ -94,6 +94,28 @@ Test logic thuần (`_cefr_classify`): `test_dict_tool_service.py` (16 test).
 Khi dựng lại service đợt này PHẢI sao thêm env `PG_SSL` từ backend (Neon
 bắt buộc TLS; các script dựng cũ tiền-Neon không có biến này).
 
+## Đợt 6 — CEFR GĐ2: gán lại cấp cho từ thông dụng ngoài khung (2026-10-26)
+
+Bối cảnh: kiểm toán CEFR mục 5 — GĐ2 gán lại `cefr_level` cho từ thông
+dụng (hạng OpenSubtitles ≤ 20.000) thuộc các basis ngoài khung
+(`efllex` / `freq_default` / `llm_suggested`) theo thang bằng chứng
+khung theo loại từ → Oxford-exact → trần PET/FCE/business → LLM theo lô
+đối chiếu dải tần suất + rà tay. Manifest thay đổi cuối: 2.185 từ
+(`cefr-gd2-work/gd2_changes.jsonl` trong hồ sơ nghiên cứu ngoài repo).
+Bổ sung vào `dict_tool_service.py` (mọi endpoint vẫn sau cổng Bearer
+`TOOL_TOKEN`):
+
+| Endpoint | Vai trò |
+|---|---|
+| `POST /jobs/cefr-gd2-backup` | Sao lưu (word, cefr_level, cefr_suggested, level_inherited, cefr_basis) của ĐÚNG các dòng sẽ đổi (theo `{"words": [...]}`) vào `dict_backup_20261026_cefr_gd2`; số dòng phải khớp số từ thay đổi trước khi apply. Idempotent (không ghi đè bản chụp đầu). |
+| `POST /jobs/cefr-gd2-apply` | 1 giao dịch: UPDATE `cefr_level` + `cefr_basis` + `cefr_suggested` theo `{changes: [{word, old_level, new_level, new_basis, new_suggested}]}` — chỉ dòng đang lệch giá trị đích và chỉ khi cấp hiện tại còn khớp `old_level`. Idempotent (chạy lại trả `updated = 0`). |
+| `POST /jobs/cefr-gd2-restore` | Khôi phục `cefr_level` + `cefr_suggested` + `cefr_basis` từ bảng sao lưu GĐ2 cho mọi dòng đang lệch. |
+
+Test logic thuần (`_validate_gd2_apply`): `test_dict_tool_service.py`.
+Kịch bản điều phối (audit trước → backup đối chứng → apply → apply lại
+chứng idempotent → audit sau + ca điểm danh) nằm ở hồ sơ nghiên cứu
+`cefr-gd2-work/run_gd2_apply.py`.
+
 ## Đợt 4 — Chuyển database sang Neon (2026-10-25)
 
 Thực thi `NEON-MIGRATION-RUNBOOK.md`: service tạm là phương tiện chạy bên

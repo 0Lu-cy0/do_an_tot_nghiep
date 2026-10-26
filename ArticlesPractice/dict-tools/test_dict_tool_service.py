@@ -86,6 +86,45 @@ def test_validate_cefr_apply_rejects():
         raise AssertionError(f"không raise cho {p!r}")
 
 
+def test_validate_gd2_apply_ok():
+    out = svc._validate_gd2_apply({"changes": [
+        {"word": "listening", "old_level": "C1", "new_level": "A2",
+         "new_basis": "llm_suggested", "new_suggested": True},
+        {"word": "subscribe", "old_level": "C1", "new_level": "B1",
+         "new_basis": "evidence", "new_suggested": False},
+        {"word": "noold", "new_level": "B2",
+         "new_basis": "frame", "new_suggested": False},
+    ]})
+    assert len(out) == 3
+    assert out[0] == {"word": "listening", "new_level": "A2",
+                      "new_basis": "llm_suggested", "new_suggested": True,
+                      "old_level": "C1"}
+    assert out[2]["old_level"] is None
+
+
+def test_validate_gd2_apply_rejects():
+    good = {"word": "w", "old_level": "C1", "new_level": "B2",
+            "new_basis": "evidence", "new_suggested": False}
+    bad_payloads = [
+        {},                                            # thiếu changes
+        {"changes": []},                               # rỗng
+        {"changes": "abc"},                            # không phải list
+        {"changes": ["w"]},                            # phần tử không phải dict
+        {"changes": [{**good, "word": ""}]},           # word rỗng
+        {"changes": [good, good]},                     # word trùng
+        {"changes": [{**good, "new_level": "D1"}]},    # cấp mới ngoài tập
+        {"changes": [{**good, "new_basis": "bogus"}]},  # basis ngoài tập
+        {"changes": [{**good, "new_suggested": "yes"}]},  # suggested không bool
+        {"changes": [{**good, "old_level": "X9"}]},    # cấp cũ ngoài tập
+    ]
+    for p in bad_payloads:
+        try:
+            svc._validate_gd2_apply(p)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho {p!r}")
+
+
 def test_split_sql_basic_and_string():
     parts = svc._split_sql(
         "CREATE TABLE a (x TEXT DEFAULT 'a;b');\n"
@@ -203,6 +242,8 @@ if __name__ == "__main__":
     test_cefr_classify_empty_sets()
     test_validate_cefr_apply_ok_and_dedupe()
     test_validate_cefr_apply_rejects()
+    test_validate_gd2_apply_ok()
+    test_validate_gd2_apply_rejects()
     test_split_sql_basic_and_string()
     test_split_sql_dollar_block()
     test_split_sql_block_comment_and_quoted_ident()
@@ -213,4 +254,4 @@ if __name__ == "__main__":
     test_validate_seed_rp_ok()
     test_validate_seed_rp_rejects()
     test_neon_migration_files_match()
-    print("OK — 18 tests passed")
+    print("OK — 20 tests passed")

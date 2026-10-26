@@ -939,6 +939,142 @@ def cefr_gd1_restore() -> dict:
 
 
 # --------------------------------------------------------------------------
+# Đợt 6 — CEFR GĐ2 (2026-10-26): gán lại cefr_level cho từ thông dụng
+# ngoài khung theo thang bằng chứng của kiểm toán (manifest
+# gd2_changes.jsonl, 2.185 ca — soạn ở cefr-gd2-work/ ngoài repo).
+# /jobs/cefr-gd2-backup chụp đúng các dòng sẽ đổi vào bảng riêng
+# dict_backup_20261026_cefr_gd2; /jobs/cefr-gd2-apply UPDATE trong 1
+# giao dịch — chỉ dòng đang lệch giá trị đích và chỉ khi cấp hiện tại
+# còn khớp old_level (nếu payload gửi kèm); idempotent;
+# /jobs/cefr-gd2-restore khôi phục từ bảng sao lưu GĐ2.
+# --------------------------------------------------------------------------
+CEFR_GD2_BACKUP_TABLE = "dict_backup_20261026_cefr_gd2"
+_GD2_LEVELS = ("A1", "A2", "B1", "B2", "C1", "C2")
+
+
+def _validate_gd2_apply(payload: dict):
+    """Logic thuần: kiểm payload apply GĐ2. changes phải là list các dict
+    {word:str, new_level:∈CEFR, new_basis:∈CEFR_BASIS_VALUES,
+    new_suggested:bool, old_level?:∈CEFR}; từ không trùng. Trả list đã
+    dedupe hoặc raise ValueError với mã ngắn."""
+    changes = payload.get("changes")
+    if not isinstance(changes, list) or not changes:
+        raise ValueError("bad_changes")
+    out, seen = [], set()
+    for c in changes:
+        if not isinstance(c, dict):
+            raise ValueError("bad_change_item")
+        w = c.get("word")
+        if not isinstance(w, str) or not w or w in seen:
+            raise ValueError(f"bad_word:{w}")
+        if c.get("new_level") not in _GD2_LEVELS:
+            raise ValueError(f"bad_level:{w}")
+        if c.get("new_basis") not in CEFR_BASIS_VALUES:
+            raise ValueError(f"bad_basis:{w}")
+        if not isinstance(c.get("new_suggested"), bool):
+            raise ValueError(f"bad_suggested:{w}")
+        if "old_level" in c and c["old_level"] not in _GD2_LEVELS:
+            raise ValueError(f"bad_old_level:{w}")
+        seen.add(w)
+        out.append({"word": w, "new_level": c["new_level"],
+                    "new_basis": c["new_basis"],
+                    "new_suggested": c["new_suggested"],
+                    "old_level": c.get("old_level")})
+    return out
+
+
+def cefr_gd2_backup(payload: dict) -> dict:
+    """Sao lưu các cột CEFR của ĐÚNG các dòng sẽ đổi (payload {"words":
+    [...]}) vào bảng GĐ2. Idempotent theo (word): chạy lại không ghi đè
+    bản chụp đầu. Trả present/newly/total để script điều phối đối chứng
+    total == số từ thay đổi có mặt trên production trước khi apply."""
+    words = _dedupe(payload.get("words", []))
+    if not words or not all(isinstance(w, str) for w in words):
+        raise ValueError("bad_words")
+    with _pg() as conn, conn.cursor() as cur:
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {CEFR_GD2_BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, cefr_level VARCHAR(8), "
+            "cefr_suggested BOOLEAN, level_inherited BOOLEAN, "
+            "cefr_basis VARCHAR(24), "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute("SELECT COUNT(*) FROM word_definitions "
+                    "WHERE word = ANY(%s)", (words,))
+        present = cur.fetchone()[0]
+        cur.execute(
+            f"INSERT INTO {CEFR_GD2_BACKUP_TABLE} "
+            "(word, cefr_level, cefr_suggested, level_inherited, cefr_basis) "
+            "SELECT word, cefr_level, cefr_suggested, level_inherited, "
+            "cefr_basis FROM word_definitions WHERE word = ANY(%s) "
+            "ON CONFLICT (word) DO NOTHING", (words,))
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {CEFR_GD2_BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": CEFR_GD2_BACKUP_TABLE, "input": len(words),
+            "present": present, "newly_backed_up": inserted,
+            "backup_rows_total": total}
+
+
+def cefr_gd2_apply(payload: dict) -> dict:
+    """Một giao dịch: với mỗi change, UPDATE đúng dòng đang lệch giá trị
+    đích; nếu payload có old_level thì chỉ áp khi cấp hiện tại còn khớp
+    (chống áp lên trạng thái đã đổi bởi đợt khác). Idempotent."""
+    import psycopg
+    changes = _validate_gd2_apply(payload)
+    counts = {"input": len(changes), "present": 0, "updated": 0,
+              "skipped_old_level_mismatch": 0}
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            for c in changes:
+                cur.execute("SELECT cefr_level FROM word_definitions "
+                            "WHERE word = %s", (c["word"],))
+                row = cur.fetchone()
+                if row is None:
+                    continue
+                counts["present"] += 1
+                if c["old_level"] is not None and row[0] != c["old_level"]:
+                    counts["skipped_old_level_mismatch"] += 1
+                    continue
+                cur.execute(
+                    "UPDATE word_definitions SET cefr_level = %s, "
+                    "cefr_basis = %s, cefr_suggested = %s WHERE word = %s "
+                    "AND (cefr_level IS DISTINCT FROM %s OR "
+                    "cefr_basis IS DISTINCT FROM %s OR "
+                    "cefr_suggested IS DISTINCT FROM %s)",
+                    (c["new_level"], c["new_basis"], c["new_suggested"],
+                     c["word"], c["new_level"], c["new_basis"],
+                     c["new_suggested"]))
+                counts["updated"] += cur.rowcount
+    finally:
+        conn.close()
+    counts["missing"] = counts["input"] - counts["present"]
+    return counts
+
+
+def cefr_gd2_restore() -> dict:
+    """Khôi phục cefr_level + cefr_suggested + cefr_basis từ bảng sao lưu
+    GĐ2 cho mọi dòng đang lệch."""
+    import psycopg
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                f"UPDATE word_definitions wd SET "
+                "cefr_level = b.cefr_level, "
+                "cefr_suggested = b.cefr_suggested, "
+                "cefr_basis = b.cefr_basis "
+                f"FROM {CEFR_GD2_BACKUP_TABLE} b WHERE b.word = wd.word AND ("
+                "wd.cefr_level IS DISTINCT FROM b.cefr_level OR "
+                "wd.cefr_suggested IS DISTINCT FROM b.cefr_suggested OR "
+                "wd.cefr_basis IS DISTINCT FROM b.cefr_basis)")
+            restored = cur.rowcount
+    finally:
+        conn.close()
+    return {"restored": restored, "backup_table": CEFR_GD2_BACKUP_TABLE}
+
+
+# --------------------------------------------------------------------------
 # Gieo RP cho TÀI KHOẢN KIỂM THỬ (2026-10-25, mục 6 đợt hậu-audit UX):
 # kiểm chứng nhánh RP tăng/giảm từ mức dương trên live cần một hồ sơ game
 # có sẵn RP. Endpoint tối thiểu, chỉ chạm đúng cột rp của hồ sơ liên kết
@@ -1611,6 +1747,30 @@ class Handler(BaseHTTPRequestHandler):
                 self._body_json()
                 try:
                     result = cefr_gd1_restore()
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/cefr-gd2-backup":
+                payload = self._body_json()
+                try:
+                    result = cefr_gd2_backup(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/cefr-gd2-apply":
+                payload = self._body_json()
+                try:
+                    result = cefr_gd2_apply(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/cefr-gd2-restore":
+                self._body_json()
+                try:
+                    result = cefr_gd2_restore()
                 except ValueError as ve:
                     return self._send(400, {"error": "bad_request",
                                             "detail": str(ve)})
