@@ -49,7 +49,14 @@ export function cefrBadgeAriaLabel(
   level: CefrLevel,
   inherited: boolean,
   rootWord?: string | null,
+  suggested?: boolean,
 ): string {
+  if (suggested) {
+    const inh = inherited
+      ? `, kế thừa${rootWord ? ` từ gốc ${rootWord}` : ''}`
+      : '';
+    return `Trình độ CEFR: khoảng ${level}, ${CEFR_LEVEL_LABEL_VI[level]}, cấp ước lượng — chưa đối chiếu danh sách chuẩn${inh}`;
+  }
   if (inherited) {
     const root = rootWord ? ` từ gốc ${rootWord}` : '';
     return `Trình độ CEFR: khoảng ${level}, ${CEFR_LEVEL_LABEL_VI[level]}, kế thừa${root}`;
@@ -61,7 +68,14 @@ export function cefrBadgeTooltip(
   level: CefrLevel,
   inherited: boolean,
   rootWord?: string | null,
+  suggested?: boolean,
 ): string {
+  if (suggested) {
+    const inh = inherited
+      ? `, kế thừa từ từ gốc${rootWord ? ` "${rootWord}"` : ''}`
+      : '';
+    return `Cấp ước lượng ${level} — chưa đối chiếu danh sách chuẩn${inh}`;
+  }
   if (inherited) {
     return rootWord
       ? `Khoảng trình độ ${level} — kế thừa từ từ gốc "${rootWord}"`
@@ -249,6 +263,8 @@ export function normalizeLookupResponse(
     phonetic: asString(rec.phonetic),
     audio_url: asString(rec.audio_url) ?? asString(rec.audioUrl),
     cefr_level: isCefrLevel(rec.cefr_level) ? rec.cefr_level : null,
+    cefr_suggested: asBool(rec.cefr_suggested),
+    cefr_basis: asString(rec.cefr_basis),
     level_inherited: asBool(rec.level_inherited),
     family_root: familyRoot,
     definitions,

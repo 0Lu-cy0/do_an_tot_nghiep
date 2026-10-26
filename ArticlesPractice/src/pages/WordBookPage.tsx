@@ -269,7 +269,7 @@ export default function WordBookPage() {
                       <span className="flex items-center gap-2">
                         <span className="font-mono text-base font-bold text-white">{item.word}</span>
                         {item.card.cefr_level && (
-                          <CefrBadge level={item.card.cefr_level as CefrLevel} size="mini" />
+                          <CefrBadge level={item.card.cefr_level as CefrLevel} suggested={item.card.cefr_suggested} size="mini" />
                         )}
                       </span>
                       <span className="mt-0.5 block truncate text-sm text-white/55">

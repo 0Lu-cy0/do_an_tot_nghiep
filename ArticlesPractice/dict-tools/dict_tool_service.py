@@ -829,35 +829,71 @@ def cefr_backup() -> dict:
             "basis_column_existed": has_basis}
 
 
-def cefr_gd1_apply(payload: dict) -> dict:
-    """Một giao dịch: (1) đặt cefr_suggested=true cho danh sách mark đang
-    chưa true; (2) điền cefr_basis theo lô {basis: [words]} cho dòng đang
-    khác giá trị đích. Idempotent: chạy lại trả mọi updated = 0."""
-    import psycopg
-    mark = _dedupe(payload.get("mark_suggested", []))
+def _validate_cefr_apply(payload: dict):
+    """Logic thuần (test được không cần DB): kiểm payload apply —
+    mark_suggested phải là list[str]; basis phải là dict {basis_hợp_lệ:
+    list[str]} và các nhóm basis RỜI nhau (một từ hai basis = payload
+    lỗi, tránh ghi đè im lặng theo thứ tự dict). Trả (mark, basis_groups)
+    đã dedupe hoặc raise ValueError với mã ngắn."""
+    mark = payload.get("mark_suggested", [])
+    if not isinstance(mark, list) or \
+            not all(isinstance(w, str) for w in mark):
+        raise ValueError("bad_mark_list")
     basis_groups = payload.get("basis") or {}
-    for b in basis_groups:
+    if not isinstance(basis_groups, dict):
+        raise ValueError("bad_basis_groups")
+    seen: dict[str, str] = {}
+    out_groups = {}
+    for b, words in basis_groups.items():
         if b not in CEFR_BASIS_VALUES:
             raise ValueError(f"bad_basis:{b}")
-    counts = {"mark_input": len(mark), "mark_updated": 0,
-              "basis_input": 0, "basis_updated": 0, "basis_per_value": {}}
+        if not isinstance(words, list) or \
+                not all(isinstance(w, str) for w in words):
+            raise ValueError(f"bad_basis_list:{b}")
+        words = _dedupe(words)
+        for w in words:
+            if w in seen:
+                raise ValueError(f"basis_overlap:{w}")
+            seen[w] = b
+        out_groups[b] = words
+    return _dedupe(mark), out_groups
+
+
+def cefr_gd1_apply(payload: dict) -> dict:
+    """Một giao dịch: (1) đặt cefr_suggested=true cho danh sách mark đang
+    chưa true; (2) GÁN cefr_basis theo lô {basis: [words]} — ngữ nghĩa
+    set-to-target: dòng đang mang basis khác sẽ bị ghi về giá trị đích
+    (chạy lại để sửa phân loại là có chủ ý; mọi thay đổi đều đảo ngược
+    được bằng cefr-backup/restore). Idempotent: chạy lại với cùng
+    payload trả mọi updated = 0. Response có present/missing từng phần
+    để đối soát phủ đủ danh sách."""
+    import psycopg
+    mark, basis_groups = _validate_cefr_apply(payload)
+    counts = {"mark_input": len(mark), "mark_present": 0, "mark_updated": 0,
+              "basis_input": 0, "basis_present": 0, "basis_updated": 0,
+              "basis_per_value": {}}
     conn = psycopg.connect(database_url())
     try:
         with conn, conn.cursor() as cur:
             if not _has_cefr_basis(cur):
                 raise ValueError("no_cefr_basis_column")
             if mark:
+                cur.execute("SELECT COUNT(*) FROM word_definitions "
+                            "WHERE word = ANY(%s)", (mark,))
+                counts["mark_present"] = cur.fetchone()[0]
                 cur.execute(
                     "UPDATE word_definitions SET cefr_suggested = true "
                     "WHERE word = ANY(%s) AND cefr_suggested IS NOT TRUE",
                     (mark,))
                 counts["mark_updated"] = cur.rowcount
             for b, words in basis_groups.items():
-                words = _dedupe(words)
                 counts["basis_input"] += len(words)
                 if not words:
                     counts["basis_per_value"][b] = 0
                     continue
+                cur.execute("SELECT COUNT(*) FROM word_definitions "
+                            "WHERE word = ANY(%s)", (words,))
+                counts["basis_present"] += cur.fetchone()[0]
                 cur.execute(
                     "UPDATE word_definitions SET cefr_basis = %s "
                     "WHERE word = ANY(%s) AND cefr_basis IS DISTINCT FROM %s",
@@ -866,6 +902,8 @@ def cefr_gd1_apply(payload: dict) -> dict:
                 counts["basis_updated"] += cur.rowcount
     finally:
         conn.close()
+    counts["mark_missing"] = counts["mark_input"] - counts["mark_present"]
+    counts["basis_missing"] = counts["basis_input"] - counts["basis_present"]
     return counts
 
 

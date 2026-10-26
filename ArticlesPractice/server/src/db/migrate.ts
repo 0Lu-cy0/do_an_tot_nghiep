@@ -196,5 +196,14 @@ export async function runMigrations(): Promise<void> {
   const articleQuizSql = readMigration('027_article_quiz.sql');
   await pool.query(articleQuizSql);
 
+  // Migration 028: CEFR GĐ1 — word_definitions.cefr_basis (truy vết
+  // nguồn cấp: frame/evidence/efllex/family_inflection/
+  // family_derivation/freq_default/llm_suggested/unknown); chỉ cộng
+  // cột + CHECK, không backfill (điền basis thuộc script dữ liệu đợt
+  // GĐ1 qua service tạm, có backup riêng); idempotent: DO block +
+  // ADD COLUMN IF NOT EXISTS và CHECK chỉ cộng khi chưa tồn tại
+  const cefrBasisSql = readMigration('028_cefr_basis.sql');
+  await pool.query(cefrBasisSql);
+
   console.log('[DB] Migrations applied');
 }

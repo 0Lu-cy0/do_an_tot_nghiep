@@ -77,7 +77,7 @@ function WordListRows({
                     {item.word}
                     {item.isRetry && <span className="ml-1.5 text-xs text-amber-300">gặp lại</span>}
                   </span>
-                  <WordCefrBadge level={item.card?.cefr_level} />
+                  <WordCefrBadge level={item.card?.cefr_level} suggested={item.card?.cefr_suggested} />
                 </span>
                 <span className="block truncate text-xs text-white/40">
                   {item.card?.phonetic ?? ''}
@@ -494,7 +494,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
               <div>
                 <div className="flex items-center gap-2">
                   <span className="font-mono text-xl font-bold text-white">{viewing.word}</span>
-                  <WordCefrBadge level={viewing.card?.cefr_level} />
+                  <WordCefrBadge level={viewing.card?.cefr_level} suggested={viewing.card?.cefr_suggested} />
                 </div>
                 {viewing.card?.phonetic && (
                   <div className="mt-0.5 font-mono text-sm text-emerald-400/85">{viewing.card.phonetic}</div>

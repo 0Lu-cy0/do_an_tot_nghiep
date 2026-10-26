@@ -60,6 +60,32 @@ def test_cefr_classify_empty_sets():
     assert out["other_words"] == ["a"]
 
 
+def test_validate_cefr_apply_ok_and_dedupe():
+    mark, groups = svc._validate_cefr_apply({
+        "mark_suggested": ["a", "a", "b"],
+        "basis": {"frame": ["x", "x"], "efllex": ["y"]},
+    })
+    assert mark == ["a", "b"]
+    assert groups == {"frame": ["x"], "efllex": ["y"]}
+
+
+def test_validate_cefr_apply_rejects():
+    bad_payloads = [
+        {"mark_suggested": "abc"},                      # chuỗi, không phải list
+        {"mark_suggested": [1, 2]},                      # phần tử không phải str
+        {"basis": {"bogus": ["x"]}},                    # basis ngoài tập giá trị
+        {"basis": {"frame": "xyz"}},                    # nhóm không phải list
+        {"basis": {"frame": ["x"], "efllex": ["x"]}},   # hai nhóm chồng lấn
+        {"basis": ["frame"]},                           # basis không phải dict
+    ]
+    for p in bad_payloads:
+        try:
+            svc._validate_cefr_apply(p)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho {p!r}")
+
+
 def test_split_sql_basic_and_string():
     parts = svc._split_sql(
         "CREATE TABLE a (x TEXT DEFAULT 'a;b');\n"
@@ -175,6 +201,8 @@ if __name__ == "__main__":
     test_dedupe()
     test_cefr_classify_counts_and_remainder()
     test_cefr_classify_empty_sets()
+    test_validate_cefr_apply_ok_and_dedupe()
+    test_validate_cefr_apply_rejects()
     test_split_sql_basic_and_string()
     test_split_sql_dollar_block()
     test_split_sql_block_comment_and_quoted_ident()
@@ -185,4 +213,4 @@ if __name__ == "__main__":
     test_validate_seed_rp_ok()
     test_validate_seed_rp_rejects()
     test_neon_migration_files_match()
-    print("OK — 16 tests passed")
+    print("OK — 18 tests passed")

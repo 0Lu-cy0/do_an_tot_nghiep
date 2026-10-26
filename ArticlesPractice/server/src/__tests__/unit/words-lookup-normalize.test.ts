@@ -89,6 +89,8 @@ function fakeResult(word: string): LookupResult {
     ],
     cached: true,
     cefrLevel: 'A1',
+    cefrSuggested: true,
+    cefrBasis: 'llm_suggested',
     levelInherited: false,
     familyRoot: null,
     family: null,
@@ -191,6 +193,9 @@ describe('GET /wordchain/words/lookup — chuẩn hoá token + hạ cấp upstre
     expect(body.word).toBe('friends');
     expect(body.definitions).toHaveLength(1);
     expect(body.cefr_level).toBe('A1');
+    // CEFR GĐ1: route phải phơi cờ cấp ước lượng + truy vết nguồn cấp.
+    expect(body.cefr_suggested).toBe(true);
+    expect(body.cefr_basis).toBe('llm_suggested');
     expect(body.forms).toEqual([]);
   });
 

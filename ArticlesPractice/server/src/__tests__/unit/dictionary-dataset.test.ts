@@ -46,7 +46,8 @@ const CACHE: Record<string, any> = {
   book: {
     word: 'book', phonetic: '/bʊk/', audio_url: 'https://upload.wikimedia.org/book.ogg',
     definitions: [{ pos: 'noun', meaning_en: 'A collection of sheets of paper bound together.', meaning_vi: 'sách', example: 'She opened the book.' }],
-    cefr_level: 'A1', family_root: null, level_inherited: false,
+    cefr_level: 'A1', cefr_suggested: false, cefr_basis: 'frame',
+    family_root: null, level_inherited: false,
     family_members: [{ word: 'book', cefr_level: 'A1' }],
     form_candidates: [{ lemma: 'book', form_class: 'plural', label_vi: 'dạng số nhiều của book' }],
   },
@@ -108,7 +109,8 @@ const CACHE: Record<string, any> = {
   quirk: {
     word: 'quirk', phonetic: '/kwɜːk/', audio_url: null,
     definitions: [{ pos: 'noun', meaning_en: 'An idiosyncrasy; a slight glitch.', meaning_vi: null, example: null }],
-    cefr_level: 'C1', family_root: null, level_inherited: false,
+    cefr_level: 'C1', cefr_suggested: true, cefr_basis: 'llm_suggested',
+    family_root: null, level_inherited: false,
     family_members: [{ word: 'quirk', cefr_level: 'C1' }],
     form_candidates: [],
   },
@@ -173,6 +175,9 @@ describe('DICT — bộ dữ liệu nạp sẵn (cache hit + metadata)', () => {
     expect(result.word).toBe('book');
     expect(result.cached).toBe(true);
     expect(result.cefrLevel).toBe('A1');
+    // CEFR GĐ1: từ chuẩn mang cờ suggested=false + basis frame.
+    expect(result.cefrSuggested).toBe(false);
+    expect(result.cefrBasis).toBe('frame');
     expect(result.levelInherited).toBe(false);
     expect(result.familyRoot).toBeNull();
     expect(result.family).toBeNull(); // họ chỉ có chính nó -> không hiện khối gia đình
@@ -245,6 +250,17 @@ describe('DICT — bộ dữ liệu nạp sẵn (cache hit + metadata)', () => {
     const result = await lookupWord('quirk', 'key-dict19');
     expect(result.definitions[0].meaning_vi).toBeNull();
     expect(result.definitions[0].meaning_en).toContain('idiosyncrasy');
+  });
+
+  it('DICT-28 (CEFR GĐ1): từ cấp ước lượng phơi cefrSuggested=true + cefrBasis', async () => {
+    const result = await lookupWord('quirk', 'key-dict28');
+    expect(result.cefrLevel).toBe('C1');
+    expect(result.cefrSuggested).toBe(true);
+    expect(result.cefrBasis).toBe('llm_suggested');
+    // Dòng mock không có 2 cột mới (schema cũ) -> mặc định an toàn false/null.
+    const legacy = await lookupWord('gadget', 'key-dict28b');
+    expect(legacy.cefrSuggested).toBe(false);
+    expect(legacy.cefrBasis).toBeNull();
   });
 });
 

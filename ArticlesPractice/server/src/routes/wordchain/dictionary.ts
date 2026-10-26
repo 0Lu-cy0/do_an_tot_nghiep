@@ -98,6 +98,11 @@ export interface LookupResult {
   // Dòng cache runtime (source='dictionaryapi') không có các dữ liệu này
   // -> cefrLevel/familyRoot = null, family = null, đúng tương thích ngược.
   cefrLevel: string | null;
+  // CEFR GĐ1 (migration 024/028): cờ cấp ƯỚC LƯỢNG + truy vết nguồn cấp
+  // để hiển thị trung thực — cấp do máy gán (suggested) phải phân biệt
+  // được với cấp danh sách chuẩn. Dòng runtime/API ngoài: false/null.
+  cefrSuggested: boolean;
+  cefrBasis: string | null;
   levelInherited: boolean;
   familyRoot: string | null;
   family: FamilyMember[] | null;
@@ -141,7 +146,8 @@ function toFormOf(c: any): FormOf {
 async function lookupCacheFull(word: string): Promise<LookupResult | null> {
   const result = await pool.query(
     `SELECT wd.word, wd.phonetic, wd.audio_url, wd.definitions,
-            wd.cefr_level, wd.family_root, wd.level_inherited,
+            wd.cefr_level, wd.cefr_suggested, wd.cefr_basis,
+            wd.family_root, wd.level_inherited,
             (SELECT COALESCE(json_agg(json_build_object(
                       'word', m.word,
                       'cefr_level', m.cefr_level,
@@ -201,6 +207,8 @@ async function lookupCacheFull(word: string): Promise<LookupResult | null> {
     definitions: row.definitions,
     cached: true,
     cefrLevel: row.cefr_level ?? null,
+    cefrSuggested: row.cefr_suggested === true,
+    cefrBasis: row.cefr_basis ?? null,
     levelInherited: row.level_inherited === true,
     familyRoot: row.family_root ?? null,
     family,
@@ -231,7 +239,7 @@ async function lookupCache(word: string): Promise<LookupResult | null> {
     if (!schemaFallbackWarned) {
       schemaFallbackWarned = true;
       console.warn(
-        '[Dictionary] DB chưa có schema migration 014 (thiếu cột cefr_level/family_root hoặc bảng word_forms) — ' +
+        '[Dictionary] DB chưa có schema migration từ điển (014/024/028 — thiếu cột cefr_level/family_root/cefr_suggested/cefr_basis hoặc bảng word_forms) — ' +
         'tra từ tạm bằng các cột cũ, metadata CEFR/gia đình từ để trống. Hãy khởi động lại server để migration tự áp.'
       );
     }
@@ -251,6 +259,8 @@ async function lookupCache(word: string): Promise<LookupResult | null> {
     definitions: row.definitions,
     cached: true,
     cefrLevel: null,
+    cefrSuggested: false,
+    cefrBasis: null,
     levelInherited: false,
     familyRoot: null,
     family: null,
@@ -586,6 +596,8 @@ export async function lookupWord(word: string, rateLimitKey: string): Promise<Lo
     // Từ vừa lấy từ API ngoài không thuộc bộ dữ liệu nạp sẵn -> không có
     // metadata CEFR/gia đình từ/biến hình.
     cefrLevel: null,
+    cefrSuggested: false,
+    cefrBasis: null,
     levelInherited: false,
     familyRoot: null,
     family: null,

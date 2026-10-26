@@ -103,6 +103,8 @@ export interface VocabCard {
   audioUrl: string | null;
   definitions: WordDefinitionEntry[];
   cefr_level: string | null;
+  /** CEFR GĐ1: cờ cấp ước lượng (server cộng thêm; bản cũ thiếu → undefined = chuẩn). */
+  cefr_suggested?: boolean;
   family_root: string | null;
   forms: string[];
   /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ — GET /tags giữ danh mục nhãn). */
@@ -227,6 +229,8 @@ export interface VocabBookItem {
     word: string;
     phonetic: string | null;
     cefr_level: string | null;
+    /** CEFR GĐ1: cờ cấp ước lượng (server cộng thêm; thiếu → undefined = chuẩn). */
+    cefr_suggested?: boolean;
     meaning_vi: string | null;
     /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ). */
     tags: string[];

@@ -201,6 +201,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
             <CefrBadge
               level={result.cefr_level}
               inherited={result.level_inherited}
+              suggested={result.cefr_suggested}
               rootWord={result.family_root}
             />
           )}

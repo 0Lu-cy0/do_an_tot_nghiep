@@ -140,6 +140,21 @@ describe('WordCefrBadge — chip cấp tái dùng của Sổ từ', () => {
     });
     expect(container.innerHTML).toBe('');
   });
+
+  it('CEFR GĐ1: cấp ước lượng (suggested) → nhãn có dấu ~ phân biệt với cấp chuẩn', async () => {
+    await act(async () => {
+      root.render(createElement(WordCefrBadge, { level: 'C1', suggested: true }));
+    });
+    expect(badgeSpan(container, '~C1')).not.toBeNull();
+    expect(badgeSpan(container, 'C1')).toBeNull();
+  });
+
+  it('CEFR GĐ1: suggested=false → nhãn thuần như cũ, không dấu ~', async () => {
+    await act(async () => {
+      root.render(createElement(WordCefrBadge, { level: 'B1', suggested: false }));
+    });
+    expect(badgeSpan(container, 'B1')).not.toBeNull();
+  });
 });
 
 describe('StudyCard — chip cấp trên thẻ học', () => {

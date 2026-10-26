@@ -47,6 +47,10 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
         // thuần tuý, client cũ bỏ qua vẫn chạy. Hợp đồng đầy đủ:
         // dictionary-data/design/API-CONTRACT-FINAL.md
         cefr_level: result.cefrLevel,
+        // CEFR GĐ1: cờ cấp ước lượng + truy vết nguồn cấp (cộng thêm
+        // thuần tuý như các trường 014) để FE hiển thị trung thực.
+        cefr_suggested: result.cefrSuggested,
+        cefr_basis: result.cefrBasis,
         level_inherited: result.levelInherited,
         family_root: result.familyRoot,
         family: result.family,

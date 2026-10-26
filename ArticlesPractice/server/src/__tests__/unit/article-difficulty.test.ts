@@ -34,8 +34,10 @@ vi.mock('../../db', () => ({
 
 import { analyzeContentWords } from '../../services/contentWords';
 import {
+  ALGO_VERSION,
   buildProfile,
   getEffectiveLevel,
+  getStoredProfile,
   isLowConfidence,
   resolveSurfaces,
   verdictForProfile,
@@ -364,5 +366,19 @@ describe('resolveSurfaces', () => {
     ]);
     expect(resolved.get('quixotic')?.meta).toMatchObject({ cefrSuggested: true, tagged: true });
     expect(resolved.get('murmur')?.meta).toMatchObject({ cefrSuggested: true, tagged: false });
+  });
+});
+
+describe('ALGO_VERSION — CEFR GĐ1 (rổ chuẩn đã vá)', () => {
+  it('version hiện hành là 2 (tăng khi GĐ1 đặt lại cờ cho 11.814 từ L1)', () => {
+    expect(ALGO_VERSION).toBe(2);
+  });
+
+  it('hồ sơ lưu ở version 1 bị coi là cũ → getStoredProfile trả null để tính lại lười', async () => {
+    vi.mocked(pool.query).mockReset();
+    vi.mocked(pool.query).mockResolvedValue({
+      rows: [{ algo_version: 1 }],
+    } as never);
+    await expect(getStoredProfile('article-x')).resolves.toBeNull();
   });
 });

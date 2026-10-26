@@ -104,6 +104,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                 <CefrBadge
                   level={data.cefr_level}
                   inherited={data.level_inherited}
+                  suggested={data.cefr_suggested}
                   rootWord={data.family_root}
                 />
               )}

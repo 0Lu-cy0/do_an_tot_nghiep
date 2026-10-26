@@ -239,6 +239,7 @@ describe('payload cộng tags', () => {
       word: 'apple',
       phonetic: '/ˈæp.əl/',
       cefr_level: 'A1',
+      cefr_suggested: false,
       meaning_vi: 'quả táo',
       tags: ['cambridge'],
     });

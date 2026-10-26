@@ -187,6 +187,13 @@ export interface WordLookupResult {
   phonetic: string | null;
   audio_url: string | null;
   cefr_level: CefrLevel | null;
+  /** CEFR GĐ1: true = cấp ƯỚC LƯỢNG do máy gán, chưa đối chiếu danh
+   *  sách chuẩn — badge phải hiển thị phân biệt (dấu ~ + tooltip). */
+  cefr_suggested: boolean;
+  /** Truy vết nguồn cấp (migration 028): frame/evidence/efllex/
+   *  family_inflection/family_derivation/freq_default/llm_suggested/
+   *  unknown; null khi server chưa trả. */
+  cefr_basis: string | null;
   level_inherited: boolean;
   family_root: string | null;
   definitions: WordDefinition[];

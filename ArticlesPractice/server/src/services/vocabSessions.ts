@@ -105,6 +105,8 @@ export interface WordCardPayload {
   audioUrl: string | null;
   definitions: any[];
   cefr_level: string | null;
+  /** CEFR GĐ1: cờ cấp ước lượng để badge học từ hiển thị trung thực. */
+  cefr_suggested: boolean;
   family_root: string | null;
   forms: string[];
   /** Khoá thẻ kỳ thi/học thuật của từ (lớp thẻ — word_tags), sắp theo key. */
@@ -123,7 +125,7 @@ export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map
   if (words.length === 0) return cards;
   const res = await q.query(
     `SELECT wd.word, wd.phonetic, wd.audio_url, wd.definitions,
-            wd.cefr_level, wd.family_root,
+            wd.cefr_level, wd.cefr_suggested, wd.family_root,
             (SELECT COALESCE(json_agg(s.form ORDER BY s.priority, s.form), '[]'::json)
                FROM (SELECT DISTINCT ON (wf.form) wf.form, wf.priority
                        FROM word_forms wf
@@ -143,6 +145,7 @@ export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map
       audioUrl: row.audio_url ?? null,
       definitions: Array.isArray(row.definitions) ? row.definitions : [],
       cefr_level: row.cefr_level ?? null,
+      cefr_suggested: row.cefr_suggested === true,
       family_root: row.family_root ?? null,
       forms: Array.isArray(row.forms_list) ? row.forms_list : [],
       tags: Array.isArray(row.tags_list) ? row.tags_list : [],
@@ -1681,7 +1684,7 @@ export async function listWords(
     const res = await pool.query(
       `SELECT uv.word, uv.learning_state, uv.is_saved, uv.due_at, uv.reps,
               uv.wrong_total, uv.mastered_at,
-              wd.phonetic, wd.cefr_level,
+              wd.phonetic, wd.cefr_level, wd.cefr_suggested,
               (SELECT d ->> 'meaning_vi'
                  FROM jsonb_array_elements(wd.definitions) AS d
                 WHERE NULLIF(d ->> 'meaning_vi', '') IS NOT NULL
@@ -1706,6 +1709,7 @@ export async function listWords(
             word: r.word,
             phonetic: r.phonetic ?? null,
             cefr_level: r.cefr_level ?? null,
+            cefr_suggested: r.cefr_suggested === true,
             meaning_vi: r.meaning_vi ?? null,
             tags: Array.isArray(r.tags_list) ? r.tags_list : [],
           },

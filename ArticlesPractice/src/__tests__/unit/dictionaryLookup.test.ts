@@ -248,6 +248,35 @@ describe('huy hiệu CEFR', () => {
       'Khoảng trình độ B1 — kế thừa từ từ gốc "decide"',
     );
     expect(cefrBadgeTooltip('B1', false)).toBe('Trình độ B1 — trung cấp (theo CEFR-J)');
+    // CEFR GĐ1: cấp ước lượng phải nói rõ chưa đối chiếu danh sách chuẩn.
+    expect(cefrBadgeTooltip('C1', false, null, true)).toBe(
+      'Cấp ước lượng C1 — chưa đối chiếu danh sách chuẩn',
+    );
+    expect(cefrBadgeTooltip('C1', true, 'subscribe', true)).toBe(
+      'Cấp ước lượng C1 — chưa đối chiếu danh sách chuẩn, kế thừa từ từ gốc "subscribe"',
+    );
+  });
+
+  it('normalize: cefr_suggested/cefr_basis đi qua nguyên vẹn; thiếu thì false/null', () => {
+    const est = normalizeLookupResponse(
+      {
+        word: 'subscribe',
+        definitions: baseDefinitions,
+        cefr_level: 'C1',
+        cefr_suggested: true,
+        cefr_basis: 'llm_suggested',
+      },
+      'subscribe',
+    );
+    expect(est!.cefr_suggested).toBe(true);
+    expect(est!.cefr_basis).toBe('llm_suggested');
+
+    const std = normalizeLookupResponse(
+      { word: 'decide', definitions: baseDefinitions, cefr_level: 'A2' },
+      'decide',
+    );
+    expect(std!.cefr_suggested).toBe(false);
+    expect(std!.cefr_basis).toBeNull();
   });
 });
 

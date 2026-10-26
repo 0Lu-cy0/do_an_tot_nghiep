@@ -1748,6 +1748,7 @@ describe('GET /api/vocab/words — các sổ', () => {
       word: 'banana',
       phonetic: '/bəˈnɑː.nə/',
       cefr_level: 'A1',
+      cefr_suggested: false,
       meaning_vi: 'quả chuối',
       tags: [],
     });

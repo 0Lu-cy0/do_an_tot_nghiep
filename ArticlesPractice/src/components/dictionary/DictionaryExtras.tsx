@@ -22,15 +22,19 @@ import {
 interface CefrBadgeProps {
   level: CefrLevel;
   inherited?: boolean;
+  /** CEFR GĐ1: cấp ƯỚC LƯỢNG do máy gán (cefr_suggested) — hiển thị
+   *  phân biệt như inherited: dấu ~ + viền đứt + tooltip trung thực. */
+  suggested?: boolean;
   rootWord?: string | null;
   /** 'md' ở header popup (có tooltip + focus được), 'mini' trong hàng gia đình từ. */
   size?: 'md' | 'mini';
 }
 
-export function CefrBadge({ level, inherited = false, rootWord, size = 'md' }: CefrBadgeProps) {
+export function CefrBadge({ level, inherited = false, suggested = false, rootWord, size = 'md' }: CefrBadgeProps) {
   const classes = CEFR_BADGE_CLASSES[level];
-  const dashed = inherited ? ' border-dashed' : '';
-  const text = inherited ? `~${level}` : level;
+  const approximate = inherited || suggested;
+  const dashed = approximate ? ' border-dashed' : '';
+  const text = approximate ? `~${level}` : level;
 
   if (size === 'mini') {
     return (
@@ -46,7 +50,7 @@ export function CefrBadge({ level, inherited = false, rootWord, size = 'md' }: C
   return (
     <span
       tabIndex={0}
-      aria-label={cefrBadgeAriaLabel(level, inherited, rootWord)}
+      aria-label={cefrBadgeAriaLabel(level, inherited, rootWord, suggested)}
       className="group relative inline-flex shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
     >
       <span
@@ -58,7 +62,7 @@ export function CefrBadge({ level, inherited = false, rootWord, size = 'md' }: C
         role="tooltip"
         className="pointer-events-none absolute left-1/2 top-full z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-black/90 px-2 py-1 text-[11px] font-normal text-white/85 opacity-0 shadow-lg shadow-black/40 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
       >
-        {cefrBadgeTooltip(level, inherited, rootWord)}
+        {cefrBadgeTooltip(level, inherited, rootWord, suggested)}
       </span>
     </span>
   );

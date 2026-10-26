@@ -25,8 +25,11 @@ import { analyzeContentWords, type ContentSurface } from './contentWords';
 // ─── Hằng số thuật toán (tham số hiệu chỉnh — mục 10/R3) ─────
 
 /** Phiên bản thuật toán: tăng khi luật tính đổi → hồ sơ cũ bị coi
- *  là cũ và tự tính lại lười ở lần đọc kế tiếp (thiết kế 5.3). */
-export const ALGO_VERSION = 1;
+ *  là cũ và tự tính lại lười ở lần đọc kế tiếp (thiết kế 5.3).
+ *  v2 (CEFR GĐ1, 2026-10-26): rổ cấp chuẩn đổi do 11.814 từ lọt
+ *  manifest được đặt lại cefr_suggested=true trên production —
+ *  luật tính không đổi nhưng dữ kiện rổ đổi, hồ sơ cũ phải tính lại. */
+export const ALGO_VERSION = 2;
 
 /** Phân vị suy nhãn: cấp nhỏ nhất mà tỉ lệ tích luỹ từ chuẩn ở
  *  cấp ≤ L đạt ngưỡng này (mục 3.4 — "85% kho từ chuẩn của bài nằm

@@ -15,11 +15,14 @@ const KNOWN_LEVELS = new Set<string>(Object.keys(CEFR_BADGE_CLASSES));
 
 export default function WordCefrBadge({
   level,
+  suggested = false,
   size = 'mini',
 }: {
   level?: string | null;
+  /** CEFR GĐ1: cấp ước lượng (cefr_suggested) — hiện dấu ~ như popup. */
+  suggested?: boolean;
   size?: 'md' | 'mini';
 }) {
   if (!level || !KNOWN_LEVELS.has(level)) return null;
-  return <CefrBadge level={level as CefrLevel} size={size} />;
+  return <CefrBadge level={level as CefrLevel} suggested={suggested} size={size} />;
 }
