@@ -900,6 +900,15 @@ def cefr_gd1_apply(payload: dict) -> dict:
                     (b, words, b))
                 counts["basis_per_value"][b] = cur.rowcount
                 counts["basis_updated"] += cur.rowcount
+            # Tuỳ chọn: từ production không có trong MỌI danh sách truy
+            # vết phía VM gửi lên -> 'unknown' (trung thực là chưa truy
+            # được nguồn), vẫn trong cùng giao dịch.
+            counts["basis_unknown_filled"] = 0
+            if payload.get("fill_unknown") is True:
+                cur.execute(
+                    "UPDATE word_definitions SET cefr_basis = 'unknown' "
+                    "WHERE cefr_basis IS NULL")
+                counts["basis_unknown_filled"] = cur.rowcount
     finally:
         conn.close()
     counts["mark_missing"] = counts["mark_input"] - counts["mark_present"]
