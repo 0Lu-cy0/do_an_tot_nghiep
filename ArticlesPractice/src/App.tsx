@@ -20,6 +20,7 @@ import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
 import { SidebarContext } from './hooks/useSidebarContext';
+import { useSidebarPreference } from './hooks/useSidebarPreference';
 import { useAuthStore } from './stores/useAuthStore';
 
 const GUEST_CLEANUP_FLAG = 'app:guestCleanupV1';
@@ -47,6 +48,10 @@ function AppLayout() {
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
   const isPracticePage = location.pathname.startsWith('/practice/');
+  // Thu/mở sidebar: user tự bấm nút ở chân sidebar thì theo lựa chọn
+  // của user ở mọi trang; chưa từng bấm thì giữ hành vi cũ (trang
+  // luyện tự thu rail). Xem hooks/useSidebarPreference.ts.
+  const { collapsed: sidebarCollapsed, toggleCollapsed } = useSidebarPreference(isPracticePage);
   const checkSession = useAuthStore((s) => s.checkSession);
 
   // Kiểm tra phiên tài khoản khi app khởi động.
@@ -177,15 +182,20 @@ function AppLayout() {
       <div className="flex min-h-screen bg-[var(--bg)]">
         {/* Sidebar Navigation */}
         <Sidebar
-          collapsed={isPracticePage}
+          collapsed={sidebarCollapsed}
+          onToggleCollapsed={toggleCollapsed}
           mobileOpen={mobileOpen}
           onMobileClose={() => setMobileOpen(false)}
         />
 
-        {/* Main Content Area — lề theo biến khung (P2-15), không số khớp tay */}
+        {/* Main Content Area — lề theo biến khung (P2-15), không số khớp tay.
+            Lề đi theo cùng trạng thái thu/mở hiệu lực với sidebar;
+            transition-all ở cả main lẫn aside cho cảm giác kéo mượt
+            (prefers-reduced-motion đã được khối UI-16 trong index.css
+            triệt tiêu transition toàn cục). */}
         <main
           className={`flex-1 min-h-screen transition-all duration-300
-            ${isPracticePage ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]'}
+            ${sidebarCollapsed ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]'}
           `}
         >
           {routes}

@@ -106,11 +106,13 @@ export default function LobbyScreen() {
         </div>
       )}
 
-      {/* Game Modes — items-start (đợt APP-LAYOUT 2026-10-26): thẻ
-          cao theo nội dung của nó, không bị lưới kéo bằng thẻ cao
-          nhất (trước đây thẻ "Phòng riêng" thừa ~200px trống dưới
-          nút vì bị kéo theo thẻ Đấu hạng có hàng chip chọn cấp). */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+      {/* Game Modes — các thẻ kéo ĐỀU chiều cao theo thẻ cao nhất
+          (yêu cầu user 2026-10-26, thay lựa chọn items-start của
+          đợt APP-LAYOUT cùng ngày: đồng đều thị giác của hàng thẻ
+          được ưu tiên hơn). Thẻ "Phòng riêng" ít nội dung nên ghim
+          khối nút + dòng chân xuống đáy thẻ (xem trong thẻ) để đáy
+          không trống như khi chỉ stretch thuần trước đây. */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {/* Đấu hạng đơn — Pha 3 (§4.1/§4.7): thẻ nay là KHỐI như thẻ
             Học từ mới, chứa hàng chip chọn BRACKET cấp (chỉ ghép với
             người cùng bracket; RP vẫn một thang chung). KHÔNG có chip
@@ -185,28 +187,38 @@ export default function LobbyScreen() {
             riêng (không bấm được toàn thẻ) + mô tả rõ cách chơi +
             nút hành động riêng ở cuối thẻ, khác hẳn hai thẻ có chip
             chọn cấp. */}
-        <div className="group relative overflow-hidden bg-gradient-to-br from-violet-900/50 to-purple-900/30 border border-violet-500/20 rounded-2xl p-6 transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10">
+        <div className="group relative overflow-hidden bg-gradient-to-br from-violet-900/50 to-purple-900/30 border border-violet-500/20 rounded-2xl p-6 transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 flex flex-col h-full">
           <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
           <span className="mb-3 block text-violet-300"><IconUsers className="w-8 h-8" /></span>
           <h3 className="text-lg font-bold text-violet-300 mb-1">Phòng riêng</h3>
           <p className="text-sm text-gray-400">
             Chơi cùng bạn bè bằng mã phòng: tạo phòng mới rồi gửi mã cho bạn, hoặc nhập mã phòng có sẵn để vào chơi.
           </p>
-          <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
-            <span className="inline-flex items-center gap-1"><IconKey className="w-3.5 h-3.5" /> Mã 6 ký tự</span>
-            <span>·</span>
-            <span>Tối đa 5 người</span>
-            <span>·</span>
-            <span>Không tính RP</span>
+          {/* Khối đáy (nút + dòng meta chân) ghim xuống đáy thẻ
+              bằng mt-auto trên khối bọc — yêu cầu user 2026-10-26:
+              lưới kéo thẻ này cao bằng hai thẻ bên, nên nút phải ở
+              đáy và dòng meta nằm DƯỚI nút làm dòng chân, mô phỏng
+              đúng cấu trúc hai thẻ bên (nút ở đáy + dòng ⏱/❤️ dưới
+              nút). Nút giữ mt-4 trong khối bọc để khi thẻ xếp dọc ở
+              mobile (chiều cao theo nội dung, mt-auto co về 0) vẫn
+              còn khoảng cách tối thiểu với đoạn mô tả. */}
+          <div className="mt-auto">
+            <button
+              type="button"
+              onClick={() => setScreen('custom-room')}
+              disabled={!connected}
+              className="relative mt-4 w-full min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              Tạo / vào phòng riêng
+            </button>
+            <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
+              <span className="inline-flex items-center gap-1"><IconKey className="w-3.5 h-3.5" /> Mã 6 ký tự</span>
+              <span>·</span>
+              <span>Tối đa 5 người</span>
+              <span>·</span>
+              <span>Không tính RP</span>
+            </div>
           </div>
-          <button
-            type="button"
-            onClick={() => setScreen('custom-room')}
-            disabled={!connected}
-            className="relative mt-4 w-full min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            Tạo / vào phòng riêng
-          </button>
         </div>
 
         {/* Vocab Practice — P1-13: định vị thành đường vào cho NGƯỜI
