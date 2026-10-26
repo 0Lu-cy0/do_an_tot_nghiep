@@ -12,7 +12,7 @@
  * "dòng runtime" dưới đây khoá hành vi cefr_level = null cho từ ngoài bộ.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { lookupWord } from '../../routes/wordchain/dictionary';
+import { lookupWord, resetDictionaryCaches } from '../../routes/wordchain/dictionary';
 import { validateWord, sanitizeWord } from '../../routes/wordchain/validation';
 import { pool } from '../../db';
 
@@ -161,6 +161,7 @@ const fetchMock = vi.fn(async () => ({ status: 404, ok: false, json: async () =>
 
 beforeEach(() => {
   vi.clearAllMocks();
+  resetDictionaryCaches();
   mockDb();
   vi.stubGlobal('fetch', fetchMock);
 });

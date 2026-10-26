@@ -19,6 +19,7 @@ import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { resolvePracticeIdentity, checkOwnership } from './middleware/auth';
 import { geminiKeyPoolStatus, llmUsageStatus } from './pipeline/llm';
+import { dictionaryCacheStatus } from './routes/wordchain/dictionary';
 
 // ─── Check external dependencies ────────────────────────────
 function checkDependencies() {
@@ -192,6 +193,29 @@ app.get('/api/audio/*', resolvePracticeIdentity, async (req: express.Request, re
     // trung gian lưu bản sao công khai (B-02).
     res.setHeader('Cache-Control', 'private, max-age=3600');
 
+    // ETag từ stat của object: etag của MinIO có thể đã bọc trong ngoặc
+    // kép — chuẩn hoá bằng cách bỏ ngoặc cũ rồi bọc lại đúng một lớp.
+    // If-None-Match khớp (so sánh yếu: tách theo dấu phẩy, trim, bỏ
+    // tiền tố W/) → 304 không body, xét TRƯỚC xử lý Range để lượt tải
+    // lại của trình duyệt không tốn băng thông lẫn lượt đọc kho.
+    const etagValue =
+      typeof stat.etag === 'string'
+        ? stat.etag.trim().replace(/^"+|"+$/g, '')
+        : '';
+    if (etagValue) {
+      res.setHeader('ETag', `"${etagValue}"`);
+      const ifNoneMatch = req.headers['if-none-match'];
+      if (typeof ifNoneMatch === 'string') {
+        const candidates = ifNoneMatch
+          .split(',')
+          .map((part) => part.trim().replace(/^W\//, '').replace(/^"+|"+$/g, ''));
+        if (candidates.includes('*') || candidates.includes(etagValue)) {
+          res.status(304).end();
+          return;
+        }
+      }
+    }
+
     // Hỗ trợ Range để trình duyệt tua nhanh mà không cần tải lại toàn bộ file.
     const rangeHeader = req.headers.range;
     let start = 0;
@@ -245,12 +269,15 @@ app.get('/api/audio/*', resolvePracticeIdentity, async (req: express.Request, re
 // llmUsage là bộ đếm DX-31: lời gọi LLM trong ngày Pacific hiện tại,
 // tách theo purpose (chỉ số đếm — bộ đếm sống trong bộ nhớ tiến trình,
 // restart là về 0; xem pipeline/llm.ts).
+// dictionaryCache là bộ đếm hit/miss + size của cache tra từ trong
+// tiến trình (cùng tiền lệ chỉ-số-đếm như llmUsage).
 app.get('/health', (_req, res) => {
   res.json({
     status: 'ok',
     timestamp: new Date().toISOString(),
     geminiKeys: geminiKeyPoolStatus(),
     llmUsage: llmUsageStatus(),
+    dictionaryCache: dictionaryCacheStatus(),
   });
 });
 

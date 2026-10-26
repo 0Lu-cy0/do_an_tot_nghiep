@@ -260,5 +260,12 @@ export async function runMigrations(): Promise<void> {
   const guestExperienceSql = readMigration('035_guest_experience.sql');
   await pool.query(guestExperienceSql);
 
+  // Migration 036: Index word_forms (lemma, form) — diệt Seq Scan
+  // 105.529 dòng của subquery forms_list trong lookupCacheFull
+  // mỗi lượt tra từ (PERF-AUDIT-2026-10-26); chỉ thêm index,
+  // idempotent: CREATE INDEX IF NOT EXISTS
+  const wordFormsLemmaIndexSql = readMigration('036_word_forms_lemma_index.sql');
+  await pool.query(wordFormsLemmaIndexSql);
+
   console.log('[DB] Migrations applied');
 }

@@ -1,0 +1,29 @@
+-- =====================================================
+-- Migration 036: Index word_forms(lemma) — tối ưu tra từ (2026-10-26)
+-- =====================================================
+-- Bối cảnh:
+--   * Bản khảo sát PERF-AUDIT-2026-10-26 rà index toàn hệ thống và
+--     tìm thấy đúng MỘT lỗ hổng thật: subquery `forms_list` trong
+--     lookupCacheFull (routes/wordchain/dictionary.ts) — chạy ở
+--     MỌI lượt tra trúng headword — lọc `word_forms.lemma = <từ>`
+--     trong khi PK của bảng là (form, lemma, pos, form_class):
+--     lemma là cột THỨ HAI nên PK không phục vụ được predicate
+--     chỉ theo lemma → PostgreSQL quét tuần tự toàn bộ 105.529
+--     dòng mỗi lượt tra.
+--   * Index (lemma, form): cột dẫn lemma diệt Seq Scan; cột form
+--     kèm theo phục vụ luôn điều kiện `form <> <từ>` và phép khử
+--     trùng DISTINCT ON (form) của cùng subquery đó.
+--   * Các đường tra từ còn lại đã rà và đều trúng PK/index sẵn có
+--     (family_members, form_candidates, resolveHeadwords, gợi ý
+--     tiền tố) — migration này KHÔNG thêm index nào khác. Hai ứng
+--     viên phòng ngừa (practice_articles (profile_id, created_at
+--     DESC); word_definitions word varchar_pattern_ops) ghi sổ
+--     trong PERF-IMPL-CHECKPOINT.md, để dành khi có bằng chứng.
+--
+-- Nguyên tắc an toàn (như 013–035):
+--   * IDEMPOTENT TUYỆT ĐỐI: CREATE INDEX IF NOT EXISTS — runner
+--     chạy lại mỗi lần boot vẫn vô hại.
+--   * CHỈ THÊM INDEX: không bảng mới (số bảng giữ 37), không
+--     sửa/xoá dữ liệu hay cột hiện hữu.
+
+CREATE INDEX IF NOT EXISTS idx_word_forms_lemma ON word_forms (lemma, form);

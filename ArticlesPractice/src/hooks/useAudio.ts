@@ -173,6 +173,8 @@ export function useAudio(options: UseAudioOptions = {}) {
   const initAudio = useCallback(() => {
     if (!audioRef.current) {
       const audio = new Audio();
+      // Trang luyện nạp trước âm thanh của bài đang mở bằng URL ký sẵn.
+      audio.preload = 'auto';
       const listeners = {
         play: () => {
           setIsPlaying(true);

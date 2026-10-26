@@ -47,9 +47,33 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
   const { status, result } = nav;
   const data = status === 'success' ? result : null;
 
+  // PERF: nạp trước phát âm ngay khi data.audio_url sẵn sàng, để cú
+  // bấm không phải tạo Audio lạnh rồi mới bắt đầu tải.
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioUrl = data?.audio_url ?? null;
+  useEffect(() => {
+    if (!audioUrl) {
+      audioRef.current = null;
+      return;
+    }
+    const audio = new Audio(audioUrl);
+    audio.preload = 'auto';
+    audioRef.current = audio;
+    return () => {
+      audio.pause();
+      if (audioRef.current === audio) audioRef.current = null;
+    };
+  }, [audioUrl]);
+
   const playAudio = () => {
     if (data?.audio_url) {
-      const audio = new Audio(data.audio_url);
+      let audio = audioRef.current;
+      if (!audio) {
+        audio = new Audio(data.audio_url);
+        audio.preload = 'auto';
+        audioRef.current = audio;
+      }
+      audio.currentTime = 0;
       tuneWordAudio(audio);
       audio.play().catch(() => {});
     }

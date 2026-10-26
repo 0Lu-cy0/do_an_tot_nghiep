@@ -10,7 +10,7 @@
  * fetch toàn cục bị stub theo từng ca.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { lookupWord } from '../../routes/wordchain/dictionary';
+import { lookupWord, resetDictionaryCaches } from '../../routes/wordchain/dictionary';
 import { pool } from '../../db';
 
 vi.mock('../../db', () => {
@@ -24,6 +24,7 @@ vi.mock('../../db', () => {
 describe('Dictionary Service — upstream hỏng thì NOT_FOUND, không ném lỗi lạ', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDictionaryCaches();
     // Mọi truy vấn → không có dòng: cache miss, word_forms trống.
     (pool.query as any).mockImplementation(async () => ({ rows: [] }));
   });

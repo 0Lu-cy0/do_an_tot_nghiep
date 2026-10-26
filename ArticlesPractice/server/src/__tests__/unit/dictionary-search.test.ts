@@ -3,6 +3,7 @@ import {
   normalizeSearchPrefix,
   escapeLikePattern,
   searchWordSuggestions,
+  resetDictionaryCaches,
 } from '../../routes/wordchain/dictionary';
 import { pool } from '../../db';
 
@@ -45,6 +46,7 @@ describe('escapeLikePattern', () => {
 describe('searchWordSuggestions', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDictionaryCaches();
   });
 
   it('trả gợi ý đã ánh xạ (word + cefrLevel) từ hàng DB', async () => {

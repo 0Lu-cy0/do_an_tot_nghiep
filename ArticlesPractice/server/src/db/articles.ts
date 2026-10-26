@@ -1,10 +1,14 @@
 import { pool } from './index';
 import type { PracticeData, Segment } from '../types/pipeline';
+import { presignStoredAudioUrl } from '../pipeline/uploader';
 
 /**
- * Rewrite MinIO direct URL (http://localhost:9000/bucket/path)
+ * Đường dự phòng: Rewrite MinIO direct URL (http://localhost:9000/bucket/path)
  * to backend proxy URL (/api/audio/bucket/path) so frontend
  * doesn't need direct MinIO access.
+ * Vai trò chính nay là URL ký sẵn (presignStoredAudioUrl) để trình duyệt
+ * tải thẳng từ kho lưu trữ; hàm này chỉ còn dùng khi ký sẵn thất bại
+ * (trả null) — route /api/audio/* vẫn sống làm dự phòng.
  */
 function toProxyUrl(minioUrl: string | null | undefined): string {
   if (!minioUrl) return '';
@@ -114,19 +118,31 @@ export async function getArticle(articleId: string): Promise<PracticeData | null
     [articleId],
   );
 
-  const segments: Segment[] = segResult.rows.map((row) => ({
-    id: row.id,
-    startTime: row.start_time,
-    endTime: row.end_time,
-    text: row.text,
-    translation: row.translation,
-    audioClipUrl: toProxyUrl(row.audio_clip_url),
-  }));
+  // Ưu tiên URL ký sẵn để trình duyệt tải thẳng từ kho lưu trữ;
+  // ký sẵn trả null (URL rác/bucket lệch/SDK lỗi) thì rơi về proxy.
+  // URL rỗng giữ nguyên '' — không ký, không rewrite.
+  const resolveAudioUrl = async (
+    storedUrl: string | null | undefined,
+  ): Promise<string> => {
+    if (!storedUrl) return '';
+    return (await presignStoredAudioUrl(storedUrl)) ?? toProxyUrl(storedUrl);
+  };
+
+  const segments: Segment[] = await Promise.all(
+    segResult.rows.map(async (row) => ({
+      id: row.id,
+      startTime: row.start_time,
+      endTime: row.end_time,
+      text: row.text,
+      translation: row.translation,
+      audioClipUrl: await resolveAudioUrl(row.audio_clip_url),
+    })),
+  );
 
   return {
     id: article.id,
     title: article.title,
-    audioUrl: toProxyUrl(article.audio_url),
+    audioUrl: await resolveAudioUrl(article.audio_url),
     segments,
   };
 }

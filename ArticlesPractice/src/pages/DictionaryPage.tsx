@@ -44,23 +44,37 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
+  // PERF: nạp trước phát âm ngay khi thẻ kết quả hiển thị, để cú bấm
+  // không phải tạo Audio lạnh rồi mới bắt đầu tải.
+  useEffect(() => {
+    if (!audioUrl) {
+      audioRef.current = null;
+      return;
+    }
+    const audio = new Audio(audioUrl);
+    audio.preload = 'auto';
+    audioRef.current = audio;
+    setIsPlaying(false);
+    return () => {
+      audio.pause();
+      if (audioRef.current === audio) audioRef.current = null;
+    };
+  }, [audioUrl]);
+
   const handlePlay = () => {
     if (!audioUrl) return;
 
-    if (audioRef.current) {
-      audioRef.current.pause();
-      audioRef.current.currentTime = 0;
+    let audio = audioRef.current;
+    if (!audio) {
+      audio = new Audio(audioUrl);
+      audio.preload = 'auto';
+      audioRef.current = audio;
     }
 
-    const audio = new Audio(audioUrl);
+    audio.pause();
+    audio.currentTime = 0;
     tuneWordAudio(audio);
-    audioRef.current = audio;
     setIsPlaying(true);
-
-    audio.play().catch((err) => {
-      console.error('Audio playback failed:', err);
-      setIsPlaying(false);
-    });
 
     audio.onended = () => {
       setIsPlaying(false);
@@ -68,6 +82,10 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
     audio.onerror = () => {
       setIsPlaying(false);
     };
+    audio.play().catch((err) => {
+      console.error('Audio playback failed:', err);
+      setIsPlaying(false);
+    });
   };
 
   return (

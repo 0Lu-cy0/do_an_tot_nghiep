@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { lookupWord } from '../../routes/wordchain/dictionary';
+import { lookupWord, resetDictionaryCaches } from '../../routes/wordchain/dictionary';
 import { pool } from '../../db';
 
 vi.mock('../../db', () => {
@@ -13,6 +13,7 @@ vi.mock('../../db', () => {
 describe('Dictionary Service', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetDictionaryCaches();
   });
 
   it('should return cached result if word exists in cache', async () => {

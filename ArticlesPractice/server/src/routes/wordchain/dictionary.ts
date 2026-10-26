@@ -6,6 +6,7 @@
 
 import { pool } from '../../db';
 import { chatModel, createChatClient, type ChatClient } from '../../pipeline/llm';
+import { LruCache } from '../../services/lruCache';
 
 // ─── Rate Limiter (in-memory, per IP/userId) ───────────────
 
@@ -126,6 +127,48 @@ function toFormOf(c: any): FormOf {
   return { lemma: c.lemma, form_class: c.form_class, label_vi: c.label_vi };
 }
 
+// ─── Cache trong tiến trình cho tra từ (PERF đợt tối ưu 2026-10-26) ────
+//
+// LookupResult KHÔNG chứa trạng thái theo người dùng nào (trạng thái
+// "đã lưu từ" sống ở endpoint favorite riêng) và lookupWord chỉ dùng
+// rateLimitKey để chặn quota, không đổi nội dung — nên cache theo từ
+// an toàn giữa mọi người dùng. Cache CẢ kết quả null (headword không
+// có mục); saveCache xoá mục của từ vừa ghi để lượt tra sau thấy ngay.
+const lookupResultCache = new LruCache<LookupResult | null>({
+  maxEntries: 5000,
+  ttlMs: 15 * 60_000,
+});
+const suggestionCache = new LruCache<WordSuggestion[]>({
+  maxEntries: 500,
+  ttlMs: 60_000,
+});
+
+let lookupCacheHits = 0;
+let lookupCacheMisses = 0;
+let suggestionCacheHits = 0;
+let suggestionCacheMisses = 0;
+
+/** Trạng thái cache tra từ (phơi qua /health cạnh llmUsage). */
+export function dictionaryCacheStatus(): {
+  lookup: { size: number; hits: number; misses: number };
+  suggestions: { size: number; hits: number; misses: number };
+} {
+  return {
+    lookup: { size: lookupResultCache.size, hits: lookupCacheHits, misses: lookupCacheMisses },
+    suggestions: { size: suggestionCache.size, hits: suggestionCacheHits, misses: suggestionCacheMisses },
+  };
+}
+
+/** Xoá cả hai cache + zero bộ đếm — dùng cho test cô lập trạng thái. */
+export function resetDictionaryCaches(): void {
+  lookupResultCache.clear();
+  suggestionCache.clear();
+  lookupCacheHits = 0;
+  lookupCacheMisses = 0;
+  suggestionCacheHits = 0;
+  suggestionCacheMisses = 0;
+}
+
 // ─── Cache Lookup ───────────────────────────────────────────
 
 // Một truy vấn duy nhất cho đường cache-hit: kèm metadata CEFR/gia đình từ
@@ -231,7 +274,25 @@ async function lookupCacheFull(word: string): Promise<LookupResult | null> {
 const SCHEMA_ERROR_CODES = new Set(['42P01', '42703']);
 let schemaFallbackWarned = false;
 
+/**
+ * Điểm vào tra cache của mọi đường tra từ: tra cache trong tiến trình
+ * trước (trúng cả khi kết quả là null — headword không có mục), trượt
+ * thì xuống DB qua lookupCacheFromDb rồi ghi lại kết quả (kể cả null).
+ * Lỗi DB ném ra từ đường DB KHÔNG được cache — lần tra sau thử lại DB.
+ */
 async function lookupCache(word: string): Promise<LookupResult | null> {
+  const cached = lookupResultCache.get(word);
+  if (cached !== undefined) {
+    lookupCacheHits++;
+    return cached;
+  }
+  lookupCacheMisses++;
+  const result = await lookupCacheFromDb(word);
+  lookupResultCache.set(word, result);
+  return result;
+}
+
+async function lookupCacheFromDb(word: string): Promise<LookupResult | null> {
   try {
     return await lookupCacheFull(word);
   } catch (err) {
@@ -319,6 +380,16 @@ export async function searchWordSuggestions(
   if (!prefix) return [];
   const cappedLimit = Math.min(Math.max(1, Math.floor(limit) || 1), SEARCH_SUGGESTION_LIMIT);
 
+  // Cache gợi ý theo (tiền tố đã chuẩn hoá + limit đã kẹp), TTL ngắn —
+  // hộp gợi ý gõ tới đâu gọi tới đó nên cùng một tiền tố bị hỏi liên tục.
+  const cacheKey = `${prefix}::${cappedLimit}`;
+  const cachedSuggestions = suggestionCache.get(cacheKey);
+  if (cachedSuggestions !== undefined) {
+    suggestionCacheHits++;
+    return cachedSuggestions;
+  }
+  suggestionCacheMisses++;
+
   let result;
   try {
     result = await pool.query(
@@ -330,16 +401,20 @@ export async function searchWordSuggestions(
       [`${escapeLikePattern(prefix)}%`, cappedLimit],
     );
   } catch (err) {
+    // Đường suy giảm schema-error trả [] KHÔNG được cache: DB có bảng
+    // trở lại là gợi ý phải sống ngay, không chờ hết TTL.
     if (SCHEMA_ERROR_CODES.has((err as any).code)) return [];
     throw err;
   }
 
-  return result.rows
+  const suggestions: WordSuggestion[] = result.rows
     .filter((r: any) => r && typeof r.word === 'string' && r.word !== '')
     .map((r: any) => ({
       word: r.word,
       cefrLevel: typeof r.cefr_level === 'string' && r.cefr_level !== '' ? r.cefr_level : null,
     }));
+  suggestionCache.set(cacheKey, suggestions);
+  return suggestions;
 }
 
 // ─── Inflected-form resolution (word_forms) ─────────────────
@@ -487,6 +562,10 @@ async function saveCache(word: string, phonetic: string | null, audioUrl: string
      ON CONFLICT (word) DO NOTHING`,
     [word, phonetic, audioUrl, JSON.stringify(definitions)]
   );
+  // Invalidate cache trong tiến trình của chính từ vừa ghi: mục cũ
+  // (thường là null của lượt tra trượt trước đó) phải biến mất để
+  // lượt tra kế tiếp xuống DB và thấy ngay dòng mới.
+  lookupResultCache.delete(word);
 }
 
 // ─── Free Dictionary API ────────────────────────────────────

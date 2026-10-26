@@ -111,6 +111,48 @@ export async function deleteArticleFiles(jobId: string): Promise<void> {
   console.log(`[MinIO] Deleted ${objectsList.length} objects for job ${jobId}`);
 }
 
+/** Thời hạn (giây) của URL audio ký sẵn — khớp Cache-Control max-age=3600 của proxy dự phòng. */
+export const AUDIO_PRESIGN_TTL_SECONDS = 3600;
+
+/**
+ * Ký sẵn URL tải thẳng từ kho lưu trữ cho một URL audio đã lưu trong DB.
+ *
+ * URL đã lưu có dạng http(s)://host/<bucket>/<object...> (do uploadFile
+ * ghi). Hàm tách bucket + objectName rồi nhờ SDK ký SigV4 để trình duyệt
+ * tải thẳng từ R2/MinIO, bỏ qua proxy /api/audio của backend.
+ * Mọi lỗi (URL rỗng/không phân tích được, bucket lệch cấu hình, SDK ném)
+ * đều trả null để nơi gọi rơi về đường proxy dự phòng — không ném lỗi.
+ */
+export async function presignStoredAudioUrl(
+  storedUrl: string | null | undefined,
+): Promise<string | null> {
+  if (!storedUrl) return null;
+  try {
+    // Cùng họ regex với toProxyUrl trong db/articles.ts:
+    // http(s)://host/<bucket>/<object...>
+    const match = storedUrl.match(/^https?:\/\/[^/]+\/([^/]+)\/(.+)$/);
+    if (!match) {
+      console.warn('[MinIO] Không phân tích được URL audio đã lưu để ký sẵn.');
+      return null;
+    }
+    const bucket = match[1];
+    const objectName = match[2];
+    const expectedBucket = process.env.MINIO_BUCKET ?? 'dictation-app';
+    if (bucket !== expectedBucket) {
+      console.warn('[MinIO] URL audio đã lưu thuộc bucket lạ — bỏ qua ký sẵn.');
+      return null;
+    }
+    return await getMinioClient().presignedGetObject(
+      bucket,
+      objectName,
+      AUDIO_PRESIGN_TTL_SECONDS,
+    );
+  } catch (err) {
+    console.warn('[MinIO] Ký sẵn URL audio thất bại:', (err as Error).message);
+    return null;
+  }
+}
+
 function guessContentType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   const map: Record<string, string> = {
