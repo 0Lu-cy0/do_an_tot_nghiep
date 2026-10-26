@@ -27,8 +27,11 @@ import {
  * một buổi luyện mới.
  *
  * Thứ tự khối theo tần suất sử dụng: Chế độ luyện tập (đổi hằng ngày) →
- * Âm thanh → Hiển thị (hiếm khi đổi). Mục Tài khoản (hiếm nhất) chỉ có ở
- * trang Cài đặt, đặt sau khối này.
+ * Âm thanh → Phím tắt — thống nhất ở cả trang và panel (đợt sắp xếp lại
+ * bố cục 2026-10-26). "Hiển thị" (cỡ chữ) hiếm khi đổi và chỉ có đúng 1
+ * điều khiển nên không còn là mục riêng: nó nằm ở cuối mục Chế độ luyện
+ * tập sau dải phân cách. Mục Học từ vựng + Tài khoản (hiếm nhất) chỉ có
+ * ở trang Cài đặt.
  */
 
 const SPEEDS: AppSettings['defaultPlaybackSpeed'][] = [0.75, 1, 1.25, 1.5];
@@ -37,20 +40,30 @@ interface SettingsSectionsProps {
   settings: AppSettings;
   onUpdate: (partial: Partial<AppSettings>) => void;
   /**
-   * Cách trình bày (đợt nới ngang 2026-10-24):
+   * Cách trình bày:
    * - 'panel' (mặc định): xếp dọc một cột, mục trần không card — ngăn kéo
-   *   chỉnh nhanh 320px ở trang Practice dùng bản này, hiển thị giữ y hệt cũ.
-   * - 'page': mỗi nhóm thành card độc lập dàn lưới 2 cột ở lg cho trang
-   *   Cài đặt (cột trái: Chế độ luyện tập; cột phải: Âm thanh trên Hiển thị).
+   *   chỉnh nhanh 320px ở trang Practice dùng bản này.
+   * - 'page': mỗi nhóm thành card độc lập trong HAI CỘT ĐỘC LẬP ở lg cho
+   *   trang Cài đặt (cột trái: Chế độ luyện tập + Phím tắt; cột phải:
+   *   Âm thanh + nội dung phụ do trang truyền vào qua rightColumnExtra —
+   *   hiện là Học từ vựng). Mỗi cột là một chồng thẻ cao theo nội dung
+   *   của chính nó, không thẻ nào bị kéo cao theo thẻ khác (đợt sắp xếp
+   *   lại bố cục 2026-10-26; trước đây Hiển thị bị kéo cao bằng Phím tắt).
    */
   variant?: 'panel' | 'page';
+  /** Nội dung phụ xếp dưới mục Âm thanh ở cột phải khi variant='page'
+   *  (trang Cài đặt truyền mục Học từ vựng). Panel không dùng. */
+  rightColumnExtra?: ReactNode;
 }
 
-export default function SettingsSections({ settings, onUpdate, variant = 'panel' }: SettingsSectionsProps) {
+export default function SettingsSections({ settings, onUpdate, variant = 'panel', rightColumnExtra }: SettingsSectionsProps) {
   const sectionVariant = variant === 'page' ? 'card' : 'plain';
   // Gói âm thanh: vùng "Chi tiết theo kênh" mặc định đóng cho gọn,
   // mở ra mới thấy kênh phát âm từ / tiếng phím / hiệu ứng.
   const [audioDetailsOpen, setAudioDetailsOpen] = useState(false);
+  // Đợt bố cục 2026-10-26: chi tiết giải thích "Gõ cả dấu câu" mặc
+  // định thu gọn — phần luôn hiện chỉ còn tóm tắt 2 dòng (xem dưới).
+  const [punctHelpOpen, setPunctHelpOpen] = useState(false);
 
   const practiceSection = (
     <SettingsSection title="Chế độ luyện tập" variant={sectionVariant}>
@@ -81,30 +94,73 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
         />
         {/* PM-01: công tắc "Gõ cả dấu câu" — user yêu cầu BẮT BUỘC có
             mô tả chi tiết ngay dưới công tắc (khối chữ ngay sau đây),
-            vì tên công tắc trơ không nói được hệ quả lên điểm số. */}
+            vì tên công tắc trơ không nói được hệ quả lên điểm số.
+            Đợt bố cục 2026-10-26: khối luôn hiện rút còn tóm tắt 2
+            dòng; toàn văn 3 đoạn giữ nguyên trong "Tìm hiểu thêm"
+            thu/mở (mặc định đóng) — trước đây hộp luôn hiện ngốn
+            ~250px ở cả trang lẫn panel. */}
         <SettingsToggleRow
           label="Gõ cả dấu câu"
           checked={settings.punctuationMode}
           onChange={(checked) => onUpdate({ punctuationMode: checked })}
         />
-        <div className="rounded-xl bg-white/[0.03] border border-white/5 px-4 py-3 text-[13px] leading-relaxed text-white/55 space-y-2">
-          <p>
+        <div className="rounded-xl bg-white/[0.03] border border-white/5 px-4 py-3">
+          <p className="text-[13px] leading-relaxed text-white/55">
             <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
-            dấu câu và số được tự động điền sẵn — bạn chỉ cần gõ chữ cái và dấu cách.
-            Điểm chính xác chỉ tính trên phần chữ, không tính dấu câu.
-          </p>
-          <p>
+            dấu câu và số được điền sẵn — điểm chỉ tính phần chữ.{' '}
             <span className="font-semibold text-white/85">Bật:</span>{' '}
-            bạn phải tự gõ cả dấu câu ở cuối từ — dấu phẩy (,), dấu chấm (.),
-            dấu chấm hỏi (?), dấu chấm than (!), dấu hai chấm (:), dấu chấm phẩy
-            (;) và dấu ngoặc kép đóng (&quot;). Từ chỉ được tính đúng khi gõ đủ
-            cả dấu câu, nên điểm chính xác và tốc độ sẽ khắt khe hơn.
+            bạn tự gõ cả dấu câu ở cuối từ, điểm khắt khe hơn.
           </p>
-          <p>
-            Số và ký hiệu như $, % vẫn được tự động điền ở cả hai chế độ.
-            Thay đổi áp dụng từ bài luyện tiếp theo — bài đang gõ dở vẫn giữ
-            chế độ cũ cho tới khi hoàn thành.
-          </p>
+          <button
+            type="button"
+            onClick={() => setPunctHelpOpen((open) => !open)}
+            aria-expanded={punctHelpOpen}
+            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-violet-300/90 transition-colors hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+          >
+            <span>Tìm hiểu thêm</span>
+            <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
+          </button>
+          {punctHelpOpen && (
+            <div className="space-y-2 text-[13px] leading-relaxed text-white/55">
+              <p>
+                <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
+                dấu câu và số được tự động điền sẵn — bạn chỉ cần gõ chữ cái và dấu cách.
+                Điểm chính xác chỉ tính trên phần chữ, không tính dấu câu.
+              </p>
+              <p>
+                <span className="font-semibold text-white/85">Bật:</span>{' '}
+                bạn phải tự gõ cả dấu câu ở cuối từ — dấu phẩy (,), dấu chấm (.),
+                dấu chấm hỏi (?), dấu chấm than (!), dấu hai chấm (:), dấu chấm phẩy
+                (;) và dấu ngoặc kép đóng (&quot;). Từ chỉ được tính đúng khi gõ đủ
+                cả dấu câu, nên điểm chính xác và tốc độ sẽ khắt khe hơn.
+              </p>
+              <p>
+                Số và ký hiệu như $, % vẫn được tự động điền ở cả hai chế độ.
+                Thay đổi áp dụng từ bài luyện tiếp theo — bài đang gõ dở vẫn giữ
+                chế độ cũ cho tới khi hoàn thành.
+              </p>
+            </div>
+          )}
+        </div>
+
+        {/* Đợt bố cục 2026-10-26: "Hiển thị" không còn là mục riêng —
+            mục đó chỉ có đúng 1 điều khiển (cỡ chữ) mà chiếm một thẻ
+            riêng, bị kéo cao theo thẻ bên cạnh. Cỡ chữ chuyển vào cuối
+            mục này sau dải phân cách, giữ nhãn phụ "Hiển thị" để người
+            dùng tìm theo thói quen cũ. Áp dụng cho cả trang và panel. */}
+        <div className="space-y-4 border-t border-white/5 pt-4">
+          <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiển thị</h4>
+          <SettingsField label="Cỡ chữ văn bản">
+            <SettingsSegmented
+              options={[
+                { value: 'sm' as const, label: 'Nhỏ' },
+                { value: 'md' as const, label: 'Vừa' },
+                { value: 'lg' as const, label: 'Lớn' },
+              ]}
+              value={settings.fontSize}
+              onChange={(value) => onUpdate({ fontSize: value })}
+            />
+          </SettingsField>
         </div>
     </SettingsSection>
   );
@@ -227,22 +283,6 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
     </SettingsSection>
   );
 
-  const displaySection = (
-    <SettingsSection title="Hiển thị" variant={sectionVariant}>
-        <SettingsField label="Cỡ chữ văn bản">
-          <SettingsSegmented
-            options={[
-              { value: 'sm' as const, label: 'Nhỏ' },
-              { value: 'md' as const, label: 'Vừa' },
-              { value: 'lg' as const, label: 'Lớn' },
-            ]}
-            value={settings.fontSize}
-            onChange={(value) => onUpdate({ fontSize: value })}
-          />
-        </SettingsField>
-    </SettingsSection>
-  );
-
   const shortcutsSection = (
     <SettingsSection title="Phím tắt" variant={sectionVariant}>
       <ShortcutBindings settings={settings} onUpdate={onUpdate} />
@@ -250,25 +290,34 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
   );
 
   if (variant === 'page') {
+    // Hai cột ĐỘC LẬP: mỗi cột là một chồng thẻ, thẻ cao theo đúng nội
+    // dung của nó — không còn lưới theo hàng kéo thẻ ngắn cao bằng thẻ
+    // dài cùng hàng. Phân cột hướng cân bằng chiều cao: trái Luyện tập
+    // + Phím tắt; phải Âm thanh + Học từ vựng (trang truyền qua
+    // rightColumnExtra).
+    // Mobile (một cột): hai chồng cột "tan" bằng display:contents để
+    // bốn thẻ thành dãy phẳng một cột, order-* sắp lại đúng thứ tự
+    // thống nhất Luyện tập → Âm thanh → Phím tắt → Học từ vựng mà
+    // KHÔNG phải render hai bản (form Học từ vựng có trạng thái riêng,
+    // nhân đôi DOM sẽ lệch dữ liệu khi đổi kích thước màn hình).
     return (
-      <div className="grid items-start gap-6 lg:grid-cols-2">
-        <div className="space-y-6">
-          {practiceSection}
-          {shortcutsSection}
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="contents lg:flex lg:flex-col lg:gap-5">
+          <div className="order-1">{practiceSection}</div>
+          <div className="order-3">{shortcutsSection}</div>
         </div>
-        <div className="space-y-6">
-          {audioSection}
-          {displaySection}
+        <div className="contents lg:flex lg:flex-col lg:gap-5">
+          <div className="order-2">{audioSection}</div>
+          <div className="order-4">{rightColumnExtra}</div>
         </div>
       </div>
     );
   }
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {practiceSection}
       {audioSection}
-      {displaySection}
       {shortcutsSection}
     </div>
   );
@@ -290,7 +339,7 @@ export function SettingsSection({
     <section
       className={
         variant === 'card'
-          ? 'rounded-2xl border border-white/10 bg-[#111122] p-6 space-y-4'
+          ? 'rounded-2xl border border-white/10 bg-[#111122] p-5 space-y-4'
           : 'space-y-4'
       }
     >
@@ -319,7 +368,7 @@ export function SettingsToggleRow({
   onChange: (checked: boolean) => void;
 }) {
   return (
-    <div className="flex items-center justify-between gap-4 min-h-[44px]">
+    <div className="flex items-center justify-between gap-4 min-h-[48px]">
       <span className="text-sm text-white/70">{label}</span>
       <button
         type="button"
@@ -730,6 +779,12 @@ export function VocabSettingsSection() {
             hạng Khó; hơn nữa → Học lại.
           </p>
 
+          {/* Đợt bố cục 2026-10-26: thẻ dàn 2 nhóm con — trái là
+              liều lượng + ôn bù, phải là ngưỡng sai + trình độ + cấp
+              CEFR — để ô "Liều từ mới" không còn nằm một mình trên
+              một hàng ngang full-width. Nút Lưu ở chân thẻ (sau lưới). */}
+          <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
+          <div className="space-y-4">
           <SettingsField label="Liều từ mới mỗi ngày (1–50)">
             <input
               type="number"
@@ -767,8 +822,9 @@ export function VocabSettingsSection() {
             những từ bạn đã học, để ngày trống không bị phí. Buổi ôn bù vẫn được
             tính vào lịch ôn như ôn sớm bình thường.
           </p>
+          </div>
 
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+          <div className="space-y-4">
             <SettingsField label="Ngưỡng sai — Dễ (0–20)">
               <input
                 type="number"
@@ -776,7 +832,7 @@ export function VocabSettingsSection() {
                 max={20}
                 value={draft.easyMaxWrong}
                 onChange={(e) => patch({ easyMaxWrong: parseThreshold(e.target.value) })}
-                className={`${numberInputClass} w-full`}
+                className={numberInputClass}
               />
             </SettingsField>
             <SettingsField label="Ngưỡng sai — Tốt (0–20)">
@@ -786,7 +842,7 @@ export function VocabSettingsSection() {
                 max={20}
                 value={draft.goodMaxWrong}
                 onChange={(e) => patch({ goodMaxWrong: parseThreshold(e.target.value) })}
-                className={`${numberInputClass} w-full`}
+                className={numberInputClass}
               />
             </SettingsField>
             <SettingsField label="Ngưỡng sai — Khó (0–20)">
@@ -796,10 +852,9 @@ export function VocabSettingsSection() {
                 max={20}
                 value={draft.hardMaxWrong}
                 onChange={(e) => patch({ hardMaxWrong: parseThreshold(e.target.value) })}
-                className={`${numberInputClass} w-full`}
+                className={numberInputClass}
               />
             </SettingsField>
-          </div>
 
           {/* TT-04 (mục 7.2): trình độ CỦA NGƯỜI HỌC — tách bạch
               nhãn với "Cấp CEFR cho từ mới" ở dưới (cấp của TỪ được
@@ -880,6 +935,8 @@ export function VocabSettingsSection() {
               })}
             </div>
           </SettingsField>
+          </div>
+          </div>
 
           {fieldError && (
             <p role="alert" className="text-sm text-red-300">{fieldError}</p>

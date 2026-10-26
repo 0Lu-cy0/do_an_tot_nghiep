@@ -74,7 +74,7 @@ export default function SettingsPanel({
           <div className="flex-1 overflow-y-auto px-5 py-5">
             {/* Quy ước C5/P1-8: thanh công cụ trang luyện = buổi hiện tại,
                 Cài đặt (panel này và trang Cài đặt) = giá trị mặc định. */}
-            <p className="text-xs text-white/40 mb-6">
+            <p className="text-xs text-white/40 mb-5">
               Đây là giá trị mặc định cho các buổi luyện sau. Điều khiển ngay trên trang luyện tập
               chỉ áp dụng cho buổi hiện tại.
             </p>

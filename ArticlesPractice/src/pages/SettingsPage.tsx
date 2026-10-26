@@ -17,7 +17,11 @@ export default function SettingsPage() {
 
       <AppHeader title="Cài đặt" />
 
-      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
+      {/* Đợt bố cục 2026-10-26: khung nội dung nới riêng cho trang
+          Cài đặt lên 1240px (token --container-wide 1152px dùng chung
+          nhiều trang nên không sửa token) — hai rìa màn hình rộng bớt
+          trống, các thẻ hai cột có thêm bề ngang để dàn nội dung. */}
+      <main className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6 max-w-3xl">
           <p className="text-sm text-white/60">Tùy chỉnh cấu hình luyện tập mặc định cho bài viết của bạn.</p>
           {/* Quy ước C5/P1-8, công khai cho người dùng: thanh công cụ ở
@@ -29,15 +33,23 @@ export default function SettingsPage() {
           </p>
         </div>
 
-        {/* Đợt nới ngang 2026-10-24: bỏ mô hình MỘT card to chứa tất cả.
-            Mỗi nhóm thành card độc lập dàn lưới 2 cột ở lg qua variant
-            'page' của <SettingsSections/> (panel chỉnh nhanh ở trang
-            Practice vẫn dùng variant mặc định nên không đổi hiển thị);
-            nút khôi phục giữ nguyên vị trí sau khối luyện tập; mục Tài
-            khoản (ít khi đổi) full-width ở cuối, bên trong tự chia 2 cột. */}
-        <SettingsSections settings={settings} onUpdate={updateSettings} variant="page" />
+        {/* Bố cục (đợt sắp xếp lại 2026-10-26): <SettingsSections
+            variant="page"/> dàn HAI CỘT ĐỘC LẬP — trái: Luyện tập +
+            Phím tắt; phải: Âm thanh + Học từ vựng (truyền vào qua
+            rightColumnExtra) — mỗi thẻ cao theo nội dung của nó. Nút
+            khôi phục giữ nguyên vị trí sau khối luyện tập. Tài khoản
+            (ít khi đổi) ở cuối, tách thành HAI thẻ độc lập cạnh nhau
+            (Hồ sơ | Đổi mật khẩu) thay cho một thẻ full-width bị trống
+            1/3 phía dưới như trước. Panel chỉnh nhanh ở trang Practice
+            vẫn dùng variant mặc định (một cột) của cùng component. */}
+        <SettingsSections
+          settings={settings}
+          onUpdate={updateSettings}
+          variant="page"
+          rightColumnExtra={<VocabSettingsSection />}
+        />
 
-        <div className="mt-6 flex justify-end">
+        <div className="mt-5 flex justify-end">
           <button
             onClick={resetSettings}
             className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
@@ -46,13 +58,12 @@ export default function SettingsPage() {
           </button>
         </div>
 
-        <div className="mt-6">
-          <VocabSettingsSection />
-        </div>
-
-        <div className="mt-6">
-          <SettingsSection title="Tài khoản" variant="card">
-            <AccountSection />
+        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
+          <SettingsSection title="Hồ sơ" variant="card">
+            <ProfileSection />
+          </SettingsSection>
+          <SettingsSection title="Đổi mật khẩu" variant="card">
+            <ChangePasswordForm />
           </SettingsSection>
         </div>
       </main>
@@ -61,11 +72,14 @@ export default function SettingsPage() {
 }
 
 /**
- * Mục Tài khoản: xem thông tin (email chỉ đọc, tên hiển thị, avatar hiện tại),
- * sửa tên hiển thị + chọn avatar, và đổi mật khẩu ngay trong trang Cài đặt.
- * Trang Cài đặt nằm sau guard đăng nhập nên mục này chỉ chạy khi đã có tài khoản.
+ * Thẻ Hồ sơ (nửa trái của mục Tài khoản cũ): xem thông tin (email chỉ đọc,
+ * tên hiển thị, avatar hiện tại) + sửa tên hiển thị và chọn avatar. Đổi mật
+ * khẩu là thẻ độc lập đặt cạnh bên (ChangePasswordForm) — từ đợt bố cục
+ * 2026-10-26 hai thẻ cao độc lập theo nội dung, thay cho một thẻ chung bị
+ * trống dưới cột đổi mật khẩu. Trang Cài đặt nằm sau guard đăng nhập nên
+ * mục này chỉ chạy khi đã có tài khoản.
  */
-function AccountSection() {
+function ProfileSection() {
   const account = useAuthStore((s) => s.account);
   const updateProfile = useAuthStore((s) => s.updateProfile);
 
@@ -122,10 +136,7 @@ function AccountSection() {
   };
 
   return (
-    <div className="space-y-6 lg:grid lg:grid-cols-2 lg:gap-10 lg:space-y-0">
-      {/* Cột trái ở lg: thông tin hiện tại + form hồ sơ/avatar.
-          Dưới lg mọi khối xếp dọc một cột như cũ. */}
-      <div className="space-y-6">
+    <div className="space-y-6">
       {/* Thông tin hiện tại */}
       <div className="flex items-center gap-4">
         <div
@@ -195,11 +206,12 @@ function AccountSection() {
           <div className="text-sm text-white/70 mb-2" id="account-avatar-label">
             Avatar
           </div>
-          {/* Số cột avatar phải co theo bề rộng cột hồ sơ sau khi mục
-              Tài khoản chia 2 cột ở lg: nút cố định 44px, cột ở lg chỉ
-              ~330–390px nên quay về 6 cột, nới dần 8 (xl) rồi 10 (2xl,
-              khi cột đạt ~508px như bề rộng đầy đủ trước đây). */}
-          <div className="grid grid-cols-6 sm:grid-cols-10 lg:grid-cols-6 xl:grid-cols-8 2xl:grid-cols-10 gap-2" role="group" aria-labelledby="account-avatar-label">
+          {/* Số cột avatar tính theo bề rộng THẺ HỒ SƠ (từ đợt bố cục
+              2026-10-26 hồ sơ là thẻ ~nửa trang): nút cố định 44px —
+              4 cột ở mobile, 8 cột từ sm trở đi. 31 emoji dàn 8 cột
+              thành các hàng 8/8/8/7, hết cảnh hàng cuối lẻ đúng 1 emoji
+              như khi dàn 10 cột trên bề rộng đầy đủ trước đây. */}
+          <div className="grid grid-cols-4 sm:grid-cols-8 gap-2" role="group" aria-labelledby="account-avatar-label">
             {AVATAR_OPTIONS.map((option) => {
               const selected = avatar === option;
               return (
@@ -247,15 +259,6 @@ function AccountSection() {
           </div>
         </div>
       </form>
-      </div>
-
-      <hr className="border-white/5 lg:hidden" />
-
-      {/* Cột phải ở lg: Đổi mật khẩu */}
-      <div className="space-y-4">
-        <h4 className="text-sm font-semibold text-white/85">Đổi mật khẩu</h4>
-        <ChangePasswordForm />
-      </div>
     </div>
   );
 }
