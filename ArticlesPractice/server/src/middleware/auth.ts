@@ -3,11 +3,21 @@ import { pool } from '../db';
 import { verifyToken } from '../auth/jwt';
 import { getTokenVersion } from '../auth/tokenVersion';
 import { COOKIE_NAME } from '../auth/cookieConfig';
+import { resolveGuestProfile } from '../services/guestIdentity';
 
 declare global {
   namespace Express {
     interface Request {
       profileId?: string;
+      /**
+       * Cờ danh tính practice (đợt Trải nghiệm khách 2026-10-26):
+       * true khi resolvePracticeIdentity resolve req.profileId từ
+       * danh tính KHÁCH ẩn danh (cookie guest_token) thay vì tài
+       * khoản. Nơi tiêu thụ duy nhất là cổng 1 bài free trong
+       * practice.route — các handler còn lại chỉ dựa vào
+       * profileId như cũ.
+       */
+      isGuestIdentity?: boolean;
     }
   }
 }
@@ -106,6 +116,45 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
 export async function optionalAuthenticateProfile(req: Request, _res: Response, next: NextFunction): Promise<void> {
   await resolveAccountProfile(req);
   next();
+}
+
+/**
+ * Middleware danh tính PRACTICE — đợt Trải nghiệm khách
+ * (2026-10-26, checkpoint mục 3). Dùng cho ĐÚNG các đường của
+ * bài free trong practice.route.ts (danh sách/đọc bài, job,
+ * url-info, upload, upload-url, progress, attempts) và
+ * GET /api/audio/*: bài free lưu phía server nên khách phải đọc/
+ * nghe/luyện được bài của chính mình, còn mọi tính năng tài
+ * khoản vẫn giữ authenticateProfile nguyên trạng.
+ *
+ * Thứ tự resolve:
+ *  1. Phiên TÀI KHOẢN (resolveAccountProfile — fail-closed như
+ *     authenticateProfile) → req.isGuestIdentity = false.
+ *  2. Danh tính KHÁCH ẩn danh (resolveGuestProfile — cookie
+ *     guest_token, chỉ hồ sơ is_guest chưa claimed) → gắn
+ *     req.profileId + req.isGuestIdentity = true.
+ *  3. Cả hai đều không có → 401 UNAUTHENTICATED, cùng shape với
+ *     authenticateProfile.
+ */
+export async function resolvePracticeIdentity(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (await resolveAccountProfile(req)) {
+    req.isGuestIdentity = false;
+    return next();
+  }
+
+  const guestProfileId = await resolveGuestProfile(req);
+  if (guestProfileId) {
+    req.profileId = guestProfileId;
+    req.isGuestIdentity = true;
+    return next();
+  }
+
+  res.status(401).json({
+    error: {
+      code: 'UNAUTHENTICATED',
+      message: 'Tính năng này yêu cầu đăng nhập bằng tài khoản',
+    },
+  });
 }
 
 /**

@@ -22,6 +22,8 @@ import AudioPlayer from '../components/AudioPlayer';
 import StatsPanel from '../components/StatsPanel';
 import ArticleQuiz from '../components/ArticleQuiz';
 import ArticleExercises from '../components/ArticleExercises';
+import { useAuthStore } from '../stores/useAuthStore';
+import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import WordLookup from '../components/WordLookup';
 import SettingsPanel from '../components/SettingsPanel';
 
@@ -357,6 +359,14 @@ interface PracticeUIProps {
 
 function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: PracticeUIProps) {
   const navigate = useNavigate();
+  // Đợt TRẢI NGHIỆM KHÁCH: khách (không account, đã kiểm tra phiên
+  // xong) KHÔNG thấy ArticleQuiz + ArticleExercises ở màn hoàn
+  // thành — hai khối đó dùng endpoint tài khoản (trần AI theo tài
+  // khoản); thay bằng thẻ khoá mở hộp thoại 'practice-extras'.
+  const account = useAuthStore((s) => s.account);
+  const isAuthLoading = useAuthStore((s) => s.isLoading);
+  const isGuest = !account && !isAuthLoading;
+  const { openAuthPrompt } = useAuthPrompt();
   const { settings, updateSettings, resetSettings } = useSettings();
   const [mode, setMode] = useState<PracticeMode>(settings.defaultMode);
   const [allowHoverTip, setAllowHoverTip] = useState(settings.allowHoverTipDefault);
@@ -1090,22 +1100,48 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               onRestart={handleRestart}
               onChooseAnother={() => navigate('/')}
             />
-            {/* TT-03: khối kiểm tra hiểu bài — ngay dưới StatsPanel,
-                trong cùng trạng thái hoàn thành; không nhét vào
-                StatsPanel (panel đó chỉ hiển thị kết quả gõ). */}
-            <ArticleQuiz articleId={data.id} />
-            {/* Gói bài tập nhẹ (2026-10-26): 4 dạng bài sinh từ câu
-                của chính bài này, đặt dưới khối quiz, thuần client.
-                Nghe lại câu dùng đúng cơ chế phát theo câu của trang
-                (useAudio.playSegment qua gói âm thanh hiện có). */}
-            <ArticleExercises
-              articleId={data.id}
-              sentences={data.segments}
-              onPlaySentence={(sentenceIndex) => {
-                const segment = data.segments[sentenceIndex];
-                if (segment) audio.playSegment(segment, data.audioUrl || '');
-              }}
-            />
+            {isGuest ? (
+              /* Thẻ khoá cho khách thay hai khối tài khoản bên dưới. */
+              <section
+                aria-label="Quiz và Bài tập mở rộng"
+                className="mt-6 rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 text-center"
+              >
+                <div className="mb-3 text-2xl" aria-hidden="true">🔒</div>
+                <h2 className="text-base font-semibold text-white">
+                  Quiz và Bài tập mở rộng là tính năng tài khoản
+                </h2>
+                <p className="mx-auto mt-2 max-w-md text-sm leading-6 text-white/55">
+                  Sau mỗi bài luyện, tài khoản có thêm quiz kiểm tra hiểu bài và các bài tập
+                  sắp xếp câu, điền từ, tìm lỗi — sinh từ chính nội dung bài này.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => openAuthPrompt('practice-extras')}
+                  className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                >
+                  Mở khoá Quiz &amp; Bài tập
+                </button>
+              </section>
+            ) : (
+              <>
+                {/* TT-03: khối kiểm tra hiểu bài — ngay dưới StatsPanel,
+                    trong cùng trạng thái hoàn thành; không nhét vào
+                    StatsPanel (panel đó chỉ hiển thị kết quả gõ). */}
+                <ArticleQuiz articleId={data.id} />
+                {/* Gói bài tập nhẹ (2026-10-26): 4 dạng bài sinh từ câu
+                    của chính bài này, đặt dưới khối quiz, thuần client.
+                    Nghe lại câu dùng đúng cơ chế phát theo câu của trang
+                    (useAudio.playSegment qua gói âm thanh hiện có). */}
+                <ArticleExercises
+                  articleId={data.id}
+                  sentences={data.segments}
+                  onPlaySentence={(sentenceIndex) => {
+                    const segment = data.segments[sentenceIndex];
+                    if (segment) audio.playSegment(segment, data.audioUrl || '');
+                  }}
+                />
+              </>
+            )}
           </>
         ) : (
           <>
@@ -1162,7 +1198,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
       {/* Audio player — fixed bottom bar */}
       {!stats && (
-        <div ref={playerBarRef} className="fixed bottom-0 left-0 md:left-[60px] right-0 z-40 border-t border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md animate-in fade-in duration-300">
+        <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}`}>
           <div className="max-w-4xl mx-auto px-6 py-3">
             <AudioPlayer
               isPlaying={audio.isPlaying}

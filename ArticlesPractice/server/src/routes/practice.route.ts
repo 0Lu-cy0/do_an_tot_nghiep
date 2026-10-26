@@ -3,7 +3,7 @@ import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'node:crypto';
-import { createJob, getJob, deleteJob } from '../db/jobs';
+import { createJob, createJobWithClient, getJob, deleteJob } from '../db/jobs';
 import { claimIdempotentJob } from '../db/idempotency';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
@@ -17,7 +17,7 @@ import {
 import { fetchUrlMetadata, classifyUrlError, extractUrlErrorText, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
 import { deleteArticleFiles } from '../pipeline/uploader';
-import { authenticateProfile, checkOwnership } from '../middleware/auth';
+import { authenticateProfile, resolvePracticeIdentity, checkOwnership } from '../middleware/auth';
 import { idempotentReplay } from '../middleware/idempotency';
 import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
@@ -139,8 +139,10 @@ async function resolveArticleAccess(
 /**
  * GET /api/practice
  * Response: ArticleListItem[]
- * B-04: bắt buộc authenticateProfile và CHỈ trả bài của profile hiện tại
- * (trước đây list toàn bộ bài của mọi người dùng, không auth).
+ * B-04: bắt buộc có danh tính (resolvePracticeIdentity — tài khoản
+ * hoặc khách ẩn danh, đợt Trải nghiệm khách 2026-10-26) và CHỈ trả
+ * bài của profile hiện tại (trước đây list toàn bộ bài của mọi
+ * người dùng, không auth).
  * P2-14: mỗi trường snake_case có thêm alias camelCase tương ứng
  * (createdAt, segmentCount, durationSeconds) trong cùng dòng —
  * cộng thêm thuần tuý, trường cũ giữ nguyên để client cũ không
@@ -150,7 +152,7 @@ async function resolveArticleAccess(
  * listArticles(); khi articles.ts được sửa, nên chuyển thành
  * listArticles(profileId) và bỏ truy vấn tại đây.
  */
-router.get('/', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.get('/', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const result = await pool.query(
       `SELECT
@@ -312,16 +314,77 @@ async function claimJobIdempotency(
 }
 
 /**
+ * Cổng 1 BÀI FREE của khách (đợt Trải nghiệm khách 2026-10-26,
+ * checkpoint mục 4) — CHỈ áp khi req.isGuestIdentity === true.
+ * Chạy trong MỘT transaction trên một client, khoá advisory
+ * theo hồ sơ khách để hai request đồng thời của cùng khách
+ * không lọt nhau:
+ *   pg_advisory_xact_lock(hashtext('guest-free:' || profileId))
+ *   → đếm practice_articles của khách + jobs 'processing' của
+ *   khách; tổng ≥ 1 → 403 GUEST_FREE_ARTICLE_LIMIT (đếm cả job
+ *   đang xử lý vì idempotency theo accountId vốn bỏ qua khách —
+ *   đúp-click/retry không được sinh job thứ hai).
+ * Qua cổng → createJob NGAY trong cùng transaction (biến thể
+ * nhận client của db/jobs) và trả jobId; handler dùng jobId này
+ * thay cho đường createJob thường. Tài khoản không qua hàm này.
+ *
+ * Trả true khi đã tạo job (jobId nằm ở req.guestGateJobId);
+ * false khi đã trả 403 (handler phải dừng — ở /upload nhớ dọn
+ * file tạm trước khi return). Lỗi DB ném ra cho handler xử 500.
+ */
+type GuestGateRequest = Request & { guestGateJobId?: string };
+
+async function enforceGuestFreeArticleGate(req: Request, res: Response): Promise<boolean> {
+  const profileId = req.profileId!;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext('guest-free:' || $1))`, [profileId]);
+
+    const countRes = await client.query(
+      `SELECT (SELECT COUNT(*)::int FROM practice_articles WHERE profile_id = $1)
+            + (SELECT COUNT(*)::int FROM jobs WHERE profile_id = $1 AND status = 'processing') AS used`,
+      [profileId]
+    );
+    const used = Number(countRes.rows[0]?.used ?? 0);
+    if (used >= 1) {
+      await client.query('ROLLBACK');
+      res.status(403).json({
+        error: {
+          code: 'GUEST_FREE_ARTICLE_LIMIT',
+          message: 'Bạn đã dùng bài miễn phí của khách. Đăng nhập hoặc đăng ký để tạo thêm bài nhé.',
+        },
+      });
+      return false;
+    }
+
+    const jobId = uuidv4();
+    await createJobWithClient(client, jobId, profileId);
+    await client.query('COMMIT');
+    (req as GuestGateRequest).guestGateJobId = jobId;
+    return true;
+  } catch (err) {
+    try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
  * POST /api/practice/upload
  * Body: multipart/form-data { title: string, file: audio/video }
  * Response: 202 { jobId: string }
- * P2-14: chuỗi middleware sau authenticateProfile gồm
+ * P2-14: chuỗi middleware sau resolvePracticeIdentity gồm
  * idempotentReplay (trả jobId gốc khi retry cùng Idempotency-Key)
  * rồi jobCreationLimiter (30 lần/giờ/tài khoản) rồi mới tới
  * multer — retry trúng khoá không tốn quota, spam tạo job bị
  * chặn trước khi file chạm đĩa.
+ * Trải nghiệm khách (2026-10-26): resolvePracticeIdentity cho
+ * khách vào tạo bài free; cổng 1 bài nằm trong handler (sau cổng
+ * ffprobe) qua enforceGuestFreeArticleGate.
  */
-router.post('/upload', authenticateProfile, idempotentReplay, jobCreationLimiter, uploadSingle, async (req: Request, res: Response): Promise<void> => {
+router.post('/upload', resolvePracticeIdentity, idempotentReplay, jobCreationLimiter, uploadSingle, async (req: Request, res: Response): Promise<void> => {
   try {
     if (!req.file) {
       res.status(400).json({ error: { code: 'NO_FILE_UPLOADED', message: 'Chưa có file nào được tải lên. Tên trường file phải là "file".' } });
@@ -351,11 +414,23 @@ router.post('/upload', authenticateProfile, idempotentReplay, jobCreationLimiter
       return;
     }
 
-    const jobId = uuidv4();
     const profileId = req.profileId!;
+    let jobId: string;
 
-    // Insert job into DB (gắn profile để GET /job chỉ chủ job xem được — B-04)
-    await createJob(jobId, profileId);
+    if (req.isGuestIdentity === true) {
+      // Cổng 1 bài free (checkpoint mục 4): đặt SAU cổng ffprobe,
+      // kèm dọn file tạm khi bị từ chối như mọi nhánh chặn khác.
+      const passed = await enforceGuestFreeArticleGate(req, res);
+      if (!passed) {
+        await cleanupUploadedFile(req);
+        return;
+      }
+      jobId = (req as GuestGateRequest).guestGateJobId!;
+    } else {
+      jobId = uuidv4();
+      // Insert job into DB (gắn profile để GET /job chỉ chủ job xem được — B-04)
+      await createJob(jobId, profileId);
+    }
 
     // P2-14: claim khoá idempotency TRƯỚC khi bắn pipeline — bên
     // thua đua phải dừng ở đây, dọn file tạm và trả jobId gốc.
@@ -386,7 +461,7 @@ router.post('/upload', authenticateProfile, idempotentReplay, jobCreationLimiter
  * (các trường tiến độ chỉ có nghĩa khi status = 'processing'; ở nhánh
  * 'failed', stage là giai đoạn cuối trước khi job hỏng)
  */
-router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.get('/job/:jobId', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const jobId = req.params.jobId as string;
     const job = await getJob(jobId);
@@ -446,7 +521,7 @@ router.get('/job/:jobId', authenticateProfile, async (req: Request, res: Respons
  * Query: url (string)
  * Response: UrlMetadata JSON
  */
-router.get('/url-info', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.get('/url-info', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   const { url } = req.query;
 
   // P2-14: validation thống nhất 422 + VALIDATION_ERROR (xem ghi
@@ -494,7 +569,7 @@ router.get('/url-info', authenticateProfile, async (req: Request, res: Response)
  * P2-14: cùng chuỗi idempotentReplay + jobCreationLimiter như
  * POST /upload.
  */
-router.post('/upload-url', authenticateProfile, idempotentReplay, jobCreationLimiter, async (req: Request, res: Response): Promise<void> => {
+router.post('/upload-url', resolvePracticeIdentity, idempotentReplay, jobCreationLimiter, async (req: Request, res: Response): Promise<void> => {
   const { url, title } = req.body;
 
   // Validation — P2-14: thống nhất 422 + VALIDATION_ERROR (G8).
@@ -515,11 +590,20 @@ router.post('/upload-url', authenticateProfile, idempotentReplay, jobCreationLim
   }
 
   try {
-    const jobId = uuidv4();
     const profileId = req.profileId!;
+    let jobId: string;
 
-    // Create job immediately (gắn profile — B-04)
-    await createJob(jobId, profileId);
+    if (req.isGuestIdentity === true) {
+      // Cổng 1 bài free (checkpoint mục 4): job được tạo ngay
+      // trong transaction của cổng — bị chặn thì 403 đã trả.
+      const passed = await enforceGuestFreeArticleGate(req, res);
+      if (!passed) return;
+      jobId = (req as GuestGateRequest).guestGateJobId!;
+    } else {
+      jobId = uuidv4();
+      // Create job immediately (gắn profile — B-04)
+      await createJob(jobId, profileId);
+    }
 
     // P2-14: claim khoá idempotency trước khi bắn pipeline (như /upload)
     const claim = await claimJobIdempotency(req, jobId);
@@ -842,7 +926,7 @@ router.post('/:articleId/exercises/:kind', authenticateProfile, async (req: Requ
  * GET /api/practice/:articleId
  * Response: PracticeData JSON
  */
-router.get('/:articleId', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.get('/:articleId', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     // B-04: chỉ chủ bài mới đọc được; bài của người khác trả 404 như
@@ -939,7 +1023,7 @@ router.delete('/:articleId', authenticateProfile, async (req: Request, res: Resp
  * khác/không tồn tại đều 404). Quy tắc đơn điệu + completed dính
  * nằm ở services/articleProgress.ts.
  */
-router.get('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.get('/:articleId/progress', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     const access = await resolveArticleAccess(articleId, req.profileId!);
@@ -955,7 +1039,7 @@ router.get('/:articleId/progress', authenticateProfile, async (req: Request, res
   }
 });
 
-router.put('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.put('/:articleId/progress', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     const access = await resolveArticleAccess(articleId, req.profileId!);
@@ -1021,7 +1105,7 @@ router.put('/:articleId/progress', authenticateProfile, async (req: Request, res
   }
 });
 
-router.delete('/:articleId/progress', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.delete('/:articleId/progress', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     const access = await resolveArticleAccess(articleId, req.profileId!);
@@ -1041,7 +1125,7 @@ router.delete('/:articleId/progress', authenticateProfile, async (req: Request, 
  * POST /api/practice/:articleId/attempts
  * Save a practice session/attempt for dictation
  */
-router.post('/:articleId/attempts', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+router.post('/:articleId/attempts', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
     const articleId = req.params.articleId as string;
     const profileId = req.profileId!;

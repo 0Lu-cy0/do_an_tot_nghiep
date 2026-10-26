@@ -10,13 +10,14 @@ import { attachWordChainGame } from './game/index';
 import practiceRoute from './routes/practice.route';
 import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
+import guestRouter from './routes/guest.route';
 import vocabRouter from './routes/vocab.route';
 import dictionaryRouter from './routes/dictionary.route';
 import { runMigrations } from './db/migrate';
 import { startJobReaper } from './services/jobReaper';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
-import { authenticateProfile, checkOwnership } from './middleware/auth';
+import { resolvePracticeIdentity, checkOwnership } from './middleware/auth';
 import { geminiKeyPoolStatus, llmUsageStatus } from './pipeline/llm';
 
 // ─── Check external dependencies ────────────────────────────
@@ -124,6 +125,7 @@ fs.mkdirSync(tempDir, { recursive: true });
 
 // ─── Routes ─────────────────────────────────────────────────
 app.use('/api/auth', authRouter);
+app.use('/api/guest', guestRouter);
 app.use('/api/practice', practiceRoute);
 app.use('/api/wordchain', wordchainRouter);
 app.use('/api/vocab', vocabRouter);
@@ -136,12 +138,16 @@ app.use('/api/dictionary', dictionaryRouter);
 //
 // B-02: trước đây endpoint này KHÔNG xác thực — ai cũng đọc được audio
 // của người khác và ghép path tuỳ ý biến backend thành proxy mở tới MinIO.
-// Nay: bắt buộc authenticateProfile, path phải đúng dạng
+// Nay: bắt buộc có danh tính, path phải đúng dạng
 // <MINIO_BUCKET>/<articleId>/<file> với từng đoạn chỉ gồm ký tự an toàn,
 // và articleId phải thuộc profile hiện tại (không phải của mình → 404).
 // Audio được phát qua thẻ <audio>/Audio() cùng origin nên cookie phiên
-// tài khoản (JWT qua authenticateProfile) tự đi kèm request của trình duyệt.
-app.get('/api/audio/*', authenticateProfile, async (req: express.Request, res: express.Response) => {
+// tự đi kèm request của trình duyệt.
+// Trải nghiệm khách (2026-10-26): dùng resolvePracticeIdentity thay
+// authenticateProfile để khách nghe được audio của bài free của chính
+// mình — checkOwnership theo req.profileId hoạt động nguyên trạng cho
+// hồ sơ khách.
+app.get('/api/audio/*', resolvePracticeIdentity, async (req: express.Request, res: express.Response) => {
   const audioPath = (req.params as Record<string, string>)[0];
   if (!audioPath) {
     res.status(400).json({ error: { code: 'AUDIO_PATH_REQUIRED', message: 'Thiếu đường dẫn âm thanh' } });

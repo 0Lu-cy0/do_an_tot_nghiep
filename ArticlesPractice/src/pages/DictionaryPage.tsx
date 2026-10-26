@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { useWordNavigation } from '../hooks/useWordNavigation';
 import { useDictionaryHistory } from '../hooks/useDictionaryHistory';
@@ -13,6 +13,7 @@ import {
 } from '../components/dictionary/DictionaryExtras';
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
 import { tuneWordAudio } from '../utils/wordAudio';
+import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
 import { getWordSaved, setWordSaved } from '../services/vocab';
 
@@ -364,24 +365,25 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
 
 export default function DictionaryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
-  const navigate = useNavigate();
   const wordParam = searchParams.get('word');
+  const { openAuthPrompt } = useAuthPrompt();
 
   const history = useDictionaryHistory();
 
   /**
    * ĐIỂM CHẠM DUY NHẤT cho hành động "khách bấm Lưu từ" ở trang Từ
    * điển: nút Lưu ở thẻ kết quả gọi handler này khi chưa đăng nhập.
-   * Đợt này: dẫn đi đăng nhập kèm đường quay lại đúng từ đang xem
-   * (tiền lệ state.from của app). Đợt "trải nghiệm khách" TIẾP THEO
-   * sẽ thay THÂN handler này bằng hộp thoại mời đăng nhập dùng chung
-   * — mọi điểm chạm khác không phải sửa.
+   * Đợt TRẢI NGHIỆM KHÁCH (2026-10-26): thân handler mở hộp thoại
+   * mời đăng nhập dùng chung ('dictionary-save') NGAY TẠI TRANG
+   * thay vì điều hướng /login như đợt trước — hộp thoại tự lo nút
+   * Đăng nhập/Đăng ký kèm state.from quay lại trang hiện tại.
+   * Chữ ký handler giữ nguyên, mọi điểm chạm khác không phải sửa.
    */
   const handleGuestSaveAttempt = useCallback(
-    (word: string) => {
-      navigate('/login', { state: { from: `/dictionary?word=${encodeURIComponent(word)}` } });
+    (_word: string) => {
+      openAuthPrompt('dictionary-save');
     },
-    [navigate],
+    [openAuthPrompt],
   );
 
   const [rootWord, setRootWord] = useState<string | null>(wordParam);

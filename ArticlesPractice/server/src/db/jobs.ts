@@ -85,6 +85,44 @@ export async function createJob(jobId: string, profileId?: string): Promise<void
   );
 }
 
+/** Bộ thực thi SQL tối thiểu (pool hoặc PoolClient trong transaction). */
+export interface JobSqlExecutor {
+  query(text: string, params?: unknown[]): Promise<{ rows: any[] }>;
+}
+
+/**
+ * Biến thể createJob chạy trên một client ĐANG TRONG transaction
+ * (đợt Trải nghiệm khách 2026-10-26): cổng 1 bài free khoá
+ * advisory theo hồ sơ khách, đếm bài/job rồi INSERT job ngay
+ * trong cùng transaction — đếm và tạo phải nguyên tử, nếu INSERT
+ * qua pool (createJob thường) thì hai request đồng thời của cùng
+ * khách vẫn lọt nhau giữa lúc đếm và lúc tạo. Đường tài khoản
+ * giữ nguyên createJob cũ. Cùng cơ chế thoái hoá khi DB chưa có
+ * cột profile_id như createJob.
+ */
+export async function createJobWithClient(
+  client: JobSqlExecutor,
+  jobId: string,
+  profileId?: string,
+): Promise<void> {
+  if (profileId && (await hasProfileIdColumn())) {
+    try {
+      await client.query(
+        `INSERT INTO jobs (id, status, profile_id) VALUES ($1, 'processing', $2)`,
+        [jobId, profileId],
+      );
+      return;
+    } catch (err) {
+      if (!isUndefinedColumnError(err)) throw err;
+      profileColumnCache = false;
+    }
+  }
+  await client.query(
+    `INSERT INTO jobs (id, status) VALUES ($1, 'processing')`,
+    [jobId],
+  );
+}
+
 export async function updateJobCompleted(jobId: string, articleId: string): Promise<void> {
   await pool.query(
     `UPDATE jobs SET status = 'completed', article_id = $1, updated_at = NOW() WHERE id = $2`,

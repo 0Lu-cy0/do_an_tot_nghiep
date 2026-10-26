@@ -24,6 +24,37 @@ import { validateEmail, validatePassword, validateDisplayName } from '../auth/va
 import { sendResetPasswordEmail } from '../auth/emailService';
 import { requireAuth } from '../middleware/authMiddleware';
 import { EMOJI_WHITELIST } from './wordchain/validation';
+import { resolveGuestProfile, claimGuestIntoAccount } from '../services/guestIdentity';
+import { clearGuestCookie } from '../auth/guestCookie';
+
+/**
+ * Tự nhận dữ liệu khách khi đăng ký/đăng nhập thành công (đợt
+ * Trải nghiệm khách 2026-10-26, checkpoint mục 4): nếu request
+ * mang cookie guest_token còn hiệu lực, chuyển bài free + tiến
+ * trình + lượt luyện của hồ sơ khách về profile của tài khoản
+ * rồi xoá cookie khách.
+ *
+ * BEST-EFFORT TUYỆT ĐỐI: lỗi claim chỉ được log — KHÔNG bao giờ
+ * làm hỏng đăng ký/đăng nhập đã thành công. Endpoint tường minh
+ * POST /api/guest/claim là đường dự phòng cho ca hook này lỗi.
+ */
+async function claimGuestBestEffort(
+  req: Request,
+  res: Response,
+  accountProfileId: string,
+  context: string
+): Promise<void> {
+  try {
+    const guestProfileId = await resolveGuestProfile(req);
+    if (!guestProfileId) return;
+    if (guestProfileId === accountProfileId) return;
+    const { articlesMoved } = await claimGuestIntoAccount(guestProfileId, accountProfileId);
+    clearGuestCookie(res);
+    console.log(`[Auth] Đã tự nhận ${articlesMoved} bài khách về tài khoản (${context})`);
+  } catch (err) {
+    console.error(`[Auth] Tự nhận dữ liệu khách thất bại (${context}) — bỏ qua:`, (err as Error).message);
+  }
+}
 
 const router = Router();
 
@@ -93,6 +124,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     // và 2 request đồng thời cùng email có thể trả 500 thay vì 409.
     const client = await pool.connect();
     let account: { id: string; email: string; display_name: string; avatar: string; token_version: number };
+    let accountProfileId: string | undefined;
     try {
       await client.query('BEGIN');
 
@@ -117,12 +149,16 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       );
       account = accountResult.rows[0];
 
-      // Create linked profile (account_id set, guest_id NULL, rp=0)
-      await client.query(
+      // Create linked profile (account_id set, guest_id NULL, rp=0).
+      // RETURNING id để hook tự nhận dữ liệu khách bên dưới biết
+      // profile đích (trước đây id do DB sinh và không được đọc lại).
+      const profileResult = await client.query(
         `INSERT INTO profiles (id, display_name, avatar, rp, account_id)
-         VALUES (gen_random_uuid()::text, $1, $2, 0, $3)`,
+         VALUES (gen_random_uuid()::text, $1, $2, 0, $3)
+         RETURNING id`,
         [displayName.trim(), '👤', account.id]
       );
+      accountProfileId = profileResult.rows[0]?.id;
 
       await client.query('COMMIT');
     } catch (txErr) {
@@ -144,6 +180,11 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
     // 016) để requireAuth đối chiếu thu hồi phiên về sau.
     const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
     setAuthCookie(res, token);
+
+    // Tự nhận dữ liệu khách (bài free) về tài khoản mới — best-effort.
+    if (accountProfileId) {
+      await claimGuestBestEffort(req, res, accountProfileId, 'register');
+    }
 
     console.log(`[Auth] New account registered: ${account.email} (${account.id})`);
 
@@ -205,6 +246,23 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
     // Sign JWT and set cookie — kèm token version hiện tại (migration 016)
     const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
     setAuthCookie(res, token);
+
+    // Tự nhận dữ liệu khách (bài free) về tài khoản — best-effort:
+    // chỉ tra profile khi request thật sự mang cookie khách, để
+    // đường đăng nhập thường không thêm truy vấn nào.
+    if (req.cookies?.guest_token) {
+      try {
+        const profileResult = await pool.query(
+          'SELECT id FROM profiles WHERE account_id = $1',
+          [account.id]
+        );
+        if (profileResult.rows.length > 0) {
+          await claimGuestBestEffort(req, res, profileResult.rows[0].id, 'login');
+        }
+      } catch (err) {
+        console.error('[Auth] Tra profile cho tự nhận khách thất bại — bỏ qua:', (err as Error).message);
+      }
+    }
 
     console.log(`[Auth] Login successful: ${account.email}`);
 

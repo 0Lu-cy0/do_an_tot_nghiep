@@ -252,5 +252,13 @@ export async function runMigrations(): Promise<void> {
   const dictionaryLookupHistorySql = readMigration('034_dictionary_lookup_history.sql');
   await pool.query(dictionaryLookupHistorySql);
 
+  // Migration 035: Trải nghiệm khách — profiles.is_guest +
+  // profiles.claimed_at cho danh tính khách ẩn danh (bài free
+  // lưu phía server + tự nhận về tài khoản khi đăng ký/đăng
+  // nhập); chỉ cộng cột, không bảng mới, không backfill —
+  // idempotent: ADD COLUMN IF NOT EXISTS
+  const guestExperienceSql = readMigration('035_guest_experience.sql');
+  await pool.query(guestExperienceSql);
+
   console.log('[DB] Migrations applied');
 }

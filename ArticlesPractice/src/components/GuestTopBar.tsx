@@ -1,0 +1,95 @@
+import { Link, NavLink, useLocation } from 'react-router-dom';
+
+/**
+ * GuestTopBar — thanh trên cố định cho khách (đợt TRẢI NGHIỆM
+ * KHÁCH, 2026-10-26 — checkpoint quyết định 5).
+ *
+ * Khách không còn thấy sidebar của app nữa: layout khách chỉ có
+ * thanh này + nội dung full-width. Bên trái: logo (về '/') và các
+ * lối vào chính — Danh sách bài (/articles), Từ điển (/dictionary),
+ * Học từ (/learn), Thống kê (/stats), Nối Từ (/word-chain) — các
+ * mục xem trước vẫn là link thật để khách bấm vào xem preview.
+ * Bên phải: Đăng nhập (phụ) + Đăng ký (chính).
+ *
+ * Mục đang đứng sáng theo TIỀN TỐ route như Sidebar
+ * (isNavItemActive): NavLink với isActive mặc định khớp chính xác
+ * + route con không phải là tiền tố cho '/', nên dùng hàm className
+ * với kiểm tra tiền tố tự viết cho khớp hành vi sidebar.
+ */
+
+interface TopBarItem {
+  label: string;
+  to: string;
+  /** Tiền tố route coi là "đang đứng ở mục này". */
+  activePrefixes: string[];
+}
+
+const ITEMS: TopBarItem[] = [
+  { label: 'Danh sách bài', to: '/articles', activePrefixes: ['/articles', '/practice'] },
+  { label: 'Từ điển', to: '/dictionary', activePrefixes: ['/dictionary'] },
+  { label: 'Học từ', to: '/learn', activePrefixes: ['/learn'] },
+  { label: 'Thống kê', to: '/stats', activePrefixes: ['/stats'] },
+  { label: 'Nối Từ', to: '/word-chain', activePrefixes: ['/word-chain'] },
+];
+
+const linkBaseClass =
+  'inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+
+export default function GuestTopBar() {
+  const { pathname } = useLocation();
+  return (
+    <header
+      data-testid="guest-topbar"
+      className="sticky top-0 z-sticky border-b border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md"
+    >
+      <div className="mx-auto flex min-h-[var(--header-h)] w-full max-w-[var(--container-wide)] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-1.5 sm:px-6">
+        <Link
+          to="/"
+          aria-label="Articles Practice — về trang chủ"
+          className="mr-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg font-bold text-violet-400 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+        >
+          <span className="text-xl" aria-hidden="true">🎧</span>
+          <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-sm text-transparent sm:text-base">
+            Articles Practice
+          </span>
+        </Link>
+
+        <nav aria-label="Điều hướng khách" className="flex flex-wrap items-center gap-1">
+          {ITEMS.map((item) => (
+            <NavLink
+              key={item.to}
+              to={item.to}
+              className={() => {
+                // Sáng theo TIỀN TỐ route như Sidebar — gồm cả tiền
+                // tố phụ (vd /practice thuộc về "Danh sách bài").
+                const active = item.activePrefixes.some(
+                  (p) => pathname === p || pathname.startsWith(`${p}/`),
+                );
+                return `${linkBaseClass} ${
+                  active ? 'bg-violet-600/20 text-violet-200' : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                }`;
+              }}
+            >
+              {item.label}
+            </NavLink>
+          ))}
+        </nav>
+
+        <div className="ml-auto flex items-center gap-2">
+          <Link
+            to="/login"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          >
+            Đăng nhập
+          </Link>
+          <Link
+            to="/register"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          >
+            Đăng ký
+          </Link>
+        </div>
+      </div>
+    </header>
+  );
+}

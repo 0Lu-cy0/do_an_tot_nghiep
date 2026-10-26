@@ -16,6 +16,12 @@ import RegisterPage from './pages/auth/RegisterPage';
 import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import Sidebar from './components/Sidebar';
+import GuestTopBar from './components/GuestTopBar';
+import GuestLibraryPage from './pages/GuestLibraryPage';
+import LearnPreview from './pages/previews/LearnPreview';
+import StatsPreview from './pages/previews/StatsPreview';
+import WordChainPreview from './pages/previews/WordChainPreview';
+import { AuthPromptProvider } from './components/authprompt/AuthPrompt';
 import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
@@ -44,8 +50,41 @@ function HomeRoute() {
   return account ? <ListPage /> : <GuestHomePage />;
 }
 
+/** '/articles' — thư viện theo danh tính: tài khoản về thư viện
+ *  thật ở '/', khách vào GuestLibraryPage (bài free + bài mẫu). */
+function ArticlesRoute() {
+  const account = useAuthStore((state) => state.account);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
+  if (isLoading) return <AuthLoadingScreen />;
+  return account ? <Navigate to="/" replace /> : <GuestLibraryPage />;
+}
+
+/**
+ * Cổng xem trước (đợt TRẢI NGHIỆM KHÁCH): route tính năng có bản
+ * xem trước cho khách — đang kiểm tra phiên → màn chờ; có tài
+ * khoản → trang thật; khách → bản preview dữ liệu mẫu. Áp cho
+ * /learn, /stats, /word-chain. Các route con buộc tài khoản
+ * (/learn/words, /learn/session/:id, /settings…) vẫn RequireAuth.
+ */
+function PreviewGate({
+  real,
+  preview,
+}: {
+  real: React.ReactNode;
+  preview: React.ReactNode;
+}) {
+  const account = useAuthStore((state) => state.account);
+  const isLoading = useAuthStore((state) => state.isLoading);
+
+  if (isLoading) return <AuthLoadingScreen />;
+  return <>{account ? real : preview}</>;
+}
+
 function AppLayout() {
   const location = useLocation();
+  const account = useAuthStore((state) => state.account);
+  const isAuthLoading = useAuthStore((state) => state.isLoading);
   const [mobileOpen, setMobileOpen] = useState(false);
   const isPracticePage = location.pathname.startsWith('/practice/');
   // Thu/mở sidebar: user tự bấm nút ở chân sidebar thì theo lựa chọn
@@ -79,34 +118,21 @@ function AppLayout() {
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
 
   // Bảng route dùng chung cho cả hai biến thể layout bên dưới.
-  // Chính sách truy cập hiện tại: khách chỉ vào trang chủ giới thiệu;
-  // mọi route học tập và game đều được RequireAuth bảo vệ.
+  // Chính sách truy cập (đợt TRẢI NGHIỆM KHÁCH 2026-10-26): khách
+  // vào trang chủ giới thiệu, thư viện khách /articles, từ điển,
+  // tạo 1 bài free (/create) và luyện bài của mình
+  // (/practice/:articleId — server là trọng tài sở hữu, bài của
+  // người khác → 404); /learn, /stats, /word-chain cho khách xem
+  // BẢN XEM TRƯỚC dữ liệu mẫu; các route còn lại giữ RequireAuth.
   const routes = (
     <Routes>
       <Route path="/" element={<HomeRoute />} />
-      <Route
-        path="/create"
-        element={
-          <RequireAuth>
-            <CreatePage />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/practice/:articleId"
-        element={
-          <RequireAuth>
-            <PracticePage />
-          </RequireAuth>
-        }
-      />
+      <Route path="/articles" element={<ArticlesRoute />} />
+      <Route path="/create" element={<CreatePage />} />
+      <Route path="/practice/:articleId" element={<PracticePage />} />
       <Route
         path="/learn"
-        element={
-          <RequireAuth>
-            <LearnPage />
-          </RequireAuth>
-        }
+        element={<PreviewGate real={<LearnPage />} preview={<LearnPreview />} />}
       />
       <Route
         path="/learn/words"
@@ -130,11 +156,7 @@ function AppLayout() {
       />
       <Route
         path="/stats"
-        element={
-          <RequireAuth>
-            <StatsPage />
-          </RequireAuth>
-        }
+        element={<PreviewGate real={<StatsPage />} preview={<StatsPreview />} />}
       />
       <Route
         path="/settings"
@@ -146,11 +168,7 @@ function AppLayout() {
       />
       <Route
         path="/word-chain"
-        element={
-          <RequireAuth>
-            <WordChainPage />
-          </RequireAuth>
-        }
+        element={<PreviewGate real={<WordChainPage />} preview={<WordChainPreview />} />}
       />
       {/* Auth routes */}
       <Route path="/login" element={<LoginPage />} />
@@ -166,14 +184,35 @@ function AppLayout() {
   if (isAuthRoute) {
     return (
       <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
-        <ScrollToTop />
-        <div className="min-h-screen bg-[var(--bg)]">{routes}</div>
+        <AuthPromptProvider>
+          <ScrollToTop />
+          <div className="min-h-screen bg-[var(--bg)]">{routes}</div>
+        </AuthPromptProvider>
+      </SidebarContext.Provider>
+    );
+  }
+
+  // Layout khách (đợt TRẢI NGHIỆM KHÁCH): không account và đã kiểm
+  // tra phiên xong → GuestTopBar + main full-width, KHÔNG sidebar.
+  // Đang isLoading thì giữ layout sidebar như cũ để không chớp khung
+  // khách trước khi biết phiên (HomeRoute/PreviewGate cũng đang chờ).
+  if (!account && !isAuthLoading) {
+    return (
+      <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
+        <AuthPromptProvider>
+          <ScrollToTop />
+          <div className="min-h-screen bg-[var(--bg)]">
+            <GuestTopBar />
+            <main>{routes}</main>
+          </div>
+        </AuthPromptProvider>
       </SidebarContext.Provider>
     );
   }
 
   return (
     <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
+      <AuthPromptProvider>
       <ScrollToTop />
       <div className="flex min-h-screen bg-[var(--bg)]">
         {/* Sidebar Navigation */}
@@ -197,6 +236,7 @@ function AppLayout() {
           {routes}
         </main>
       </div>
+      </AuthPromptProvider>
     </SidebarContext.Provider>
   );
 }

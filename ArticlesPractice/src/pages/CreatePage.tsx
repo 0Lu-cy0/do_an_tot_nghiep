@@ -1,6 +1,12 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import { useAuthStore } from '../stores/useAuthStore';
+import { useGuestSession } from '../hooks/useGuestSession';
+import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
+
+/** Mã lỗi server khi khách cố tạo bài thứ 2 (checkpoint quyết định 0/4). */
+const GUEST_FREE_LIMIT_CODE = 'GUEST_FREE_ARTICLE_LIMIT';
 
 type PageState = 'form' | 'uploading' | 'processing' | 'error';
 type InputMode = 'file' | 'url';
@@ -104,6 +110,19 @@ function readXhrErrorMessage(xhr: XMLHttpRequest, fallback: string): string {
   }
 }
 
+/** Đọc code lỗi từ response XHR (kèm message) — CreatePage cần code
+ *  để nhận diện riêng GUEST_FREE_ARTICLE_LIMIT của khách. */
+function readXhrError(xhr: XMLHttpRequest, fallback: string): Error & { code?: string } {
+  const err = new Error(readXhrErrorMessage(xhr, fallback)) as Error & { code?: string };
+  try {
+    const data = JSON.parse(xhr.responseText);
+    if (typeof data?.error?.code === 'string') err.code = data.error.code;
+  } catch {
+    // responseText không phải JSON: chỉ có message dự phòng.
+  }
+  return err;
+}
+
 /**
  * P1-1: tải tệp lên bằng XMLHttpRequest — fetch/FormData không phát sự
  * kiện tiến độ tải lên, nên đây là cơ chế duy nhất lấy được % + abort.
@@ -141,7 +160,7 @@ function uploadFileWithProgress(
           reject(new Error('Phản hồi từ máy chủ không hợp lệ'));
         }
       } else {
-        reject(new Error(readXhrErrorMessage(xhr, 'Tải lên thất bại')));
+        reject(readXhrError(xhr, 'Tải lên thất bại'));
       }
     };
     xhr.onerror = () => {
@@ -368,6 +387,17 @@ function TitleField({
 
 export default function CreatePage() {
   const navigate = useNavigate();
+  // Nhánh khách (đợt TRẢI NGHIỆM KHÁCH): không tài khoản → danh
+  // tính khách ẩn danh quyết định trạng thái "đã dùng bài free";
+  // người đăng nhập không qua hook này (hook tự tắt khi có account)
+  // và hành vi giữ nguyên trạng.
+  const account = useAuthStore((s) => s.account);
+  const { session: guestSession } = useGuestSession();
+  const { openAuthPrompt } = useAuthPrompt();
+  const guestUsedFreeArticle = !account && guestSession?.hasArticle === true;
+  // Thông điệp inline khi server từ chối tạo bài vì giới hạn khách
+  // — hiện ngay trên trang cùng hộp thoại, không dùng màn hình lỗi.
+  const [guestLimitMessage, setGuestLimitMessage] = useState('');
 
   const [pageState, setPageState] = useState<PageState>('form');
   const [inputMode, setInputMode] = useState<InputMode>('file');
@@ -403,6 +433,21 @@ export default function CreatePage() {
     duration: number;
     thumbnail: string | null;
   } | null>(null);
+
+  // Server trả 403 GUEST_FREE_ARTICLE_LIMIT: đưa UI về form, hiện
+  // thông điệp inline và mở hộp thoại mời đăng nhập — đây là giới
+  // hạn theo thiết kế cho khách, không phải lỗi hệ thống.
+  const handleGuestFreeLimit = useCallback(
+    (serverMessage?: string) => {
+      setGuestLimitMessage(
+        serverMessage ||
+          'Bạn đã dùng bài miễn phí dành cho khách. Đăng nhập hoặc đăng ký để tạo thêm bài không giới hạn.',
+      );
+      setPageState('form');
+      openAuthPrompt('free-article-limit');
+    },
+    [openAuthPrompt],
+  );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   // P1-1: XHR đang bay của lượt upload hiện tại — nút Huỷ abort qua ref này.
@@ -803,6 +848,12 @@ export default function CreatePage() {
         // Người dùng bấm Huỷ: handleCancelUpload đã đưa UI về form — bỏ
         // qua lặng lẽ, không bật màn hình lỗi chồng lên trạng thái sửa.
         if (err instanceof UploadAbortedError) return;
+        // Khách tạo bài thứ 2: server 403 kèm code riêng — mở hộp
+        // thoại + thông điệp inline thay cho màn hình lỗi chung.
+        if ((err as { code?: string })?.code === GUEST_FREE_LIMIT_CODE) {
+          handleGuestFreeLimit(err instanceof Error ? err.message : undefined);
+          return;
+        }
         setErrorMessage(toDisplayErrorMessage(err, 'Tải lên thất bại'));
         setPageState('error');
       } finally {
@@ -848,7 +899,17 @@ export default function CreatePage() {
           body: JSON.stringify({ url: urlInput.trim(), title: title.trim() }),
         });
         if (!res.ok) {
-          throw new Error(await readErrorMessage(res, 'Tải lên thất bại'));
+          // Đọc body MỘT lần để lấy cả code lẫn message: khách tạo
+          // bài thứ 2 → 403 GUEST_FREE_ARTICLE_LIMIT, xử lý riêng
+          // bằng hộp thoại + thông điệp inline (không qua màn lỗi).
+          const errorData = await res.json().catch(() => null);
+          if (errorData?.error?.code === GUEST_FREE_LIMIT_CODE) {
+            handleGuestFreeLimit(errorData?.error?.message);
+            return;
+          }
+          throw new Error(
+            errorData?.error?.message || errorData?.message || `Tải lên thất bại (${res.status})`,
+          );
         }
         const { jobId: id } = await res.json();
         // Đã tạo thành công: khoá hết nhiệm vụ, lần tạo sau dùng khoá mới.
@@ -863,7 +924,7 @@ export default function CreatePage() {
         submittingRef.current = false;
       }
     }
-  }, [inputMode, title, file, urlInput, urlMetadata, startPolling]);
+  }, [inputMode, title, file, urlInput, urlMetadata, startPolling, handleGuestFreeLimit]);
 
   // Reset to form state
   const handleRetry = useCallback(() => {
@@ -915,10 +976,56 @@ export default function CreatePage() {
             trang khác; cột phụ 300px và gap giữ nguyên. */}
         <div className={pageState === 'form' ? 'w-full max-w-lg lg:max-w-[var(--container-wide)]' : 'w-full max-w-lg'}>
 
+          {/* ─── Khách đã dùng bài free (đợt TRẢI NGHIỆM KHÁCH) ───
+              Thay cho form: dẫn về bài free đang có + lối tạo tiếp
+              qua hộp thoại giới hạn. Người đăng nhập không bao giờ
+              thấy trạng thái này (guestUsedFreeArticle chỉ đúng khi
+              không có account và session khách báo hasArticle). */}
+          {pageState === 'form' && guestUsedFreeArticle && (
+            <div className="animate-fadeIn text-center">
+              <div className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10 text-2xl" aria-hidden="true">
+                🎧
+              </div>
+              <h2 className="text-xl font-semibold text-white mb-2">Bạn đã dùng bài miễn phí</h2>
+              <p className="mx-auto max-w-md text-sm leading-6 text-gray-400">
+                Mỗi khách được tạo 1 bài miễn phí — bài của bạn đã sẵn sàng để luyện.
+                Muốn tạo thêm bài, hãy đăng nhập hoặc đăng ký (bài free và tiến độ sẽ tự
+                nhận về tài khoản của bạn).
+              </p>
+              {guestLimitMessage && (
+                <p role="alert" className="mx-auto mt-4 max-w-md rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+                  {guestLimitMessage}
+                </p>
+              )}
+              <div className="mt-7 flex flex-col items-center justify-center gap-3 sm:flex-row">
+                {guestSession?.articleId && (
+                  <Link
+                    to={`/practice/${guestSession.articleId}`}
+                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                  >
+                    Đi tới bài miễn phí của bạn
+                  </Link>
+                )}
+                <button
+                  type="button"
+                  onClick={() => openAuthPrompt('free-article-limit')}
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                >
+                  Tạo thêm bài
+                </button>
+              </div>
+            </div>
+          )}
+
           {/* ─── Form State ─── */}
-          {pageState === 'form' && (
+          {pageState === 'form' && !guestUsedFreeArticle && (
             <div className="animate-fadeIn lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-10">
               <div className="min-w-0">
+              {guestLimitMessage && (
+                <p role="alert" className="mb-6 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-200">
+                  {guestLimitMessage}
+                </p>
+              )}
               <div className="text-center mb-8 lg:text-left">
                 {/* Không h1 ở đây: AppHeader đã là thanh tiêu đề duy nhất
                     của trang ("Tạo bài mới", khớp nhãn Sidebar) — chỉ giữ

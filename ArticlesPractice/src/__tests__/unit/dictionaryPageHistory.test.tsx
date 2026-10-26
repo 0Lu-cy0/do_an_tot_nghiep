@@ -12,8 +12,10 @@
  *     ĐÚNG 1 lần với {word, cefr, gloss}; localStorage không bị ghi.
  *  5. Đăng nhập mà local còn lịch sử khách → merge ĐÚNG 1 lần, bản
  *     local bị xoá, danh sách hiển thị lấy từ response của server.
- *  6. Khách bấm "Lưu từ này" → điều hướng /login kèm state.from trỏ
- *     về đúng từ đang xem; không gọi endpoint favorite nào.
+ *  6. Khách bấm "Lưu từ này" → mở hộp thoại mời đăng nhập dùng
+ *     chung (đợt TRẢI NGHIỆM KHÁCH 2026-10-26 — đổi hợp đồng có chủ
+ *     đích: trước đây điều hướng thẳng /login); KHÔNG điều hướng
+ *     /login và không gọi endpoint favorite nào.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -23,6 +25,7 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import DictionaryPage from '../../pages/DictionaryPage';
+import { AuthPromptProvider } from '../../components/authprompt/AuthPrompt';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { clearSessionWordCache } from '../../hooks/useWordNavigation';
 import { DICTIONARY_HISTORY_STORAGE_KEY } from '../../services/dictionaryHistory';
@@ -137,7 +140,10 @@ async function renderPage(url: string) {
         createElement(
           Routes,
           null,
-          createElement(Route, { path: '/dictionary', element: createElement(DictionaryPage) }),
+          createElement(Route, {
+            path: '/dictionary',
+            element: createElement(AuthPromptProvider, null, createElement(DictionaryPage)),
+          }),
           createElement(Route, {
             path: '/login',
             element: createElement('div', null, 'TRANG ĐĂNG NHẬP'),
@@ -215,7 +221,7 @@ describe('DictionaryPage — khách', () => {
     expect(readLocal()).toEqual([]);
   });
 
-  it('bấm "Lưu từ này" → đi /login kèm state.from về đúng từ; không gọi favorite', async () => {
+  it('bấm "Lưu từ này" → mở hộp thoại mời đăng nhập, KHÔNG đi /login; không gọi favorite', async () => {
     asGuest();
     await renderPage('/dictionary?word=resilient');
     expect(container.textContent).toContain('kiên cường');
@@ -229,8 +235,12 @@ describe('DictionaryPage — khách', () => {
     });
     await flush(2);
 
-    expect(currentLocation().pathname).toBe('/login');
-    expect(currentLocation().state).toEqual({ from: '/dictionary?word=resilient' });
+    // Hợp đồng mới (đợt trải nghiệm khách): hộp thoại dùng chung mở
+    // ngay tại trang, trang vẫn ở /dictionary.
+    const dialog = container.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toContain('Đăng nhập hoặc đăng ký để trải nghiệm đầy đủ nhé.');
+    expect(currentLocation().pathname).toBe('/dictionary');
     expect(fetchCalls.some((c) => c.url.includes('/favorite'))).toBe(false);
   });
 });
