@@ -906,10 +906,14 @@ export default function CreatePage() {
 
       <div className="relative z-10 min-h-[calc(100vh-73px)] flex items-center justify-center px-4 py-12">
         {/* Đợt APP-LAYOUT 2026-10-26: ở trạng thái form và màn
-            rộng, khung nới lên max-w-5xl để chia 2 cột (biểu mẫu +
-            cột phụ thông tin sẵn có của trang); các trạng thái
-            đang tải/xử lý/lỗi giữ cột hẹp căn giữa như cũ. */}
-        <div className={pageState === 'form' ? 'w-full max-w-lg lg:max-w-5xl' : 'w-full max-w-lg'}>
+            rộng, khung nới lên để chia 2 cột (biểu mẫu + cột phụ
+            thông tin sẵn có của trang); các trạng thái đang
+            tải/xử lý/lỗi giữ cột hẹp căn giữa như cũ. Vá nối tiếp
+            cùng ngày: đợt chính ghim max-w-5xl (64rem) khiến khối
+            2 cột chỉ ~1.020px, hẹp hơn khung chung ~215px — nay
+            dùng thẳng token --container-wide (80rem) như mọi
+            trang khác; cột phụ 300px và gap giữ nguyên. */}
+        <div className={pageState === 'form' ? 'w-full max-w-lg lg:max-w-[var(--container-wide)]' : 'w-full max-w-lg'}>
 
           {/* ─── Form State ─── */}
           {pageState === 'form' && (
