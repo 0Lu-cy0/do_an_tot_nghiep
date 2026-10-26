@@ -226,6 +226,20 @@ export interface Settings {
 /** Skin tiếng gõ phím tổng hợp bằng WebAudio (gói âm thanh 2026-10-26). */
 export type KeySoundSkin = 'laptop' | 'mechanical' | 'deep';
 
+/**
+ * Hành động điều khiển ở trang luyện có phím tắt gán được (đợt phím
+ * tắt tự sửa 2026-10-26, học từ TypeWords). Chỉ gồm các hành động
+ * THẬT của trang luyện — xem utils/shortcuts.ts để biết vì sao các
+ * phím gõ nội dung/engine không bao giờ nằm trong danh sách này.
+ */
+export type ShortcutActionId = 'replay' | 'hint' | 'playPause' | 'prevSentence' | 'nextSentence';
+
+/**
+ * Bảng gán phím tắt: mỗi hành động → MỘT tổ hợp đã chuẩn hoá
+ * (vd 'Tab', 'Escape', 'Ctrl+ArrowRight') hoặc null = chưa gán.
+ */
+export type ShortcutMap = Record<ShortcutActionId, string | null>;
+
 export interface AppSettings {
   defaultPlaybackSpeed: 0.75 | 1 | 1.25 | 1.5;
   defaultVolume: number;
@@ -255,4 +269,10 @@ export interface AppSettings {
   /** Kênh HIỆU ỨNG: beep lỗi (đã có) + chuông hoàn thành bài (mới). */
   effectsEnabled: boolean;
   effectsVolume: number;
+  /**
+   * Phím tắt tự sửa của trang luyện (2026-10-26): mặc định giữ đúng
+   * bộ phím cố định cũ (Tab = nghe lại câu, Esc = gợi ý; ba hành
+   * động còn lại chưa gán) nên người dùng hiện hữu không đổi hành vi.
+   */
+  shortcuts: ShortcutMap;
 }

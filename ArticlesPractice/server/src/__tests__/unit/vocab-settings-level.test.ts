@@ -182,6 +182,8 @@ describe('TT-04 — settings currentLevel', () => {
       currentLevel: null,
       effectiveLevel: 'A2',
       levelSource: 'default',
+      // Ôn bù ngày trống (2026-10-26): trường mới, mặc định false.
+      fillReviewEnabled: false,
     });
   });
 

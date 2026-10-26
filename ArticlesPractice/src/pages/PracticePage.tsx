@@ -6,6 +6,7 @@ import { extractWordErrors } from '../utils/extractWordErrors';
 import { effectiveArticleSpeed, effectiveArticleVolume } from '../utils/audioLevels';
 import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
+import { SHORTCUT_ACTION_IDS, chordFromEvent, formatChord } from '../utils/shortcuts';
 import { useSettings } from '../hooks/useSettings';
 import AppHeader from '../components/AppHeader';
 import DifficultyBadges from '../components/DifficultyBadges';
@@ -474,16 +475,18 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
     };
   }, [startElapsedTimer]);
 
-  // Global keyboard shortcuts (Tab, Escape)
-  // Impl-11 (FE-04 phần trang): useTypingEngine cũng nghe keydown toàn cục,
-  // nhưng với Tab/Escape engine CHỈ preventDefault rồi ghi "handled by
-  // parent" — nó không có callback nào cho hai phím này, nên listener ở
-  // trang là nơi xử lý DUY NHẤT (xoá hẳn sẽ mất phím tắt Tab/Escape). Trùng
-  // lặp có hại trước đây là listener này THIẾU guard: nó cướp Tab khỏi ô
-  // nhập liệu/panel Cài đặt và bật gợi ý ngay cả khi đang mở modal. Nay áp
-  // dụng cùng bộ guard như engine (combo Ctrl/Meta/Alt, IME, target là ô
-  // nhập hoặc nằm trong [role="dialog"], panel Cài đặt đang mở) — mỗi phím
-  // chỉ còn một hành vi rõ ràng, không còn tranh chấp.
+  // Global keyboard shortcuts — BẢNG GÁN NGƯỜI DÙNG SỬA ĐƯỢC (đợt
+  // phím tắt tự sửa 2026-10-26): listener trang là nơi DUY NHẤT thực
+  // thi các hành động điều khiển (engine với Tab/Escape chỉ
+  // preventDefault rồi "nhường parent", xem Impl-11 cũ). Tổ hợp được
+  // chuẩn hoá bằng chordFromEvent (utils/shortcuts) — cùng hàm ô bắt
+  // phím trong Cài đặt dùng — rồi tra trong settings.shortcuts.
+  // Mặc định giữ đúng hành vi cũ: Tab = nghe lại câu, Esc = gợi ý.
+  // Bộ guard giữ nguyên như trước (panel Cài đặt đang mở, IME, target
+  // là ô nhập hoặc trong [role="dialog"]). Khác biệt có chủ đích duy
+  // nhất so với bản cứng cũ: Shift+Tab KHÔNG còn kích hoạt "nghe lại"
+  // (nó là phím lùi focus chuẩn — bản cũ cướp mất); muốn gán thì gán
+  // tường minh 'Shift+Tab' trong Cài đặt.
   const hintTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   // C-08: phản hồi khi bấm Enter ở Nghe chép — engine cố ý để Enter
   // "do nothing" (không có khái niệm nộp bài: mỗi ký tự gõ vào là ăn
@@ -494,7 +497,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   useEffect(() => {
     const handler = (e: KeyboardEvent) => {
       if (settingsOpen) return;
-      if (e.ctrlKey || e.metaKey || e.altKey || e.isComposing) return;
+      if (e.metaKey || e.isComposing) return;
       if (e.key === 'Dead' || e.key === 'Process') return;
       const target = e.target as HTMLElement | null;
       if (
@@ -507,24 +510,47 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       ) {
         return;
       }
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        audio.replaySegment();
-      }
-      if (e.key === 'Enter' && mode === 'dictation') {
-        // C-08: Enter không có vai trò nộp bài ở Nghe chép — báo rõ
-        // điều đó + phím đúng thay vì im lặng. Không nhận xét đúng/sai
-        // ở đây vì engine chấm từng ký tự ngay lúc gõ, không có đáp án
-        // chờ Enter để kiểm tra.
+      // C-08 giữ nguyên: Enter TRƠN ở Nghe chép → chỉ hiện thông báo
+      // (Enter không có vai trò nộp bài; engine chấm từng ký tự ngay
+      // lúc gõ). Tổ hợp có modifier (vd Ctrl+Enter nếu được gán) đi
+      // tiếp xuống dispatcher bên dưới như mọi phím tắt khác.
+      if (e.key === 'Enter' && !e.ctrlKey && !e.altKey && !e.shiftKey && mode === 'dictation') {
         setEnterNotice(true);
         if (enterNoticeTimeoutRef.current) clearTimeout(enterNoticeTimeoutRef.current);
         enterNoticeTimeoutRef.current = setTimeout(() => setEnterNotice(false), 2500);
+        return;
       }
-      if (e.key === 'Escape') {
-        // Show hint (briefly show the word in dictation mode)
-        setShowHint(true);
-        if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
-        hintTimeoutRef.current = setTimeout(() => setShowHint(false), 1500);
+      const chord = chordFromEvent(e);
+      if (!chord) return;
+      const action = SHORTCUT_ACTION_IDS.find((id) => settings.shortcuts[id] === chord);
+      if (!action) return;
+      const eng = engineRef.current;
+      switch (action) {
+        case 'replay':
+          e.preventDefault();
+          audio.replaySegment();
+          break;
+        case 'hint':
+          // Show hint (briefly show the word in dictation mode)
+          e.preventDefault();
+          setShowHint(true);
+          if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
+          hintTimeoutRef.current = setTimeout(() => setShowHint(false), 1500);
+          break;
+        case 'playPause':
+          e.preventDefault();
+          audio.togglePlay();
+          break;
+        case 'prevSentence':
+          e.preventDefault();
+          if (eng.segmentIndex > 0) eng.jumpToSegment(eng.segmentIndex - 1);
+          break;
+        case 'nextSentence':
+          e.preventDefault();
+          if (eng.segmentIndex < eng.segments.length - 1) {
+            eng.jumpToSegment(eng.segmentIndex + 1);
+          }
+          break;
       }
     };
     window.addEventListener('keydown', handler);
@@ -533,7 +559,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
       if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
       if (enterNoticeTimeoutRef.current) clearTimeout(enterNoticeTimeoutRef.current);
     };
-  }, [audio, settingsOpen, mode]);
+  }, [audio, settingsOpen, mode, settings.shortcuts]);
 
   // Word lookup — TT-05: nhận kèm ngữ cảnh câu từ TypingArea để popup
   // ghi vết tra (từ + bài + câu gốc) khi tra thành công.
@@ -779,15 +805,25 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
 
             <div className="flex-1" />
 
-            {/* Keyboard shortcuts hint */}
+            {/* Keyboard shortcuts hint — đọc từ bảng gán người dùng
+                sửa được (settings.shortcuts); hành động chưa gán thì
+                không hiện gợi ý phím cho hành động đó. */}
             <div className="hidden md:flex items-center gap-2 text-xs text-white/20">
-              <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">Tab</kbd>
-              <span>Phát lại</span>
-              <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 ml-2">Esc</kbd>
-              {/* P2-9: ghi rõ Esc chỉ có tác dụng ở Nghe chép — ở Gõ theo
-                  trước đây bấm Esc không có phản hồi gì mà gợi ý phím vẫn
-                  ghi chung chung "Gợi ý" (C14). */}
-              <span>Gợi ý (Nghe chép)</span>
+              {settings.shortcuts.replay && (
+                <>
+                  <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10">{formatChord(settings.shortcuts.replay)}</kbd>
+                  <span>Phát lại</span>
+                </>
+              )}
+              {settings.shortcuts.hint && (
+                <>
+                  <kbd className="px-1.5 py-0.5 rounded bg-white/5 border border-white/10 ml-2">{formatChord(settings.shortcuts.hint)}</kbd>
+                  {/* P2-9: ghi rõ gợi ý chỉ có tác dụng ở Nghe chép — ở Gõ theo
+                      trước đây bấm phím gợi ý không có phản hồi gì mà gợi ý phím vẫn
+                      ghi chung chung "Gợi ý" (C14). */}
+                  <span>Gợi ý (Nghe chép)</span>
+                </>
+              )}
             </div>
           </div>
         </div>
@@ -907,7 +943,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
                 role="status"
                 className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 bg-sky-500/20 border border-sky-500/30 rounded-lg text-sky-200 text-sm animate-in z-50 max-w-md text-center"
               >
-                ⌨️ Không cần bấm Enter để nộp — cứ gõ tiếp, gõ hết câu là tự sang câu tiếp. Tab: nghe lại câu · Esc: xem gợi ý.
+                ⌨️ Không cần bấm Enter để nộp — cứ gõ tiếp, gõ hết câu là tự sang câu tiếp. Phím nghe lại câu / xem gợi ý xem trong Cài đặt → Phím tắt.
               </div>
             )}
           </>

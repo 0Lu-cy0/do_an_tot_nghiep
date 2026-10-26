@@ -497,6 +497,16 @@ export async function getProgress(profileId: string): Promise<VocabServiceResult
   }
 }
 
+/**
+ * Điều kiện kích hoạt ôn bù ngày trống (thuần, để test): gói trộn
+ * thường rỗng hoàn toàn VÀ công tắc ôn bù của tài khoản đang bật.
+ * Gói còn bất kỳ item nào thì ôn bù không chen vào — nó chỉ thay
+ * thế kết cục 409 EMPTY_PACKAGE.
+ */
+export function shouldFillReview(pickedCount: number, fillReviewEnabled: boolean): boolean {
+  return pickedCount === 0 && fillReviewEnabled === true;
+}
+
 // ─── Tạo phiên + trộn gói (mục 3.4 + 5) ─────────────────────
 
 const UUID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -1175,6 +1185,42 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       }
     }
 
+    // ── Ôn bù ngày trống (2026-10-26, học từ TypeWords) ─────────
+    // Gói thường rỗng hoàn toàn (không từ đến hạn + hết từ mới theo
+    // nguồn đã chọn — điển hình là phiên phụ sau khi phiên chính
+    // hôm nay đã xong) và người học ĐÃ BẬT công tắc ôn bù → lắp tối
+    // đa MỘT LIỀU (newPerDay) từ ĐÃ HỌC: đã chốt hạng ít nhất một
+    // lần (reps > 0), chưa thuộc, chưa đến hạn, chọn ngẫu nhiên.
+    // Mỗi từ tối đa một lần/ngày: loại doneToday + từ đã có log ôn
+    // hôm nay (cùng mẫu loại trừ của Nhóm 3). Item giữ kind
+    // 'review' — cùng chuỗi stage và cùng đường chốt hạng FSRS như
+    // ôn đúng hạn (FSRS tự xử lý ôn sớm); dấu phân biệt nằm ở
+    // source_config.fillReview của PHIÊN (mọi thống kê theo phiên
+    // đều truy được về phiên cha; log ôn mang session_id).
+    let isFillReview = false;
+    if (shouldFillReview(picked.length, settings.fillReviewEnabled)) {
+      const fillRes = await client.query(
+        `SELECT word FROM user_vocabularies
+          WHERE profile_id = $1 AND reps > 0
+            AND learning_state <> 'MASTERED'
+            AND (due_at IS NULL OR due_at > now())
+            AND NOT (word = ANY($3::text[]))
+            AND NOT EXISTS (
+              SELECT 1 FROM vocabulary_reviews vr
+               WHERE vr.vocabulary_id = user_vocabularies.id
+                 AND (vr.review_time AT TIME ZONE 'Asia/Saigon')::date = $4::date
+            )
+          ORDER BY random()
+          LIMIT $2`,
+        [profileId, settings.newPerDay, [...doneToday], today]
+      );
+      for (const row of fillRes.rows) {
+        picked.push({ word: row.word, kind: 'review', sentence: null, articleId: null });
+        selected.add(row.word);
+      }
+      isFillReview = picked.length > 0;
+    }
+
     if (picked.length === 0) {
       await client.query('ROLLBACK');
       return errorResult(409, 'EMPTY_PACKAGE', 'Chưa có từ nào để học với nguồn đã chọn');
@@ -1188,12 +1234,21 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       includeFamilyOf: sources.includeFamilyOf ?? null,
       tags: sources.tags ?? null,
       supplementary: isSupplementary,
+      ...(isFillReview ? { fillReview: true } : {}),
     };
     await client.query(
       `INSERT INTO vocab_study_sessions
          (id, profile_id, study_date, status, new_quota, review_quota, source_config, current_position, total_items)
        VALUES ($1, $2, $3::date, 'in_progress', $4, $5, $6, 0, $7)`,
-      [sessionId, profileId, today, newQuota, reviewQuota, JSON.stringify(sourceConfig), picked.length]
+      [
+        sessionId,
+        profileId,
+        today,
+        isFillReview ? 0 : newQuota,
+        isFillReview ? picked.length : reviewQuota,
+        JSON.stringify(sourceConfig),
+        picked.length,
+      ]
     );
     for (let idx = 0; idx < picked.length; idx++) {
       const p = picked[idx];

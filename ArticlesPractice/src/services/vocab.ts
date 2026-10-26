@@ -43,6 +43,11 @@ export interface VocabSettings {
    *  Khai optional để các fixture/cấu hình cũ không có trường này
    *  vẫn hợp lệ; server luôn trả về trong GET/PUT settings. */
   currentLevel?: string | null;
+  /** Ôn bù ngày trống (2026-10-26): bật thì khi hết từ đến hạn và
+   *  hết từ mới, server lắp một buổi ôn ngẫu nhiên từ kho từ đã học
+   *  thay vì báo "chưa có từ nào để học". Optional như currentLevel;
+   *  server luôn trả về trong GET/PUT settings. */
+  fillReviewEnabled?: boolean;
   /** TT-04: cấp hiệu lực sau cơ chế lai ba tầng + nguồn của nó —
    *  chỉ để hiển thị, server tính lại ở mọi lời gọi. */
   effectiveLevel?: string;
@@ -156,6 +161,9 @@ export interface VocabSessionSourceConfig {
   patternIndex?: number;
   patternCode?: string;
   supplementary?: boolean;
+  /** Ôn bù ngày trống (2026-10-26): phiên được lắp từ kho từ đã
+   *  học vì hôm nay không còn từ đến hạn/từ mới. */
+  fillReview?: boolean;
   [key: string]: unknown;
 }
 

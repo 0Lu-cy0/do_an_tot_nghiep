@@ -328,6 +328,8 @@ describe('GET /api/vocab/settings', () => {
       currentLevel: null,
       effectiveLevel: 'A2',
       levelSource: 'default',
+      // Ôn bù ngày trống (2026-10-26): trường mới, mặc định false.
+      fillReviewEnabled: false,
     });
     expect(state.settings.has(PROF)).toBe(true);
   });
@@ -363,6 +365,7 @@ describe('PUT /api/vocab/settings', () => {
       currentLevel: null,
       effectiveLevel: 'A2',
       levelSource: 'default',
+      fillReviewEnabled: false,
     });
 
     const res2 = makeRes();

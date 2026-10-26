@@ -213,5 +213,13 @@ export async function runMigrations(): Promise<void> {
   const jobDiagnosticsSql = readMigration('029_job_diagnostics.sql');
   await pool.query(jobDiagnosticsSql);
 
+  // Migration 030: Ôn bù ngày trống (TT-01) —
+  // vocab_study_settings.fill_review_enabled (công tắc theo tài
+  // khoản, mặc định false giữ nguyên hành vi 409 khi gói phiên
+  // rỗng); chỉ cộng cột; idempotent: DO block + ADD COLUMN
+  // IF NOT EXISTS
+  const fillReviewSql = readMigration('030_fill_review_setting.sql');
+  await pool.query(fillReviewSql);
+
   console.log('[DB] Migrations applied');
 }

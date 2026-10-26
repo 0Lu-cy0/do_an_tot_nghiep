@@ -1,5 +1,6 @@
 import { create } from 'zustand';
 import type { AppSettings } from '../types';
+import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../utils/shortcuts';
 
 const SETTINGS_KEY = 'app_settings';
 
@@ -27,13 +28,22 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keySoundSkin: 'mechanical',
   effectsEnabled: true,
   effectsVolume: 100,
+  // Phím tắt tự sửa: mặc định là bộ phím cố định cũ của trang luyện
+  // (Tab/Esc), phần còn lại chưa gán — xem utils/shortcuts.ts.
+  shortcuts: { ...DEFAULT_SHORTCUTS },
 };
 
 function loadInitialSettings(): AppSettings {
   try {
     const saved = localStorage.getItem(SETTINGS_KEY);
     if (saved) {
-      return { ...DEFAULT_SETTINGS, ...JSON.parse(saved) };
+      const parsed = JSON.parse(saved) as Partial<AppSettings>;
+      const merged: AppSettings = { ...DEFAULT_SETTINGS, ...parsed };
+      // shortcuts là object lồng nhau: merge nông ở trên sẽ lấy
+      // nguyên cục đã lưu (kể cả khi thiếu hành động/rác) → luôn
+      // qua normalizeShortcuts để bảng gán đầy đủ + hợp lệ.
+      merged.shortcuts = normalizeShortcuts(parsed.shortcuts);
+      return merged;
     }
   } catch {
     // Ignore invalid persisted settings and fall back to defaults.

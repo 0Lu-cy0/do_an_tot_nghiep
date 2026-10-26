@@ -1,7 +1,14 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AppSettings, KeySoundSkin, PracticeMode } from '../types';
+import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId } from '../types';
 import { keyGainScale } from '../utils/audioLevels';
 import { previewKeySkin } from '../utils/keySound';
+import {
+  DEFAULT_SHORTCUTS,
+  SHORTCUT_ACTIONS,
+  chordFromEvent,
+  findShortcutConflict,
+  formatChord,
+} from '../utils/shortcuts';
 import {
   getVocabSettings,
   updateVocabSettings,
@@ -236,10 +243,19 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
     </SettingsSection>
   );
 
+  const shortcutsSection = (
+    <SettingsSection title="Phím tắt" variant={sectionVariant}>
+      <ShortcutBindings settings={settings} onUpdate={onUpdate} />
+    </SettingsSection>
+  );
+
   if (variant === 'page') {
     return (
       <div className="grid items-start gap-6 lg:grid-cols-2">
-        {practiceSection}
+        <div className="space-y-6">
+          {practiceSection}
+          {shortcutsSection}
+        </div>
         <div className="space-y-6">
           {audioSection}
           {displaySection}
@@ -253,6 +269,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
       {practiceSection}
       {audioSection}
       {displaySection}
+      {shortcutsSection}
     </div>
   );
 }
@@ -471,6 +488,150 @@ function KeySkinPicker({
 }
 
 /**
+ * Bảng gán phím tắt trang luyện (đợt phím tắt tự sửa 2026-10-26,
+ * học từ TypeWords). Bấm ô phím → trạng thái "đang chờ phím":
+ * keydown tiếp theo được bắt ở pha capture (chặn hành vi mặc định
+ * để Tab/F5… không thoát khỏi ô) và chuẩn hoá qua chordFromEvent —
+ * CÙNG hàm dispatcher ở trang luyện dùng để nhận diện, nên phím gán
+ * được ở đây chắc chắn kích hoạt được ở đó. Phím không hợp lệ (ký tự
+ * trơn, Backspace…) không kết thúc lượt chờ; trùng tổ hợp với hành
+ * động khác thì báo tại chỗ và không lưu.
+ */
+function ShortcutBindings({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (partial: Partial<AppSettings>) => void;
+}) {
+  const [capturingId, setCapturingId] = useState<ShortcutActionId | null>(null);
+  const [captureError, setCaptureError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!capturingId) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      const chord = chordFromEvent(e);
+      if (!chord) return; // Mới bấm modifier / phím không hợp lệ → chờ tiếp.
+      const conflict = findShortcutConflict(settings.shortcuts, capturingId, chord);
+      if (conflict) {
+        const other = SHORTCUT_ACTIONS.find((a) => a.id === conflict);
+        setCaptureError(
+          `Phím ${formatChord(chord)} đang dùng cho “${other?.label ?? conflict}”. Hãy chọn phím khác.`
+        );
+        setCapturingId(null);
+        return;
+      }
+      onUpdate({ shortcuts: { ...settings.shortcuts, [capturingId]: chord } });
+      setCaptureError(null);
+      setCapturingId(null);
+    };
+    const onBlur = () => setCapturingId(null);
+    window.addEventListener('keydown', onKeyDown, true);
+    window.addEventListener('blur', onBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown, true);
+      window.removeEventListener('blur', onBlur);
+    };
+  }, [capturingId, settings.shortcuts, onUpdate]);
+
+  const capturingAction = SHORTCUT_ACTIONS.find((a) => a.id === capturingId);
+
+  return (
+    <div>
+      <p className="text-[13px] leading-relaxed text-white/55">
+        Phím tắt chỉ áp dụng ở trang luyện tập. Bấm vào ô phím rồi bấm tổ hợp mới để đổi.
+        Chỉ gán được phím tên (Tab, Esc, F1–F12, mũi tên…) hoặc tổ hợp Ctrl/Alt/Shift + phím —
+        phím chữ trơn là phím gõ nội dung nên không gán được.
+      </p>
+      <div className="divide-y divide-white/5">
+        {SHORTCUT_ACTIONS.map((action) => {
+          const chord = settings.shortcuts[action.id];
+          const capturing = capturingId === action.id;
+          return (
+            <div key={action.id} className="flex min-h-[44px] items-center justify-between gap-3 py-2">
+              <div className="min-w-0">
+                <div className="text-sm text-white/80">{action.label}</div>
+                <div className="text-xs leading-relaxed text-white/40">{action.description}</div>
+              </div>
+              <div className="flex shrink-0 items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCaptureError(null);
+                    setCapturingId(capturing ? null : action.id);
+                  }}
+                  aria-label={`Đổi phím tắt cho ${action.label}`}
+                  aria-pressed={capturing}
+                  className={`min-h-[44px] min-w-[104px] rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer ${
+                    capturing
+                      ? 'border-amber-400/60 bg-amber-500/10 font-medium text-amber-200'
+                      : chord
+                        ? 'border-white/15 bg-white/5 font-mono text-white/85 hover:bg-white/10'
+                        : 'border-white/10 bg-white/[0.03] text-white/35 hover:bg-white/5'
+                  }`}
+                >
+                  {capturing ? 'Đang chờ phím…' : chord ? formatChord(chord) : 'Chưa gán'}
+                </button>
+                {capturing ? (
+                  <button
+                    type="button"
+                    onClick={() => setCapturingId(null)}
+                    aria-label="Huỷ đổi phím tắt"
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                ) : chord ? (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onUpdate({ shortcuts: { ...settings.shortcuts, [action.id]: null } })
+                    }
+                    aria-label={`Bỏ gán phím tắt ${action.label}`}
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                  >
+                    ✕
+                  </button>
+                ) : null}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+      {capturingAction && (
+        <p aria-live="polite" className="text-xs leading-relaxed text-amber-300/90">
+          Đang chờ phím cho “{capturingAction.label}” — bấm tổ hợp mới (bấm Esc nếu muốn gán
+          phím Esc), hoặc bấm ✕ để huỷ.
+        </p>
+      )}
+      {captureError && (
+        <p role="alert" className="text-sm text-red-300">
+          {captureError}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center gap-3 pt-1">
+        <button
+          type="button"
+          onClick={() => {
+            onUpdate({ shortcuts: { ...DEFAULT_SHORTCUTS } });
+            setCaptureError(null);
+            setCapturingId(null);
+          }}
+          className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+        >
+          Khôi phục mặc định
+        </button>
+        <span className="text-xs text-white/40">
+          Mặc định: Tab — nghe lại câu · Esc — hiện gợi ý.
+        </span>
+      </div>
+    </div>
+  );
+}
+
+/**
  * Mục "Học từ vựng" (TT-01 đợt 3) — KHÁC các mục trên: cấu hình học
  * lưu PHÍA SERVER (bảng vocab_study_settings) vì liều lượng quyết
  * định việc tạo phiên ở server, không thuộc AppSettings localStorage.
@@ -591,6 +752,21 @@ export function VocabSettingsSection() {
               onChange={(value) => patch({ reviewRatio: value })}
             />
           </SettingsField>
+
+          {/* Ôn bù ngày trống (2026-10-26, học từ TypeWords): mặc
+              định TẮT như bên đó — chỉ khi bật, ngày hết từ đến hạn
+              mới được lắp ôn ngẫu nhiên thay vì báo trống. */}
+          <SettingsToggleRow
+            label="Ôn bù khi không có từ đến hạn"
+            checked={draft.fillReviewEnabled === true}
+            onChange={(checked) => patch({ fillReviewEnabled: checked })}
+          />
+          <p className="-mt-2 text-[13px] leading-relaxed text-white/50">
+            Khi bật: nếu một ngày không còn từ đến hạn ôn và cũng hết từ mới để học,
+            hệ thống tự lắp một buổi ôn (tối đa bằng liều ngày) chọn ngẫu nhiên từ
+            những từ bạn đã học, để ngày trống không bị phí. Buổi ôn bù vẫn được
+            tính vào lịch ôn như ôn sớm bình thường.
+          </p>
 
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <SettingsField label="Ngưỡng sai — Dễ (0–20)">

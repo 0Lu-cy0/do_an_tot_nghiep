@@ -48,6 +48,11 @@ export interface VocabSettings {
    *  chế lai ba tầng; null = chưa khai báo. Khác cefrLevels (cấp
    *  của TỪ được chọn vào phiên học). */
   currentLevel: string | null;
+  /** Ôn bù ngày trống (2026-10-26, học từ TypeWords): khi gói
+   *  phiên rỗng (không từ đến hạn + hết từ mới theo nguồn đã chọn),
+   *  server lắp một buổi ôn ngẫu nhiên từ kho từ ĐÃ HỌC thay vì trả
+   *  409 EMPTY_PACKAGE. Mặc định false — giữ hành vi cũ. */
+  fillReviewEnabled: boolean;
 }
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
@@ -64,6 +69,7 @@ export function rowToSettings(row: any): VocabSettings {
       typeof row.current_level === 'string' && isCefrLevel(row.current_level)
         ? row.current_level
         : null,
+    fillReviewEnabled: row.fill_review_enabled === true,
   };
 }
 
@@ -79,7 +85,7 @@ export async function getSettings(profileId: string): Promise<VocabServiceResult
       [profileId]
     );
     const result = await pool.query(
-      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level
+      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled
          FROM vocab_study_settings WHERE profile_id = $1`,
       [profileId]
     );
@@ -156,6 +162,14 @@ export function validateSettingsPatch(body: unknown): SettingsPatchResult {
     }
     patch.currentLevel = b.currentLevel as string | null;
   }
+  // Ôn bù ngày trống: chỉ nhận boolean thật; kiểu khác → 422 như
+  // mọi trường cấu hình (không tự ép kiểu từ chuỗi/số).
+  if (b.fillReviewEnabled !== undefined) {
+    if (typeof b.fillReviewEnabled !== 'boolean') {
+      return { valid: false, error: 'fillReviewEnabled phải là true hoặc false' };
+    }
+    patch.fillReviewEnabled = b.fillReviewEnabled;
+  }
 
   return { valid: true, patch };
 }
@@ -182,6 +196,7 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
       hardMaxWrong: cb.hardMaxWrong,
       cefrLevels: cb.cefrLevels,
       currentLevel: cb.currentLevel ?? null,
+      fillReviewEnabled: cb.fillReviewEnabled === true,
     };
     const merged: VocabSettings = { ...current, ...validated.patch };
 
@@ -193,7 +208,7 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
       `UPDATE vocab_study_settings
           SET new_per_day = $2, review_ratio = $3, easy_max_wrong = $4,
               good_max_wrong = $5, hard_max_wrong = $6, cefr_levels = $7,
-              current_level = $8, updated_at = now()
+              current_level = $8, fill_review_enabled = $9, updated_at = now()
         WHERE profile_id = $1`,
       [
         profileId,
@@ -204,6 +219,7 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
         merged.hardMaxWrong,
         merged.cefrLevels,
         merged.currentLevel,
+        merged.fillReviewEnabled,
       ]
     );
     const effective = await getEffectiveLevel(profileId);
@@ -230,7 +246,7 @@ export async function ensureSettingsRow(queryable: Queryable, profileId: string)
     [profileId]
   );
   const result = await queryable.query(
-    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level
+    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled
        FROM vocab_study_settings WHERE profile_id = $1`,
     [profileId]
   );

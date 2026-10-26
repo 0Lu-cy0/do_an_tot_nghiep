@@ -284,6 +284,20 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-6 sm:px-6">
         <div className="flex items-start gap-6">
           <div className="mx-auto w-full max-w-3xl flex-1">
+            {/* Ôn bù ngày trống (2026-10-26): phiên được server lắp
+                từ kho từ đã học vì hôm nay không còn từ đến hạn —
+                nói rõ để người học không tưởng đây là từ đến hạn. */}
+            {session.sourceConfig?.fillReview === true && (
+              <div
+                role="status"
+                className="mb-4 rounded-xl border border-sky-500/25 bg-sky-500/10 px-4 py-3 text-sm leading-relaxed text-sky-200"
+              >
+                🔁 <span className="font-semibold">Buổi ôn bù</span> — hôm nay bạn không có
+                từ nào đến hạn ôn, các từ dưới đây được chọn ngẫu nhiên từ những từ bạn
+                đã học để ôn lại. Học buổi này hoàn toàn tự nguyện.
+              </div>
+            )}
+
             {/* Thanh tiến độ phiên */}
             <div className="mb-4">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">

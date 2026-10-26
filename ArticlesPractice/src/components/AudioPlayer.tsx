@@ -167,12 +167,13 @@ export default function AudioPlayer({
       </button>
 
       {/* Replay Current Segment Button (P0-11) — thao tác cốt lõi của luyện
-          nghe-chép; trước đây chỉ có qua phím Tab nên người dùng cảm ứng
-          không dùng được. Hiện ở mọi kích thước màn hình. */}
+          nghe-chép; trước đây chỉ có qua phím tắt nên người dùng cảm ứng
+          không dùng được. Hiện ở mọi kích thước màn hình. (Phím tắt của
+          nút này người dùng tự gán trong Cài đặt → Phím tắt.) */}
       <button
         onClick={onReplay}
         className="px-2.5 py-2 min-h-[44px] min-w-[44px] text-xs font-semibold rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-        title="Nghe lại câu hiện tại (phím Tab)"
+        title="Nghe lại câu hiện tại"
         aria-label="Nghe lại câu hiện tại"
       >
         <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
