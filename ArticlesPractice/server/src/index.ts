@@ -32,6 +32,12 @@ function checkDependencies() {
   } catch {
     console.warn('[deps] WARNING: ffmpeg not found.');
   }
+  try {
+    execSync('aria2c --version', { stdio: 'ignore' });
+    console.log('[deps] aria2c: OK');
+  } catch {
+    console.warn('[deps] WARNING: aria2c not found. yt-dlp downloads fall back to the built-in single-connection downloader (slow for large YouTube files).');
+  }
 
   // Cookies cho yt-dlp: ghi file cookies từ env YTDLP_COOKIES ngay lúc
   // boot (sau đó mỗi lần gọi yt-dlp vẫn tự đảm bảo lại qua

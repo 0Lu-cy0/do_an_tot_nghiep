@@ -29,6 +29,12 @@ FROM node:20-bookworm-slim AS runtime
 ENV NODE_ENV=production
 WORKDIR /app
 # ffmpeg: pipeline tách/nén audio | yt-dlp: tạo bài từ URL video
+# aria2: trình tải ngoài ĐA KẾT NỐI cho yt-dlp (--downloader aria2c) —
+#   YouTube bóp tốc độ tải media theo từng kết nối với IP máy chủ nên
+#   trình tải tích hợp đơn kết nối bò vô hạn với file lớn (vá đợt 2,
+#   2026-10-26). downloader.ts tự kiểm tra aria2c lúc chạy và rơi về
+#   trình tải tích hợp khi vắng mặt, nên thiếu gói này không làm hỏng
+#   tính năng — chỉ mất lợi thế tốc độ.
 # yt-dlp[default]: kèm gói yt-dlp-ejs — bắt buộc để yt-dlp giải JS challenge
 #   của YouTube bằng JS runtime (mục Dependencies trong tài liệu yt-dlp)
 # yt-dlp[...,curl-cffi]: extra curl-cffi cấp impersonate target cho các
@@ -38,9 +44,11 @@ WORKDIR /app
 # python3 + psycopg: để chạy scripts/load-dictionary.py NGAY TRONG container
 #   (Render Shell: python3 scripts/load-dictionary.py)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg python3 python3-pip ca-certificates \
+  && apt-get install -y --no-install-recommends ffmpeg aria2 python3 python3-pip ca-certificates \
   && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default,curl-cffi]" \
   && rm -rf /var/lib/apt/lists/*
+# Kiểm chứng aria2c chạy được ngay tại build (như deno --version bên dưới)
+RUN aria2c --version
 # Deno: JS runtime cho yt-dlp — Node 20 trong image KHÔNG đạt yêu cầu của
 # bộ giải JS challenge yt-dlp-ejs (cần Deno ≥2.3 hoặc Node ≥22; kiểm chứng
 # live 2026-10-23: --js-runtimes node báo "n challenge solving failed",

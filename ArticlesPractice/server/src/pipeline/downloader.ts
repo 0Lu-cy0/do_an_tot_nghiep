@@ -1,4 +1,4 @@
-import { execFile } from 'child_process';
+import { execFile, spawn } from 'child_process';
 import { promisify } from 'util';
 import dns from 'dns/promises';
 import net from 'net';
@@ -235,6 +235,166 @@ export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
   };
 }
 
+// ─── Chạy tiến trình con với timeout giết CẢ cây tiến trình ─
+// promisify(execFile) + option `timeout` của Node CHỈ gửi SIGTERM cho
+// tiến trình con trực tiếp (yt-dlp), và promise chỉ settle khi các pipe
+// stdout/stderr đóng hẳn. yt-dlp đẻ tiến trình cháu (trình tải ngoài,
+// ffmpeg...) thừa hưởng các pipe đó — cháu còn sống giữ pipe thì promise
+// treo vĩnh viễn dù tiến trình cha đã chết hoặc đã bị timeout giết.
+// Bằng chứng live 2026-10-26: job YouTube kẹt ở stage downloading
+// >23 phút, không hề chuyển failed dù timeout đặt 10 phút.
+//
+// Runner dưới đây spawn với detached:true (tiến trình con làm trưởng
+// một nhóm tiến trình riêng) — khi vượt thời hạn, kill(-pid, SIGKILL)
+// giết TOÀN BỘ nhóm (cha + mọi cháu trong nhóm), đồng thời destroy các
+// pipe và có timer dự phòng ép settle sau 1 giây, nên promise CHẮC
+// CHẮN reject trong khoảng thời hạn + ~1 giây.
+
+export interface CommandRunResult {
+  stdout: string;
+  stderr: string;
+}
+
+export function runCommandWithGroupTimeout(
+  file: string,
+  args: string[],
+  options: { timeoutMs: number; maxBuffer?: number },
+): Promise<CommandRunResult> {
+  const maxBuffer = options.maxBuffer ?? MAX_BUFFER;
+  return new Promise((resolve, reject) => {
+    const child = spawn(file, args, { detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
+    const stdoutChunks: Buffer[] = [];
+    const stderrChunks: Buffer[] = [];
+    let bufferedBytes = 0;
+    let settled = false;
+    let timedOut = false;
+    let exceededBuffer = false;
+    let forceTimer: ReturnType<typeof setTimeout> | undefined;
+
+    const killProcessGroup = () => {
+      if (child.pid) {
+        try {
+          process.kill(-child.pid, 'SIGKILL');
+        } catch {
+          // Nhóm đã tan (mọi tiến trình trong nhóm đã thoát) — bỏ qua.
+        }
+      }
+      try {
+        child.kill('SIGKILL');
+      } catch {
+        // Tiến trình con đã chết — bỏ qua.
+      }
+      child.stdout?.destroy();
+      child.stderr?.destroy();
+    };
+
+    const settle = (action: () => void) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (forceTimer) clearTimeout(forceTimer);
+      action();
+    };
+
+    const timeoutError = () =>
+      Object.assign(
+        new Error(
+          `${file} vượt quá thời hạn ${options.timeoutMs}ms — đã huỷ toàn bộ cây tiến trình con`,
+        ),
+        {
+          timedOut: true,
+          stdout: Buffer.concat(stdoutChunks).toString('utf8'),
+          stderr: Buffer.concat(stderrChunks).toString('utf8'),
+        },
+      );
+
+    const timer = setTimeout(() => {
+      timedOut = true;
+      killProcessGroup();
+      // Dự phòng: nếu sự kiện 'close' vẫn không bắn (cháu thoát nhóm còn
+      // giữ pipe), ép reject sau 1 giây để promise không treo lần nữa.
+      forceTimer = setTimeout(() => settle(() => reject(timeoutError())), 1000);
+    }, options.timeoutMs);
+
+    const onData = (chunks: Buffer[]) => (data: Buffer) => {
+      bufferedBytes += data.length;
+      if (bufferedBytes > maxBuffer) {
+        if (!exceededBuffer) {
+          exceededBuffer = true;
+          killProcessGroup();
+        }
+        return;
+      }
+      chunks.push(data);
+    };
+    child.stdout?.on('data', onData(stdoutChunks));
+    child.stderr?.on('data', onData(stderrChunks));
+
+    child.on('error', (err) => {
+      settle(() => reject(err));
+    });
+
+    child.on('close', (code, signal) => {
+      const stdout = Buffer.concat(stdoutChunks).toString('utf8');
+      const stderr = Buffer.concat(stderrChunks).toString('utf8');
+      if (timedOut) {
+        settle(() => reject(timeoutError()));
+        return;
+      }
+      if (exceededBuffer) {
+        settle(() =>
+          reject(
+            Object.assign(new Error(`${file} vượt quá giới hạn output ${maxBuffer} bytes`), {
+              stdout,
+              stderr,
+            }),
+          ),
+        );
+        return;
+      }
+      if (code === 0) {
+        settle(() => resolve({ stdout, stderr }));
+        return;
+      }
+      settle(() =>
+        reject(
+          Object.assign(new Error(`Command failed: ${file} ${args.join(' ')}\n${stderr}`), {
+            stdout,
+            stderr,
+            code,
+            signal,
+          }),
+        ),
+      );
+    });
+  });
+}
+
+// ─── aria2c: trình tải ngoài đa kết nối cho yt-dlp ──────────
+// YouTube bóp tốc độ tải media theo TỪNG kết nối với IP máy chủ:
+// file nhỏ (Shorts 36 giây) qua được, file lớn bò vô hạn (bằng chứng
+// live 2026-10-26 ở mục trên). aria2c mở 16 kết nối song song cho
+// cùng một file nên tổng tốc độ vượt trần của từng kết nối đơn lẻ.
+// Kiểm tra hiện diện MỘT LẦN rồi cache cho cả vòng đời tiến trình:
+// image Docker có aria2 (cài qua apt trong Dockerfile); môi trường
+// thiếu aria2c mà vẫn truyền --downloader aria2c thì yt-dlp lỗi
+// ngay — vì vậy thiếu thì chạy đường cũ + console.warn rõ ràng.
+
+export const ARIA2C_DOWNLOADER_ARGS = 'aria2c:-x 16 -s 16 -k 1M --file-allocation=none';
+
+let aria2cAvailablePromise: Promise<boolean> | null = null;
+
+export function isAria2cAvailable(): Promise<boolean> {
+  if (!aria2cAvailablePromise) {
+    aria2cAvailablePromise = runCommandWithGroupTimeout('aria2c', ['--version'], {
+      timeoutMs: 5000,
+    })
+      .then(() => true)
+      .catch(() => false);
+  }
+  return aria2cAvailablePromise;
+}
+
 /**
  * Download media to tempDir.
  * Returns absolute path to downloaded file.
@@ -246,12 +406,31 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
 
   const outputTemplate = path.join(tempDir, 'source.%(ext)s');
 
-  await execFileAsync(
+  // Thời hạn tải: mặc định 10 phút như trước. Env YTDLP_DOWNLOAD_TIMEOUT_MS
+  // cho phép vận hành/test tiêm giá trị khác mà không sửa code.
+  const timeoutMs = (() => {
+    const fromEnv = Number(process.env.YTDLP_DOWNLOAD_TIMEOUT_MS);
+    return Number.isFinite(fromEnv) && fromEnv > 0 ? fromEnv : 10 * 60 * 1000;
+  })();
+
+  const useAria2c = await isAria2cAvailable();
+  if (!useAria2c) {
+    console.warn(
+      '[Downloader] WARNING: aria2c not found — yt-dlp dùng trình tải tích hợp (đơn kết nối, có thể rất chậm với file YouTube lớn). Cài gói aria2 để tải đa kết nối.',
+    );
+  }
+
+  await runCommandWithGroupTimeout(
     'yt-dlp',
     [
       // Args bổ sung từ env (--cookies/--js-runtimes) — xem pipeline/ytdlp.ts
       ...buildYtDlpBaseArgs(),
       '--no-playlist',
+      // Trình tải ngoài đa kết nối (chỉ khi aria2c thật sự có mặt —
+      // xem isAria2cAvailable ở trên).
+      ...(useAria2c
+        ? ['--downloader', 'aria2c', '--downloader-args', ARIA2C_DOWNLOADER_ARGS]
+        : []),
       // Chỉ cần audio cho pipeline: ưu tiên audio m4a (nhẹ, ffmpeg giải mã
       // native) → audio-only bất kỳ → format gộp tốt nhất (site không có
       // audio-only). Lưu ý thực tế: client web của YouTube (phương án
@@ -274,7 +453,10 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
       '--',
       u.toString(),
     ],
-    { timeout: 10 * 60 * 1000, maxBuffer: MAX_BUFFER }
+    // Timeout qua runCommandWithGroupTimeout: vượt hạn là SIGKILL cả
+    // nhóm tiến trình (yt-dlp + trình tải con) và job failed đúng thiết
+    // kế, thay cho timeout execFile cũ không kết thúc được job.
+    { timeoutMs, maxBuffer: MAX_BUFFER }
   );
 
   // Chọn file kết quả: bỏ file tạm (.part/.ytdl/.temp), ưu tiên file lớn nhất
