@@ -43,8 +43,11 @@ WORKDIR /app
 #   (kiểm chứng live 2026-10-23, job 01364de1)
 # python3 + psycopg: để chạy scripts/load-dictionary.py NGAY TRONG container
 #   (Render Shell: python3 scripts/load-dictionary.py)
+# fonts-dejavu-core: font DejaVu Sans (có đủ tiếng Việt) cho export PDF
+#   phía server (services/articleExport.ts dò font này đầu tiên; thiếu
+#   font tiếng Việt thì export PDF báo EXPORT_FONT_UNAVAILABLE)
 RUN apt-get update \
-  && apt-get install -y --no-install-recommends ffmpeg aria2 python3 python3-pip ca-certificates \
+  && apt-get install -y --no-install-recommends ffmpeg aria2 python3 python3-pip ca-certificates fonts-dejavu-core \
   && pip3 install --no-cache-dir --break-system-packages "psycopg[binary]" "yt-dlp[default,curl-cffi]" \
   && rm -rf /var/lib/apt/lists/*
 # Kiểm chứng aria2c chạy được ngay tại build (như deno --version bên dưới)

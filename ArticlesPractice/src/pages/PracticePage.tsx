@@ -16,6 +16,7 @@ import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { SHORTCUT_ACTION_IDS, chordFromEvent, formatChord } from '../utils/shortcuts';
 import { useSettings } from '../hooks/useSettings';
 import AppHeader from '../components/AppHeader';
+import ArticleExportButtons from '../components/ArticleExportButtons';
 import DifficultyBadges from '../components/DifficultyBadges';
 import TypingArea from '../components/TypingArea';
 import AudioPlayer from '../components/AudioPlayer';
@@ -883,6 +884,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         rightContent={
           <>
             <span className="hidden sm:inline text-sm text-white/40 font-mono">⏱ {formatElapsed(displayTime)}</span>
+            {/* Xuất bài ra PDF/Word (đợt TTS): đặt TRƯỚC nút cài đặt,
+                đồng hồ + nút cài đặt giữ nguyên vị trí tương đối. */}
+            <ArticleExportButtons articleId={data.id} title={data.title} size="sm" />
             <button
               onClick={() => setSettingsOpen(true)}
               className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-white/5 hover:bg-violet-500/20 text-white/55 hover:text-violet-200 flex items-center justify-center transition-colors"

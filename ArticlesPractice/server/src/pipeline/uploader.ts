@@ -153,6 +153,71 @@ export async function presignStoredAudioUrl(
   }
 }
 
+/**
+ * Upload một Buffer có sẵn trong bộ nhớ lên MinIO (không qua file
+ * tạm). Dùng cho cache TTS theo câu (pipeline/tts.ts): audio tổng
+ * hợp xong nằm sẵn dạng Buffer, ghi thẳng lên kho lưu trữ dưới tên
+ * object cho trước.
+ * @returns URL public của object — cùng dạng URL như uploadFile.
+ */
+export async function uploadBuffer(
+  data: Buffer,
+  objectName: string,
+  contentType: string,
+): Promise<string> {
+  const client = getMinioClient();
+  await client.putObject(BUCKET, objectName, data, data.length, {
+    'Content-Type': contentType,
+  });
+
+  const endpoint = process.env.MINIO_ENDPOINT ?? 'localhost';
+  const port = process.env.MINIO_PORT ?? '9000';
+  const url = `http://${endpoint}:${port}/${BUCKET}/${objectName}`;
+  console.log(`[MinIO] Uploaded buffer: ${objectName} → ${url}`);
+  return url;
+}
+
+/**
+ * Object có tồn tại trong bucket không. Phục vụ cache TTS: cache là
+ * BEST-EFFORT — lỗi nào (kể cả lỗi mạng/SDK lạ, không chỉ
+ * NoSuchKey/NotFound) cũng trả false kèm cảnh báo để bên gọi coi
+ * như cache miss và tổng hợp lại, TUYỆT ĐỐI không để lỗi kiểm tra
+ * cache làm hỏng pipeline.
+ */
+export async function objectExists(objectName: string): Promise<boolean> {
+  const client = getMinioClient();
+  try {
+    await client.statObject(BUCKET, objectName);
+    return true;
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code !== 'NoSuchKey' && code !== 'NotFound') {
+      console.warn(
+        `[MinIO] Kiểm tra tồn tại object "${objectName}" thất bại (${code ?? 'lỗi lạ'}) — coi như không có:`,
+        (err as Error).message,
+      );
+    }
+    return false;
+  }
+}
+
+/**
+ * Tải toàn bộ một object về dạng Buffer (thu stream getObject đến
+ * hết). Dùng cho cache TTS hit: lấy MP3 đã tổng hợp sẵn về ghi ra
+ * thư mục làm việc của job. Lỗi (object biến mất giữa lúc kiểm tra
+ * và lúc tải…) NÉM ra ngoài — bên gọi (tts.ts) tự quyết rơi về
+ * tổng hợp mới.
+ */
+export async function downloadBuffer(objectName: string): Promise<Buffer> {
+  const client = getMinioClient();
+  const stream = await client.getObject(BUCKET, objectName);
+  const chunks: Buffer[] = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk as Uint8Array));
+  }
+  return Buffer.concat(chunks);
+}
+
 function guessContentType(filePath: string): string {
   const ext = path.extname(filePath).toLowerCase();
   const map: Record<string, string> = {

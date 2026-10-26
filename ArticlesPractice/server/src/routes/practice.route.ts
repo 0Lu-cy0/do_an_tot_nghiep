@@ -16,6 +16,17 @@ import {
 } from '../pipeline/uploadGate';
 import { fetchUrlMetadata, classifyUrlError, extractUrlErrorText, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
+import { runDocumentPipelineAsync } from '../pipeline/documentRunner';
+import {
+  detectDocumentKind,
+  documentMaxFileBytes,
+  evaluateExtractedText,
+  isAllowedDocumentFile,
+  SUPPORTED_DOCUMENT_FORMATS_LABEL,
+} from '../pipeline/documentGate';
+import { DocumentExtractError, extractDocumentText } from '../pipeline/documentExtractor';
+import { splitDocumentText } from '../pipeline/documentSplitter';
+import { checkTtsQuota } from '../services/ttsUsage';
 import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, resolvePracticeIdentity, checkOwnership } from '../middleware/auth';
 import { idempotentReplay } from '../middleware/idempotency';
@@ -25,6 +36,12 @@ import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosi
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
 import { generateExerciseSet, generateMixedExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
 import { getExerciseStats, saveExerciseResult } from '../services/exerciseResults';
+import {
+  generateArticleDocx,
+  generateArticlePdf,
+  sanitizeExportFilename,
+  ExportError,
+} from '../services/articleExport';
 import {
   getArticleProgress,
   upsertArticleProgress,
@@ -98,6 +115,63 @@ function uploadSingle(req: Request, res: Response, next: NextFunction): void {
     const message = err instanceof Error ? err.message : '';
     if (message.startsWith('Định dạng file không được hỗ trợ:')) {
       res.status(400).json({ error: { code: 'UNSUPPORTED_FILE_FORMAT', message } });
+      return;
+    }
+    res.status(400).json({
+      error: { code: 'INVALID_FILE', message: 'File tải lên không hợp lệ' },
+    });
+  });
+}
+
+// ─── Multer riêng cho tệp VĂN BẢN (đợt tích hợp TTS) ────────
+// Dùng chung storage TEMP_ROOT với upload media, nhưng trần dung
+// lượng lấy từ documentGate (env DOC_MAX_FILE_MB, mặc định 10MB —
+// đọc một lần lúc khởi tạo module như khuôn 500MB của media) và
+// fileFilter theo allowlist đuôi + MIME của cổng văn bản (lớp 1;
+// nội dung thật do detectDocumentKind quyết ở lớp 2 trong handler).
+const documentUpload = multer({
+  storage,
+  limits: { fileSize: documentMaxFileBytes() },
+  fileFilter: (_req, file, cb) => {
+    if (isAllowedDocumentFile(file.originalname, file.mimetype)) {
+      cb(null, true);
+    } else {
+      cb(new Error(
+        `Định dạng file không được hỗ trợ: ${file.mimetype}. Các định dạng được nhận: ${SUPPORTED_DOCUMENT_FORMATS_LABEL}.`
+      ));
+    }
+  },
+});
+
+/**
+ * Wrapper cho upload văn bản — cùng khuôn B-12 của uploadSingle:
+ * LIMIT_FILE_SIZE → 413 (thông điệp nêu trần MB lấy từ gate);
+ * lỗi định dạng của fileFilter → 400 UNSUPPORTED_DOCUMENT_FORMAT
+ * (mã RIÊNG cho văn bản, phân biệt với UNSUPPORTED_FILE_FORMAT
+ * của media trong hợp đồng API).
+ */
+function uploadDocumentSingle(req: Request, res: Response, next: NextFunction): void {
+  documentUpload.single('file')(req, res, (err: unknown) => {
+    if (!err) {
+      next();
+      return;
+    }
+    if (err instanceof multer.MulterError) {
+      if (err.code === 'LIMIT_FILE_SIZE') {
+        const maxMb = Math.round(documentMaxFileBytes() / (1024 * 1024));
+        res.status(413).json({
+          error: { code: 'LIMIT_FILE_SIZE', message: `File vượt quá dung lượng tối đa cho phép (${maxMb} MB)` },
+        });
+        return;
+      }
+      res.status(400).json({
+        error: { code: err.code, message: 'File tải lên không hợp lệ' },
+      });
+      return;
+    }
+    const message = err instanceof Error ? err.message : '';
+    if (message.startsWith('Định dạng file không được hỗ trợ:')) {
+      res.status(400).json({ error: { code: 'UNSUPPORTED_DOCUMENT_FORMAT', message } });
       return;
     }
     res.status(400).json({
@@ -451,6 +525,149 @@ router.post('/upload', resolvePracticeIdentity, idempotentReplay, jobCreationLim
     console.error('[Practice Route] Upload error:', err);
     await cleanupUploadedFile(req);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Tải file lên thất bại' } });
+  }
+});
+
+/**
+ * POST /api/practice/upload-document (đợt tích hợp TTS, 2026-10-27)
+ * Body: multipart/form-data { title: string, file: txt/md/docx/pdf }
+ * Response: 202 { jobId: string }
+ *
+ * Tạo bài luyện nghe–gõ từ tệp VĂN BẢN: chữ được trích, tách câu
+ * thuần luật, dịch và TỔNG HỢP GIỌNG ĐỌC (TTS) bởi
+ * documentPipeline ở phía sau (documentRunner).
+ *
+ * Khác biệt cốt lõi so với /upload: cổng validate chạy NGAY TẠI
+ * ROUTE (như cổng ffprobe của media) — nhận diện định dạng thật
+ * theo nội dung + trích chữ + đếm câu + kiểm ngôn ngữ + kiểm
+ * trần TTS ngày — để file sai bị chặn bằng 422 RÕ RÀNG, không
+ * sinh job, không đốt quota pipeline/TTS. Pipeline vẫn trích
+ * lại khi chạy thật (rẻ, tất định) nên route không phải lưu
+ * chữ trung gian. Mọi return sớm sau khi file đã xuống đĩa đều
+ * dọn file tạm (B-12).
+ *
+ * Chuỗi middleware + cổng khách + idempotency GIỐNG HỆT /upload:
+ * resolvePracticeIdentity (khách được vào dùng bài free) →
+ * idempotentReplay → jobCreationLimiter → multer văn bản →
+ * enforceGuestFreeArticleGate cho khách / createJob cho tài
+ * khoản → claimJobIdempotency trước khi bắn runner.
+ */
+router.post('/upload-document', resolvePracticeIdentity, idempotentReplay, jobCreationLimiter, uploadDocumentSingle, async (req: Request, res: Response): Promise<void> => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ error: { code: 'NO_FILE_UPLOADED', message: 'Chưa có file nào được tải lên. Tên trường file phải là "file".' } });
+      return;
+    }
+
+    const title = typeof req.body.title === 'string' ? req.body.title.trim() : '';
+    if (!title || title.length < 3) {
+      await cleanupUploadedFile(req);
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
+      return;
+    }
+
+    const profileId = req.profileId!;
+
+    // ── Cổng văn bản lớp 2: nhận diện định dạng THẬT theo nội
+    // dung (magic bytes / giải mã thử) — file .exe đổi tên
+    // thành .pdf bị chặn tại đây dù đã qua fileFilter lớp 1.
+    const buffer = await fs.promises.readFile(req.file.path);
+    const kind = detectDocumentKind(buffer, req.file.originalname);
+    if (!kind) {
+      await cleanupUploadedFile(req);
+      res.status(422).json({
+        error: {
+          code: 'INVALID_DOCUMENT_FILE',
+          message: 'Không nhận diện được định dạng thật của tệp — tệp có thể đã hỏng hoặc không phải văn bản (TXT, MD, DOCX, PDF).',
+        },
+      });
+      return;
+    }
+
+    // ── Trích chữ thử: lỗi trích (docx hỏng/thiếu document.xml,
+    // PDF quá số trang…) trả 422 với đúng mã của bộ trích.
+    let extractedText: string;
+    try {
+      extractedText = (await extractDocumentText(buffer, kind)).text;
+    } catch (err) {
+      if (err instanceof DocumentExtractError) {
+        await cleanupUploadedFile(req);
+        res.status(422).json({ error: { code: err.code, message: err.message } });
+        return;
+      }
+      throw err;
+    }
+
+    // ── Cổng lớp 3 trên chữ đã trích: rỗng (PDF scan không lớp
+    // chữ) / quá dài / không phải tiếng Anh → 422 theo quyết
+    // định của gate, kèm số câu đã tách để bước trần dùng lại.
+    const sentences = splitDocumentText(extractedText);
+    const gate = evaluateExtractedText(extractedText, sentences.length);
+    if (!gate.accepted) {
+      await cleanupUploadedFile(req);
+      res.status(422).json({ error: { code: gate.code, message: gate.message } });
+      return;
+    }
+
+    // ── Trần TTS theo ngày: kiểm BẢO THỦ theo TỔNG số câu của
+    // văn bản (câu đã có cache vẫn bị tính ở vòng này — pipeline
+    // chỉ cộng số câu tổng hợp thật vào tts_usage sau khi chạy;
+    // xem services/ttsUsage.ts). Chặn ở đây để job chắc chắn
+    // vượt trần không sinh ra.
+    const quota = await checkTtsQuota(profileId, sentences.length);
+    if (!quota.ok) {
+      await cleanupUploadedFile(req);
+      res.status(422).json({
+        error: {
+          code: 'TTS_DAILY_LIMIT',
+          message:
+            `Bạn đã dùng ${quota.used}/${quota.limit} câu đọc tự động hôm nay — văn bản này cần thêm ` +
+            `${sentences.length} câu, vượt quá giới hạn ngày. Vui lòng rút gọn văn bản hoặc thử lại vào ngày mai.`,
+        },
+      });
+      return;
+    }
+
+    let jobId: string;
+
+    if (req.isGuestIdentity === true) {
+      // Cổng 1 bài free của khách — y hệt /upload.
+      const passed = await enforceGuestFreeArticleGate(req, res);
+      if (!passed) {
+        await cleanupUploadedFile(req);
+        return;
+      }
+      jobId = (req as GuestGateRequest).guestGateJobId!;
+    } else {
+      jobId = uuidv4();
+      // Insert job into DB (gắn profile để GET /job chỉ chủ job xem được — B-04)
+      await createJob(jobId, profileId);
+    }
+
+    // P2-14: claim khoá idempotency TRƯỚC khi bắn pipeline — bên
+    // thua đua phải dừng ở đây, dọn file tạm và trả jobId gốc.
+    const claim = await claimJobIdempotency(req, jobId);
+    if (!claim.proceed) {
+      await cleanupUploadedFile(req);
+      res.status(202).json({ jobId: claim.responseJobId });
+      return;
+    }
+
+    // Fire and forget — do NOT await
+    runDocumentPipelineAsync(
+      { path: req.file.path, originalname: req.file.originalname },
+      title,
+      jobId,
+      profileId,
+    ).catch((err) => {
+      console.error(`[Practice Route] Unhandled document runner error for job ${jobId}:`, err);
+    });
+
+    res.status(202).json({ jobId });
+  } catch (err: unknown) {
+    console.error('[Practice Route] Upload document error:', err);
+    await cleanupUploadedFile(req);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Tải tệp văn bản lên thất bại' } });
   }
 });
 
@@ -919,6 +1136,78 @@ router.post('/:articleId/exercises/:kind', authenticateProfile, async (req: Requ
   } catch (err: unknown) {
     console.error('[Practice Route] POST /exercises error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể sinh bài tập' } });
+  }
+});
+
+/**
+ * GET /api/practice/:articleId/export?format=pdf|docx — xuất bài ra
+ * tệp (đợt TTS Integration, 2026-10-27). Nội dung: tiêu đề + từng
+ * câu EN kèm bản dịch VI (services/articleExport.ts). Quyền như
+ * GET bài: resolvePracticeIdentity (khách xuất được bài free của
+ * mình) + resolveArticleAccess — bài của người khác/không tồn tại
+ * → 404 ARTICLE_NOT_FOUND. format thiếu/khác pdf|docx → 422
+ * VALIDATION_ERROR. ExportError (vd EXPORT_FONT_UNAVAILABLE khi
+ * máy chủ thiếu font tiếng Việt cho PDF) → 500 với code của nó.
+ *
+ * VỊ TRÍ ROUTE: path hai đoạn nên Express không nuốt vào GET
+ * /:articleId; vẫn đặt cạnh nhóm quiz/exercises (trước GET
+ * /:articleId) cho dễ đọc như các route con khác.
+ *
+ * Content-Disposition: filename= chỉ chứa ASCII an toàn cho HTTP
+ * header (Node ném lỗi với ký tự ngoài latin1) — tiêu đề có dấu
+ * được bỏ dấu cho bản fallback này và bản đầy đủ đi kèm qua
+ * filename* UTF-8 (encodeURIComponent) để trình duyệt tải về
+ * đúng tên có dấu.
+ */
+router.get('/:articleId/export', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const format = typeof req.query.format === 'string' ? req.query.format.toLowerCase() : '';
+    if (format !== 'pdf' && format !== 'docx') {
+      res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Định dạng xuất không hợp lệ — chỉ hỗ trợ pdf hoặc docx' },
+      });
+      return;
+    }
+
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const article = await getArticle(articleId);
+    if (!article) {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+
+    const buffer = format === 'pdf' ? await generateArticlePdf(article) : await generateArticleDocx(article);
+    const filename = `${sanitizeExportFilename(article.title)}.${format}`;
+    const asciiFilename = filename
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7E]/g, '-');
+    const disposition = asciiFilename === filename
+      ? `attachment; filename="${asciiFilename}"`
+      : `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
+
+    res.setHeader(
+      'Content-Type',
+      format === 'pdf'
+        ? 'application/pdf'
+        : 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+    );
+    res.setHeader('Content-Disposition', disposition);
+    res.setHeader('Content-Length', buffer.length);
+    res.status(200).send(buffer);
+  } catch (err: unknown) {
+    if (err instanceof ExportError) {
+      console.error('[Practice Route] Export error:', err);
+      res.status(500).json({ error: { code: err.code, message: err.message } });
+      return;
+    }
+    console.error('[Practice Route] Export error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể xuất bài viết' } });
   }
 });
 

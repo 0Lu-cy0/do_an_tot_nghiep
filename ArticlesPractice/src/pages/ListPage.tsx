@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import ArticleExportButtons from '../components/ArticleExportButtons';
 import DifficultyBadges from '../components/DifficultyBadges';
 import { getNextSuggestion, type NextSuggestion } from '../services/practiceArticles';
 import { updateVocabSettings } from '../services/vocab';
@@ -561,6 +562,13 @@ export default function ListPage() {
                         >
                           Luyện tập
                         </button>
+                        {/* Xuất PDF/Word (đợt TTS): hàng phụ ngay dưới
+                            nút Luyện tập trong cùng khối thao tác của
+                            thẻ — tách khỏi hàng xoá/xác nhận xoá bên
+                            dưới; nút tự stopPropagation khi bấm. */}
+                        <div className="mt-2 flex justify-center">
+                          <ArticleExportButtons articleId={article.id} title={article.title} size="sm" />
+                        </div>
                       </div>
 
                       {/* C-05 (Đợt C): xoá bài là hành động phụ phá huỷ —

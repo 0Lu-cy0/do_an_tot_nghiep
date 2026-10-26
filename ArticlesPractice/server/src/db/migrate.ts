@@ -275,5 +275,12 @@ export async function runMigrations(): Promise<void> {
   const wordDefinitionsWordPatternIndexSql = readMigration('037_word_definitions_word_pattern_index.sql');
   await pool.query(wordDefinitionsWordPatternIndexSql);
 
+  // Migration 038: Đợt tích hợp TTS — bảng tts_usage đếm số câu
+  // TTS đã tổng hợp thật theo (profile, ngày Asia/Saigon) cho
+  // trần ngày của tính năng tạo bài từ văn bản; chỉ thêm bảng
+  // mới, idempotent: CREATE TABLE IF NOT EXISTS
+  const ttsUsageSql = readMigration('038_tts_usage.sql');
+  await pool.query(ttsUsageSql);
+
   console.log('[DB] Migrations applied');
 }

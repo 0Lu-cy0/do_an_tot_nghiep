@@ -9,13 +9,20 @@ import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 const GUEST_FREE_LIMIT_CODE = 'GUEST_FREE_ARTICLE_LIMIT';
 
 type PageState = 'form' | 'uploading' | 'processing' | 'error';
-type InputMode = 'file' | 'url';
+type InputMode = 'file' | 'url' | 'document';
 
 // PHẢI khớp với allowlist MIME phía server (ALLOWED_UPLOAD_MIME_TYPES
 // trong server/src/pipeline/uploadGate.ts): FE kiểm theo đuôi file,
 // server kiểm theo MIME — sửa một phía thì sửa luôn phía còn lại.
 const ACCEPTED_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'mp4', 'mov', 'mkv', 'webm'];
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500 MB
+
+// Mode văn bản (đợt TTS): PHẢI khớp cổng văn bản phía server
+// (ALLOWED_DOCUMENT_EXTENSIONS / DOC_MAX_FILE_MB trong
+// server/src/pipeline/documentGate.ts) — FE kiểm theo đuôi + dung
+// lượng, server kiểm lại bằng MIME + magic bytes khi nhận tệp.
+export const DOC_ACCEPTED_EXTENSIONS = ['txt', 'md', 'docx', 'pdf'];
+export const DOC_MAX_FILE_SIZE = 10 * 1024 * 1024; // 10 MB
 
 function formatDuration(seconds: number): string {
   const m = Math.floor(seconds / 60);
@@ -141,11 +148,15 @@ function uploadFileWithProgress(
   // hoá ref — tránh onabort đến muộn của lượt cũ xoá oan ref của lượt
   // mới khi người dùng huỷ rồi gửi lại gần như tức thì.
   onXhr: (xhr: XMLHttpRequest | null, source: XMLHttpRequest) => void,
+  // Endpoint đích: mode tệp dùng mặc định /api/practice/upload; mode
+  // văn bản truyền /api/practice/upload-document (cùng hợp đồng XHR:
+  // multipart title+file, 202 { jobId }, lỗi { error: { code, message } }).
+  endpoint: string = '/api/practice/upload',
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     const xhr = new XMLHttpRequest();
     onXhr(xhr, xhr);
-    xhr.open('POST', '/api/practice/upload');
+    xhr.open('POST', endpoint);
     xhr.setRequestHeader('Idempotency-Key', idempotencyKey);
     xhr.withCredentials = true;
     xhr.upload.onprogress = (e) => {
@@ -191,7 +202,11 @@ type JobStage =
   | 'transcribing'
   | 'splitting'
   | 'translating'
-  | 'saving';
+  | 'saving'
+  // Hai stage riêng của job văn bản (đợt TTS): đọc văn bản ở đầu
+  // pipeline và tổng hợp giọng đọc sau bước dịch.
+  | 'reading'
+  | 'synthesizing';
 
 interface JobProgress {
   stage: JobStage | null;
@@ -201,7 +216,10 @@ interface JobProgress {
   subTotal: number | null;
 }
 
-/** Thứ tự chuẩn của pipeline — khớp key server gửi. */
+/** Thứ tự chuẩn của pipeline MEDIA — khớp key server gửi. Danh sách
+ *  này CHỈ dùng để hiển thị stage của job media (xem stageListForTotal);
+ *  danh sách NHẬN DIỆN stage hợp lệ tách riêng ở KNOWN_STAGES bên dưới
+ *  để cộng stage văn bản không làm vỡ hai mode media cũ. */
 const STAGE_ORDER: JobStage[] = [
   'downloading',
   'extracting',
@@ -212,6 +230,23 @@ const STAGE_ORDER: JobStage[] = [
   'saving',
 ];
 
+/** Thứ tự stage của job VĂN BẢN (đợt TTS, hợp đồng backend):
+ *  reading → splitting → translating → synthesizing → uploading → saving. */
+export const DOC_STAGE_LIST: JobStage[] = [
+  'reading',
+  'splitting',
+  'translating',
+  'synthesizing',
+  'uploading',
+  'saving',
+];
+
+/** Mọi stage FE nhận diện được từ response job — gồm cả stage media
+ *  lẫn stage văn bản. asJobStage dựa vào danh sách này (không dựa vào
+ *  STAGE_ORDER nữa) để thông điệp lỗi "xảy ra ở bước ..." đúng cho cả
+ *  job văn bản. */
+const KNOWN_STAGES: JobStage[] = [...STAGE_ORDER, 'reading', 'synthesizing'];
+
 const STAGE_LABELS: Record<JobStage, string> = {
   downloading: 'Tải video về',
   extracting: 'Tách âm thanh',
@@ -220,6 +255,8 @@ const STAGE_LABELS: Record<JobStage, string> = {
   splitting: 'Tách câu',
   translating: 'Dịch sang tiếng Việt',
   saving: 'Hoàn tất & lưu bài',
+  reading: 'Đọc văn bản',
+  synthesizing: 'Tổng hợp giọng đọc',
 };
 
 /**
@@ -236,11 +273,16 @@ const STAGE_WEIGHTS: Record<JobStage, number> = {
   splitting: 15,
   translating: 27,
   saving: 1,
+  // Stage văn bản: đọc văn bản rất nhanh (3); tổng hợp giọng đọc là
+  // bước lâu nhất của job văn bản nên giữ phần trọng số áp đảo (55).
+  reading: 3,
+  synthesizing: 55,
 };
 
-/** Chuẩn hoá stage từ response: chỉ nhận đúng 7 key đã biết, còn lại coi như không có. */
+/** Chuẩn hoá stage từ response: chỉ nhận đúng các key đã biết (media
+ *  + văn bản, xem KNOWN_STAGES), còn lại coi như không có. */
 function asJobStage(value: unknown): JobStage | null {
-  return typeof value === 'string' && (STAGE_ORDER as string[]).includes(value)
+  return typeof value === 'string' && (KNOWN_STAGES as string[]).includes(value)
     ? (value as JobStage)
     : null;
 }
@@ -249,9 +291,23 @@ function asJobStage(value: unknown): JobStage | null {
  * Danh sách giai đoạn sẽ hiển thị: đúng stageTotal mục do server quyết
  * (7 = mode URL, có downloading; 6 = mode file, bỏ downloading). Không
  * suy ra từ inputMode phía FE.
+ * LƯU Ý: hàm này CHỈ dành cho job media — job văn bản cũng có 6 stage
+ * nhưng là hệ stage khác (DOC_STAGE_LIST), phải chọn theo mode đã nộp
+ * qua stageListForMode / submittedModeRef, không qua hàm này.
  */
-function stageListForTotal(stageTotal: number): JobStage[] {
+export function stageListForTotal(stageTotal: number): JobStage[] {
   return stageTotal >= 7 ? STAGE_ORDER : STAGE_ORDER.filter((s) => s !== 'downloading');
+}
+
+/**
+ * Danh sách stage hiển thị theo MODE tạo bài: url → 7 stage media,
+ * file → 6 stage media, document → 6 stage văn bản (DOC_STAGE_LIST).
+ * Dùng cho cột phụ "Các bước xử lý" ở trạng thái form (theo tab đang
+ * chọn) và làm cơ sở tính trọng số khi biết mode của job đang chạy.
+ */
+export function stageListForMode(mode: InputMode): JobStage[] {
+  if (mode === 'document') return DOC_STAGE_LIST;
+  return stageListForTotal(mode === 'url' ? 7 : 6);
 }
 
 /**
@@ -265,9 +321,16 @@ function stageListForTotal(stageTotal: number): JobStage[] {
  * - Mode file: downloading bị loại khỏi danh sách nên tổng trọng số tự
  *   chuẩn hoá lại (98 thay vì 131).
  */
-function weightedProgress(p: JobProgress): { elapsedWeight: number; totalWeight: number } | null {
+export function weightedProgress(
+  p: JobProgress,
+  // Mode của job đang chạy (mode đã nộp — xem submittedModeRef ở
+  // component): job văn bản phải tính theo DOC_STAGE_LIST, vì
+  // stageTotal=6 của nó KHÔNG phải 6 stage media của stageListForTotal.
+  // Không truyền mode (undefined) thì giữ hành vi media cũ nguyên vẹn.
+  mode?: InputMode,
+): { elapsedWeight: number; totalWeight: number } | null {
   if (p.stageIndex == null || p.stageTotal == null) return null;
-  const stages = stageListForTotal(p.stageTotal);
+  const stages = mode === 'document' ? DOC_STAGE_LIST : stageListForTotal(p.stageTotal);
   const totalWeight = stages.reduce((sum, s) => sum + STAGE_WEIGHTS[s], 0);
   if (totalWeight <= 0 || stages.length === 0) return null;
   const currentPos = Math.min(Math.max(p.stageIndex - 1, 0), stages.length - 1);
@@ -275,7 +338,9 @@ function weightedProgress(p: JobProgress): { elapsedWeight: number; totalWeight:
   for (let i = 0; i < currentPos; i++) acc += STAGE_WEIGHTS[stages[i]];
   const current = stages[currentPos];
   if (
-    (current === 'splitting' || current === 'translating') &&
+    // synthesizing (văn bản) cũng nội suy theo subDone/subTotal như
+    // splitting/translating: server báo số câu đã đọc / tổng số câu.
+    (current === 'splitting' || current === 'translating' || current === 'synthesizing') &&
     p.subDone != null &&
     p.subTotal != null &&
     p.subTotal > 0
@@ -289,8 +354,8 @@ function weightedProgress(p: JobProgress): { elapsedWeight: number; totalWeight:
  * % tổng ước lượng từ tiến độ server báo. Trần 99%: chỉ rời trang khi
  * job thật sự completed, không hiện 100% sớm.
  */
-function computePercent(p: JobProgress): number {
-  const w = weightedProgress(p);
+export function computePercent(p: JobProgress, mode?: InputMode): number {
+  const w = weightedProgress(p, mode);
   if (!w) return 0;
   return Math.min(99, Math.round((w.elapsedWeight / w.totalWeight) * 100));
 }
@@ -308,9 +373,15 @@ function computePercent(p: JobProgress): number {
  * - Chưa qua xong ít nhất một giai đoạn (stageIndex < 2) thì chưa có
  *   mốc nào để suy — trả null để UI không hiện, tránh bịa số.
  */
-function estimateRemainingSeconds(p: JobProgress, elapsedSeconds: number): number | null {
+function estimateRemainingSeconds(
+  p: JobProgress,
+  elapsedSeconds: number,
+  // Mode đã nộp — truyền xuống weightedProgress để job văn bản dùng
+  // đúng hệ trọng số của DOC_STAGE_LIST (xem weightedProgress).
+  mode?: InputMode,
+): number | null {
   if (p.stageIndex == null || p.stageIndex < 2) return null;
-  const w = weightedProgress(p);
+  const w = weightedProgress(p, mode);
   if (!w) return null;
   const typicalRemaining = w.totalWeight - w.elapsedWeight;
   if (typicalRemaining <= 0) return 0;
@@ -407,6 +478,9 @@ export default function CreatePage() {
   // chặn tiêu đề tự điền lặng lẽ chảy sang mode tệp khi chuyển tab.
   const [titleFromUrl, setTitleFromUrl] = useState(false);
   const [file, setFile] = useState<File | null>(null);
+  // Mode văn bản: tệp văn bản đã chọn — state RIÊNG khỏi `file` của
+  // mode media để hai mode không bao giờ lẫn tệp của nhau khi chuyển tab.
+  const [docFile, setDocFile] = useState<File | null>(null);
   const [errors, setErrors] = useState<{ title?: string; file?: string }>({});
   const [errorMessage, setErrorMessage] = useState('');
   // true khi màn hình lỗi là do poll mất kết nối quá ngưỡng: job có thể vẫn
@@ -419,6 +493,10 @@ export default function CreatePage() {
   const [progress, setProgress] = useState<JobProgress | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const [isDragOver, setIsDragOver] = useState(false);
+  // Trạng thái kéo-thả riêng của dropzone văn bản (không dùng chung
+  // isDragOver với dropzone media — hai vùng thả không hiện cùng lúc
+  // nhưng giữ riêng cho rõ ràng và tránh nhấp nháy chéo khi chuyển tab).
+  const [isDocDragOver, setIsDocDragOver] = useState(false);
   const [uploadLabel, setUploadLabel] = useState('Đang tải lên...');
   // P1-1: tiến độ tải tệp lên do XHR báo (null = chưa có sự kiện progress
   // đầu tiên / không ở trạng thái uploading của file mode).
@@ -450,6 +528,13 @@ export default function CreatePage() {
   );
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const docFileInputRef = useRef<HTMLInputElement>(null);
+  // Mode của job VỪA NỘP THÀNH CÔNG (ghi ngay trước startPolling):
+  // trạng thái processing phải biết job thuộc mode nào để chọn danh
+  // sách stage (văn bản ≠ media), văn giải thích, trần chờ poll và
+  // cách tính % — inputMode hiện tại không đáng tin ở thời điểm đó
+  // vì poll chạy bất đồng bộ, dài hơn vòng đời của tab đang chọn.
+  const submittedModeRef = useRef<InputMode>('file');
   // P1-1: XHR đang bay của lượt upload hiện tại — nút Huỷ abort qua ref này.
   const xhrRef = useRef<XMLHttpRequest | null>(null);
   const pollingRef = useRef<ReturnType<typeof setInterval>>();
@@ -520,7 +605,9 @@ export default function CreatePage() {
     setInputMode(mode);
     setErrors({});
     setUrlError('');
-    if (mode === 'file') {
+    if (mode !== 'url') {
+      // Cả file lẫn document: tiêu đề tự điền từ URL không chảy sang
+      // hai mode này (người dùng tự đặt tiêu đề cho tệp của mình).
       if (titleFromUrl) {
         setTitle('');
         setTitleFromUrl(false);
@@ -608,6 +695,63 @@ export default function CreatePage() {
     }
   }, []);
 
+  // ── Mode văn bản: chọn/kéo-thả tệp văn bản (cùng khuôn dropzone
+  // media ở trên, state riêng — hành vi mode file giữ nguyên vẹn) ──
+  const isValidDocFileType = (f: File): boolean => {
+    const ext = f.name.split('.').pop()?.toLowerCase() || '';
+    return DOC_ACCEPTED_EXTENSIONS.includes(ext);
+  };
+
+  const handleDocFileSelect = useCallback((f: File) => {
+    setErrors((prev) => ({ ...prev, file: undefined }));
+
+    if (!isValidDocFileType(f)) {
+      setErrors((prev) => ({
+        ...prev,
+        file: `Định dạng tệp không được hỗ trợ. Hệ thống chỉ nhận tệp văn bản: ${DOC_ACCEPTED_EXTENSIONS.join(', ')}`,
+      }));
+      return;
+    }
+    if (f.size > DOC_MAX_FILE_SIZE) {
+      setErrors((prev) => ({ ...prev, file: 'Dung lượng tệp văn bản phải dưới 10 MB' }));
+      return;
+    }
+
+    setDocFile(f);
+  }, []);
+
+  const handleDocDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDocDragOver(true);
+  }, []);
+
+  const handleDocDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    setIsDocDragOver(false);
+  }, []);
+
+  const handleDocDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      setIsDocDragOver(false);
+      const droppedFile = e.dataTransfer.files[0];
+      if (droppedFile) handleDocFileSelect(droppedFile);
+    },
+    [handleDocFileSelect],
+  );
+
+  const handleRemoveDocFile = useCallback(() => {
+    setDocFile(null);
+    if (docFileInputRef.current) docFileInputRef.current.value = '';
+  }, []);
+
+  const handleDocDropzoneKeyDown = useCallback((e: React.KeyboardEvent) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      docFileInputRef.current?.click();
+    }
+  }, []);
+
   // P1-1: huỷ tải lên giữa chừng — abort XHR (promise phía submit tự bỏ
   // qua nhờ UploadAbortedError, không bật màn hình lỗi) và đưa UI về
   // trạng thái chỉnh sửa sạch, giữ nguyên tiêu đề + tệp đã chọn để người
@@ -630,6 +774,24 @@ export default function CreatePage() {
 
     if (!file) {
       newErrors.file = 'Vui lòng chọn một tệp';
+    }
+
+    setErrors(newErrors);
+    return Object.keys(newErrors).length === 0;
+  };
+
+  // Validate form (document mode) — cùng khuôn validate() của file
+  // mode, chỉ khác tệp nguồn là docFile và thông điệp chọn tệp văn bản.
+  const validateDocument = (): boolean => {
+    const newErrors: { title?: string; file?: string } = {};
+
+    const trimmedTitle = title.trim();
+    if (!trimmedTitle || trimmedTitle.length < 3) {
+      newErrors.title = 'Tiêu đề phải có ít nhất 3 ký tự';
+    }
+
+    if (!docFile) {
+      newErrors.file = 'Vui lòng chọn một tệp văn bản';
     }
 
     setErrors(newErrors);
@@ -665,8 +827,13 @@ export default function CreatePage() {
       pollTickBusyRef.current = true;
       try {
 
-      // Timeout after 10 minutes
-      if (Date.now() - pollingStartRef.current > 10 * 60 * 1000) {
+      // Trần chờ poll: 10 phút cho job media; job VĂN BẢN nâng lên
+      // 20 phút — tổng hợp giọng đọc Fish ~9,5 giây/câu, chạy song
+      // song 5 câu, trần 200 câu ≈ 6–7 phút, cộng dịch + lắp ráp +
+      // biên an toàn cho máy chủ bận (message timeout giữ nguyên).
+      const pollTimeoutMs =
+        submittedModeRef.current === 'document' ? 20 * 60 * 1000 : 10 * 60 * 1000;
+      if (Date.now() - pollingStartRef.current > pollTimeoutMs) {
         stopPolling();
         setErrorMessage('Xử lý quá thời gian chờ. Vui lòng thử lại.');
         setPageState('error');
@@ -841,6 +1008,7 @@ export default function CreatePage() {
         // Đã tạo thành công: khoá này hết nhiệm vụ — lần tạo sau (kể cả
         // cùng nội dung) phải là một job mới với khoá mới.
         idempotencyRef.current = null;
+        submittedModeRef.current = 'file';
         setJobId(id);
         setPageState('processing');
         startPolling(id);
@@ -850,6 +1018,57 @@ export default function CreatePage() {
         if (err instanceof UploadAbortedError) return;
         // Khách tạo bài thứ 2: server 403 kèm code riêng — mở hộp
         // thoại + thông điệp inline thay cho màn hình lỗi chung.
+        if ((err as { code?: string })?.code === GUEST_FREE_LIMIT_CODE) {
+          handleGuestFreeLimit(err instanceof Error ? err.message : undefined);
+          return;
+        }
+        setErrorMessage(toDisplayErrorMessage(err, 'Tải lên thất bại'));
+        setPageState('error');
+      } finally {
+        submittingRef.current = false;
+        setUploadProgress(null);
+      }
+    } else if (inputMode === 'document') {
+      // ── Document mode: XHR như file mode, endpoint riêng
+      // /api/practice/upload-document (hợp đồng TTS đã chốt) ──
+      if (!validateDocument()) return;
+
+      submittingRef.current = true;
+      setUploadLabel('Đang tải lên...');
+      setUploadProgress(null);
+      setPageState('uploading');
+
+      try {
+        const formData = new FormData();
+        formData.append('title', title.trim());
+        formData.append('file', docFile!);
+
+        const idempotencyKey = getIdempotencyKey(
+          `document|${title.trim()}|${docFile!.name}|${docFile!.size}|${docFile!.lastModified}`,
+        );
+
+        const id = await uploadFileWithProgress(
+          formData,
+          idempotencyKey,
+          (loaded, total) => setUploadProgress({ loaded, total }),
+          (xhr, source) => {
+            if (xhr) {
+              xhrRef.current = xhr;
+            } else if (xhrRef.current === source) {
+              xhrRef.current = null;
+            }
+          },
+          '/api/practice/upload-document',
+        );
+        idempotencyRef.current = null;
+        // Ghi mode đã nộp TRƯỚC startPolling để poll + trạng thái
+        // processing dùng đúng hệ stage văn bản và trần chờ 20 phút.
+        submittedModeRef.current = 'document';
+        setJobId(id);
+        setPageState('processing');
+        startPolling(id);
+      } catch (err) {
+        if (err instanceof UploadAbortedError) return;
         if ((err as { code?: string })?.code === GUEST_FREE_LIMIT_CODE) {
           handleGuestFreeLimit(err instanceof Error ? err.message : undefined);
           return;
@@ -914,6 +1133,7 @@ export default function CreatePage() {
         const { jobId: id } = await res.json();
         // Đã tạo thành công: khoá hết nhiệm vụ, lần tạo sau dùng khoá mới.
         idempotencyRef.current = null;
+        submittedModeRef.current = 'url';
         setJobId(id);
         setPageState('processing');
         startPolling(id);
@@ -924,7 +1144,7 @@ export default function CreatePage() {
         submittingRef.current = false;
       }
     }
-  }, [inputMode, title, file, urlInput, urlMetadata, startPolling, handleGuestFreeLimit]);
+  }, [inputMode, title, file, docFile, urlInput, urlMetadata, startPolling, handleGuestFreeLimit]);
 
   // Reset to form state
   const handleRetry = useCallback(() => {
@@ -940,19 +1160,31 @@ export default function CreatePage() {
 
   // Giá trị suy ra cho block processing: % tổng + danh sách giai đoạn hiển
   // thị (chỉ tính khi đã có dữ liệu tiến độ thật từ server).
-  const percent = progress ? computePercent(progress) : 0;
+  // % + ước lượng tính theo MODE ĐÃ NỘP (submittedModeRef): job văn
+  // bản dùng hệ stage/trọng số riêng, không dùng stageListForTotal.
+  const percent = progress ? computePercent(progress, submittedModeRef.current) : 0;
   // P2-10: ước lượng thời gian còn lại (giây) suy từ giai đoạn hiện tại
   // + thời gian đã chờ; null = chưa qua xong giai đoạn nào nên chưa có
   // cơ sở ước lượng — UI không hiện gì thay vì bịa số.
-  const remainingSeconds = progress ? estimateRemainingSeconds(progress, elapsed) : null;
+  const remainingSeconds = progress
+    ? estimateRemainingSeconds(progress, elapsed, submittedModeRef.current)
+    : null;
   // P1-1: % tải lên từ sự kiện progress của XHR (total = dung lượng toàn
   // bộ request; chưa có sự kiện đầu tiên thì 0%).
   const uploadPercent =
     uploadProgress && uploadProgress.total > 0
       ? Math.min(100, Math.round((uploadProgress.loaded / uploadProgress.total) * 100))
       : 0;
+  // Danh sách stage ở trạng thái processing: job VĂN BẢN lấy thẳng
+  // DOC_STAGE_LIST theo mode đã nộp (stageTotal=6 của nó sẽ bị
+  // stageListForTotal hiểu nhầm thành 6 stage media); job media giữ
+  // nguyên cách suy từ stageTotal như cũ.
   const visibleStages =
-    progress?.stageTotal != null ? stageListForTotal(progress.stageTotal) : [];
+    progress?.stageTotal != null
+      ? submittedModeRef.current === 'document'
+        ? DOC_STAGE_LIST
+        : stageListForTotal(progress.stageTotal)
+      : [];
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
@@ -1031,8 +1263,9 @@ export default function CreatePage() {
                     của trang ("Tạo bài mới", khớp nhãn Sidebar) — chỉ giữ
                     phụ đề mang thông tin riêng về hai cách tạo bài. */}
                 <p className="text-gray-400 text-sm">
-                  Tạo bài luyện gõ từ tệp âm thanh/video tải lên, hoặc từ liên kết
-                  video (YouTube, TikTok, Facebook...)
+                  Tạo bài luyện gõ từ tệp âm thanh/video tải lên, từ liên kết
+                  video (YouTube, TikTok, Facebook...), hoặc từ tệp văn bản
+                  được đọc bằng giọng đọc AI
                 </p>
               </div>
 
@@ -1059,6 +1292,17 @@ export default function CreatePage() {
                   }`}
                 >
                   Từ URL
+                </button>
+                <button
+                  onClick={() => handleModeSwitch('document')}
+                  className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                    inputMode === 'document'
+                      ? 'bg-violet-600 text-white'
+                      : 'text-gray-400 hover:text-white'
+                  }`}
+                >
+                  Từ văn bản
                 </button>
               </div>
 
@@ -1261,8 +1505,117 @@ export default function CreatePage() {
                   </>
                 )}
 
-                {/* Submit button — shown for file mode always, for URL mode only after metadata */}
-                {(inputMode === 'file' || urlMetadata) && (
+                {/* ── Document Mode (đợt TTS) ── */}
+                {inputMode === 'document' && (
+                  <>
+                    <TitleField
+                      id="document-title"
+                      value={title}
+                      error={errors.title}
+                      placeholder="Ví dụ: Truyện ngắn tiếng Anh — The Gift"
+                      onChange={handleTitleChange}
+                    />
+
+                    <div>
+                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                        Tệp văn bản
+                      </label>
+
+                      {!docFile ? (
+                        <div
+                          role="button"
+                          tabIndex={0}
+                          aria-label={`Chọn tệp văn bản để tải lên. Định dạng được chấp nhận: ${DOC_ACCEPTED_EXTENSIONS.join(', ')}. Dung lượng tối đa 10 MB.`}
+                          onDragOver={handleDocDragOver}
+                          onDragLeave={handleDocDragLeave}
+                          onDrop={handleDocDrop}
+                          onClick={() => docFileInputRef.current?.click()}
+                          onKeyDown={handleDocDropzoneKeyDown}
+                          className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
+                            cursor-pointer transition-all duration-200
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-violet-500
+                            ${isDocDragOver
+                              ? 'border-violet-500 bg-violet-500/10'
+                              : errors.file
+                                ? 'border-red-500/50 bg-[#1a1a2e]'
+                                : 'border-white/10 bg-[#1a1a2e] hover:border-white/20 hover:bg-[#1a1a2e]/80'
+                            }`}
+                        >
+                          <div className="w-12 h-12 rounded-full bg-violet-500/10 flex items-center justify-center mb-3">
+                            <svg className="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                                d="M9 12h6m-6 4h6M9 8h1m4-5H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
+                            </svg>
+                          </div>
+                          <p className="text-sm text-gray-300 mb-1">
+                            Thả tệp vào đây hoặc <span className="text-violet-400 underline">bấm để chọn tệp</span>
+                          </p>
+                          <p className="text-xs text-gray-500">
+                            Định dạng được chấp nhận: {DOC_ACCEPTED_EXTENSIONS.join(', ')}
+                          </p>
+                          <p className="text-xs text-gray-500 mt-0.5">
+                            Dung lượng tối đa: 10 MB
+                          </p>
+                        </div>
+                      ) : (
+                        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#1a1a2e] border border-white/10">
+                          <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
+                            <svg className="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
+                                d="M9 12h6m-6 4h6M9 8h1m4-5H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
+                            </svg>
+                          </div>
+                          <div className="flex-1 min-w-0">
+                            <p className="text-sm text-white truncate">{docFile.name}</p>
+                            <p className="text-xs text-gray-500">{formatSize(docFile.size)}</p>
+                          </div>
+                          <button
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              handleRemoveDocFile();
+                            }}
+                            className="w-8 h-8 rounded-lg bg-white/5 hover:bg-red-500/20 flex items-center justify-center
+                              text-gray-400 hover:text-red-400 transition-all flex-shrink-0
+                              focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                            title="Xóa tệp"
+                            aria-label="Xóa tệp văn bản đã chọn"
+                          >
+                            ✕
+                          </button>
+                        </div>
+                      )}
+
+                      <input
+                        ref={docFileInputRef}
+                        type="file"
+                        data-testid="document-file-input"
+                        accept={DOC_ACCEPTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
+                        onChange={(e) => {
+                          const f = e.target.files?.[0];
+                          if (f) handleDocFileSelect(f);
+                        }}
+                        className="hidden"
+                      />
+
+                      {errors.file && (
+                        <p className="mt-1.5 text-xs text-red-400">{errors.file}</p>
+                      )}
+
+                      {/* Mô tả trung thực: bài văn bản KHÔNG có giọng
+                          người thật — audio do AI đọc, nói rõ ngay từ
+                          lúc chọn tệp để người dùng đặt kỳ vọng đúng. */}
+                      <p className="mt-3 text-xs leading-relaxed text-gray-400">
+                        Bài sẽ được đọc bằng giọng đọc AI (text-to-speech) — phù hợp với bài đọc, truyện, tài liệu tiếng Anh.
+                      </p>
+                      <p className="mt-1 text-xs text-gray-500">
+                        Định dạng: {DOC_ACCEPTED_EXTENSIONS.join(', ')} · Dung lượng tối đa: 10 MB · Văn bản cần là tiếng Anh và có lớp chữ (PDF scan ảnh sẽ không đọc được).
+                      </p>
+                    </div>
+                  </>
+                )}
+
+                {/* Submit button — shown for file/document mode always, for URL mode only after metadata */}
+                {(inputMode === 'file' || inputMode === 'document' || urlMetadata) && (
                   <button
                     onClick={handleSubmit}
                     className="w-full py-3 px-6 rounded-xl font-semibold text-white
@@ -1290,7 +1643,7 @@ export default function CreatePage() {
                     Các bước xử lý
                   </h2>
                   <ol className="mt-3 space-y-2">
-                    {stageListForTotal(inputMode === 'url' ? 7 : 6).map((stage, i) => (
+                    {stageListForMode(inputMode).map((stage, i) => (
                       <li key={stage} className="flex items-start gap-2.5 text-sm text-gray-300">
                         <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/5 text-[10px] font-semibold text-gray-400">
                           {i + 1}
@@ -1308,12 +1661,21 @@ export default function CreatePage() {
                   <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
                     Định dạng &amp; giới hạn
                   </h2>
-                  <ul className="mt-3 space-y-2 text-sm text-gray-300">
-                    <li>Tệp âm thanh/video: {ACCEPTED_EXTENSIONS.join(', ')}</li>
-                    <li>Dung lượng tối đa: 500 MB</li>
-                    <li>Thời lượng tối đa: 90 phút</li>
-                    <li>Liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp</li>
-                  </ul>
+                  {inputMode === 'document' ? (
+                    <ul className="mt-3 space-y-2 text-sm text-gray-300">
+                      <li>Tệp văn bản: {DOC_ACCEPTED_EXTENSIONS.join(', ')}</li>
+                      <li>Dung lượng tối đa: 10 MB</li>
+                      <li>Âm thanh do giọng đọc AI (text-to-speech) tạo một lần và lưu vĩnh viễn cho bài</li>
+                      <li>Văn bản tiếng Anh, có lớp chữ (không hỗ trợ PDF scan ảnh)</li>
+                    </ul>
+                  ) : (
+                    <ul className="mt-3 space-y-2 text-sm text-gray-300">
+                      <li>Tệp âm thanh/video: {ACCEPTED_EXTENSIONS.join(', ')}</li>
+                      <li>Dung lượng tối đa: 500 MB</li>
+                      <li>Thời lượng tối đa: 90 phút</li>
+                      <li>Liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp</li>
+                    </ul>
+                  )}
                 </div>
               </aside>
             </div>
@@ -1327,13 +1689,18 @@ export default function CreatePage() {
               {inputMode === 'file' && file && (
                 <p className="text-gray-400 text-sm">{file.name}</p>
               )}
+              {inputMode === 'document' && docFile && (
+                <p className="text-gray-400 text-sm">{docFile.name}</p>
+              )}
               {inputMode === 'url' && (
                 <p className="text-gray-400 text-sm truncate max-w-sm mx-auto">{urlInput}</p>
               )}
               {/* P1-1: tiến độ tải tệp thật từ XHR — % + dung lượng đã
-                  tải/tổng + nút Huỷ. Chỉ file mode mới có giai đoạn tải
-                  lên phía client; URL mode giữ hiển thị như cũ. */}
-              {inputMode === 'file' && (
+                  tải/tổng + nút Huỷ. File mode và document mode đều tải
+                  lên phía client bằng XHR nên dùng chung khối này
+                  (huỷ qua handleCancelUpload dùng chung); URL mode giữ
+                  hiển thị như cũ. */}
+              {(inputMode === 'file' || inputMode === 'document') && (
                 <div className="mt-6 max-w-sm mx-auto text-left">
                   <div className="flex items-baseline justify-between mb-2">
                     <span className="text-sm font-semibold text-white">{uploadPercent}%</span>
@@ -1389,16 +1756,23 @@ export default function CreatePage() {
               </div>
 
               <h2 className="text-xl font-semibold text-white mb-3">Đang tạo bài luyện tập...</h2>
-              {/* Chỉ giữ phần giải thích vì sao bước tải lâu — phần liệt kê
-                  quy trình đã có stepper ngay bên dưới hiển thị từng bước,
-                  kể lại bằng văn là trùng thông tin (B7). */}
-              <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
-                Bước tải thường là bước lâu nhất: một số nền tảng (như YouTube)
-                không cung cấp bản âm thanh riêng cho video, nên hệ thống phải
-                tải toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng
-                để xử lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh
-                hơn nhiều. Video càng dài, thời gian xử lý càng lâu.
-              </p>
+              {/* Văn giải thích theo MODE ĐÃ NỘP: media giải thích vì
+                  sao bước tải lâu; văn bản giải thích vì sao bước tổng
+                  hợp giọng lâu — hai lý do khác hẳn nhau, không dùng
+                  chung một đoạn văn cho cả hai (trung thực với người chờ). */}
+              {submittedModeRef.current === 'document' ? (
+                <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
+                  Bài của bạn đang được tạo giọng đọc bằng AI: hệ thống đọc từng câu rồi ghép thành một file audio hoàn chỉnh. Bước tổng hợp giọng là bước lâu nhất (mỗi câu khoảng 10 giây, hệ thống đọc nhiều câu song song) — audio chỉ tạo MỘT LẦN và được lưu vĩnh viễn cho bài này.
+                </p>
+              ) : (
+                <p className="text-gray-400 text-sm leading-relaxed max-w-sm mx-auto">
+                  Bước tải thường là bước lâu nhất: một số nền tảng (như YouTube)
+                  không cung cấp bản âm thanh riêng cho video, nên hệ thống phải
+                  tải toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng
+                  để xử lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh
+                  hơn nhiều. Video càng dài, thời gian xử lý càng lâu.
+                </p>
+              )}
 
               {progress ? (
                 <div
@@ -1479,9 +1853,10 @@ export default function CreatePage() {
                             >
                               {STAGE_LABELS[stage]}
                             </p>
-                            {/* Tiến độ con — chỉ splitting/translating mới có
-                                số liệu thật; các phần chạy song song nên diễn
-                                đạt theo số ĐÃ HOÀN THÀNH, không theo thứ tự. */}
+                            {/* Tiến độ con — splitting/translating/
+                                synthesizing mới có số liệu thật; các phần
+                                chạy song song nên diễn đạt theo số ĐÃ
+                                HOÀN THÀNH, không theo thứ tự. */}
                             {state === 'current' &&
                               progress.subDone != null &&
                               progress.subTotal != null && (
@@ -1490,6 +1865,8 @@ export default function CreatePage() {
                                     `Đã tách ${progress.subDone}/${progress.subTotal} đoạn`}
                                   {stage === 'translating' &&
                                     `Đã dịch ${progress.subDone}/${progress.subTotal} phần`}
+                                  {stage === 'synthesizing' &&
+                                    `Đã đọc ${progress.subDone}/${progress.subTotal} câu`}
                                 </p>
                               )}
                           </div>

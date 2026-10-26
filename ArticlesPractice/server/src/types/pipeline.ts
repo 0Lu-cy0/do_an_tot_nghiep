@@ -44,7 +44,13 @@ export type StageCode =
   | 'transcribing'
   | 'splitting'
   | 'translating'
-  | 'saving';
+  | 'saving'
+  // Đợt tích hợp TTS (2026-10-27): hai giai đoạn riêng của pipeline
+  // văn bản (documentPipeline) — 'reading' đọc + trích chữ từ tệp tài
+  // liệu, 'synthesizing' tổng hợp giọng đọc TTS theo câu. Mode media
+  // không dùng hai mã này.
+  | 'reading'
+  | 'synthesizing';
 
 /** Tiến độ con trong một giai đoạn đếm được (đoạn tách câu / batch dịch). */
 export interface StageSubProgress {
@@ -80,6 +86,16 @@ export interface JobDiagnostics {
   splitRoute?: string;
   /** Giai đoạn pipeline đang chạy khi job failed (chỉ có ở job failed). */
   failedStage?: StageCode;
+  /**
+   * Provider TTS thắng ở bước tổng hợp giọng (chỉ job văn bản):
+   * 'fish' | 'edge' | 'fish+edge' khi hai chặng cùng thắng ở các câu
+   * khác nhau trong cùng một bài.
+   */
+  ttsProvider?: string;
+  /** Số câu TTS phải tổng hợp THẬT (cache miss) — khớp số câu ghi vào tts_usage. */
+  ttsSynthesized?: number;
+  /** Số câu TTS lấy từ cache trên kho lưu trữ (không gọi API, không tính quota). */
+  ttsCacheHits?: number;
 }
 
 // Context truyền qua pipeline
@@ -88,6 +104,13 @@ export interface JobContext {
   tempDir: string;         // Đường dẫn thư mục temp tuyệt đối
   title: string;
   originalFilePath: string;
+  /**
+   * Hồ sơ sở hữu job (tuỳ chọn): CHỈ documentRunner đặt — pipeline
+   * văn bản cần biết chủ bài để ghi số câu TTS đã tổng hợp thật vào
+   * trần ngày (bảng tts_usage, migration 038). Pipeline media không
+   * cần trường này (quota của nó nằm ở tầng khác).
+   */
+  profileId?: string;
   /**
    * Callback báo tiến độ (tuỳ chọn): pipeline gọi khi bước vào một giai
    * đoạn (không kèm `sub`) và khi có tiến độ con trong tách câu/dịch
