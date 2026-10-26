@@ -185,6 +185,15 @@ describe('validateSpotErrorQuestions', () => {
     expect(dropped.join(' ')).toContain('does not match');
   });
 
+  it('chấp nhận alias "sentence" cho modifiedSentence (model trôi tên trường như production)', () => {
+    const aliased = JSON.parse(GOOD_SPOT_ERROR).questions.map((q: any, i: number) =>
+      i === 0 ? q : { slot: q.slot, sentence: q.modifiedSentence, correctWord: q.correctWord }
+    );
+    const { questions, dropped } = validateSpotErrorQuestions(SLOTS, aliased);
+    expect(dropped).toEqual([]);
+    expect(questions).toHaveLength(5);
+  });
+
   it('rớt: chỉ đổi dấu câu quanh từ', () => {
     const bad = [
       { slot: 0, modifiedSentence: 'She let the soup simmer gently for an hour today!', correctWord: 'today' },

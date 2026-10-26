@@ -335,12 +335,20 @@ export function validateSpotErrorQuestions(
       dropped.push(`slot ${slot.slot} missing`);
       continue;
     }
+    // Alias 'sentence': quan sát production 2026-10-26 — model
+    // trả đúng câu biến đổi nhưng trôi theo tên trường của khe
+    // đầu vào ("sentence") ở các slot sau slot 0. Chấp nhận alias
+    // không nới chuẩn nào: câu vẫn phải qua đủ kiểm cấu trúc cơ
+    // học với câu gốc ở dưới (số token, đúng 1 token khác, đối
+    // chiếu correctWord).
     const modifiedRaw =
       typeof raw.modifiedSentence === 'string'
         ? raw.modifiedSentence.trim()
         : typeof raw.modified_sentence === 'string'
           ? raw.modified_sentence.trim()
-          : '';
+          : typeof raw.sentence === 'string'
+            ? raw.sentence.trim()
+            : '';
     const claimedRaw =
       typeof raw.correctWord === 'string'
         ? raw.correctWord.trim()
