@@ -23,10 +23,16 @@
 --   * IDEMPOTENT TUYỆT ĐỐI: CREATE TABLE IF NOT EXISTS —
 --     runner chạy lại mỗi lần boot vẫn vô hại.
 --   * CHỈ THÊM: không sửa/xoá dữ liệu hay cột hiện hữu.
+--   * KIỂU KHOÁ NGOẠI phải khớp bảng đích: profiles.id là TEXT
+--     còn practice_articles.id là UUID (bản đầu khai article_id
+--     TEXT → FK "cannot be implemented", migration bị runner
+--     nuốt lỗi ở boot đầu — kiểm chứng live 2026-10-26 bắt được
+--     và đã sửa trước khi bảng kịp tồn tại ở bất kỳ môi trường
+--     nào, nên sửa thẳng trong file này là an toàn).
 
 CREATE TABLE IF NOT EXISTS article_progress (
   profile_id         TEXT NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-  article_id         TEXT NOT NULL REFERENCES practice_articles(id) ON DELETE CASCADE,
+  article_id         UUID NOT NULL REFERENCES practice_articles(id) ON DELETE CASCADE,
   segment_index      INTEGER NOT NULL DEFAULT 0,     -- câu đang học dở (frontier đã chốt)
   word_index         INTEGER NOT NULL DEFAULT 0,     -- từ đang học dở trong câu đó
   punctuation_mode   BOOLEAN NOT NULL DEFAULT false, -- chế độ "Gõ cả dấu câu" của buổi đã lưu (PM-01)
