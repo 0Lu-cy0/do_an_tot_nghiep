@@ -12,6 +12,7 @@ import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
 import vocabRouter from './routes/vocab.route';
 import { runMigrations } from './db/migrate';
+import { startJobReaper } from './services/jobReaper';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { authenticateProfile, checkOwnership } from './middleware/auth';
@@ -275,6 +276,11 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
     }
     console.warn('[MinIO] Bucket setup warning (server will start anyway):', errorMsg);
   }
+
+  // Reaper job mồ côi: dọn các job 'processing' bị bỏ lại bởi lần
+  // chết tiến trình trước (OOM/restart) + quét định kỳ sau đó.
+  // Tự nuốt lỗi từng lượt quét — không chặn server khởi động.
+  startJobReaper();
 
   // HTTP server dùng chung cho REST API và Socket.IO (Word Chain) —
   // game realtime không còn chạy tiến trình/cổng riêng (trước là mini-services port 3003).

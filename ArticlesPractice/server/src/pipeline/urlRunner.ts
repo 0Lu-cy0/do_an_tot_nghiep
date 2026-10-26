@@ -2,6 +2,7 @@ import path from 'path';
 import fs from 'fs';
 import { downloadUrl } from './downloader';
 import { runPipelineFromFile } from './index';
+import { runWithPipelineGate } from './pipelineGate';
 import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
 import { saveArticle } from '../db/articles';
 import { computeAndStoreDifficulty } from '../services/articleDifficulty';
@@ -21,8 +22,25 @@ const URL_STAGE_ORDER: readonly StageCode[] = [
 /**
  * Async URL pipeline runner — called in the background (fire-and-forget).
  * Downloads media from URL via yt-dlp, then runs through the same pipeline.
+ *
+ * Toàn bộ pipeline chạy qua pipeline gate dùng chung (pipelineGate.ts):
+ * tối đa PIPELINE_MAX_CONCURRENT pipeline đồng thời (mặc định 1) để
+ * không OOM trên instance nhỏ; job nộp khi đang bận xếp hàng FIFO và
+ * tự chạy khi tới lượt.
  */
 export async function runUrlPipeline(
+  url: string,
+  title: string,
+  jobId: string,
+  profileId: string,
+): Promise<void> {
+  return runWithPipelineGate(
+    () => runUrlPipelineInner(url, title, jobId, profileId),
+    `url job ${jobId}`,
+  );
+}
+
+async function runUrlPipelineInner(
   url: string,
   title: string,
   jobId: string,

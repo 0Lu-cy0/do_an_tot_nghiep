@@ -88,6 +88,42 @@ export async function updateJobFailed(jobId: string, message: string): Promise<v
   );
 }
 
+// ─── Reaper job mồ côi (services/jobReaper.ts) ───────────────
+// Job 'processing' thuộc về một tiến trình: tiến trình đó chết
+// (OOM/restart/deploy) thì không ai cập nhật job nữa và nó kẹt
+// 'processing' vĩnh viễn trong DB. Hai hàm dưới đây là tầng DB của
+// reaper: liệt kê các job đang processing để tầng service lọc bằng
+// logic thuần, rồi đánh failed hàng loạt CÓ KIỂM TRA LẠI status +
+// updated_at ngay trong câu UPDATE — job vừa kịp cập nhật tiến độ
+// giữa lúc quét (tức đang sống thật) không bao giờ bị dọn nhầm.
+
+export interface ProcessingJobRow {
+  id: string;
+  status: string;
+  updated_at: Date;
+}
+
+export async function listProcessingJobs(): Promise<ProcessingJobRow[]> {
+  const result = await pool.query(
+    `SELECT id, status, updated_at FROM jobs WHERE status = 'processing'`,
+  );
+  return result.rows as ProcessingJobRow[];
+}
+
+export async function failStaleProcessingJobs(
+  jobIds: string[],
+  message: string,
+  cutoff: Date,
+): Promise<number> {
+  if (jobIds.length === 0) return 0;
+  const result = await pool.query(
+    `UPDATE jobs SET status = 'failed', error_message = $1, updated_at = NOW()
+     WHERE id = ANY($2::uuid[]) AND status = 'processing' AND updated_at < $3`,
+    [message, jobIds, cutoff],
+  );
+  return result.rowCount ?? 0;
+}
+
 /**
  * Xoá hẳn một dòng job. Chỉ dùng cho đường đua idempotency
  * (P2-14): request thua claim khoá phải dọn job thừa vừa tạo

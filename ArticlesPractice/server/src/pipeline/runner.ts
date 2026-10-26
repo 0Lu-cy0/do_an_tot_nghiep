@@ -1,4 +1,5 @@
 import { runPipeline as runPipelineOrchestrator } from './index';
+import { runWithPipelineGate } from './pipelineGate';
 import { saveArticle } from '../db/articles';
 import { computeAndStoreDifficulty } from '../services/articleDifficulty';
 import { createJobStageReporter, updateJobCompleted, updateJobFailed } from '../db/jobs';
@@ -17,8 +18,26 @@ const FILE_STAGE_ORDER: readonly StageCode[] = [
 /**
  * Async pipeline runner — called in the background (fire-and-forget).
  * Wraps the existing pipeline orchestrator with DB persistence.
+ *
+ * Toàn bộ pipeline chạy qua pipeline gate dùng chung (pipelineGate.ts)
+ * như mode URL: tối đa PIPELINE_MAX_CONCURRENT pipeline đồng thời
+ * (mặc định 1); job nộp khi đang bận xếp hàng FIFO và tự chạy khi
+ * tới lượt. Phần chép file upload vào thư mục job nằm TRONG gate —
+ * file multer tạm giữ nguyên trên đĩa trong lúc chờ.
  */
 export async function runPipelineAsync(
+  file: Express.Multer.File,
+  title: string,
+  jobId: string,
+  profileId: string,
+): Promise<void> {
+  return runWithPipelineGate(
+    () => runPipelineAsyncInner(file, title, jobId, profileId),
+    `file job ${jobId}`,
+  );
+}
+
+async function runPipelineAsyncInner(
   file: Express.Multer.File,
   title: string,
   jobId: string,
