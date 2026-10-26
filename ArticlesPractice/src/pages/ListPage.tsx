@@ -409,7 +409,7 @@ export default function ListPage() {
                 {levelPickerOpen && (
                   <div className="mt-3">
                     <div className="flex flex-wrap gap-2" role="group" aria-label="Chọn trình độ của bạn">
-                      {['A1', 'A2', 'B1', 'B2', 'C1'].map((level) => (
+                      {['A1', 'A2', 'B1', 'B2', 'C1', 'C2'].map((level) => (
                         <button
                           key={level}
                           type="button"

@@ -19,6 +19,14 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
+  // GĐ6: người dùng bị đẩy về /login từ một route cần đăng nhập
+  // (RequireAuth/Sidebar truyền location.state.from) thì thấy ngay
+  // lý do ở đây — trước đây trang im lặng, không giải thích vì sao
+  // phải đăng nhập. Chỉ hiện khi có from; vào thẳng /login thì không
+  // hiện. Không đổi logic điều hướng hay việc forward state sang
+  // /forgot-password và /register (đã có sẵn ở chân form).
+  const loginNoticeFrom = (location.state as { from?: unknown } | null)?.from;
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
@@ -37,6 +45,11 @@ export default function LoginPage() {
   return (
     <AuthLayout title="Đăng nhập" subtitle="Articles Practice">
       <form onSubmit={handleSubmit} className="space-y-5">
+        {loginNoticeFrom ? (
+          <div role="status" className="px-4 py-3 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-200 text-sm">
+            Bạn cần đăng nhập để tiếp tục — đăng nhập xong bạn sẽ quay lại trang vừa mở.
+          </div>
+        ) : null}
         {error && (
           <div role="alert" className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm">
             {error}
