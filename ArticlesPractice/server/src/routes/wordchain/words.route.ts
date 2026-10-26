@@ -5,7 +5,7 @@
 
 import { Router, Request, Response } from 'express';
 import { normalizeLookupToken } from './validation';
-import { lookupWord, getRateLimitRetryAfterSeconds } from './dictionary';
+import { lookupWord, searchWordSuggestions, getRateLimitRetryAfterSeconds } from './dictionary';
 import { authenticateProfile } from '../../middleware/auth';
 
 const router = Router();
@@ -89,6 +89,24 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
     console.error('[WordChain] GET /words/lookup error:', lastError);
   }
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy từ trong từ điển' } });
+});
+
+// GET /words/search?q=res   — gợi ý headword theo tiền tố cho trang
+// Từ điển độc lập (2026-10-26). Cùng chính sách xác thực như /lookup.
+// Tiền tố không hợp lệ KHÔNG phải lỗi: trả danh sách rỗng (hộp gợi ý
+// phía client gọi theo từng phím gõ). Chỉ đọc kho nội bộ, không gọi
+// API ngoài, không qua rate limit của tra từ (mỗi lần gọi là 1 query
+// theo index trên PK word, trần 10 dòng).
+router.get('/search', authenticateProfile, async (req: Request, res: Response) => {
+  try {
+    const suggestions = await searchWordSuggestions(req.query.q);
+    res.json({
+      suggestions: suggestions.map((s) => ({ word: s.word, cefr_level: s.cefrLevel })),
+    });
+  } catch (err) {
+    console.error('[WordChain] GET /words/search error:', err);
+    res.status(500).json({ error: { code: 'SEARCH_FAILED', message: 'Không tải được gợi ý từ' } });
+  }
 });
 
 export default router;

@@ -12,8 +12,8 @@
  * (TEST-PLAN: DICT-01, cổng "0 request ra api.dictionaryapi.dev").
  */
 
-import type { WordLookupResult } from '../types';
-import { normalizeLookupResponse, normalizeLookupToken } from '../utils/dictionaryLookup';
+import type { CefrLevel, WordLookupResult } from '../types';
+import { isCefrLevel, normalizeLookupResponse, normalizeLookupToken } from '../utils/dictionaryLookup';
 
 export type LookupOutcome =
   | { status: 'success'; result: WordLookupResult }
@@ -65,5 +65,56 @@ export async function lookupWord(word: string): Promise<LookupOutcome> {
     return { status: 'success', result };
   } catch {
     return { status: 'error', message: 'Lỗi tra từ điển' };
+  }
+}
+
+// ========================
+// Gợi ý theo tiền tố (trang Từ điển)
+// ========================
+
+export interface WordSuggestion {
+  word: string;
+  cefr_level: CefrLevel | null;
+}
+
+/**
+ * Gợi ý headword theo tiền tố cho ô tìm kiếm của trang Từ điển —
+ * GET /api/wordchain/words/search?q= (chỉ đọc kho nội bộ phía server).
+ * Mọi trục trặc (mạng, phiên, phản hồi lạ) đều hạ cấp thành danh sách
+ * rỗng: hộp gợi ý là phụ trợ, người dùng vẫn tra thẳng được bằng nút
+ * Tra từ. Dưới 2 ký tự thì không gọi — gợi ý quá rộng không hữu ích.
+ */
+export async function searchWordSuggestions(prefix: string): Promise<WordSuggestion[]> {
+  const q = prefix.trim().toLowerCase();
+  if (q.length < 2) return [];
+
+  let res: Response;
+  try {
+    res = await fetch(`/api/wordchain/words/search?q=${encodeURIComponent(q)}`, {
+      credentials: 'include',
+    });
+  } catch {
+    return [];
+  }
+  if (!res.ok) return [];
+
+  try {
+    const raw: unknown = await res.json();
+    const list = (raw as { suggestions?: unknown } | null)?.suggestions;
+    if (!Array.isArray(list)) return [];
+    return list
+      .filter(
+        (item): item is { word: string; cefr_level?: unknown } =>
+          typeof item === 'object' &&
+          item !== null &&
+          typeof (item as { word?: unknown }).word === 'string' &&
+          (item as { word: string }).word !== '',
+      )
+      .map((item) => ({
+        word: item.word,
+        cefr_level: isCefrLevel(item.cefr_level) ? item.cefr_level : null,
+      }));
+  } catch {
+    return [];
   }
 }

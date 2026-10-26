@@ -1,0 +1,526 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import AppHeader from '../components/AppHeader';
+import { useWordNavigation } from '../hooks/useWordNavigation';
+import {
+  CefrBadge,
+  FamilySection,
+  FormBanner,
+  FormsChips,
+} from '../components/dictionary/DictionaryExtras';
+import { hasVisibleFamily } from '../utils/dictionaryLookup';
+import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
+import { setWordSaved } from '../services/vocab';
+
+/**
+ * Trang tra từ điển độc lập (route /dictionary) — user duyệt 2026-10-26.
+ *
+ * Trước đợt này, tra từ chỉ có qua popup trong bài luyện / sổ từ /
+ * game — người học không có nơi tra chủ động một từ bất kỳ. Trang này
+ * dùng lại NGUYÊN pipeline của popup (useWordNavigation +
+ * DictionaryExtras + services/dictionary.lookupWord + nút Lưu qua
+ * services/vocab) nên nghĩa, CEFR, họ từ ở đây luôn khớp những gì
+ * thấy trong bài luyện; phần mới duy nhất là ô tìm kiếm có gợi ý theo
+ * tiền tố (GET /api/wordchain/words/search) và khung trang.
+ *
+ * Liên kết sâu: ?word=<từ> — mở trang kèm từ thì tra ngay, mỗi lượt
+ * tra cập nhật URL để quay lại/tiến được bằng nút của trình duyệt.
+ */
+
+const EXAMPLE_WORDS = ['serendipity', 'resilient', 'journey', 'curious'];
+
+// Nút phát âm: cùng mẫu với PronunciationButton của popup WordLookup
+// (component đó là cục bộ của popup, không export — dựng bản tương
+// đương tại đây thay vì sửa popup).
+interface PronunciationButtonProps {
+  audioUrl: string;
+  label: string;
+}
+
+function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
+  const [isPlaying, setIsPlaying] = useState(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+
+  const handlePlay = () => {
+    if (!audioUrl) return;
+
+    if (audioRef.current) {
+      audioRef.current.pause();
+      audioRef.current.currentTime = 0;
+    }
+
+    const audio = new Audio(audioUrl);
+    audioRef.current = audio;
+    setIsPlaying(true);
+
+    audio.play().catch((err) => {
+      console.error('Audio playback failed:', err);
+      setIsPlaying(false);
+    });
+
+    audio.onended = () => {
+      setIsPlaying(false);
+    };
+    audio.onerror = () => {
+      setIsPlaying(false);
+    };
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={handlePlay}
+      aria-label={`Phát âm: ${label}`}
+      className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition-all ${isPlaying
+          ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300 shadow-sm shadow-emerald-500/20'
+          : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:bg-white/10'
+        }`}
+    >
+      <span className={isPlaying ? 'animate-pulse' : ''}>
+        {isPlaying ? '⏸️' : '🔊'}
+      </span>
+      <span>{label}</span>
+    </button>
+  );
+}
+
+// ========================
+// Thẻ kết quả tra từ
+// ========================
+
+interface DictionaryResultProps {
+  rootWord: string;
+  /** Tra một từ như một lượt tìm kiếm mới (reset ngăn xếp điều hướng). */
+  onSearchWord: (word: string) => void;
+}
+
+function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
+  const nav = useWordNavigation(rootWord);
+  const { status, result } = nav;
+  const displayWord = result?.word ?? nav.currentWord ?? rootWord;
+
+  // Nút Lưu từ — cùng hành vi với popup khi mở từ nơi không có ngữ
+  // cảnh bài (vd StatsPanel): trạng thái lưu chỉ biết chắc sau lần
+  // bấm đầu, lấy từ response của chính endpoint favorite.
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const resultWord = result?.word ?? null;
+  useEffect(() => {
+    setSaved(false);
+    setSaving(false);
+  }, [resultWord]);
+
+  const handleToggleSaved = async () => {
+    if (!resultWord || saving) return;
+    setSaving(true);
+    const next = await setWordSaved(resultWord, !saved);
+    if (next !== null) setSaved(next);
+    setSaving(false);
+  };
+
+  // "Có thể bạn muốn tìm": khi tra không thấy, gợi ý các headword gần
+  // nhất theo cùng tiền tố để người dùng bấm tra tiếp thay vì gõ lại.
+  const [nearSuggestions, setNearSuggestions] = useState<WordSuggestion[]>([]);
+  const failedWord = status === 'notfound' ? nav.currentWord : null;
+  useEffect(() => {
+    if (!failedWord) {
+      setNearSuggestions([]);
+      return;
+    }
+    let cancelled = false;
+    void searchWordSuggestions(failedWord).then((list) => {
+      if (!cancelled) setNearSuggestions(list);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [failedWord]);
+
+  return (
+    <section
+      aria-label={`Kết quả tra từ: ${displayWord}`}
+      className="rounded-2xl border border-white/5 bg-[var(--surface)] p-5 sm:p-6"
+    >
+      {/* Đầu thẻ: nút quay lại (khi đã tra tiếp trong họ từ) + từ + CEFR */}
+      <div className="flex items-center gap-1.5">
+        {nav.canGoBack && (
+          <button
+            type="button"
+            onClick={nav.goBack}
+            aria-label="Quay lại từ trước"
+            className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+          >
+            ←
+          </button>
+        )}
+        <div aria-live="polite" className="flex min-w-0 flex-wrap items-center gap-2.5">
+          <h2 className="font-mono text-2xl font-bold text-white">{displayWord}</h2>
+          {result?.cefr_level && (
+            <CefrBadge
+              level={result.cefr_level}
+              inherited={result.level_inherited}
+              suggested={result.cefr_suggested}
+              rootWord={result.family_root}
+            />
+          )}
+        </div>
+      </div>
+
+      {status === 'loading' && (
+        <div className="py-6">
+          <div className="flex items-center gap-2.5 text-white/70">
+            <div className="h-5 w-5 animate-spin rounded-full border-2 border-white/20 border-t-emerald-400" />
+            <span>Đang tra từ điển…</span>
+          </div>
+          <p className="mt-2 text-sm text-white/45">
+            Từ đã có trong kho sẽ hiện gần như ngay. Từ chưa có trong kho cần được tra
+            và dịch bổ sung nên có thể mất vài giây.
+          </p>
+        </div>
+      )}
+
+      {status === 'notfound' && (
+        <div className="py-4">
+          <p className="text-sm leading-relaxed text-amber-300/90">
+            Chưa tìm thấy từ “{nav.currentWord ?? rootWord}” trong từ điển.
+          </p>
+          <p className="mt-2 text-sm leading-relaxed text-white/55">
+            Hãy kiểm tra lại chính tả, hoặc thử dạng gốc của từ (ví dụ: tra “run” thay
+            cho “running” — các dạng biến hình thường được dẫn về từ gốc khi có trong kho).
+          </p>
+          {nearSuggestions.length > 0 && (
+            <div className="mt-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/45">
+                Có thể bạn muốn tìm
+              </p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {nearSuggestions.map((s) => (
+                  <button
+                    key={s.word}
+                    type="button"
+                    onClick={() => onSearchWord(s.word)}
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-emerald-400/40 hover:bg-emerald-500/10 hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                  >
+                    <span>{s.word}</span>
+                    {s.cefr_level && <CefrBadge level={s.cefr_level} size="mini" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {status === 'error' && (
+        <div className="py-4" role="alert">
+          <p className="text-sm text-red-300/90">
+            {nav.errorMessage ?? 'Không tra được từ này lúc này.'}
+          </p>
+          <button
+            type="button"
+            onClick={nav.retry}
+            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          >
+            Thử lại
+          </button>
+        </div>
+      )}
+
+      {status === 'success' && result && (
+        <div className="mt-3 space-y-3">
+          {result.form_of && (
+            <FormBanner formOf={result.form_of} onNavigate={nav.navigate} />
+          )}
+
+          {result.phonetic && (
+            <div className="font-mono text-sm text-emerald-400/80">{result.phonetic}</div>
+          )}
+          {result.audio_url && (
+            <div className="flex flex-wrap gap-2">
+              <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
+            </div>
+          )}
+
+          {/* Định nghĩa — nhóm theo loại từ liên tiếp, cùng mẫu popup */}
+          {result.definitions.map((def, i) => {
+            const showPos = i === 0 || result.definitions[i - 1].pos !== def.pos;
+            return (
+              <div key={i} className="space-y-1.5">
+                {showPos && def.pos && (
+                  <div className="text-xs font-semibold uppercase tracking-wider text-violet-400">
+                    {def.pos}
+                  </div>
+                )}
+                <div className="border-l-2 border-white/10 pl-3">
+                  <p className="text-sm text-white/85">{def.meaning_en}</p>
+                  {def.example && (
+                    <p className="mt-1 text-xs italic text-white/60">"{def.example}"</p>
+                  )}
+                  {def.meaning_vi && (
+                    <p className="mt-1 text-sm text-emerald-400/85">{def.meaning_vi}</p>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+
+          {hasVisibleFamily(result.family) && (
+            <FamilySection
+              family={result.family}
+              currentWord={result.word}
+              onNavigate={nav.navigate}
+            />
+          )}
+
+          <FormsChips forms={result.forms} />
+
+          <button
+            type="button"
+            onClick={handleToggleSaved}
+            disabled={saving}
+            aria-pressed={saved}
+            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${
+              saved
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                : 'border-white/10 bg-white/5 text-white/85 hover:border-white/20 hover:bg-white/10'
+            }`}
+          >
+            <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+            <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
+// ========================
+// Trang Từ điển
+// ========================
+
+export default function DictionaryPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const wordParam = searchParams.get('word');
+
+  const [rootWord, setRootWord] = useState<string | null>(wordParam);
+  const [searchNonce, setSearchNonce] = useState(0);
+  const [query, setQuery] = useState(wordParam ?? '');
+
+  const [suggestions, setSuggestions] = useState<WordSuggestion[]>([]);
+  const [suggestOpen, setSuggestOpen] = useState(false);
+  const [highlight, setHighlight] = useState(-1);
+  const suggestSeqRef = useRef(0);
+  // Từ vừa tra gần nhất: ô gợi ý không mở lại ngay cho chính từ đó.
+  const lastSearchedRef = useRef((wordParam ?? '').toLowerCase());
+
+  const runSearch = useCallback(
+    (raw: string) => {
+      const q = raw.trim();
+      if (!q) return;
+      lastSearchedRef.current = q.toLowerCase();
+      setQuery(q);
+      setSuggestions([]);
+      setSuggestOpen(false);
+      setHighlight(-1);
+      setRootWord(q);
+      setSearchNonce((n) => n + 1);
+      setSearchParams({ word: q });
+    },
+    [setSearchParams],
+  );
+
+  // Đồng bộ khi URL đổi từ bên ngoài (nút Quay lại/Tiến của trình
+  // duyệt): từ trên URL trở thành lượt tra hiện tại.
+  useEffect(() => {
+    if ((wordParam ?? '') !== (rootWord ?? '')) {
+      setRootWord(wordParam);
+      setQuery(wordParam ?? '');
+      lastSearchedRef.current = (wordParam ?? '').toLowerCase();
+    }
+  }, [wordParam, rootWord]);
+
+  // Gợi ý theo tiền tố, debounce 200ms; seq chống phản hồi cũ về muộn
+  // ghi đè danh sách của tiền tố mới hơn.
+  useEffect(() => {
+    const q = query.trim().toLowerCase();
+    if (q.length < 2 || q === lastSearchedRef.current) {
+      setSuggestions([]);
+      setSuggestOpen(false);
+      return;
+    }
+    const seq = ++suggestSeqRef.current;
+    const timer = setTimeout(() => {
+      void searchWordSuggestions(q).then((list) => {
+        if (suggestSeqRef.current !== seq) return;
+        setSuggestions(list);
+        setHighlight(-1);
+        setSuggestOpen(list.length > 0);
+      });
+    }, 200);
+    return () => clearTimeout(timer);
+  }, [query]);
+
+  const handleInputKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'ArrowDown' && suggestions.length > 0) {
+      e.preventDefault();
+      setSuggestOpen(true);
+      setHighlight((h) => Math.min(h + 1, suggestions.length - 1));
+    } else if (e.key === 'ArrowUp' && suggestOpen) {
+      e.preventDefault();
+      setHighlight((h) => Math.max(h - 1, -1));
+    } else if (e.key === 'Enter' && suggestOpen && highlight >= 0 && suggestions[highlight]) {
+      e.preventDefault();
+      runSearch(suggestions[highlight].word);
+    } else if (e.key === 'Escape' && suggestOpen) {
+      setSuggestOpen(false);
+    }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (suggestOpen && highlight >= 0 && suggestions[highlight]) {
+      runSearch(suggestions[highlight].word);
+      return;
+    }
+    runSearch(query);
+  };
+
+  return (
+    <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <div className="pointer-events-none fixed inset-0">
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-violet-600/5 blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/5 blur-[128px]" />
+      </div>
+
+      <AppHeader title="Từ điển" showBackButton />
+
+      <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
+        <div className="mx-auto max-w-3xl">
+          <div className="mb-6">
+            <h1 className="text-2xl font-bold">Tra từ điển Anh – Việt</h1>
+            <p className="mt-1 text-sm leading-relaxed text-white/60">
+              Tra nghĩa, phát âm và cấp độ CEFR trong kho từ điển của ArticlesPractice.
+              Bấm vào một từ trong họ từ để tra tiếp, và lưu từ hay vào sổ để học.
+              Cấp có dấu <span className="font-semibold text-white/75">~</span> là cấp
+              ước lượng — chưa đối chiếu danh sách chuẩn.
+            </p>
+          </div>
+
+          {/* Ô tìm kiếm + hộp gợi ý theo tiền tố (combobox) */}
+          <form role="search" onSubmit={handleSubmit} className="relative mb-6">
+            <label htmlFor="dictionary-search-input" className="sr-only">
+              Nhập từ tiếng Anh cần tra
+            </label>
+            <div className="flex gap-2">
+              <div className="relative flex-1">
+                <input
+                  id="dictionary-search-input"
+                  type="text"
+                  value={query}
+                  onChange={(e) => setQuery(e.target.value)}
+                  onKeyDown={handleInputKeyDown}
+                  onFocus={() => {
+                    if (suggestions.length > 0) setSuggestOpen(true);
+                  }}
+                  onBlur={() => setSuggestOpen(false)}
+                  placeholder="Nhập từ tiếng Anh, ví dụ: resilient"
+                  autoComplete="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  role="combobox"
+                  aria-expanded={suggestOpen}
+                  aria-controls="dictionary-suggestions"
+                  aria-activedescendant={
+                    highlight >= 0 ? `dictionary-suggestion-${highlight}` : undefined
+                  }
+                  aria-autocomplete="list"
+                  className="min-h-[48px] w-full rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-violet-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                />
+                {suggestOpen && suggestions.length > 0 && (
+                  <ul
+                    id="dictionary-suggestions"
+                    role="listbox"
+                    aria-label="Gợi ý từ"
+                    className="absolute inset-x-0 top-full z-dropdown mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#1a1a2e] shadow-2xl shadow-black/50"
+                  >
+                    {suggestions.map((s, i) => (
+                      <li
+                        key={s.word}
+                        id={`dictionary-suggestion-${i}`}
+                        role="option"
+                        aria-selected={i === highlight}
+                      >
+                        <button
+                          type="button"
+                          // mousedown chạy trước blur của input: chọn ngay,
+                          // không để blur đóng hộp gợi ý trước khi kịp bấm.
+                          onMouseDown={(e) => {
+                            e.preventDefault();
+                            runSearch(s.word);
+                          }}
+                          onMouseEnter={() => setHighlight(i)}
+                          className={`flex min-h-[44px] w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors ${
+                            i === highlight
+                              ? 'bg-violet-600/20 text-white'
+                              : 'text-white/80 hover:bg-white/5'
+                          }`}
+                        >
+                          <span className="min-w-0 flex-1 truncate">{s.word}</span>
+                          {s.cefr_level && <CefrBadge level={s.cefr_level} size="mini" />}
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+              <button
+                type="submit"
+                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              >
+                <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+                </svg>
+                <span>Tra từ</span>
+              </button>
+            </div>
+          </form>
+
+          {rootWord ? (
+            <DictionaryResult
+              key={`${rootWord}#${searchNonce}`}
+              rootWord={rootWord}
+              onSearchWord={runSearch}
+            />
+          ) : (
+            <section
+              aria-label="Gợi ý bắt đầu"
+              className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-5 sm:p-6"
+            >
+              <p className="text-sm leading-relaxed text-white/65">
+                Gõ một từ vào ô tìm kiếm ở trên để xem định nghĩa tiếng Anh, nghĩa tiếng
+                Việt, ví dụ, phát âm, cấp CEFR và họ từ liên quan. Chưa nghĩ ra từ nào?
+                Thử một từ mẫu:
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                {EXAMPLE_WORDS.map((w) => (
+                  <button
+                    key={w}
+                    type="button"
+                    onClick={() => runSearch(w)}
+                    className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-violet-400/40 hover:bg-violet-500/10 hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  >
+                    {w}
+                  </button>
+                ))}
+              </div>
+              <p className="mt-4 text-xs leading-relaxed text-white/40">
+                Mẹo: bấm vào bất kỳ từ nào trong mục “Gia đình từ” của thẻ từ để tra tiếp
+                từ đó ngay tại trang này, và dùng nút quay lại ở đầu thẻ để trở về từ trước.
+              </p>
+            </section>
+          )}
+        </div>
+      </main>
+    </div>
+  );
+}

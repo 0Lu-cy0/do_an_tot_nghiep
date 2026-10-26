@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { lookupWord } from '../../services/dictionary';
+import { lookupWord, searchWordSuggestions } from '../../services/dictionary';
 
 function mockFetchOnce(response: { status: number; body?: unknown }) {
   const fetchMock = vi.fn(async (_url: string) => ({
@@ -109,5 +109,51 @@ describe('lookupWord — chuẩn hoá token bấm-từ-bài (Đội 7)', () => {
     mockFetchOnce({ status: 422 });
     const outcome = await lookupWord('zzz');
     expect(outcome).toEqual({ status: 'notfound' });
+  });
+});
+
+describe('searchWordSuggestions (gợi ý tiền tố cho trang Từ điển)', () => {
+  it('gọi endpoint /words/search và ánh xạ kết quả (cefr lạ → null)', async () => {
+    const fetchMock = mockFetchOnce({
+      status: 200,
+      body: {
+        suggestions: [
+          { word: 'resilient', cefr_level: 'B2' },
+          { word: 'restore', cefr_level: null },
+          { word: 'result', cefr_level: 'X9' },
+        ],
+      },
+    });
+
+    const out = await searchWordSuggestions('  Res ');
+    expect(out).toEqual([
+      { word: 'resilient', cefr_level: 'B2' },
+      { word: 'restore', cefr_level: null },
+      { word: 'result', cefr_level: null },
+    ]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('/api/wordchain/words/search?q=res');
+  });
+
+  it('dưới 2 ký tự → rỗng, KHÔNG gọi API', async () => {
+    const fetchMock = mockFetchOnce({ status: 200, body: { suggestions: [] } });
+    await expect(searchWordSuggestions('r')).resolves.toEqual([]);
+    await expect(searchWordSuggestions('')).resolves.toEqual([]);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it('lỗi HTTP hoặc shape lạ → hạ cấp thành danh sách rỗng', async () => {
+    mockFetchOnce({ status: 500 });
+    await expect(searchWordSuggestions('res')).resolves.toEqual([]);
+
+    mockFetchOnce({ status: 200, body: { nope: true } });
+    await expect(searchWordSuggestions('res')).resolves.toEqual([]);
+
+    mockFetchOnce({
+      status: 200,
+      body: { suggestions: [{ word: '' }, { nope: 1 }, { word: 'ok', cefr_level: 'A1' }] },
+    });
+    await expect(searchWordSuggestions('res')).resolves.toEqual([
+      { word: 'ok', cefr_level: 'A1' },
+    ]);
   });
 });

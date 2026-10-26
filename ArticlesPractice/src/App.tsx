@@ -6,6 +6,7 @@ import CreatePage from './pages/CreatePage';
 import PracticePage from './pages/PracticePage';
 import LearnPage from './pages/LearnPage';
 import WordBookPage from './pages/WordBookPage';
+import DictionaryPage from './pages/DictionaryPage';
 import StudySessionPage from './pages/StudySessionPage';
 import StatsPage from './pages/StatsPage';
 import SettingsPage from './pages/SettingsPage';
@@ -107,6 +108,14 @@ function AppLayout() {
         element={
           <RequireAuth>
             <WordBookPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/dictionary"
+        element={
+          <RequireAuth>
+            <DictionaryPage />
           </RequireAuth>
         }
       />

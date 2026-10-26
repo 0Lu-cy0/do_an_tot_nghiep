@@ -26,7 +26,7 @@ function isNavItemActive(itemRoute: string, pathname: string): boolean {
   return pathname === itemRoute || pathname.startsWith(`${itemRoute}/`);
 }
 
-const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain', '/learn']);
+const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain', '/learn', '/dictionary']);
 
 export default function Sidebar({ collapsed = false, mobileOpen = false, onMobileClose }: SidebarProps) {
   const location = useLocation();
@@ -82,6 +82,18 @@ export default function Sidebar({ collapsed = false, mobileOpen = false, onMobil
       icon: (
         <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3-.512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6-2.292m0-14.25v14.25" />
+        </svg>
+      ),
+    },
+    {
+      // Trang tra từ điển độc lập (user duyệt 2026-10-26): đặt ngay
+      // sau "Học từ" trong cụm từ vựng, trước Thống kê. Icon kính lúp
+      // vẽ inline cùng phong cách heroicons của các mục khác.
+      label: 'Từ điển',
+      route: '/dictionary',
+      icon: (
+        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
         </svg>
       ),
     },

@@ -271,6 +271,77 @@ async function lookupCache(word: string): Promise<LookupResult | null> {
   };
 }
 
+// ─── Gợi ý theo tiền tố (trang Từ điển độc lập, 2026-10-26) ────
+
+/** Một gợi ý tra từ: headword + cấp CEFR (null nếu từ chưa được gán cấp). */
+export interface WordSuggestion {
+  word: string;
+  cefrLevel: string | null;
+}
+
+export const SEARCH_SUGGESTION_LIMIT = 10;
+const SEARCH_PREFIX_MAX_LENGTH = 32;
+
+/**
+ * Chuẩn hoá tiền tố gợi ý: cắt trắng, hạ chữ thường. Trả null khi đầu
+ * vào không dùng được làm tiền tố tra từ: rỗng, quá dài, không có chữ
+ * cái nào, hoặc chứa ký tự không thể xuất hiện trong headword (headword
+ * trong kho chỉ gồm chữ cái, dấu nháy, gạch nối và khoảng trắng nội bộ).
+ * Route khi đó trả danh sách rỗng thay vì lỗi — hộp gợi ý gõ tới đâu
+ * gọi tới đó, đầu vào dở không phải lỗi của người dùng.
+ */
+export function normalizeSearchPrefix(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const prefix = raw.trim().toLowerCase();
+  if (prefix.length === 0 || prefix.length > SEARCH_PREFIX_MAX_LENGTH) return null;
+  if (!/^[a-z][a-z' -]*$/.test(prefix)) return null;
+  return prefix;
+}
+
+/** Escape các ký tự đặc biệt của LIKE (\, %, _) để tiền tố khớp đúng nghĩa đen. */
+export function escapeLikePattern(value: string): string {
+  return value.replace(/[\\%_]/g, (c) => `\\${c}`);
+}
+
+/**
+ * Gợi ý các headword bắt đầu bằng tiền tố, lấy thẳng từ kho từ điển nội
+ * bộ (word_definitions — PK `word` nên LIKE tiền tố đi theo index).
+ * Sắp xếp từ ngắn trước (từ khớp trọn tiền tố đứng đầu vì nó là từ ngắn
+ * nhất có thể), rồi theo bảng chữ cái. DB chưa có bảng từ điển (schema
+ * 014 chưa áp) thì trả rỗng như triết lý suy giảm mềm của lookupCache —
+ * gợi ý là tính năng phụ trợ, không được làm hỏng trang tra từ.
+ */
+export async function searchWordSuggestions(
+  rawPrefix: unknown,
+  limit: number = SEARCH_SUGGESTION_LIMIT,
+): Promise<WordSuggestion[]> {
+  const prefix = normalizeSearchPrefix(rawPrefix);
+  if (!prefix) return [];
+  const cappedLimit = Math.min(Math.max(1, Math.floor(limit) || 1), SEARCH_SUGGESTION_LIMIT);
+
+  let result;
+  try {
+    result = await pool.query(
+      `SELECT word, cefr_level
+         FROM word_definitions
+        WHERE word LIKE $1 ESCAPE '\\'
+        ORDER BY LENGTH(word) ASC, word ASC
+        LIMIT $2`,
+      [`${escapeLikePattern(prefix)}%`, cappedLimit],
+    );
+  } catch (err) {
+    if (SCHEMA_ERROR_CODES.has((err as any).code)) return [];
+    throw err;
+  }
+
+  return result.rows
+    .filter((r: any) => r && typeof r.word === 'string' && r.word !== '')
+    .map((r: any) => ({
+      word: r.word,
+      cefrLevel: typeof r.cefr_level === 'string' && r.cefr_level !== '' ? r.cefr_level : null,
+    }));
+}
+
 // ─── Inflected-form resolution (word_forms) ─────────────────
 
 /**
