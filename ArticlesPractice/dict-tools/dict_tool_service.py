@@ -716,6 +716,182 @@ def words_sample(words: list[str]) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Đợt 5 — Kiểm toán CEFR GĐ0 + vá rổ chuẩn GĐ1 (2026-10-26):
+# /jobs/cefr-audit chỉ đọc (phân bố + mẫu + phân loại rổ false theo các tập
+# từ phía VM gửi lên); /jobs/cefr-backup sao lưu TOÀN BỘ cột CEFR trước khi
+# sửa; /jobs/cefr-gd1-apply đặt lại cefr_suggested cho danh sách L1 + điền
+# cefr_basis theo lô {basis: [words]} trong 1 giao dịch, idempotent;
+# /jobs/cefr-gd1-restore khôi phục từ bảng sao lưu. Không endpoint nào đổi
+# cefr_level (gán lại cấp là đợt GĐ2 riêng).
+# --------------------------------------------------------------------------
+CEFR_BACKUP_TABLE = "dict_backup_20261026_cefr"
+CEFR_BASIS_VALUES = ("frame", "evidence", "efllex", "family_inflection",
+                     "family_derivation", "freq_default", "llm_suggested",
+                     "unknown")
+
+
+def _cefr_classify(false_words, sets: dict) -> dict:
+    """Logic thuần (test được không cần DB): phân loại tập từ đang
+    cefr_suggested != true theo các tập đối chiếu phía VM gửi lên.
+    sets: {tên_tập: set(words)}. Trả số đếm theo từng tập + phần dư."""
+    fw = set(false_words)
+    out = {"false_total": len(fw)}
+    covered = set()
+    for name, words in sets.items():
+        hit = fw & set(words)
+        out[f"in_{name}"] = len(hit)
+        covered |= hit
+    rest = sorted(fw - covered)
+    out["other"] = len(rest)
+    out["other_words"] = rest
+    return out
+
+
+def _has_cefr_basis(cur) -> bool:
+    cur.execute("SELECT 1 FROM information_schema.columns WHERE "
+                "table_name = 'word_definitions' AND "
+                "column_name = 'cefr_basis'")
+    return cur.fetchone() is not None
+
+
+def cefr_audit(payload: dict) -> dict:
+    sample_words = _dedupe(payload.get("words", []))
+    sets = {name: _dedupe(words)
+            for name, words in (payload.get("sets") or {}).items()}
+    with _pg() as conn, conn.cursor() as cur:
+        has_basis = _has_cefr_basis(cur)
+        cur.execute("SELECT COUNT(*) FROM word_definitions")
+        total = cur.fetchone()[0]
+        cur.execute(
+            "SELECT cefr_level, cefr_suggested, level_inherited, COUNT(*) "
+            "FROM word_definitions GROUP BY 1, 2, 3 ORDER BY 1, 2, 3")
+        dist = [{"cefr_level": lv, "cefr_suggested": sg,
+                 "level_inherited": inh, "n": n}
+                for lv, sg, inh, n in cur.fetchall()]
+        basis_counts = None
+        if has_basis:
+            cur.execute("SELECT cefr_basis, COUNT(*) FROM word_definitions "
+                        "GROUP BY 1 ORDER BY 1")
+            basis_counts = [{"cefr_basis": b, "n": n}
+                            for b, n in cur.fetchall()]
+        sample = {}
+        if sample_words:
+            cols = ("word, cefr_level, cefr_suggested, level_inherited, "
+                    "family_root, source"
+                    + (", cefr_basis" if has_basis else ""))
+            cur.execute(f"SELECT {cols} FROM word_definitions "
+                        "WHERE word = ANY(%s)", (sample_words,))
+            for row in cur.fetchall():
+                d = {"cefr_level": row[1], "cefr_suggested": row[2],
+                     "level_inherited": row[3], "family_root": row[4],
+                     "source": row[5]}
+                if has_basis:
+                    d["cefr_basis"] = row[6]
+                sample[row[0]] = d
+        classification = None
+        if sets:
+            cur.execute("SELECT word FROM word_definitions "
+                        "WHERE cefr_suggested IS NOT TRUE")
+            false_words = [r[0] for r in cur.fetchall()]
+            classification = _cefr_classify(
+                false_words, {k: set(v) for k, v in sets.items()})
+            classification["sets_present"] = {}
+            for name, words in sets.items():
+                cur.execute("SELECT COUNT(*) FROM word_definitions "
+                            "WHERE word = ANY(%s)", (words,))
+                classification["sets_present"][name] = cur.fetchone()[0]
+    return {"total_words": total, "has_cefr_basis_column": has_basis,
+            "distribution": dist, "basis_counts": basis_counts,
+            "sample": sample, "false_classification": classification}
+
+
+def cefr_backup() -> dict:
+    with _pg() as conn, conn.cursor() as cur:
+        has_basis = _has_cefr_basis(cur)
+        basis_col = "cefr_basis" if has_basis else "NULL"
+        cur.execute(
+            f"CREATE TABLE IF NOT EXISTS {CEFR_BACKUP_TABLE} ("
+            "word VARCHAR(64) PRIMARY KEY, cefr_level VARCHAR(8), "
+            "cefr_suggested BOOLEAN, level_inherited BOOLEAN, "
+            "cefr_basis VARCHAR(24), "
+            "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+        cur.execute(
+            f"INSERT INTO {CEFR_BACKUP_TABLE} "
+            "(word, cefr_level, cefr_suggested, level_inherited, cefr_basis) "
+            f"SELECT word, cefr_level, cefr_suggested, level_inherited, "
+            f"{basis_col} FROM word_definitions "
+            "ON CONFLICT (word) DO NOTHING")
+        inserted = cur.rowcount
+        cur.execute(f"SELECT COUNT(*) FROM {CEFR_BACKUP_TABLE}")
+        total = cur.fetchone()[0]
+    return {"backup_table": CEFR_BACKUP_TABLE,
+            "newly_backed_up": inserted, "backup_rows_total": total,
+            "basis_column_existed": has_basis}
+
+
+def cefr_gd1_apply(payload: dict) -> dict:
+    """Một giao dịch: (1) đặt cefr_suggested=true cho danh sách mark đang
+    chưa true; (2) điền cefr_basis theo lô {basis: [words]} cho dòng đang
+    khác giá trị đích. Idempotent: chạy lại trả mọi updated = 0."""
+    import psycopg
+    mark = _dedupe(payload.get("mark_suggested", []))
+    basis_groups = payload.get("basis") or {}
+    for b in basis_groups:
+        if b not in CEFR_BASIS_VALUES:
+            raise ValueError(f"bad_basis:{b}")
+    counts = {"mark_input": len(mark), "mark_updated": 0,
+              "basis_input": 0, "basis_updated": 0, "basis_per_value": {}}
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            if not _has_cefr_basis(cur):
+                raise ValueError("no_cefr_basis_column")
+            if mark:
+                cur.execute(
+                    "UPDATE word_definitions SET cefr_suggested = true "
+                    "WHERE word = ANY(%s) AND cefr_suggested IS NOT TRUE",
+                    (mark,))
+                counts["mark_updated"] = cur.rowcount
+            for b, words in basis_groups.items():
+                words = _dedupe(words)
+                counts["basis_input"] += len(words)
+                if not words:
+                    counts["basis_per_value"][b] = 0
+                    continue
+                cur.execute(
+                    "UPDATE word_definitions SET cefr_basis = %s "
+                    "WHERE word = ANY(%s) AND cefr_basis IS DISTINCT FROM %s",
+                    (b, words, b))
+                counts["basis_per_value"][b] = cur.rowcount
+                counts["basis_updated"] += cur.rowcount
+    finally:
+        conn.close()
+    return counts
+
+
+def cefr_gd1_restore() -> dict:
+    """Khôi phục cefr_suggested + cefr_basis từ bảng sao lưu GĐ1 cho mọi
+    từ có trong backup và đang lệch giá trị đã sao lưu."""
+    import psycopg
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            if not _has_cefr_basis(cur):
+                raise ValueError("no_cefr_basis_column")
+            cur.execute(
+                f"UPDATE word_definitions wd SET "
+                "cefr_suggested = b.cefr_suggested, "
+                "cefr_basis = b.cefr_basis "
+                f"FROM {CEFR_BACKUP_TABLE} b WHERE b.word = wd.word AND ("
+                "wd.cefr_suggested IS DISTINCT FROM b.cefr_suggested OR "
+                "wd.cefr_basis IS DISTINCT FROM b.cefr_basis)")
+            restored = cur.rowcount
+    finally:
+        conn.close()
+    return {"restored": restored, "backup_table": CEFR_BACKUP_TABLE}
+
+
+# --------------------------------------------------------------------------
 # Gieo RP cho TÀI KHOẢN KIỂM THỬ (2026-10-25, mục 6 đợt hậu-audit UX):
 # kiểm chứng nhánh RP tăng/giảm từ mức dương trên live cần một hồ sơ game
 # có sẵn RP. Endpoint tối thiểu, chỉ chạm đúng cột rp của hồ sơ liên kết
@@ -1370,6 +1546,28 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))
+            if self.path == "/jobs/cefr-audit":
+                payload = self._body_json()
+                return self._send(200, cefr_audit(payload))
+            if self.path == "/jobs/cefr-backup":
+                self._body_json()
+                return self._send(200, cefr_backup())
+            if self.path == "/jobs/cefr-gd1-apply":
+                payload = self._body_json()
+                try:
+                    result = cefr_gd1_apply(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/cefr-gd1-restore":
+                self._body_json()
+                try:
+                    result = cefr_gd1_restore()
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
             if self.path == "/jobs/test-seed-rp":
                 payload = self._body_json()
                 try:

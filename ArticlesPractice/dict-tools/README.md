@@ -76,6 +76,24 @@ những ngày tới vẫn mang cờ `false` khi vào (loader chưa ghi cột nà
 sau khi crawl hoàn tất phải chạy lại `suggested-apply` theo manifest một
 lượt cuối để đóng hết phần đó.
 
+## Đợt 5 — Kiểm toán CEFR GĐ0 + vá rổ chuẩn GĐ1 (2026-10-26)
+
+Bối cảnh: kiểm toán CEFR phát hiện rổ `cefr_suggested=false` phình từ 7.803
+(bộ gốc kiểm chứng) lên 21.724 — 13.257 từ file sóng ghi gợi ý nhưng manifest
+apply cuối không phủ nên ở production vẫn mang `false`. Bổ sung vào
+`dict_tool_service.py` (mọi endpoint vẫn sau cổng Bearer `TOOL_TOKEN`):
+
+| Endpoint | Vai trò |
+|---|---|
+| `POST /jobs/cefr-audit` | Chỉ đọc: phân bố `cefr_level × cefr_suggested × level_inherited`, đếm `cefr_basis` nếu cột đã có, mẫu từ cụ thể, và phân loại rổ `false` theo các tập đối chiếu VM gửi lên (`sets`: original / direct_trusted / L1 / allwaves) + xuất phần dư. |
+| `POST /jobs/cefr-backup` | Sao lưu (word, cefr_level, cefr_suggested, level_inherited, cefr_basis) của TOÀN BỘ `word_definitions` vào `dict_backup_20261026_cefr` trước khi sửa. |
+| `POST /jobs/cefr-gd1-apply` | 1 giao dịch: đặt `cefr_suggested=true` cho danh sách L1 đang chưa true + điền `cefr_basis` theo lô `{basis: [words]}` (chỉ dòng đang khác giá trị đích). Idempotent. KHÔNG đổi `cefr_level`. |
+| `POST /jobs/cefr-gd1-restore` | Khôi phục `cefr_suggested` + `cefr_basis` từ bảng sao lưu cho mọi dòng đang lệch. |
+
+Test logic thuần (`_cefr_classify`): `test_dict_tool_service.py` (16 test).
+Khi dựng lại service đợt này PHẢI sao thêm env `PG_SSL` từ backend (Neon
+bắt buộc TLS; các script dựng cũ tiền-Neon không có biến này).
+
 ## Đợt 4 — Chuyển database sang Neon (2026-10-25)
 
 Thực thi `NEON-MIGRATION-RUNBOOK.md`: service tạm là phương tiện chạy bên

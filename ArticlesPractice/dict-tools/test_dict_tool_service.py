@@ -43,6 +43,23 @@ def test_dedupe():
     assert svc._dedupe(["a", "b", "a", "", "c", "b"]) == ["a", "b", "c"]
 
 
+def test_cefr_classify_counts_and_remainder():
+    false_words = ["a", "b", "c", "d", "e"]
+    sets = {"original": {"a", "b", "x"}, "l1": {"c", "y"}}
+    out = svc._cefr_classify(false_words, sets)
+    assert out["false_total"] == 5
+    assert out["in_original"] == 2
+    assert out["in_l1"] == 1
+    assert out["other"] == 2
+    assert out["other_words"] == ["d", "e"]
+
+
+def test_cefr_classify_empty_sets():
+    out = svc._cefr_classify(["a"], {})
+    assert out["false_total"] == 1 and out["other"] == 1
+    assert out["other_words"] == ["a"]
+
+
 def test_split_sql_basic_and_string():
     parts = svc._split_sql(
         "CREATE TABLE a (x TEXT DEFAULT 'a;b');\n"
@@ -156,6 +173,8 @@ if __name__ == "__main__":
     test_gloss_fix_expect_mismatch()
     test_gloss_fix_no_match()
     test_dedupe()
+    test_cefr_classify_counts_and_remainder()
+    test_cefr_classify_empty_sets()
     test_split_sql_basic_and_string()
     test_split_sql_dollar_block()
     test_split_sql_block_comment_and_quoted_ident()
@@ -166,4 +185,4 @@ if __name__ == "__main__":
     test_validate_seed_rp_ok()
     test_validate_seed_rp_rejects()
     test_neon_migration_files_match()
-    print("OK — 14 tests passed")
+    print("OK — 16 tests passed")
