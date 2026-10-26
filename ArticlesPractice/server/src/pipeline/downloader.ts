@@ -254,14 +254,23 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
       '--no-playlist',
       // Chỉ cần audio cho pipeline: ưu tiên audio m4a (nhẹ, ffmpeg giải mã
       // native) → audio-only bất kỳ → format gộp tốt nhất (site không có
-      // audio-only). Lưu ý thực tế: player_client=web của YouTube thường
-      // chỉ cấp format gộp (mp4) nên file tải về vẫn có thể chứa hình —
+      // audio-only). Lưu ý thực tế: client web của YouTube (phương án
+      // rơi xuống cuối trong danh sách ưu tiên bên dưới) thường chỉ cấp
+      // format gộp (mp4) nên file tải về vẫn có thể chứa hình —
       // dung lượng thật được log ở cuối hàm để đối chiếu.
       '-f', 'bestaudio[ext=m4a]/bestaudio/best',
       '-o', outputTemplate,
       '--no-progress',
-      // YouTube-specific: use web client which is more stable
-      '--extractor-args', 'youtube:player_client=web',
+      // YouTube: KHÔNG ép riêng web client. Khi thiếu PO token, web
+      // client bị YouTube bóp tốc độ tải media cực mạnh (bằng chứng live
+      // 2026-10-26: video 7–22 phút bò >35 phút ở bước tải, trong khi
+      // url-info không ép client vẫn lấy thông tin bình thường). Ưu tiên
+      // lần lượt tv → android → ios → web để yt-dlp rơi xuống client
+      // dùng được thay vì chết cứng ở web.
+      '--extractor-args', 'youtube:player_client=tv,android,ios,web',
+      // Client tv/android trả format DASH phân mảnh — tải 8 mảnh song
+      // song để vượt giới hạn tốc độ của từng kết nối đơn lẻ.
+      '--concurrent-fragments', '8',
       '--',
       u.toString(),
     ],
