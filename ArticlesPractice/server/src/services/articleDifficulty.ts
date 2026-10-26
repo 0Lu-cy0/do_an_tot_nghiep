@@ -28,8 +28,11 @@ import { analyzeContentWords, type ContentSurface } from './contentWords';
  *  là cũ và tự tính lại lười ở lần đọc kế tiếp (thiết kế 5.3).
  *  v2 (CEFR GĐ1, 2026-10-26): rổ cấp chuẩn đổi do 11.814 từ lọt
  *  manifest được đặt lại cefr_suggested=true trên production —
- *  luật tính không đổi nhưng dữ kiện rổ đổi, hồ sơ cũ phải tính lại. */
-export const ALGO_VERSION = 2;
+ *  luật tính không đổi nhưng dữ kiện rổ đổi, hồ sơ cũ phải tính lại.
+ *  v3 (CEFR GĐ2, 2026-10-26): 2.185 từ thông dụng ngoài khung được
+ *  gán lại cefr_level theo bằng chứng và rổ chuẩn đổi thành viên
+ *  (9.910 → 9.843) — dữ kiện cấp + rổ đổi, hồ sơ cũ phải tính lại. */
+export const ALGO_VERSION = 3;
 
 /** Phân vị suy nhãn: cấp nhỏ nhất mà tỉ lệ tích luỹ từ chuẩn ở
  *  cấp ≤ L đạt ngưỡng này (mục 3.4 — "85% kho từ chuẩn của bài nằm

@@ -369,15 +369,15 @@ describe('resolveSurfaces', () => {
   });
 });
 
-describe('ALGO_VERSION — CEFR GĐ1 (rổ chuẩn đã vá)', () => {
-  it('version hiện hành là 2 (tăng khi GĐ1 đặt lại cờ cho 11.814 từ L1)', () => {
-    expect(ALGO_VERSION).toBe(2);
+describe('ALGO_VERSION — CEFR GĐ2 (gán lại cấp + rổ chuẩn đổi thành viên)', () => {
+  it('version hiện hành là 3 (tăng khi GĐ2 gán lại cấp cho 2.185 từ)', () => {
+    expect(ALGO_VERSION).toBe(3);
   });
 
-  it('hồ sơ lưu ở version 1 bị coi là cũ → getStoredProfile trả null để tính lại lười', async () => {
+  it('hồ sơ lưu ở version 2 bị coi là cũ → getStoredProfile trả null để tính lại lười', async () => {
     vi.mocked(pool.query).mockReset();
     vi.mocked(pool.query).mockResolvedValue({
-      rows: [{ algo_version: 1 }],
+      rows: [{ algo_version: 2 }],
     } as never);
     await expect(getStoredProfile('article-x')).resolves.toBeNull();
   });
