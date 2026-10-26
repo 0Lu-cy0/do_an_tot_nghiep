@@ -165,100 +165,172 @@ export default function LearnPage() {
 
         <div className="grid items-start gap-6 lg:grid-cols-2">
           {/* ── Thẻ Hôm nay ─────────────────────────────── */}
-          <section
-            aria-label="Hôm nay"
-            className="rounded-2xl border border-white/10 bg-[#111122] p-6"
-          >
-            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">Hôm nay</h2>
+          {/* Cột trái: Hôm nay + Cài đặt nhanh (đợt APP-LAYOUT
+              2026-10-26). Trước đây Cài đặt nhanh nằm ở cột phải
+              dưới Nguồn từ — cột trái chỉ có thẻ Hôm nay ngắn nên
+              để lại hố trống ~500px; nay dời sang trái cho hai
+              cột cân nhau, cột phải chỉ còn Nguồn từ. */}
+          <div className="space-y-6">
+            <section
+              aria-label="Hôm nay"
+              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">Hôm nay</h2>
 
-            {!today ? (
-              <div className="mt-4 space-y-3" aria-busy="true">
-                <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
-                <div className="h-5 w-1/2 animate-pulse rounded bg-white/5" />
-                <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
-              </div>
-            ) : today.openSession ? (
-              <div className="mt-4 space-y-4">
-                <p className="text-sm leading-relaxed text-white/75">
-                  Bạn đang học dở một phiên:{' '}
-                  <strong className="text-white">
-                    đã xong {today.openSession.doneItems}/{today.openSession.totalItems} từ
-                  </strong>
-                  . Tiến độ đã lưu trên tài khoản — học tiếp đúng từ đang dừng.
-                </p>
-                <div
-                  className="h-2 overflow-hidden rounded-full bg-white/10"
-                  role="progressbar"
-                  aria-valuenow={today.openSession.doneItems}
-                  aria-valuemin={0}
-                  aria-valuemax={today.openSession.totalItems}
-                  aria-label="Tiến độ phiên đang mở"
-                >
-                  <div
-                    className="h-full rounded-full bg-violet-500 transition-all"
-                    style={{
-                      width: `${today.openSession.totalItems > 0 ? (today.openSession.doneItems / today.openSession.totalItems) * 100 : 0}%`,
-                    }}
-                  />
+              {!today ? (
+                <div className="mt-4 space-y-3" aria-busy="true">
+                  <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
+                  <div className="h-5 w-1/2 animate-pulse rounded bg-white/5" />
+                  <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleResume}
-                  className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500"
-                >
-                  Học tiếp tại từ số {today.openSession.currentPosition + 1}
-                </button>
-              </div>
-            ) : (
-              <div className="mt-4 space-y-4">
-                <dl className="grid grid-cols-2 gap-3 text-sm">
-                  <div className="rounded-xl bg-white/[0.03] px-4 py-3">
-                    <dt className="text-white/50">Từ ôn đến hạn</dt>
-                    <dd className="mt-1 text-xl font-bold text-white">{today.dueCount}</dd>
-                  </div>
-                  <div className="rounded-xl bg-white/[0.03] px-4 py-3">
-                    <dt className="text-white/50">Liều từ mới / ngày</dt>
-                    <dd className="mt-1 text-xl font-bold text-white">{settings?.newPerDay ?? '—'}</dd>
-                  </div>
-                </dl>
-
-                {today.lookupPending > 0 && (
-                  <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-                    Có {today.lookupPending} từ bạn vừa tra đang chờ trong phiên — chúng sẽ đứng
-                    đầu phần từ mới, kèm đúng câu gốc bạn đã gặp.
+              ) : today.openSession ? (
+                <div className="mt-4 space-y-4">
+                  <p className="text-sm leading-relaxed text-white/75">
+                    Bạn đang học dở một phiên:{' '}
+                    <strong className="text-white">
+                      đã xong {today.openSession.doneItems}/{today.openSession.totalItems} từ
+                    </strong>
+                    . Tiến độ đã lưu trên tài khoản — học tiếp đúng từ đang dừng.
                   </p>
-                )}
+                  <div
+                    className="h-2 overflow-hidden rounded-full bg-white/10"
+                    role="progressbar"
+                    aria-valuenow={today.openSession.doneItems}
+                    aria-valuemin={0}
+                    aria-valuemax={today.openSession.totalItems}
+                    aria-label="Tiến độ phiên đang mở"
+                  >
+                    <div
+                      className="h-full rounded-full bg-violet-500 transition-all"
+                      style={{
+                        width: `${today.openSession.totalItems > 0 ? (today.openSession.doneItems / today.openSession.totalItems) * 100 : 0}%`,
+                      }}
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={handleResume}
+                    className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500"
+                  >
+                    Học tiếp tại từ số {today.openSession.currentPosition + 1}
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  <dl className="grid grid-cols-2 gap-3 text-sm">
+                    <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                      <dt className="text-white/50">Từ ôn đến hạn</dt>
+                      <dd className="mt-1 text-xl font-bold text-white">{today.dueCount}</dd>
+                    </div>
+                    <div className="rounded-xl bg-white/[0.03] px-4 py-3">
+                      <dt className="text-white/50">Liều từ mới / ngày</dt>
+                      <dd className="mt-1 text-xl font-bold text-white">{settings?.newPerDay ?? '—'}</dd>
+                    </div>
+                  </dl>
 
-                {today.todaySession ? (
-                  <>
-                    <p className="text-sm text-white/75">
-                      Bạn đã hoàn thành phiên hôm nay. Nếu muốn, bạn có thể học thêm một phiên
-                      phụ — chỉ gồm từ đến hạn mới và từ vừa tra.
+                  {today.lookupPending > 0 && (
+                    <p className="rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
+                      Có {today.lookupPending} từ bạn vừa tra đang chờ trong phiên — chúng sẽ đứng
+                      đầu phần từ mới, kèm đúng câu gốc bạn đã gặp.
                     </p>
+                  )}
+
+                  {today.todaySession ? (
+                    <>
+                      <p className="text-sm text-white/75">
+                        Bạn đã hoàn thành phiên hôm nay. Nếu muốn, bạn có thể học thêm một phiên
+                        phụ — chỉ gồm từ đến hạn mới và từ vừa tra.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleStart}
+                        disabled={loading}
+                        className="min-h-[44px] w-full rounded-xl border border-violet-500/30 bg-violet-600/15 px-5 py-2.5 text-sm font-semibold text-violet-100 transition-colors hover:bg-violet-600/25 disabled:opacity-50"
+                      >
+                        {loading ? 'Đang chuẩn bị phiên…' : 'Học thêm phiên phụ'}
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       onClick={handleStart}
                       disabled={loading}
-                      className="min-h-[44px] w-full rounded-xl border border-violet-500/30 bg-violet-600/15 px-5 py-2.5 text-sm font-semibold text-violet-100 transition-colors hover:bg-violet-600/25 disabled:opacity-50"
+                      className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50"
                     >
-                      {loading ? 'Đang chuẩn bị phiên…' : 'Học thêm phiên phụ'}
+                      {loading ? 'Đang chuẩn bị phiên…' : 'Bắt đầu phiên học'}
                     </button>
-                  </>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={handleStart}
-                    disabled={loading}
-                    className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50"
-                  >
-                    {loading ? 'Đang chuẩn bị phiên…' : 'Bắt đầu phiên học'}
-                  </button>
-                )}
-              </div>
-            )}
-          </section>
+                  )}
+                </div>
+              )}
+            </section>
 
-          {/* ── Chọn nguồn + cài đặt nhanh ─────────────── */}
+            <section
+              aria-label="Cài đặt nhanh"
+              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+                Cài đặt nhanh
+              </h2>
+              <div className="mt-4 space-y-4">
+                <div className="flex min-h-[44px] items-center justify-between gap-4">
+                  <span className="text-sm text-white/70">Liều từ mới mỗi ngày</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => changeNewPerDay(-1)}
+                      disabled={!settings || settings.newPerDay <= 1}
+                      aria-label="Giảm liều từ mới"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="w-10 text-center text-base font-bold" aria-live="polite">
+                      {settings?.newPerDay ?? '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => changeNewPerDay(1)}
+                      disabled={!settings || settings.newPerDay >= 50}
+                      aria-label="Tăng liều từ mới"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="flex min-h-[44px] items-center justify-between gap-4">
+                  <span className="text-sm text-white/70">Trần từ ôn mỗi phiên</span>
+                  <div
+                    className="flex overflow-hidden rounded-lg border border-white/10 bg-white/5"
+                    role="group"
+                    aria-label="Tỉ lệ trần từ ôn so với liều từ mới"
+                  >
+                    {[1, 2, 3].map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        onClick={() => void updateSettings({ reviewRatio: ratio })}
+                        aria-pressed={settings?.reviewRatio === ratio}
+                        className={`min-h-[44px] px-4 py-2 text-sm font-semibold transition-colors ${
+                          settings?.reviewRatio === ratio
+                            ? 'bg-violet-500/30 text-violet-100'
+                            : 'text-white/55 hover:bg-white/5 hover:text-white/85'
+                        }`}
+                      >
+                        ×{ratio}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-white/40">
+                  Trần từ ôn = liều từ mới × tỉ lệ. Bản đầy đủ (kèm ngưỡng chấm hạng) nằm ở
+                  trang Cài đặt, mục Học từ vựng.
+                </p>
+              </div>
+            </section>
+          </div>
+
+          {/* ── Chọn nguồn (cột phải) ─────────────── */}
           <div className="space-y-6">
             <section
               aria-label="Nguồn từ cho phiên mới"
@@ -369,70 +441,6 @@ export default function LearnPage() {
               )}
             </section>
 
-            <section
-              aria-label="Cài đặt nhanh"
-              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
-            >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
-                Cài đặt nhanh
-              </h2>
-              <div className="mt-4 space-y-4">
-                <div className="flex min-h-[44px] items-center justify-between gap-4">
-                  <span className="text-sm text-white/70">Liều từ mới mỗi ngày</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => changeNewPerDay(-1)}
-                      disabled={!settings || settings.newPerDay <= 1}
-                      aria-label="Giảm liều từ mới"
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-10 text-center text-base font-bold" aria-live="polite">
-                      {settings?.newPerDay ?? '—'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => changeNewPerDay(1)}
-                      disabled={!settings || settings.newPerDay >= 50}
-                      aria-label="Tăng liều từ mới"
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <div className="flex min-h-[44px] items-center justify-between gap-4">
-                  <span className="text-sm text-white/70">Trần từ ôn mỗi phiên</span>
-                  <div
-                    className="flex overflow-hidden rounded-lg border border-white/10 bg-white/5"
-                    role="group"
-                    aria-label="Tỉ lệ trần từ ôn so với liều từ mới"
-                  >
-                    {[1, 2, 3].map((ratio) => (
-                      <button
-                        key={ratio}
-                        type="button"
-                        onClick={() => void updateSettings({ reviewRatio: ratio })}
-                        aria-pressed={settings?.reviewRatio === ratio}
-                        className={`min-h-[44px] px-4 py-2 text-sm font-semibold transition-colors ${
-                          settings?.reviewRatio === ratio
-                            ? 'bg-violet-500/30 text-violet-100'
-                            : 'text-white/55 hover:bg-white/5 hover:text-white/85'
-                        }`}
-                      >
-                        ×{ratio}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <p className="text-xs text-white/40">
-                  Trần từ ôn = liều từ mới × tỉ lệ. Bản đầy đủ (kèm ngưỡng chấm hạng) nằm ở
-                  trang Cài đặt, mục Học từ vựng.
-                </p>
-              </div>
-            </section>
           </div>
 
           {/* ── Các sổ từ ─────────────────────────────── */}

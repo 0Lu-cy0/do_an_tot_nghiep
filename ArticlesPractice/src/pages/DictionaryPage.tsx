@@ -251,20 +251,17 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
       )}
 
       {status === 'success' && result && (
-        <div className="mt-3 space-y-3">
+        <div className="mt-3">
           {result.form_of && (
             <FormBanner formOf={result.form_of} onNavigate={nav.navigate} />
           )}
 
-          {result.phonetic && (
-            <div className="font-mono text-sm text-emerald-400/80">{result.phonetic}</div>
-          )}
-          {result.audio_url && (
-            <div className="flex flex-wrap gap-2">
-              <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
-            </div>
-          )}
-
+          {/* Đợt APP-LAYOUT 2026-10-26: thẻ kết quả chia 2 cột ở
+              màn rộng — cột chính là các định nghĩa; rail phải gồm
+              phiên âm/phát âm, gia đình từ, các dạng khác và nút Lưu
+              (trước đây mọi khối xếp chồng trong một cột hẹp). */}
+          <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+            <div className="min-w-0 space-y-3">
           {/* Định nghĩa — nhóm theo loại từ liên tiếp, cùng mẫu popup */}
           {result.definitions.map((def, i) => {
             const showPos = i === 0 || result.definitions[i - 1].pos !== def.pos;
@@ -287,6 +284,17 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
               </div>
             );
           })}
+            </div>
+
+            <div className="min-w-0 space-y-4">
+          {result.phonetic && (
+            <div className="font-mono text-sm text-emerald-400/80">{result.phonetic}</div>
+          )}
+          {result.audio_url && (
+            <div className="flex flex-wrap gap-2">
+              <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
+            </div>
+          )}
 
           {hasVisibleFamily(result.family) && (
             <FamilySection
@@ -312,6 +320,8 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
             <span aria-hidden="true">{saved ? '★' : '☆'}</span>
             <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
           </button>
+            </div>
+          </div>
         </div>
       )}
     </section>
@@ -419,8 +429,12 @@ export default function DictionaryPage() {
       <AppHeader title="Từ điển" showBackButton />
 
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
-        <div className="mx-auto max-w-3xl">
-          <div className="mb-6">
+        {/* Đợt APP-LAYOUT 2026-10-26: bỏ wrapper max-w-3xl vốn bóp
+            cả trang ở 768px giữa khung chung — nội dung nay dùng
+            hết bề ngang khung; riêng khối tiêu đề giữ max-w-3xl
+            cho dòng chữ dễ đọc. */}
+        <div>
+          <div className="mb-6 max-w-3xl">
             <h1 className="text-2xl font-bold">Tra từ điển Anh – Việt</h1>
             <p className="mt-1 text-sm leading-relaxed text-white/60">
               Tra nghĩa, phát âm và cấp độ CEFR trong kho từ điển của ArticlesPractice.
@@ -520,27 +534,37 @@ export default function DictionaryPage() {
               aria-label="Gợi ý bắt đầu"
               className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-5 sm:p-6"
             >
-              <p className="text-sm leading-relaxed text-white/65">
-                Gõ một từ vào ô tìm kiếm ở trên để xem định nghĩa tiếng Anh, nghĩa tiếng
-                Việt, ví dụ, phát âm, cấp CEFR và họ từ liên quan. Chưa nghĩ ra từ nào?
-                Thử một từ mẫu:
-              </p>
-              <div className="mt-3 flex flex-wrap gap-2">
-                {EXAMPLE_WORDS.map((w) => (
-                  <button
-                    key={w}
-                    type="button"
-                    onClick={() => runSearch(w)}
-                    className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-violet-400/40 hover:bg-violet-500/10 hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                  >
-                    {w}
-                  </button>
-                ))}
+              {/* Đợt APP-LAYOUT 2026-10-26: trạng thái trống dàn
+                  2 cột ở màn rộng (trái: giải thích + mẹo; phải:
+                  lưới từ mẫu) thay cho một thẻ hẹp kết thúc cụt ở
+                  giữa trang như trước. */}
+              <div className="grid gap-5 lg:grid-cols-2 lg:gap-8">
+                <div>
+                  <p className="text-sm leading-relaxed text-white/65">
+                    Gõ một từ vào ô tìm kiếm ở trên để xem định nghĩa tiếng Anh, nghĩa tiếng
+                    Việt, ví dụ, phát âm, cấp CEFR và họ từ liên quan.
+                  </p>
+                  <p className="mt-4 text-xs leading-relaxed text-white/40">
+                    Mẹo: bấm vào bất kỳ từ nào trong mục “Gia đình từ” của thẻ từ để tra tiếp
+                    từ đó ngay tại trang này, và dùng nút quay lại ở đầu thẻ để trở về từ trước.
+                  </p>
+                </div>
+                <div>
+                  <p className="text-sm text-white/65">Chưa nghĩ ra từ nào? Thử một từ mẫu:</p>
+                  <div className="mt-3 grid grid-cols-2 gap-2">
+                    {EXAMPLE_WORDS.map((w) => (
+                      <button
+                        key={w}
+                        type="button"
+                        onClick={() => runSearch(w)}
+                        className="inline-flex min-h-[40px] w-full items-center justify-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-violet-400/40 hover:bg-violet-500/10 hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                      >
+                        {w}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
-              <p className="mt-4 text-xs leading-relaxed text-white/40">
-                Mẹo: bấm vào bất kỳ từ nào trong mục “Gia đình từ” của thẻ từ để tra tiếp
-                từ đó ngay tại trang này, và dùng nút quay lại ở đầu thẻ để trở về từ trước.
-              </p>
             </section>
           )}
         </div>

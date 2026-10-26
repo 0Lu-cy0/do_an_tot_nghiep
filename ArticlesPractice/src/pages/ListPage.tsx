@@ -315,7 +315,7 @@ export default function ListPage() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
+          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
             {Array.from({ length: 4 }).map((_, index) => (
               <SkeletonCard key={index} />
             ))}
@@ -463,6 +463,10 @@ export default function ListPage() {
               </section>
             )}
 
+            {/* Đợt APP-LAYOUT 2026-10-26: lưới thẻ thêm bậc 2xl
+                4 cột — ở viewport xl (1280) vùng làm việc sau
+                sidebar chỉ còn ~1060px, 4 cột sẽ chật ~253px/thẻ;
+                từ 2xl (≥1536) khung 1280px đủ cho 4 cột ~300px. */}
             {visibleArticles.length === 0 ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-12 text-center">
                 <h2 className="text-lg font-semibold text-white mb-2">Không tìm thấy bài nào phù hợp</h2>
@@ -480,13 +484,13 @@ export default function ListPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
                 {visibleArticles.map((article) => {
                   const status = statusById.get(article.id) ?? { kind: 'not_started' as const };
                   return (
                     <article
                       key={article.id}
-                      className={`rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all duration-200 hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 ${
+                      className={`flex h-full flex-col rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all duration-200 hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 ${
                         fadingId === article.id ? 'opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
                       }`}
                     >
@@ -515,8 +519,15 @@ export default function ListPage() {
                       {/* P1-9/D7: MỘT chỉ số tiến độ duy nhất cho mỗi thẻ —
                           trước đây cùng lúc có huy hiệu % cạnh tiêu đề,
                           dòng "Đã học a/b câu" và huy hiệu "Đã xong". */}
+                      {/* Đợt APP-LAYOUT 2026-10-26: vùng trạng thái
+                          có chiều cao dự trữ tối thiểu — thẻ "chưa
+                          học" (không có khối trạng thái nào) không còn
+                          hụt chiều cao so với thẻ đang học/đã xong;
+                          kèm flex-col + mt-auto ở nút dưới, các thẻ
+                          trong cùng hàng đều nhau, hết đáy trống lệch. */}
+                      <div className="mb-5 min-h-[2.75rem]">
                       {status.kind === 'in_progress' && (
-                        <div className="mb-5">
+                        <div>
                           <div
                             className="h-1.5 rounded-full bg-white/10 overflow-hidden mb-1.5"
                             role="progressbar"
@@ -536,13 +547,14 @@ export default function ListPage() {
                         </div>
                       )}
                       {status.kind === 'completed' && (
-                        <div className="mb-5 flex items-center gap-1.5 text-sm font-medium text-emerald-300">
+                        <div className="flex items-center gap-1.5 text-sm font-medium text-emerald-300">
                           <span aria-hidden="true">✅</span>
                           <span>Đã hoàn thành</span>
                         </div>
                       )}
+                      </div>
 
-                      <div>
+                      <div className="mt-auto">
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
                           className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"

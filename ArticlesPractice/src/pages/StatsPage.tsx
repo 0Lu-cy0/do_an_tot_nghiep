@@ -157,19 +157,39 @@ export default function StatsPage() {
 
         {loadState === 'success' && summary && !isEmpty && (
           <>
-            {/* Độ chính xác trung bình — điểm nhấn chính, trình bày như StatsPanel */}
-            <div className="text-center mb-6 p-6 rounded-2xl bg-white/5 border border-white/10">
-              <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">
-                Độ chính xác trung bình
-              </div>
-              <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
-                {formatPercent(summary.averageAccuracy)}
-              </div>
-              {lastPracticed && (
-                <div className="text-xs text-white/40 mt-2">
-                  Lần luyện gần nhất: {lastPracticed}
+            {/* Độ chính xác trung bình — điểm nhấn chính. Đợt
+                APP-LAYOUT 2026-10-26: banner đổi từ khối căn giữa
+                (con số nằm lẻ giữa banner rộng, trống ~400px mỗi
+                bên) thành HÀNG NGANG — số % lớn bên trái, bên phải
+                là 4 số tổng quan vốn nằm ở hàng thẻ riêng bên dưới
+                (buổi/bài/WPM/tổng thời gian); hàng thẻ cũ được bỏ
+                để cùng một số không hiện trùng hai lần. */}
+            <div className="mb-6 flex flex-col gap-6 rounded-2xl border border-white/10 bg-white/5 p-6 sm:flex-row sm:items-center">
+              <div className="shrink-0 text-center sm:text-left">
+                <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">
+                  Độ chính xác trung bình
                 </div>
-              )}
+                <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
+                  {formatPercent(summary.averageAccuracy)}
+                </div>
+                {lastPracticed && (
+                  <div className="text-xs text-white/40 mt-2">
+                    Lần luyện gần nhất: {lastPracticed}
+                  </div>
+                )}
+              </div>
+              <dl className="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-4">
+                <BannerStat label="Buổi đã luyện" value={formatNumber(summary.totalAttempts)} />
+                <BannerStat label="Bài đã luyện" value={formatNumber(summary.articlesPracticed)} />
+                <BannerStat
+                  label="Tốc độ trung bình"
+                  value={`${formatNumber(Math.round(summary.averageWpm))} WPM`}
+                />
+                <BannerStat
+                  label="Tổng thời gian luyện"
+                  value={formatTotalDuration(summary.totalDurationSeconds)}
+                />
+              </dl>
             </div>
 
             {/* TT-02 (thiết kế mục 6): panel "AI nhận xét" ngay dưới thẻ
@@ -194,26 +214,22 @@ export default function StatsPage() {
               />
             </div>
 
-            {/* Tổng quan luyện tập */}
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-              <StatCard label="Buổi đã luyện" value={formatNumber(summary.totalAttempts)} icon="🎯" />
-              <StatCard label="Bài đã luyện" value={formatNumber(summary.articlesPracticed)} icon="📚" />
-              <StatCard
-                label="Tốc độ trung bình"
-                value={`${formatNumber(Math.round(summary.averageWpm))}`}
-                unit="WPM"
-                icon="⚡"
-              />
-              <StatCard
-                label="Tổng thời gian luyện"
-                value={formatTotalDuration(summary.totalDurationSeconds)}
-                icon="⏱"
-                smallValue
-              />
-            </div>
+            {/* Hàng "Tổng quan luyện tập" (4 thẻ buổi/bài/WPM/thời
+                gian) đã dời vào banner độ chính xác ở trên — đợt
+                APP-LAYOUT 2026-10-26, xem comment tại banner. */}
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+/** Ô số phụ trong banner độ chính xác (đợt APP-LAYOUT 2026-10-26). */
+function BannerStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-xl bg-white/[0.03] px-4 py-3 text-center sm:text-left">
+      <dt className="text-xs text-white/50">{label}</dt>
+      <dd className="mt-1 font-mono text-xl font-bold text-white">{value}</dd>
     </div>
   );
 }

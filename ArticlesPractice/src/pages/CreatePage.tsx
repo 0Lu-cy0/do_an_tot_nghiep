@@ -905,12 +905,17 @@ export default function CreatePage() {
       <AppHeader title="Tạo bài mới" showBackButton />
 
       <div className="relative z-10 min-h-[calc(100vh-73px)] flex items-center justify-center px-4 py-12">
-        <div className="w-full max-w-lg">
+        {/* Đợt APP-LAYOUT 2026-10-26: ở trạng thái form và màn
+            rộng, khung nới lên max-w-5xl để chia 2 cột (biểu mẫu +
+            cột phụ thông tin sẵn có của trang); các trạng thái
+            đang tải/xử lý/lỗi giữ cột hẹp căn giữa như cũ. */}
+        <div className={pageState === 'form' ? 'w-full max-w-lg lg:max-w-5xl' : 'w-full max-w-lg'}>
 
           {/* ─── Form State ─── */}
           {pageState === 'form' && (
-            <div className="animate-fadeIn">
-              <div className="text-center mb-8">
+            <div className="animate-fadeIn lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-10">
+              <div className="min-w-0">
+              <div className="text-center mb-8 lg:text-left">
                 {/* Không h1 ở đây: AppHeader đã là thanh tiêu đề duy nhất
                     của trang ("Tạo bài mới", khớp nhãn Sidebar) — chỉ giữ
                     phụ đề mang thông tin riêng về hai cách tạo bài. */}
@@ -1161,6 +1166,45 @@ export default function CreatePage() {
                   </button>
                 )}
               </div>
+              </div>
+
+              {/* Cột phụ (đợt APP-LAYOUT 2026-10-26): chỉ gồm thông
+                  tin ĐÃ CÓ trên trang — các bước xử lý (cùng nhãn
+                  STAGE_LABELS mà trạng thái processing hiển thị) và
+                  định dạng/giới hạn (vốn là chữ trong vùng thả tệp);
+                  không thêm dữ liệu hay tính năng mới. */}
+              <aside className="mt-10 min-w-0 lg:mt-0" aria-label="Thông tin hỗ trợ tạo bài">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                    Các bước xử lý
+                  </h2>
+                  <ol className="mt-3 space-y-2">
+                    {stageListForTotal(inputMode === 'url' ? 7 : 6).map((stage, i) => (
+                      <li key={stage} className="flex items-start gap-2.5 text-sm text-gray-300">
+                        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/5 text-[10px] font-semibold text-gray-400">
+                          {i + 1}
+                        </span>
+                        <span>{STAGE_LABELS[stage]}</span>
+                      </li>
+                    ))}
+                  </ol>
+                  <p className="mt-3 text-xs leading-relaxed text-gray-500">
+                    Sau khi gửi, bạn có thể rời trang — bài sẽ tự xuất hiện trong thư viện khi xử lý xong.
+                  </p>
+                </div>
+
+                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                    Định dạng &amp; giới hạn
+                  </h2>
+                  <ul className="mt-3 space-y-2 text-sm text-gray-300">
+                    <li>Tệp âm thanh/video: {ACCEPTED_EXTENSIONS.join(', ')}</li>
+                    <li>Dung lượng tối đa: 500 MB</li>
+                    <li>Thời lượng tối đa: 90 phút</li>
+                    <li>Liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp</li>
+                  </ul>
+                </div>
+              </aside>
             </div>
           )}
 

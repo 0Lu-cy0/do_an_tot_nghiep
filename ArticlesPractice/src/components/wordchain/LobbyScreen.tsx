@@ -106,8 +106,11 @@ export default function LobbyScreen() {
         </div>
       )}
 
-      {/* Game Modes */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+      {/* Game Modes — items-start (đợt APP-LAYOUT 2026-10-26): thẻ
+          cao theo nội dung của nó, không bị lưới kéo bằng thẻ cao
+          nhất (trước đây thẻ "Phòng riêng" thừa ~200px trống dưới
+          nút vì bị kéo theo thẻ Đấu hạng có hàng chip chọn cấp). */}
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
         {/* Đấu hạng đơn — Pha 3 (§4.1/§4.7): thẻ nay là KHỐI như thẻ
             Học từ mới, chứa hàng chip chọn BRACKET cấp (chỉ ghép với
             người cùng bracket; RP vẫn một thang chung). KHÔNG có chip

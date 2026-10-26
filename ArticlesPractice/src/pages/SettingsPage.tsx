@@ -17,11 +17,11 @@ export default function SettingsPage() {
 
       <AppHeader title="Cài đặt" />
 
-      {/* Đợt bố cục 2026-10-26: khung nội dung nới riêng cho trang
-          Cài đặt lên 1240px (token --container-wide 1152px dùng chung
-          nhiều trang nên không sửa token) — hai rìa màn hình rộng bớt
-          trống, các thẻ hai cột có thêm bề ngang để dàn nội dung. */}
-      <main className="relative z-10 max-w-[1240px] mx-auto px-4 sm:px-6 py-8">
+      {/* Khung nội dung: dùng token chung --container-wide (80rem
+          sau đợt APP-LAYOUT 2026-10-26) như mọi trang khác để các
+          trang thẳng hàng nhau. Trước đó trang này có override cục
+          bộ 1240px vì token chung khi ấy còn 1152px. */}
+      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
         <div className="mb-6 max-w-3xl">
           <p className="text-sm text-white/60">Tùy chỉnh cấu hình luyện tập mặc định cho bài viết của bạn.</p>
           {/* Quy ước C5/P1-8, công khai cho người dùng: thanh công cụ ở

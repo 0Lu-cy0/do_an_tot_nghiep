@@ -233,9 +233,11 @@ export default function GameScreen() {
           và dính (sticky) để đứng yên một chỗ khi cột chơi dài ra,
           không còn bị kéo theo chiều cao cột chơi như trước; dưới lg
           xếp chồng như cũ (chơi trên, chat dưới). Khung màn trận nới
-          lên bậc --container-wide (72rem) trong thang container của
-          app để cột chơi không bị bóp khi thêm cột chat; các màn game
-          khác vẫn giữ --wc-container-wide (64rem). */}
+          lên bậc --container-wide (80rem sau đợt APP-LAYOUT
+          2026-10-26) trong thang container của app để cột chơi không
+          bị bóp khi thêm cột chat; các màn game khác dùng
+          --wc-container-wide (vốn là alias của --container-content,
+          khai trong WordChainPage). */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-start">
       <div className="flex-1 min-w-0 space-y-4">
       {/* Game Header — P2-3: icon chế độ dùng SVG theo bảng ký hiệu

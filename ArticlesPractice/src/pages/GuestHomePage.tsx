@@ -185,7 +185,10 @@ export default function GuestHomePage() {
         <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/10 blur-[128px]" />
       </div>
 
-      <main className="relative z-10 mx-auto w-full max-w-6xl px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
+      {/* Khung: max-w-6xl (72rem) → token --container-wide (80rem
+          sau đợt APP-LAYOUT 2026-10-26) để trang giới thiệu thẳng
+          hàng với thang khung chung của app. */}
+      <main className="relative z-10 mx-auto w-full max-w-[var(--container-wide)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
         <section className="mx-auto max-w-3xl text-center" aria-labelledby="guest-home-title">
           <div className="flex items-center justify-center gap-3">
             <span className="text-4xl sm:text-5xl" aria-hidden="true">
