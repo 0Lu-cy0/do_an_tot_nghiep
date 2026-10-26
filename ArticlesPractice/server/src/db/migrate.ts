@@ -244,5 +244,13 @@ export async function runMigrations(): Promise<void> {
   const exerciseSessionsSql = readMigration('033_exercise_sessions.sql');
   await pool.query(exerciseSessionsSql);
 
+  // Migration 034: Lịch sử tra từ điển theo tài khoản — bảng
+  // dictionary_lookup_history (một dòng mỗi profile+từ, đếm số lần
+  // tra + mốc đầu/gần nhất) cho khối Lịch sử tra từ của trang Từ
+  // điển; chỉ thêm bảng mới, idempotent: CREATE TABLE/INDEX
+  // IF NOT EXISTS
+  const dictionaryLookupHistorySql = readMigration('034_dictionary_lookup_history.sql');
+  await pool.query(dictionaryLookupHistorySql);
+
   console.log('[DB] Migrations applied');
 }

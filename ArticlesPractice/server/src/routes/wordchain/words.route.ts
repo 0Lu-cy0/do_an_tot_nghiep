@@ -6,19 +6,26 @@
 import { Router, Request, Response } from 'express';
 import { normalizeLookupToken } from './validation';
 import { lookupWord, searchWordSuggestions, getRateLimitRetryAfterSeconds } from './dictionary';
-import { authenticateProfile } from '../../middleware/auth';
+import { optionalAuthenticateProfile } from '../../middleware/auth';
 
 const router = Router();
 
 // GET /words/lookup?word=running
-// WC-07 + siết quyền khách mức chặt: bắt buộc JWT tài khoản qua
-// authenticateProfile để rate limit gắn với danh tính thật — khách và
-// X-Guest-Id không còn hiệu lực, không tin ?userId= tự khai.
-router.get('/lookup', authenticateProfile, async (req: Request, res: Response) => {
-  // WC-07: rate limit key = profile đã xác thực + IP.
+// WC-07: rate limit gắn với danh tính thật khi đã đăng nhập — không
+// tin ?userId= tự khai, X-Guest-Id không hiệu lực.
+// Đợt Từ điển mở cho khách (user duyệt 2026-10-26): route chuyển sang
+// optionalAuthenticateProfile — dữ liệu từ điển là dữ liệu CHUNG nên
+// khách tra được; khách bị rate limit theo IP (guest:ip:...) với cùng
+// trần 30/60s, vì lookup cache-miss có thể kích hoạt đường nạp từ mới
+// (API ngoài + AI dịch) tốn chi phí. Mọi endpoint wordchain khác vẫn
+// giữ authenticateProfile như cũ.
+router.get('/lookup', optionalAuthenticateProfile, async (req: Request, res: Response) => {
+  // WC-07: rate limit key = profile đã xác thực + IP; khách = IP thuần.
   // TUYỆT ĐỐI không dùng req.query.userId — client đổi giá trị là có "xô" mới.
   // Khai báo ngoài try để nhánh 429 dùng lại khi tính Retry-After.
-  const rateLimitKey = `profile:${req.profileId}:ip:${req.ip || 'unknown'}`;
+  const rateLimitKey = req.profileId
+    ? `profile:${req.profileId}:ip:${req.ip || 'unknown'}`
+    : `guest:ip:${req.ip || 'unknown'}`;
 
   // Chuẩn hoá token RIÊNG cho tra từ (validateWord giữ nguyên luật
   // chặt cho các endpoint kiểm-tra-từ khác): token lấy thẳng từ văn
@@ -92,12 +99,13 @@ router.get('/lookup', authenticateProfile, async (req: Request, res: Response) =
 });
 
 // GET /words/search?q=res   — gợi ý headword theo tiền tố cho trang
-// Từ điển độc lập (2026-10-26). Cùng chính sách xác thực như /lookup.
+// Từ điển độc lập (2026-10-26). Đợt Từ điển mở cho khách: cùng mở
+// như /lookup qua optionalAuthenticateProfile.
 // Tiền tố không hợp lệ KHÔNG phải lỗi: trả danh sách rỗng (hộp gợi ý
 // phía client gọi theo từng phím gõ). Chỉ đọc kho nội bộ, không gọi
 // API ngoài, không qua rate limit của tra từ (mỗi lần gọi là 1 query
 // theo index trên PK word, trần 10 dòng).
-router.get('/search', authenticateProfile, async (req: Request, res: Response) => {
+router.get('/search', optionalAuthenticateProfile, async (req: Request, res: Response) => {
   try {
     const suggestions = await searchWordSuggestions(req.query.q);
     res.json({

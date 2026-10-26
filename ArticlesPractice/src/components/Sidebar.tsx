@@ -29,7 +29,9 @@ function isNavItemActive(itemRoute: string, pathname: string): boolean {
   return pathname === itemRoute || pathname.startsWith(`${itemRoute}/`);
 }
 
-const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain', '/learn', '/dictionary']);
+// '/dictionary' KHÔNG nằm trong danh sách chặn: từ điển đã mở cho
+// khách (2026-10-26) — bấm mục Từ điển khi chưa đăng nhập vào thẳng.
+const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain', '/learn']);
 
 export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOpen = false, onMobileClose }: SidebarProps) {
   const location = useLocation();

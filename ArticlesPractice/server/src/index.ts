@@ -11,6 +11,7 @@ import practiceRoute from './routes/practice.route';
 import wordchainRouter from './routes/wordchain';
 import authRouter from './routes/auth.route';
 import vocabRouter from './routes/vocab.route';
+import dictionaryRouter from './routes/dictionary.route';
 import { runMigrations } from './db/migrate';
 import { startJobReaper } from './services/jobReaper';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
@@ -126,6 +127,7 @@ app.use('/api/auth', authRouter);
 app.use('/api/practice', practiceRoute);
 app.use('/api/wordchain', wordchainRouter);
 app.use('/api/vocab', vocabRouter);
+app.use('/api/dictionary', dictionaryRouter);
 
 // ─── Audio proxy: stream MinIO files through backend ────────
 // Handles requests like /api/audio/dictation-app/{articleId}/full_audio.wav

@@ -24,7 +24,16 @@ declare global {
  * khách lịch sử vẫn tồn tại trong DB (bảng xếp hạng, lịch sử đấu) nhưng
  * không còn đường API nào resolve chúng nữa.
  */
-export async function authenticateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
+/**
+ * Resolve profile từ JWT tài khoản (cookie hoặc Bearer) — dùng chung
+ * cho authenticateProfile (bắt buộc) và optionalAuthenticateProfile
+ * (tuỳ chọn). Trả true khi resolve được và đã gắn req.profileId /
+ * req.accountId / req.accountEmail; false trong mọi trường hợp còn
+ * lại (không token, token sai, token đã bị thu hồi, không có hồ sơ).
+ * Fail-closed tuyệt đối ở phép đối chiếu token_version (migration
+ * 016) — giữ nguyên như authenticateProfile trước đây.
+ */
+async function resolveAccountProfile(req: Request): Promise<boolean> {
   // Extract token from cookie or Authorization header
   let token = req.cookies?.[COOKIE_NAME];
   if (!token && req.headers.authorization) {
@@ -34,40 +43,46 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
     }
   }
 
-  // Account JWT — resolve profile via account_id
-  if (token) {
+  if (!token) return false;
+
+  try {
+    const payload = verifyToken(token);
+
+    if (!payload.accountId) return false;
+
+    // Thu hồi phiên (migration 016): đối chiếu claim `tv` với
+    // accounts.token_version — cùng phép kiểm tra như requireAuth,
+    // nếu thiếu bước này token tài khoản đã bị thu hồi vẫn resolve
+    // được profile qua middleware này. Fail-closed: version lệch
+    // hoặc không đọc được version → coi token như không hợp lệ.
+    let versionOk = false;
     try {
-      const payload = verifyToken(token);
-
-      if (payload.accountId) {
-        // Thu hồi phiên (migration 016): đối chiếu claim `tv` với
-        // accounts.token_version — cùng phép kiểm tra như requireAuth,
-        // nếu thiếu bước này token tài khoản đã bị thu hồi vẫn resolve
-        // được profile qua middleware này. Fail-closed: version lệch
-        // hoặc không đọc được version → coi token như không hợp lệ
-        // (KHÔNG resolve profile tài khoản) và rơi xuống 401 bên dưới.
-        let versionOk = false;
-        try {
-          const currentVersion = await getTokenVersion(payload.accountId);
-          const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
-          versionOk = tokenVersion === currentVersion;
-        } catch {
-          versionOk = false;
-        }
-
-        if (versionOk) {
-          req.accountId = payload.accountId;
-          req.accountEmail = payload.email;
-          const result = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
-          if (result.rows.length > 0) {
-            req.profileId = result.rows[0].id;
-            return next();
-          }
-        }
-      }
-    } catch (err) {
-      // Invalid token — fall through to the 401 below
+      const currentVersion = await getTokenVersion(payload.accountId);
+      const tokenVersion = typeof payload.tv === 'number' ? payload.tv : 0;
+      versionOk = tokenVersion === currentVersion;
+    } catch {
+      versionOk = false;
     }
+
+    if (!versionOk) return false;
+
+    req.accountId = payload.accountId;
+    req.accountEmail = payload.email;
+    const result = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [payload.accountId]);
+    if (result.rows.length > 0) {
+      req.profileId = result.rows[0].id;
+      return true;
+    }
+    return false;
+  } catch (err) {
+    // Invalid token — coi như chưa xác thực
+    return false;
+  }
+}
+
+export async function authenticateProfile(req: Request, res: Response, next: NextFunction): Promise<void> {
+  if (await resolveAccountProfile(req)) {
+    return next();
   }
 
   // Unauthenticated: tính năng yêu cầu tài khoản
@@ -77,6 +92,20 @@ export async function authenticateProfile(req: Request, res: Response, next: Nex
       message: 'Tính năng này yêu cầu đăng nhập bằng tài khoản',
     },
   });
+}
+
+/**
+ * Biến thể TUỲ CHỌN của authenticateProfile — CHỈ dùng cho các đường
+ * ĐỌC dữ liệu chung được duyệt mở cho khách (đợt Từ điển mở, 2026-10-26:
+ * GET /api/wordchain/words/lookup + /search). Có JWT tài khoản hợp lệ
+ * thì resolve profile như thường (rate limit gắn danh tính thật);
+ * không có/không hợp lệ thì đi tiếp KHÔNG gắn profile — handler tự
+ * quyết định phần việc dành cho khách (rate limit theo IP). TUYỆT ĐỐI
+ * không dùng middleware này cho đường ghi hay dữ liệu cá nhân.
+ */
+export async function optionalAuthenticateProfile(req: Request, _res: Response, next: NextFunction): Promise<void> {
+  await resolveAccountProfile(req);
+  next();
 }
 
 /**

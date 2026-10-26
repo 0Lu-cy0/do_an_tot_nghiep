@@ -116,14 +116,10 @@ function AppLayout() {
           </RequireAuth>
         }
       />
-      <Route
-        path="/dictionary"
-        element={
-          <RequireAuth>
-            <DictionaryPage />
-          </RequireAuth>
-        }
-      />
+      {/* Từ điển MỞ CHO KHÁCH (user duyệt 2026-10-26): tra từ là dữ
+          liệu chung; lịch sử của khách lưu local, đăng nhập thì lưu
+          tài khoản. Mọi route khác giữ nguyên RequireAuth. */}
+      <Route path="/dictionary" element={<DictionaryPage />} />
       <Route
         path="/learn/session/:sessionId"
         element={

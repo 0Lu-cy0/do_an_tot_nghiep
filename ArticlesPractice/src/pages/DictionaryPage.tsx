@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { useWordNavigation } from '../hooks/useWordNavigation';
+import { useDictionaryHistory } from '../hooks/useDictionaryHistory';
+import { useAuthStore } from '../stores/useAuthStore';
+import DictionaryHistory from '../components/dictionary/DictionaryHistory';
 import {
   CefrBadge,
   FamilySection,
@@ -27,8 +30,6 @@ import { getWordSaved, setWordSaved } from '../services/vocab';
  * Liên kết sâu: ?word=<từ> — mở trang kèm từ thì tra ngay, mỗi lượt
  * tra cập nhật URL để quay lại/tiến được bằng nút của trình duyệt.
  */
-
-const EXAMPLE_WORDS = ['serendipity', 'resilient', 'journey', 'curious'];
 
 // Nút phát âm: cùng mẫu với PronunciationButton của popup WordLookup
 // (component đó là cục bộ của popup, không export — dựng bản tương
@@ -94,12 +95,32 @@ interface DictionaryResultProps {
   rootWord: string;
   /** Tra một từ như một lượt tìm kiếm mới (reset ngăn xếp điều hướng). */
   onSearchWord: (word: string) => void;
+  /** Ghi một lượt tra THÀNH CÔNG vào lịch sử (trang cha quyết tầng lưu). */
+  onLookupSuccess: (word: string, cefr: string | null, gloss: string | null) => void;
+  /** Khách bấm nút Lưu — handler DUY NHẤT ở trang cha (xem handleGuestSaveAttempt). */
+  onGuestSaveAttempt: (word: string) => void;
 }
 
-function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
+function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSaveAttempt }: DictionaryResultProps) {
   const nav = useWordNavigation(rootWord);
   const { status, result } = nav;
   const displayWord = result?.word ?? nav.currentWord ?? rootWord;
+  const account = useAuthStore((s) => s.account);
+  const isLoggedIn = account !== null;
+
+  // Ghi lịch sử tra từ: chỉ khi tra THÀNH CÔNG, mỗi TỪ PHÂN BIỆT tối
+  // đa 1 lần trong cùng một mount (tra tiếp họ từ ghi từ mới; quay
+  // lại từ cũ trong ngăn xếp không ghi lại; một lượt tìm mới = mount
+  // mới = ghi tiếp — đúng ngữ nghĩa "tra lặp thì tăng số lần").
+  const recordedWordsRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (status !== 'success' || !result) return;
+    if (recordedWordsRef.current.has(result.word)) return;
+    recordedWordsRef.current.add(result.word);
+    const viDefinition = result.definitions.find((d) => d.meaning_vi);
+    const glossRaw = viDefinition?.meaning_vi ?? result.definitions[0]?.meaning_en ?? null;
+    onLookupSuccess(result.word, result.cefr_level, glossRaw ? glossRaw.slice(0, 200) : null);
+  }, [status, result, onLookupSuccess]);
 
   // Nút Lưu từ — trạng thái thật nằm ở server (is_saved trên thẻ
   // của người dùng). Trang này không ghi vết tra nên không nhận
@@ -124,6 +145,9 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
   }, [resultWord]);
 
   useEffect(() => {
+    // Khách chưa đăng nhập: endpoint favorite cần tài khoản — không
+    // gọi (khỏi 401 vô ích), trạng thái coi như chưa lưu.
+    if (!isLoggedIn) return;
     if (status !== 'success' || !resultWord) return;
     void getWordSaved(resultWord).then((current) => {
       if (current === null) return;
@@ -131,10 +155,16 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
       if (savedTouchedRef.current) return;
       setSaved(current);
     });
-  }, [status, resultWord]);
+  }, [status, resultWord, isLoggedIn]);
 
   const handleToggleSaved = async () => {
     if (!resultWord || saving) return;
+    // Khách bấm Lưu → điểm chạm DUY NHẤT dẫn qua handler của trang
+    // cha (handleGuestSaveAttempt) — không rải logic ở đây.
+    if (!isLoggedIn) {
+      onGuestSaveAttempt(resultWord);
+      return;
+    }
     savedTouchedRef.current = true;
     setSaving(true);
     const next = await setWordSaved(resultWord, !saved);
@@ -334,7 +364,25 @@ function DictionaryResult({ rootWord, onSearchWord }: DictionaryResultProps) {
 
 export default function DictionaryPage() {
   const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
   const wordParam = searchParams.get('word');
+
+  const history = useDictionaryHistory();
+
+  /**
+   * ĐIỂM CHẠM DUY NHẤT cho hành động "khách bấm Lưu từ" ở trang Từ
+   * điển: nút Lưu ở thẻ kết quả gọi handler này khi chưa đăng nhập.
+   * Đợt này: dẫn đi đăng nhập kèm đường quay lại đúng từ đang xem
+   * (tiền lệ state.from của app). Đợt "trải nghiệm khách" TIẾP THEO
+   * sẽ thay THÂN handler này bằng hộp thoại mời đăng nhập dùng chung
+   * — mọi điểm chạm khác không phải sửa.
+   */
+  const handleGuestSaveAttempt = useCallback(
+    (word: string) => {
+      navigate('/login', { state: { from: `/dictionary?word=${encodeURIComponent(word)}` } });
+    },
+    [navigate],
+  );
 
   const [rootWord, setRootWord] = useState<string | null>(wordParam);
   const [searchNonce, setSearchNonce] = useState(0);
@@ -528,44 +576,18 @@ export default function DictionaryPage() {
               key={`${rootWord}#${searchNonce}`}
               rootWord={rootWord}
               onSearchWord={runSearch}
+              onLookupSuccess={history.record}
+              onGuestSaveAttempt={handleGuestSaveAttempt}
             />
           ) : (
-            <section
-              aria-label="Gợi ý bắt đầu"
-              className="rounded-2xl border border-dashed border-white/10 bg-white/[0.02] p-5 sm:p-6"
-            >
-              {/* Đợt APP-LAYOUT 2026-10-26: trạng thái trống dàn
-                  2 cột ở màn rộng (trái: giải thích + mẹo; phải:
-                  lưới từ mẫu) thay cho một thẻ hẹp kết thúc cụt ở
-                  giữa trang như trước. */}
-              <div className="grid gap-5 lg:grid-cols-2 lg:gap-8">
-                <div>
-                  <p className="text-sm leading-relaxed text-white/65">
-                    Gõ một từ vào ô tìm kiếm ở trên để xem định nghĩa tiếng Anh, nghĩa tiếng
-                    Việt, ví dụ, phát âm, cấp CEFR và họ từ liên quan.
-                  </p>
-                  <p className="mt-4 text-xs leading-relaxed text-white/40">
-                    Mẹo: bấm vào bất kỳ từ nào trong mục “Gia đình từ” của thẻ từ để tra tiếp
-                    từ đó ngay tại trang này, và dùng nút quay lại ở đầu thẻ để trở về từ trước.
-                  </p>
-                </div>
-                <div>
-                  <p className="text-sm text-white/65">Chưa nghĩ ra từ nào? Thử một từ mẫu:</p>
-                  <div className="mt-3 grid grid-cols-2 gap-2">
-                    {EXAMPLE_WORDS.map((w) => (
-                      <button
-                        key={w}
-                        type="button"
-                        onClick={() => runSearch(w)}
-                        className="inline-flex min-h-[40px] w-full items-center justify-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-violet-400/40 hover:bg-violet-500/10 hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
-                      >
-                        {w}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              </div>
-            </section>
+            <DictionaryHistory
+              items={history.items}
+              sort={history.sort}
+              onSortChange={history.setSort}
+              isLoggedIn={history.isLoggedIn}
+              onSearchWord={runSearch}
+              onClear={history.clear}
+            />
           )}
         </div>
       </main>
