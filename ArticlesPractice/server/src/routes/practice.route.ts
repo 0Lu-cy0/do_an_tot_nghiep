@@ -7,6 +7,13 @@ import { createJob, getJob, deleteJob } from '../db/jobs';
 import { claimIdempotentJob } from '../db/idempotency';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
+import { probeMediaInfo } from '../pipeline/audioExtractor';
+import {
+  isAllowedUploadMime,
+  evaluateMediaGate,
+  uploadMaxDurationSec,
+  SUPPORTED_FORMATS_LABEL,
+} from '../pipeline/uploadGate';
 import { fetchUrlMetadata, classifyUrlError, extractUrlErrorText, URL_FETCH_ERROR_MESSAGES } from '../pipeline/downloader';
 import { runUrlPipeline } from '../pipeline/urlRunner';
 import { deleteArticleFiles } from '../pipeline/uploader';
@@ -45,15 +52,14 @@ const upload = multer({
   storage,
   limits: { fileSize: 500 * 1024 * 1024 }, // 500 MB max
   fileFilter: (_req, file, cb) => {
-    const allowed = [
-      'video/mp4', 'video/webm', 'video/quicktime',
-      'audio/mpeg', 'audio/wav', 'audio/ogg', 'audio/mp4',
-      'audio/x-m4a', 'audio/aac',
-    ];
-    if (allowed.includes(file.mimetype)) {
+    // A1 (2026-10-26): allowlist + so khớp MIME nằm ở pipeline/uploadGate
+    // (nguồn sự thật phía server — có chuẩn hoá bỏ tham số codecs).
+    if (isAllowedUploadMime(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error(`Định dạng file không được hỗ trợ: ${file.mimetype}`));
+      cb(new Error(
+        `Định dạng file không được hỗ trợ: ${file.mimetype}. Các định dạng được nhận: ${SUPPORTED_FORMATS_LABEL}.`
+      ));
     }
   },
 });
@@ -308,6 +314,18 @@ router.post('/upload', authenticateProfile, idempotentReplay, jobCreationLimiter
       // VALIDATION_ERROR toàn API (trước đây route này trả 400
       // trong khi auth/attempts trả 422 cho cùng một code — G8).
       res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'Tiêu đề phải có ít nhất 3 ký tự.' } });
+      return;
+    }
+
+    // A2 (2026-10-26): cổng ffprobe SAU khi file đã ghi đĩa, TRƯỚC
+    // khi tạo job — file hỏng/không có tiếng/quá dài bị chặn tại đây
+    // bằng lỗi rõ ràng, không sinh dòng job, không đốt quota pipeline.
+    // Dọn file tạm như mọi nhánh từ chối sau upload (B-12).
+    const gate = evaluateMediaGate(await probeMediaInfo(req.file.path), uploadMaxDurationSec());
+    if (!gate.accepted) {
+      console.warn(`[Practice Route] Upload bị cổng media từ chối (${gate.code}): ${gate.message}`);
+      await cleanupUploadedFile(req);
+      res.status(422).json({ error: { code: gate.code, message: gate.message } });
       return;
     }
 

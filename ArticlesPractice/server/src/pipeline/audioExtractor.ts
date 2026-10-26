@@ -162,6 +162,50 @@ export function getAudioDuration(inputPath: string): Promise<number> {
   });
 }
 
+/** Kết quả probe media phục vụ cổng kiểm tra file tải lên (uploadGate). */
+export interface MediaProbeInfo {
+  /** Thời lượng (giây); null khi ffprobe không xác định được. */
+  durationSeconds: number | null;
+  /** File có ít nhất một stream codec_type = 'audio' hay không. */
+  hasAudioStream: boolean;
+}
+
+/**
+ * Probe file media bằng ffprobe cho cổng A2 (chặn sớm file hỏng /
+ * không có tiếng / quá dài trước khi tạo job). Khác getAudioDuration:
+ * hàm này KHÔNG ném lỗi — ffprobe lỗi (file không đọc được) trả null
+ * để bên gọi phân biệt "không probe được" với "probe được nhưng
+ * không đạt". Thời lượng lấy format.duration; container nào thiếu
+ * thì lấy thời lượng lớn nhất trong các stream.
+ */
+export function probeMediaInfo(inputPath: string): Promise<MediaProbeInfo | null> {
+  return new Promise((resolve) => {
+    ffmpeg.ffprobe(inputPath, (err, metadata) => {
+      if (err || !metadata) {
+        resolve(null);
+        return;
+      }
+      const streams = metadata.streams ?? [];
+      const hasAudioStream = streams.some((s) => s.codec_type === 'audio');
+
+      let duration: number | null = null;
+      const formatDuration = Number(metadata.format?.duration);
+      if (Number.isFinite(formatDuration) && formatDuration > 0) {
+        duration = formatDuration;
+      } else {
+        for (const s of streams) {
+          const streamDuration = Number(s.duration);
+          if (Number.isFinite(streamDuration) && streamDuration > 0) {
+            duration = duration === null ? streamDuration : Math.max(duration, streamDuration);
+          }
+        }
+      }
+
+      resolve({ durationSeconds: duration, hasAudioStream });
+    });
+  });
+}
+
 /**
  * Cắt clip audio theo startTime / endTime.
  * Dùng cho từng segment sau khi transcribe.

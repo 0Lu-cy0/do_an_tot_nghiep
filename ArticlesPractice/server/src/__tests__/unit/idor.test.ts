@@ -202,6 +202,12 @@ describe('IDOR Security Boundary Tests', () => {
     const mockCreateJob = vi
       .spyOn(await import('../../db/jobs'), 'createJob')
       .mockResolvedValue(undefined as any);
+    // A2 (2026-10-26): handler /upload nay probe file bằng ffprobe trước
+    // khi tạo job — file giả của test này không tồn tại trên đĩa nên phải
+    // stub kết quả probe hợp lệ. Test này chỉ chốt biên IDOR; cổng media
+    // có test riêng ở upload-gate.test.ts.
+    vi.spyOn(await import('../../pipeline/audioExtractor'), 'probeMediaInfo')
+      .mockResolvedValue({ durationSeconds: 60, hasAudioStream: true });
     const runnerMock = vi.spyOn(await import('../../pipeline/runner'), 'runPipelineAsync');
 
     await uploadHandler(req, res);

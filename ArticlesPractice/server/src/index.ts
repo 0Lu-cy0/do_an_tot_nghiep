@@ -33,6 +33,15 @@ function checkDependencies() {
   } catch {
     console.warn('[deps] WARNING: ffmpeg not found.');
   }
+  // ffprobe đi kèm gói ffmpeg nhưng cổng media của upload (A2) và bước
+  // đo thời lượng trong transcriber phụ thuộc trực tiếp vào nó — kiểm
+  // tra riêng để log boot nói rõ khi thiếu thay vì lỗi mơ hồ lúc chạy.
+  try {
+    execSync('ffprobe -version', { stdio: 'ignore' });
+    console.log('[deps] ffprobe: OK');
+  } catch {
+    console.warn('[deps] WARNING: ffprobe not found. Upload media gate and duration checks will not work.');
+  }
   try {
     execSync('aria2c --version', { stdio: 'ignore' });
     console.log('[deps] aria2c: OK');

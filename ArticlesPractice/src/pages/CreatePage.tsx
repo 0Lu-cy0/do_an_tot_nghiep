@@ -5,7 +5,10 @@ import AppHeader from '../components/AppHeader';
 type PageState = 'form' | 'uploading' | 'processing' | 'error';
 type InputMode = 'file' | 'url';
 
-const ACCEPTED_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'mp4', 'mov', 'mkv', 'webm'];
+// PHẢI khớp với allowlist MIME phía server (ALLOWED_UPLOAD_MIME_TYPES
+// trong server/src/pipeline/uploadGate.ts): FE kiểm theo đuôi file,
+// server kiểm theo MIME — sửa một phía thì sửa luôn phía còn lại.
+const ACCEPTED_EXTENSIONS = ['mp3', 'wav', 'm4a', 'aac', 'ogg', 'opus', 'flac', 'mp4', 'mov', 'mkv', 'webm'];
 const MAX_FILE_SIZE = 500 * 1024 * 1024; // 500 MB
 
 function formatDuration(seconds: number): string {
@@ -513,7 +516,10 @@ export default function CreatePage() {
     setErrors((prev) => ({ ...prev, file: undefined }));
 
     if (!isValidFileType(f)) {
-      setErrors((prev) => ({ ...prev, file: 'Định dạng tệp không được hỗ trợ' }));
+      setErrors((prev) => ({
+        ...prev,
+        file: `Định dạng tệp không được hỗ trợ. Hệ thống chỉ nhận các định dạng: ${ACCEPTED_EXTENSIONS.join(', ')}`,
+      }));
       return;
     }
     if (f.size > MAX_FILE_SIZE) {
@@ -964,7 +970,7 @@ export default function CreatePage() {
                         <div
                           role="button"
                           tabIndex={0}
-                          aria-label={`Chọn tệp âm thanh hoặc video để tải lên. Định dạng được chấp nhận: ${ACCEPTED_EXTENSIONS.join(', ')}. Dung lượng tối đa 500 MB.`}
+                          aria-label={`Chọn tệp âm thanh hoặc video để tải lên. Định dạng được chấp nhận: ${ACCEPTED_EXTENSIONS.join(', ')}. Dung lượng tối đa 500 MB, thời lượng tối đa 90 phút.`}
                           onDragOver={handleDragOver}
                           onDragLeave={handleDragLeave}
                           onDrop={handleDrop}
@@ -993,7 +999,7 @@ export default function CreatePage() {
                             Định dạng được chấp nhận: {ACCEPTED_EXTENSIONS.join(', ')}
                           </p>
                           <p className="text-xs text-gray-500 mt-0.5">
-                            Dung lượng tối đa: 500 MB
+                            Dung lượng tối đa: 500 MB · Thời lượng tối đa: 90 phút
                           </p>
                         </div>
                       ) : (
