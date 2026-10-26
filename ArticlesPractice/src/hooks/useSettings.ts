@@ -15,6 +15,18 @@ export const DEFAULT_SETTINGS: AppSettings = {
   audioModeDefault: 'continuous',
   // PM-01: mặc định TẮT — giữ nguyên hành vi auto-skip dấu câu hiện hành.
   punctuationMode: false,
+  // Gói âm thanh theo kênh: tổng 100%/×1, các kênh 100%/×1 → hiệu dụng
+  // bằng đúng giá trị cũ (bài viết 80/×defaultPlaybackSpeed, phát âm từ
+  // 1/1, tiếng phím giữ nguyên gain gốc). Skin mặc định 'mechanical'
+  // chính là hồ sơ click tổng hợp cũ.
+  masterVolume: 100,
+  masterSpeed: 1,
+  wordVolume: 100,
+  wordSpeed: 1,
+  keyVolume: 100,
+  keySoundSkin: 'mechanical',
+  effectsEnabled: true,
+  effectsVolume: 100,
 };
 
 function loadInitialSettings(): AppSettings {

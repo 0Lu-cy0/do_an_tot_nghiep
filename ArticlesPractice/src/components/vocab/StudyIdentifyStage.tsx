@@ -1,5 +1,6 @@
 import { useRef, useState } from 'react';
 import type { SelfRating, VocabSessionItem } from '../../services/vocab';
+import { tuneWordAudio } from '../../utils/wordAudio';
 
 /**
  * Dạng bài TỰ KIỂM TRA (identify) — không dùng engine gõ (thiết kế
@@ -36,6 +37,7 @@ export default function StudyIdentifyStage({
     if (!audioRef.current || audioRef.current.src !== card.audioUrl) {
       audioRef.current = new Audio(card.audioUrl);
     }
+    tuneWordAudio(audioRef.current);
     audioRef.current.currentTime = 0;
     void audioRef.current.play().catch(() => {});
   };

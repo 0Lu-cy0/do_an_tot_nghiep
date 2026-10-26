@@ -223,6 +223,9 @@ export interface Settings {
   audioVolume: number;
 }
 
+/** Skin tiếng gõ phím tổng hợp bằng WebAudio (gói âm thanh 2026-10-26). */
+export type KeySoundSkin = 'laptop' | 'mechanical' | 'deep';
+
 export interface AppSettings {
   defaultPlaybackSpeed: 0.75 | 1 | 1.25 | 1.5;
   defaultVolume: number;
@@ -235,4 +238,21 @@ export interface AppSettings {
   audioModeDefault: 'continuous' | 'segmented';
   /** PM-01: công tắc "Gõ cả dấu câu" — bật thì dấu câu cuối từ phải gõ đủ. */
   punctuationMode: boolean;
+  /**
+   * Gói âm thanh theo kênh (2026-10-26, học từ TypeWords): âm lượng/tốc độ
+   * TỔNG nhân với từng KÊNH. Kênh bài viết chính là defaultVolume +
+   * defaultPlaybackSpeed ở trên (giữ nguyên tên/ngữ nghĩa/dữ liệu đã lưu).
+   * Mọi mặc định đều giữ nguyên hành vi cũ cho người dùng hiện hữu.
+   */
+  masterVolume: number;
+  masterSpeed: number;
+  /** Kênh PHÁT ÂM TỪ (popup tra từ, trang Từ điển, các stage Học từ). */
+  wordVolume: number;
+  wordSpeed: number;
+  /** Kênh TIẾNG PHÍM: âm lượng riêng + skin tổng hợp. */
+  keyVolume: number;
+  keySoundSkin: KeySoundSkin;
+  /** Kênh HIỆU ỨNG: beep lỗi (đã có) + chuông hoàn thành bài (mới). */
+  effectsEnabled: boolean;
+  effectsVolume: number;
 }

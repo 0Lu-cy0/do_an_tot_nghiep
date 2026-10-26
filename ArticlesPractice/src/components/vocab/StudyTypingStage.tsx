@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTypingEngine } from '../../hooks/useTypingEngine';
+import { tuneWordAudio } from '../../utils/wordAudio';
 import TypingWord from '../TypingWord';
 import type { Segment } from '../../types';
 import type { VocabSessionItem } from '../../services/vocab';
@@ -100,6 +101,7 @@ export default function StudyTypingStage({
     if (!audioRef.current || audioRef.current.src !== audioUrl) {
       audioRef.current = new Audio(audioUrl);
     }
+    tuneWordAudio(audioRef.current);
     audioRef.current.currentTime = 0;
     void audioRef.current.play().catch(() => {
       // Trình duyệt chặn tự phát: người học bấm nút nghe là phát được.

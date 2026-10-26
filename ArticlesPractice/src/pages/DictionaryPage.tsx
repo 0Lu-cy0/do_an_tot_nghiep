@@ -9,6 +9,7 @@ import {
   FormsChips,
 } from '../components/dictionary/DictionaryExtras';
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
+import { tuneWordAudio } from '../utils/wordAudio';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
 import { getWordSaved, setWordSaved } from '../services/vocab';
 
@@ -50,6 +51,7 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
     }
 
     const audio = new Audio(audioUrl);
+    tuneWordAudio(audio);
     audioRef.current = audio;
     setIsPlaying(true);
 

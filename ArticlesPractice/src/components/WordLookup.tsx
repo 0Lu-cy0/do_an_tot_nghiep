@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigationViewEffects, useWordNavigation } from '../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './dictionary/DictionaryExtras';
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
+import { tuneWordAudio } from '../utils/wordAudio';
 import { recordLookup, setWordSaved, type LookupContext } from '../services/vocab';
 
 interface WordLookupProps {
@@ -33,6 +34,7 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
     }
 
     const audio = new Audio(audioUrl);
+    tuneWordAudio(audio);
     audioRef.current = audio;
     setIsPlaying(true);
 

@@ -15,6 +15,7 @@ import { useEffect } from 'react';
 import { useNavigationViewEffects, useWordNavigation } from '../../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './DictionaryExtras';
 import { hasVisibleFamily } from '../../utils/dictionaryLookup';
+import { tuneWordAudio } from '../../utils/wordAudio';
 
 interface WordPopupProps {
   word: string;
@@ -49,6 +50,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
   const playAudio = () => {
     if (data?.audio_url) {
       const audio = new Audio(data.audio_url);
+      tuneWordAudio(audio);
       audio.play().catch(() => {});
     }
   };

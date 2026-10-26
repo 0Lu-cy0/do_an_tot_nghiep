@@ -1,5 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import type { AppSettings, PracticeMode } from '../types';
+import type { AppSettings, KeySoundSkin, PracticeMode } from '../types';
+import { keyGainScale } from '../utils/audioLevels';
+import { previewKeySkin } from '../utils/keySound';
 import {
   getVocabSettings,
   updateVocabSettings,
@@ -39,6 +41,9 @@ interface SettingsSectionsProps {
 
 export default function SettingsSections({ settings, onUpdate, variant = 'panel' }: SettingsSectionsProps) {
   const sectionVariant = variant === 'page' ? 'card' : 'plain';
+  // Gói âm thanh: vùng "Chi tiết theo kênh" mặc định đóng cho gọn,
+  // mở ra mới thấy kênh phát âm từ / tiếng phím / hiệu ứng.
+  const [audioDetailsOpen, setAudioDetailsOpen] = useState(false);
 
   const practiceSection = (
     <SettingsSection title="Chế độ luyện tập" variant={sectionVariant}>
@@ -99,7 +104,26 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
 
   const audioSection = (
     <SettingsSection title="Âm thanh" variant={sectionVariant}>
-        <SettingsField label="Tốc độ phát mặc định">
+        {/* Gói âm thanh theo kênh: TỔNG nhân với từng kênh bên dưới.
+            Kênh bài viết là hai control quen thuộc (âm lượng/tốc độ
+            mặc định cũ) — giữ nguyên field và vị trí, chỉ làm rõ nhãn. */}
+        <SettingsSliderRow
+          label={`Âm lượng tổng ${settings.masterVolume}%`}
+          value={settings.masterVolume}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(value) => onUpdate({ masterVolume: value })}
+        />
+        <SettingsSliderRow
+          label={`Tốc độ tổng ${formatSpeed(settings.masterSpeed)}`}
+          value={settings.masterSpeed}
+          min={0.5}
+          max={2}
+          step={0.05}
+          onChange={(value) => onUpdate({ masterSpeed: value })}
+        />
+        <SettingsField label="Tốc độ bài viết">
           <SettingsSegmented
             options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
             value={settings.defaultPlaybackSpeed}
@@ -116,21 +140,83 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
             onChange={(value) => onUpdate({ audioModeDefault: value })}
           />
         </SettingsField>
-        <SettingsField label={`Âm lượng mặc định ${settings.defaultVolume}%`}>
-          <input
-            type="range"
-            min="0"
-            max="100"
-            value={settings.defaultVolume}
-            onChange={(e) => onUpdate({ defaultVolume: Number(e.target.value) })}
-            className="w-full h-1 accent-violet-500 bg-white/10 rounded-full appearance-none cursor-pointer"
-          />
-        </SettingsField>
+        <SettingsSliderRow
+          label={`Âm lượng bài viết ${settings.defaultVolume}%`}
+          value={settings.defaultVolume}
+          min={0}
+          max={100}
+          step={1}
+          onChange={(value) => onUpdate({ defaultVolume: value })}
+        />
         <SettingsToggleRow
           label="Tự phát âm thanh khi chuyển câu"
           checked={settings.autoPlayOnSegmentChange}
           onChange={(checked) => onUpdate({ autoPlayOnSegmentChange: checked })}
         />
+
+        <button
+          type="button"
+          onClick={() => setAudioDetailsOpen((open) => !open)}
+          aria-expanded={audioDetailsOpen}
+          className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+        >
+          <span>Chi tiết theo kênh</span>
+          <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${audioDetailsOpen ? 'rotate-180' : ''}`}>▾</span>
+        </button>
+
+        {audioDetailsOpen && (
+          <div className="space-y-5 rounded-xl border border-white/5 bg-white/[0.02] p-4">
+            <div className="space-y-4">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Phát âm từ</h4>
+              <SettingsSliderRow
+                label={`Âm lượng phát âm từ ${settings.wordVolume}%`}
+                value={settings.wordVolume}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(value) => onUpdate({ wordVolume: value })}
+              />
+              <SettingsSliderRow
+                label={`Tốc độ phát âm từ ${formatSpeed(settings.wordSpeed)}`}
+                value={settings.wordSpeed}
+                min={0.5}
+                max={2}
+                step={0.05}
+                onChange={(value) => onUpdate({ wordSpeed: value })}
+              />
+            </div>
+
+            <div className="space-y-4 border-t border-white/5 pt-5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Tiếng phím</h4>
+              <SettingsSliderRow
+                label={`Âm lượng tiếng phím ${settings.keyVolume}%`}
+                value={settings.keyVolume}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(value) => onUpdate({ keyVolume: value })}
+              />
+              <KeySkinPicker settings={settings} onUpdate={onUpdate} />
+            </div>
+
+            <div className="space-y-4 border-t border-white/5 pt-5">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiệu ứng</h4>
+              <SettingsToggleRow
+                label="Âm hiệu ứng (báo gõ sai, chuông hoàn thành)"
+                checked={settings.effectsEnabled}
+                onChange={(checked) => onUpdate({ effectsEnabled: checked })}
+              />
+              <SettingsSliderRow
+                label={`Âm lượng hiệu ứng ${settings.effectsVolume}%`}
+                value={settings.effectsVolume}
+                min={0}
+                max={100}
+                step={1}
+                onChange={(value) => onUpdate({ effectsVolume: value })}
+              />
+            </div>
+          </div>
+        )}
     </SettingsSection>
   );
 
@@ -260,6 +346,126 @@ export function SettingsSegmented<T extends string | number>({
           {option.label}
         </button>
       ))}
+    </div>
+  );
+}
+
+/** Hiển thị tốc độ gọn: 1 → "1x", 1.25 → "1.25x", 0.5 → "0.5x". */
+function formatSpeed(value: number): string {
+  return `${value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}x`;
+}
+
+/** Một hàng thanh trượt có nhãn — dùng cho mọi kênh âm thanh. */
+export function SettingsSliderRow({
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <SettingsField label={label}>
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={value}
+        onChange={(e) => onChange(Number(e.target.value))}
+        aria-label={label}
+        className="w-full h-1 accent-violet-500 bg-white/10 rounded-full appearance-none cursor-pointer"
+      />
+    </SettingsField>
+  );
+}
+
+type KeySkinChoice = KeySoundSkin | 'off';
+
+const KEY_SKIN_OPTIONS: { value: KeySkinChoice; label: string }[] = [
+  { value: 'off', label: 'Tắt' },
+  { value: 'laptop', label: 'Bàn phím laptop' },
+  { value: 'mechanical', label: 'Phím cơ' },
+  { value: 'deep', label: 'Phím cơ trầm' },
+];
+
+/**
+ * Chọn skin tiếng gõ phím (tổng hợp WebAudio, không file ngoài).
+ * "Tắt" ⇔ keyboardSoundEnabled = false — CÙNG field với công tắc
+ * "Kích hoạt âm thanh bàn phím" ở mục Chế độ luyện tập và nút gạt
+ * Phím trên trang luyện, nên mọi nơi luôn nhất quán. Mỗi skin (trừ
+ * Tắt) có nút Nghe thử phát đúng hồ sơ + gain kênh phím hiện tại.
+ */
+function KeySkinPicker({
+  settings,
+  onUpdate,
+}: {
+  settings: AppSettings;
+  onUpdate: (partial: Partial<AppSettings>) => void;
+}) {
+  const selected: KeySkinChoice = settings.keyboardSoundEnabled ? settings.keySoundSkin : 'off';
+
+  const handleSelect = (choice: KeySkinChoice) => {
+    if (choice === 'off') {
+      onUpdate({ keyboardSoundEnabled: false });
+    } else {
+      onUpdate({ keyboardSoundEnabled: true, keySoundSkin: choice });
+    }
+  };
+
+  return (
+    <div>
+      <div className="text-sm text-white/70 mb-2">Kiểu tiếng gõ phím</div>
+      <div role="radiogroup" aria-label="Kiểu tiếng gõ phím" className="space-y-2">
+        {KEY_SKIN_OPTIONS.map((option) => {
+          const isSelected = selected === option.value;
+          return (
+            <div
+              key={option.value}
+              className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-1.5 transition-colors ${
+                isSelected ? 'border-violet-400/50 bg-violet-500/15' : 'border-white/10 bg-white/[0.03]'
+              }`}
+            >
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isSelected}
+                onClick={() => handleSelect(option.value)}
+                className="flex flex-1 items-center gap-3 min-h-[44px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-lg"
+              >
+                <span
+                  aria-hidden="true"
+                  className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
+                    isSelected ? 'border-violet-300' : 'border-white/30'
+                  }`}
+                >
+                  {isSelected && <span className="h-2 w-2 rounded-full bg-violet-300" />}
+                </span>
+                <span className={`text-sm ${isSelected ? 'text-violet-100 font-medium' : 'text-white/65'}`}>
+                  {option.label}
+                </span>
+              </button>
+              {option.value !== 'off' && (
+                <button
+                  type="button"
+                  onClick={() => previewKeySkin(option.value as KeySoundSkin, keyGainScale(settings))}
+                  aria-label={`Nghe thử tiếng ${option.label}`}
+                  className="shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                >
+                  🔊 Nghe thử
+                </button>
+              )}
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }

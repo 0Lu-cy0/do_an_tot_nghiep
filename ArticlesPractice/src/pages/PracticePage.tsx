@@ -3,6 +3,7 @@ import { useParams, useNavigate } from 'react-router-dom';
 import type { Stats, PracticeMode, PracticeData, Segment } from '../types';
 import { useTypingEngine } from '../hooks/useTypingEngine';
 import { extractWordErrors } from '../utils/extractWordErrors';
+import { effectiveArticleSpeed, effectiveArticleVolume } from '../utils/audioLevels';
 import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { useSettings } from '../hooks/useSettings';
@@ -322,10 +323,12 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   }
   const sessionPunctuationMode = punctSnapshotRef.current.enabled;
 
-  // Audio
+  // Audio — gói âm thanh theo kênh (2026-10-26): player khởi tạo bằng
+  // giá trị HIỆU DỤNG (tổng × kênh bài viết); các control trên player
+  // vẫn là điều khiển theo buổi như quy ước cũ.
   const audio = useAudio({
-    initialSpeed: settings.defaultPlaybackSpeed,
-    initialVolume: settings.defaultVolume,
+    initialSpeed: effectiveArticleSpeed(settings),
+    initialVolume: effectiveArticleVolume(settings),
     mode: audioMode,
     onError: handleAudioError,
     onSeek: (timeSeconds) => seekSyncHandlerRef.current(timeSeconds),
@@ -378,6 +381,9 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
   const handleComplete = useCallback((s: Stats, segments?: Segment[]) => {
     setStats(s);
     clearInterval(elapsedTimerRef.current);
+    // Gói âm thanh: chuông nhẹ khi hoàn thành bài (kênh hiệu ứng; hook
+    // tự gác công tắc hiệu ứng). Chỉ phát ở đây — một lần mỗi buổi.
+    keyboardSound.playCompleteChime();
     // Đợt 2 (P0-1): ghi lượt luyện lên server để trang Thống kê có dữ liệu
     // thật. Fire-and-forget: lỗi mạng nuốt im lặng (không toast, không
     // chặn luồng luyện) — thống kê chỉ là ghi nhận phụ. durationSeconds
@@ -409,7 +415,7 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         // Bỏ qua: mất một attempt không được ảnh hưởng buổi luyện.
       });
     }
-  }, [data.id, sessionPunctuationMode]);
+  }, [data.id, sessionPunctuationMode, keyboardSound]);
 
   // Typing engine
   const engine = useTypingEngine({
