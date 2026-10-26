@@ -534,7 +534,7 @@ function createFakeQuery(state: FakeState) {
     if (/COUNT\(\*\)::int AS n FROM vocab_lookup_events/.test(sql)) {
       return { rows: [{ n: 0 }] };
     }
-    if (/SELECT id, word, sentence, article_id FROM vocab_lookup_events/.test(sql)) {
+    if (/SELECT id, word, sentence, article_id(, origin)? FROM vocab_lookup_events/.test(sql)) {
       return { rows: [] };
     }
 

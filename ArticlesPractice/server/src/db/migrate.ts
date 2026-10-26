@@ -187,5 +187,14 @@ export async function runMigrations(): Promise<void> {
   const articleDifficultySql = readMigration('026_article_difficulty.sql');
   await pool.query(articleDifficultySql);
 
+  // Migration 027: TT-03 Kiểm tra chủ động bằng AI — bảng bộ câu
+  // hỏi article_quizzes + vocab_lookup_events.origin ('lookup' /
+  // 'manual' / 'quiz') + nới CHECK item_kind thêm 'quiz' cho kênh
+  // ôn từ câu sai; idempotent: CREATE TABLE/INDEX IF NOT EXISTS
+  // + DO block ADD COLUMN IF NOT EXISTS và CHECK chỉ cộng khi
+  // chưa tồn tại / định nghĩa chưa chứa 'quiz'
+  const articleQuizSql = readMigration('027_article_quiz.sql');
+  await pool.query(articleQuizSql);
+
   console.log('[DB] Migrations applied');
 }

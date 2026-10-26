@@ -266,6 +266,10 @@ export interface LookupEventContext {
   articleId: string | null;
   segmentIndex: number | null;
   sentence: string | null;
+  /** TT-03 (migration 027): nguồn gốc event. Không truyền → giữ
+   *  đường cũ nguyên vẹn (INSERT không ghi cột origin, UPDATE
+   *  không đụng origin — dòng mới hưởng DEFAULT 'lookup'). */
+  origin?: 'lookup' | 'manual' | 'quiz';
 }
 
 /**
@@ -288,12 +292,34 @@ export async function mergePendingLookupEvent(
     [profileId, headword]
   );
   if (pending.rows.length > 0) {
+    if (ctx.origin !== undefined) {
+      // TT-03 mục 6.2: gộp event quiz vào event pending đã có —
+      // cập nhật ngữ cảnh sang câu vừa sai nhưng GIỮ NGUYÊN origin
+      // 'lookup' cũ (danh tính của lần chạm đầu); chỉ nâng
+      // 'manual' (event từ nút bấm, không có ngữ cảnh thật) lên
+      // origin mới. Origin NULL (dòng tiền 027) cũng được nâng.
+      await client.query(
+        `UPDATE vocab_lookup_events
+            SET token_raw = $2, article_id = $3, segment_index = $4,
+                sentence = $5, looked_up_at = now(),
+                origin = CASE WHEN origin IS NULL OR origin = 'manual' THEN $6 ELSE origin END
+          WHERE id = $1`,
+        [pending.rows[0].id, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence, ctx.origin]
+      );
+    } else {
+      await client.query(
+        `UPDATE vocab_lookup_events
+            SET token_raw = $2, article_id = $3, segment_index = $4,
+                sentence = $5, looked_up_at = now()
+          WHERE id = $1`,
+        [pending.rows[0].id, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence]
+      );
+    }
+  } else if (ctx.origin !== undefined) {
     await client.query(
-      `UPDATE vocab_lookup_events
-          SET token_raw = $2, article_id = $3, segment_index = $4,
-              sentence = $5, looked_up_at = now()
-        WHERE id = $1`,
-      [pending.rows[0].id, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence]
+      `INSERT INTO vocab_lookup_events (id, profile_id, word, token_raw, article_id, segment_index, sentence, origin)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+      [uuidv4(), profileId, headword, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence, ctx.origin]
     );
   } else {
     await client.query(
@@ -302,6 +328,56 @@ export async function mergePendingLookupEvent(
       [uuidv4(), profileId, headword, ctx.tokenRaw, ctx.articleId, ctx.segmentIndex, ctx.sentence]
     );
   }
+}
+
+// ─── Đưa từ của câu quiz sai vào hàng ôn (TT-03 mục 6) ───────
+
+/**
+ * Kênh 'quiz' — dùng CHUNG trong transaction trả lời của
+ * articleQuiz (client đã BEGIN): từ đích của câu trả lời sai,
+ * đã resolve về headword, chảy vào hàng ôn qua đúng kênh sự
+ * kiện tra cứu.
+ *
+ * Luật cố ý khác recordLookup (mục 6.1):
+ *  - Dòng thẻ mới → source = 'quiz'.
+ *  - Dòng thẻ đã có → CHỈ encounter_count + 1 và
+ *    last_encountered_at — KHÔNG ghi đè source, KHÔNG đụng bất
+ *    kỳ trường FSRS nào (thẻ có thể đang giữa lịch ôn).
+ *  - Thẻ MASTERED → bỏ qua hoàn toàn (không upsert, không
+ *    event), trả enqueued: false — khớp luật Nhóm 2 của
+ *    createSession vốn bỏ qua mastered.
+ * Event cộng qua mergePendingLookupEvent với origin = 'quiz'
+ * (giữ 'lookup' cũ nếu đã có, chỉ nâng 'manual' → 'quiz').
+ */
+export async function enqueueQuizWord(
+  client: Queryable,
+  profileId: string,
+  headword: string,
+  ctx: { articleId: string | null; segmentIndex: number | null; sentence: string | null }
+): Promise<{ enqueued: boolean; mastered: boolean }> {
+  const cardRes = await client.query(
+    `SELECT learning_state FROM user_vocabularies WHERE profile_id = $1 AND word = $2`,
+    [profileId, headword]
+  );
+  if (cardRes.rows.length > 0 && cardRes.rows[0].learning_state === 'MASTERED') {
+    return { enqueued: false, mastered: true };
+  }
+  await client.query(
+    `INSERT INTO user_vocabularies (id, profile_id, word, learning_state, mastery_level, is_saved, encounter_count, last_encountered_at, source)
+     VALUES ($1, $2, $3, 'NEW', 0, false, 1, now(), 'quiz')
+     ON CONFLICT (profile_id, word) DO UPDATE SET
+       encounter_count = user_vocabularies.encounter_count + 1,
+       last_encountered_at = now()`,
+    [uuidv4(), profileId, headword]
+  );
+  await mergePendingLookupEvent(client, profileId, headword, {
+    tokenRaw: headword,
+    articleId: ctx.articleId,
+    segmentIndex: ctx.segmentIndex,
+    sentence: ctx.sentence,
+    origin: 'quiz',
+  });
+  return { enqueued: true, mastered: false };
 }
 
 // ─── Ghi vết tra cứu TT-05 (mục 3.6) ────────────────────────

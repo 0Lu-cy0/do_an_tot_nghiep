@@ -372,7 +372,7 @@ export function createChatClient(opts: {
 //   cộng từ response.usage KHI provider trả về (không trả → hai đếm
 //   token giữ null, vẫn đếm lời gọi). Tách theo purpose:
 //   'pipeline' (tạo bài + mọi điểm gọi cũ), 'dictionary' (tra từ game),
-//   'diagnosis' (TT-02 đợt 3).
+//   'diagnosis' (TT-02 đợt 3), 'quiz' (TT-03).
 // - Ngưỡng cảnh báo: env LLM_DAILY_CALL_WARN, mặc định 800 lời
 //   gọi/ngày. Vượt ngưỡng → console.error ĐÚNG MỘT LẦN mỗi ngày
 //   Pacific. CHỈ LOG — không chặn cứng lời gọi nào (chặn thuộc về
@@ -383,7 +383,7 @@ export function createChatClient(opts: {
 // - Phơi qua GET /health (khoá llmUsage): chỉ số đếm, không dữ kiện
 //   nhạy cảm.
 
-export type LlmPurpose = 'pipeline' | 'dictionary' | 'diagnosis';
+export type LlmPurpose = 'pipeline' | 'dictionary' | 'diagnosis' | 'quiz';
 
 export interface LlmUsageBucket {
   calls: number;
@@ -396,14 +396,14 @@ export interface LlmUsageBucket {
   completionTokens: number | null;
 }
 
-const LLM_PURPOSES: readonly LlmPurpose[] = ['pipeline', 'dictionary', 'diagnosis'];
+const LLM_PURPOSES: readonly LlmPurpose[] = ['pipeline', 'dictionary', 'diagnosis', 'quiz'];
 
 function emptyUsageBucket(): LlmUsageBucket {
   return { calls: 0, succeeded: 0, failed: 0, rateLimited: 0, promptTokens: null, completionTokens: null };
 }
 
 function freshUsageByPurpose(): Record<LlmPurpose, LlmUsageBucket> {
-  return { pipeline: emptyUsageBucket(), dictionary: emptyUsageBucket(), diagnosis: emptyUsageBucket() };
+  return { pipeline: emptyUsageBucket(), dictionary: emptyUsageBucket(), diagnosis: emptyUsageBucket(), quiz: emptyUsageBucket() };
 }
 
 let llmUsageDayKey = '';
@@ -528,6 +528,7 @@ export function llmUsageStatus(nowMs: number = Date.now()): LlmUsageStatus {
       pipeline: snapshot(llmUsageByPurpose.pipeline),
       dictionary: snapshot(llmUsageByPurpose.dictionary),
       diagnosis: snapshot(llmUsageByPurpose.diagnosis),
+      quiz: snapshot(llmUsageByPurpose.quiz),
     },
   };
 }

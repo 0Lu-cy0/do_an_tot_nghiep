@@ -15,6 +15,7 @@ import { idempotentReplay } from '../middleware/idempotency';
 import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
+import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
 import {
   ensureDifficulties,
   ensureDifficulty,
@@ -611,6 +612,97 @@ router.post('/stats/error-diagnosis', authenticateProfile, async (req: Request, 
   } catch (err: unknown) {
     console.error('[Practice Route] POST /stats/error-diagnosis error:', err);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể sinh chẩn đoán lỗi gõ' } });
+  }
+});
+
+/**
+ * TT-03 — Quiz kiểm tra chủ động trên chính bài vừa học.
+ * Đặt cạnh nhóm stats của TT-02, trước GET /:articleId.
+ * Mọi handler kiểm tra quyền sở hữu bài bằng resolveArticleAccess
+ * (bài của người khác → 404 ARTICLE_NOT_FOUND, khuôn attempts);
+ * service tự kiểm tra quiz thuộc profile + bài (→ 404 NOT_FOUND).
+ *
+ * POST /api/practice/:articleId/quiz — sinh bộ câu hỏi theo sự
+ * kiện. Body { "force": false } tuỳ chọn: đã có bộ active và
+ * không force → 200 cached, không gọi LLM; force → đóng bộ cũ
+ * rồi sinh mới (chịu trần 5 bộ/ngày). Lỗi LLM không bao giờ
+ * thành 500 — AI hỏng → bộ cơ học 201 bình thường.
+ * GET /api/practice/:articleId/quiz — không gọi LLM; chưa từng
+ * có → 200 { quiz: null }.
+ * POST /api/practice/:articleId/quiz/:quizId/answers — chấm từng
+ * câu trong transaction; đã trả lời → 409 ALREADY_ANSWERED.
+ * POST /api/practice/:articleId/quiz/:quizId/restart — reset bộ
+ * về active; từ đã vào ôn không rút lại.
+ */
+router.post('/:articleId/quiz', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    if (body.force !== undefined && typeof body.force !== 'boolean') {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: 'force phải là giá trị boolean' } });
+      return;
+    }
+    const outcome = await generateQuiz(req.profileId!, articleId, body.force === true);
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /quiz error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể sinh bài kiểm tra' } });
+  }
+});
+
+router.get('/:articleId/quiz', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const outcome = await getQuiz(req.profileId!, articleId);
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] GET /quiz error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể lấy bài kiểm tra' } });
+  }
+});
+
+router.post('/:articleId/quiz/:quizId/answers', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const quizId = req.params.quizId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const body = (req.body ?? {}) as Record<string, unknown>;
+    const outcome = await answerQuiz(req.profileId!, articleId, quizId, body.questionIndex, body.choiceIndex);
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /quiz/answers error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể chấm câu trả lời' } });
+  }
+});
+
+router.post('/:articleId/quiz/:quizId/restart', authenticateProfile, async (req: Request, res: Response): Promise<void> => {
+  try {
+    const articleId = req.params.articleId as string;
+    const quizId = req.params.quizId as string;
+    const access = await resolveArticleAccess(articleId, req.profileId!);
+    if (access !== 'ok') {
+      res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
+      return;
+    }
+    const outcome = await restartQuiz(req.profileId!, articleId, quizId);
+    res.status(outcome.status).json(outcome.body);
+  } catch (err: unknown) {
+    console.error('[Practice Route] POST /quiz/restart error:', err);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Không thể làm lại bài kiểm tra' } });
   }
 });
 

@@ -605,7 +605,7 @@ function validateSessionBody(
 
 interface PickedItem {
   word: string;
-  kind: 'new' | 'review' | 'lookup';
+  kind: 'new' | 'review' | 'lookup' | 'quiz';
   sentence: string | null;
   articleId: string | null;
 }
@@ -1027,7 +1027,7 @@ export async function createSession(profileId: string, body: unknown): Promise<V
     // ở nhóm 1 thì event cũng được tính là đã tiêu thụ, kèm câu gốc
     // được gắn sang item ôn để không mất ngữ cảnh TT-05.
     const eventsRes = await client.query(
-      `SELECT id, word, sentence, article_id FROM vocab_lookup_events
+      `SELECT id, word, sentence, article_id, origin FROM vocab_lookup_events
         WHERE profile_id = $1 AND consumed = false
         ORDER BY looked_up_at ASC`,
       [profileId]
@@ -1045,7 +1045,15 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       }
       if (!sources.includeLookup) continue;
       if (!isSupplementary && remainingNew <= 0) continue;
-      picked.push({ word: ev.word, kind: 'lookup', sentence: ev.sentence, articleId: ev.article_id });
+      // TT-03 mục 6.1: event origin='quiz' (từ của câu quiz sai)
+      // → item_kind='quiz' (CHECK đã nới ở migration 027) để thẻ
+      // học mang đúng danh tính nguồn; các origin khác giữ 'lookup'.
+      picked.push({
+        word: ev.word,
+        kind: ev.origin === 'quiz' ? 'quiz' : 'lookup',
+        sentence: ev.sentence,
+        articleId: ev.article_id,
+      });
       selected.add(ev.word);
       consumedEventIds.push(ev.id);
       remainingNew -= 1;
@@ -1254,6 +1262,9 @@ function sourceForItem(item: any): string {
   // TT-02: item drill ghi nguồn 'error_drill' để thẻ từ phân biệt
   // được từ đến từ lượt luyện mẫu lỗi (thiết kế mục 5.2).
   if (item.item_kind === 'drill') return 'error_drill';
+  // TT-03: item quiz ghi nguồn 'quiz' — phải đứng TRƯỚC nhánh
+  // article_id vì item quiz mang article_id của câu vừa sai.
+  if (item.item_kind === 'quiz') return 'quiz';
   if (item.item_kind === 'lookup') return 'lookup';
   if (item.article_id) return 'article';
   return 'cefr';

@@ -11,6 +11,7 @@ import DifficultyBadges from '../components/DifficultyBadges';
 import TypingArea from '../components/TypingArea';
 import AudioPlayer from '../components/AudioPlayer';
 import StatsPanel from '../components/StatsPanel';
+import ArticleQuiz from '../components/ArticleQuiz';
 import WordLookup from '../components/WordLookup';
 import SettingsPanel from '../components/SettingsPanel';
 
@@ -849,12 +850,18 @@ function PracticeUI({ data, resumeSegmentIndex }: PracticeUIProps) {
         style={!stats && playerBarHeight > 0 ? { paddingBottom: playerBarHeight + 24 } : undefined}
       >
         {stats ? (
-          <StatsPanel
-            stats={stats}
-            wrongWords={Array.from(engine.wrongWordsSet)}
-            onRestart={handleRestart}
-            onChooseAnother={() => navigate('/')}
-          />
+          <>
+            <StatsPanel
+              stats={stats}
+              wrongWords={Array.from(engine.wrongWordsSet)}
+              onRestart={handleRestart}
+              onChooseAnother={() => navigate('/')}
+            />
+            {/* TT-03: khối kiểm tra hiểu bài — ngay dưới StatsPanel,
+                trong cùng trạng thái hoàn thành; không nhét vào
+                StatsPanel (panel đó chỉ hiển thị kết quả gõ). */}
+            <ArticleQuiz articleId={data.id} />
+          </>
         ) : (
           <>
             {/* Typing area */}

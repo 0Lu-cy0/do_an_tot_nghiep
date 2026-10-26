@@ -580,11 +580,11 @@ function createFakeQuery(state: FakeState) {
       }
       return { rows: [] };
     }
-    if (/SELECT id, word, sentence, article_id FROM vocab_lookup_events/.test(sql)) {
+    if (/SELECT id, word, sentence, article_id(, origin)? FROM vocab_lookup_events/.test(sql)) {
       const rows = state.events
         .filter((e) => e.profile_id === params[0] && !e.consumed)
         .sort((a, b) => a.looked_up_at - b.looked_up_at)
-        .map((e) => ({ id: e.id, word: e.word, sentence: e.sentence, article_id: e.article_id }));
+        .map((e) => ({ id: e.id, word: e.word, sentence: e.sentence, article_id: e.article_id, origin: (e as any).origin }));
       return { rows };
     }
     if (/COUNT\(\*\)::int AS n FROM vocab_lookup_events/.test(sql)) {

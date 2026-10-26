@@ -139,6 +139,19 @@ describe('llm DX-31 — bộ đếm lời gọi theo purpose', () => {
     expect(llmUsageStatus().calls).toBe(3);
   });
 
+  it("TT-03: purpose 'quiz' vào đúng ngăn byPurpose.quiz", async () => {
+    groqCreateMock.mockResolvedValue({ choices: [] });
+    const quizClient = createChatClient({ timeout: 1000, maxRetries: 0, purpose: 'quiz' });
+
+    await quizClient.chat.completions.create({});
+
+    const status = llmUsageStatus();
+    expect(status.byPurpose.quiz.calls).toBe(1);
+    expect(status.byPurpose.pipeline.calls).toBe(0);
+    expect(status.byPurpose.diagnosis.calls).toBe(0);
+    expect(status.calls).toBe(1);
+  });
+
   it('_resetLlmUsage đưa bộ đếm về 0', async () => {
     groqCreateMock.mockResolvedValue({ choices: [], usage: { prompt_tokens: 5, completion_tokens: 2 } });
     const client = createChatClient({ timeout: 1000, maxRetries: 0 });
