@@ -5,6 +5,7 @@ import { primaryButtonClassName } from '../components/ui/Button';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
+import { getLatestOwnArticle, type LatestOwnArticle } from '../services/practiceArticles';
 
 /** Mã lỗi server khi khách cố tạo bài thứ 2 (checkpoint quyết định 0/4). */
 const GUEST_FREE_LIMIT_CODE = 'GUEST_FREE_ARTICLE_LIMIT';
@@ -493,6 +494,21 @@ export default function CreatePage() {
   // tiến độ đầu tiên) + số giây đã chờ hiển thị cạnh thanh %.
   const [progress, setProgress] = useState<JobProgress | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  // Da-4 chặng 6: bài mới nhất của người dùng cho khối phụ "Bài bạn
+  // vừa tạo" trong aside của form (fail-soft: null = ẩn khối). Nạp
+  // một lần khi mở trang — trang này mount mới mỗi lần ghé, và khi
+  // một job chạy xong trang điều hướng đi nơi khác nên không cần
+  // nạp lại trong phiên.
+  const [latestArticle, setLatestArticle] = useState<LatestOwnArticle | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    void getLatestOwnArticle().then((article) => {
+      if (!cancelled) setLatestArticle(article);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
   const [isDragOver, setIsDragOver] = useState(false);
   // Trạng thái kéo-thả riêng của dropzone văn bản (không dùng chung
   // isDragOver với dropzone media — hai vùng thả không hiện cùng lúc
@@ -1252,7 +1268,7 @@ export default function CreatePage() {
 
           {/* ─── Form State ─── */}
           {pageState === 'form' && !guestUsedFreeArticle && (
-            <div className="animate-fadeIn lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-10">
+            <div className="animate-fadeIn lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
               <div className="min-w-0">
               {guestLimitMessage && (
                 <p role="alert" className="mb-6 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-200">
@@ -1675,6 +1691,39 @@ export default function CreatePage() {
                     </ul>
                   )}
                 </div>
+
+                {/* Da-4 chặng 6 (7.3c): khối "Bài bạn vừa tạo" —
+                    lấy từ danh sách bài của chính người dùng (GET
+                    /api/practice qua getLatestOwnArticle, fail-soft:
+                    lỗi/rỗng → ẩn khối). Đây là BÀI ĐÃ TẠO XONG mới
+                    nhất, không phải trạng thái job — không có
+                    endpoint liệt kê job nên không nói gì về job. */}
+                {latestArticle && (
+                  <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+                    <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                      Bài bạn vừa tạo
+                    </h2>
+                    <p className="font-serif mt-3 text-base font-semibold leading-snug text-white">
+                      {latestArticle.title}
+                    </p>
+                    <p className="mt-1.5 text-xs text-gray-400">
+                      {latestArticle.segmentCount} câu
+                      {latestArticle.createdAt &&
+                        ` · tạo ngày ${new Date(latestArticle.createdAt).toLocaleDateString('vi-VN', {
+                          day: '2-digit',
+                          month: '2-digit',
+                          year: 'numeric',
+                        })}`}
+                    </p>
+                    <Link
+                      to={`/practice/${latestArticle.id}`}
+                      className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    >
+                      Mở bài này
+                      <span aria-hidden="true">→</span>
+                    </Link>
+                  </div>
+                )}
               </aside>
             </div>
           )}
@@ -1850,6 +1899,9 @@ export default function CreatePage() {
                               }`}
                             >
                               {STAGE_LABELS[stage]}
+                              {state === 'current' && (
+                                <span className="caret-mark" aria-hidden="true" />
+                              )}
                             </p>
                             {/* Tiến độ con — splitting/translating/
                                 synthesizing mới có số liệu thật; các phần

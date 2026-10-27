@@ -877,8 +877,27 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     ? totalSentences
     : Math.min(engine.segmentIndex + 1, totalSentences);
 
+  // Da-4 chặng 8 (7.4): số liệu phiên TRỰC TIẾP cho các thanh phiên
+  // (≥lg) và rail phải (≥1920px) — đếm từ ĐÃ CHỐT trạng thái trong
+  // chính engine.segments (đúng/sai); từ đang gõ dở còn 'pending'
+  // và từ bị bỏ qua 'skipped' không vào mẫu số độ chính xác — cùng
+  // tinh thần cách tính accuracy của buổi. Từ đã gõ sai lấy từ
+  // wrongWordsSet (Set không giữ thứ tự tuyệt đối; danh sách hiển
+  // thị là 8 từ ở cuối tập, nhãn nói đúng mức đó).
+  let correctWords = 0;
+  let wrongWords = 0;
+  for (const segment of engine.segments) {
+    for (const word of segment.words) {
+      if (word.status === 'correct') correctWords += 1;
+      else if (word.status === 'wrong') wrongWords += 1;
+    }
+  }
+  const judgedWords = correctWords + wrongWords;
+  const liveAccuracy = judgedWords > 0 ? Math.round((correctWords / judgedWords) * 100) : null;
+  const recentWrongWords = Array.from(engine.wrongWordsSet).slice(-8).reverse();
+
   return (
-    <div className={`app min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}`}>
+    <div className={`app relative min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}`}>
       {/* Gradient background */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
@@ -936,9 +955,11 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         }
       />
 
-      {/* Toolbar */}
+      {/* Toolbar — Da-4 chặng 8 (7.4): các thanh PHIÊN nới ra hết
+          khung nội dung ở ≥lg (cùng bề rộng AppHeader phía trên);
+          trục gõ bên dưới GIỮ max-w-4xl như cũ. */}
       <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
-        <div className="max-w-4xl mx-auto px-6 py-3">
+        <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
           <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap sm:overflow-visible overflow-x-auto">
             {/* Mode toggle */}
             <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
@@ -1070,7 +1091,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           đang gõ. */}
       {!stats && engine.segmentIndex === 0 && data.difficulty && (
         <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
-          <div className="max-w-4xl mx-auto px-6 py-2.5">
+          <div className="max-w-4xl mx-auto px-6 py-2.5 lg:max-w-[var(--container-content)]">
             <DifficultyBadges difficulty={data.difficulty} />
           </div>
         </div>
@@ -1083,11 +1104,23 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           nằm ngoài wrapper và trôi đi cùng nội dung. */}
       {!stats && totalSentences > 0 && (
         <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
-          <div className="max-w-4xl mx-auto px-6 pt-2.5 pb-2.5">
+          <div className="max-w-4xl mx-auto px-6 pt-2.5 pb-2.5 lg:max-w-[var(--container-content)]">
             <div className="flex items-center justify-between text-[11px] text-white/40 mb-1.5">
               <span>Tiến độ buổi học</span>
               <span className="font-mono tabular-nums">
                 Câu {currentSentence}/{totalSentences} · {sessionPercent}%
+                {/* Da-4 chặng 8 (7.4): số liệu phiên trực tiếp lên
+                    thanh khi thanh đã nới hết khung (≥lg) — dưới lg
+                    thanh hẹp, giữ đúng hai số gốc. */}
+                <span className="hidden lg:inline">
+                  {' · '}
+                  <span className="text-[var(--state-correct)]">Đúng {correctWords}</span>
+                  {' · '}
+                  <span className={wrongWords > 0 ? 'text-[var(--state-error)]' : undefined}>
+                    Sai {wrongWords}
+                  </span>
+                  {liveAccuracy != null && ` · Chính xác ${liveAccuracy}%`}
+                </span>
               </span>
             </div>
             <div
@@ -1126,6 +1159,80 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
             </button>
           </div>
         </div>
+      )}
+
+      {/* Da-4 chặng 8 (7.4): RAIL PHẢI thông tin phiên — chỉ hiện
+          khi khoảng trống mỗi bên trục gõ ≥200px. Hình học: trục gõ
+          max-w-4xl (56rem) giữ nguyên vị trí giữa; rail rộng 14rem
+          neo right ở 50%−44rem → mép trái rail ở 50%+30rem, cách
+          mép phải trục (50%+28rem) đúng 32px, mép phải rail ở
+          50%+44rem. Điều kiện đó chỉ đủ chỗ khi viewport ≥1920px
+          (cả nav trên lẫn nav trái/thu gọn — đã tính ở tài liệu
+          thiết kế và đối chiếu lại khi thi công) nên cổng là
+          min-[1920px]. Rail là absolute theo div gốc (đã thêm
+          relative), KHÔNG nằm trong dòng chảy — không bao giờ đẩy
+          hay trùm trục gõ; chỉ render trong phiên (chưa có stats). */}
+      {!stats && (
+        <aside
+          aria-label="Thông tin phiên luyện"
+          className="absolute right-[calc(50%-44rem)] top-[15rem] z-10 hidden w-[14rem] min-[1920px]:block"
+        >
+          <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+              Phiên luyện
+            </h2>
+            <dl className="mt-3 space-y-2 text-sm">
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-white/50">Câu</dt>
+                <dd className="font-mono tabular-nums text-white/90">
+                  {currentSentence}/{totalSentences}
+                </dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-white/50">Tiến độ</dt>
+                <dd className="font-mono tabular-nums text-white/90">{sessionPercent}%</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-white/50">Từ đúng</dt>
+                <dd className="font-mono tabular-nums text-[var(--state-correct)]">{correctWords}</dd>
+              </div>
+              <div className="flex items-baseline justify-between gap-3">
+                <dt className="text-white/50">Từ sai</dt>
+                <dd
+                  className={`font-mono tabular-nums ${
+                    wrongWords > 0 ? 'text-[var(--state-error)]' : 'text-white/90'
+                  }`}
+                >
+                  {wrongWords}
+                </dd>
+              </div>
+              {liveAccuracy != null && (
+                <div className="flex items-baseline justify-between gap-3">
+                  <dt className="text-white/50">Chính xác</dt>
+                  <dd className="font-mono tabular-nums text-white/90">{liveAccuracy}%</dd>
+                </div>
+              )}
+            </dl>
+          </div>
+
+          {recentWrongWords.length > 0 && (
+            <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-4">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                Từ đã gõ sai
+              </h2>
+              <ul className="mt-3 space-y-1.5">
+                {recentWrongWords.map((word) => (
+                  <li key={word} className="font-mono text-sm text-white/80">
+                    {word}
+                  </li>
+                ))}
+              </ul>
+              <p className="mt-3 text-xs leading-relaxed text-white/40">
+                Tối đa 8 từ gần nhất trong phiên này.
+              </p>
+            </div>
+          )}
+        </aside>
       )}
 
       {/* Main content — P2-7: padding-bottom theo chiều cao player đo

@@ -11,11 +11,12 @@ import {
   FormBanner,
   FormsChips,
 } from '../components/dictionary/DictionaryExtras';
-import { hasVisibleFamily } from '../utils/dictionaryLookup';
+import { hasVisibleFamily, isCefrLevel } from '../utils/dictionaryLookup';
 import { tuneWordAudio } from '../utils/wordAudio';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
-import { getWordSaved, setWordSaved } from '../services/vocab';
+import { getWordSaved, setWordSaved, getWords } from '../services/vocab';
+import type { DictHistoryItem } from '../services/dictionaryHistory';
 import { primaryButtonClassName } from '../components/ui/Button';
 
 /**
@@ -119,9 +120,13 @@ interface DictionaryResultProps {
   onLookupSuccess: (word: string, cefr: string | null, gloss: string | null) => void;
   /** Khách bấm nút Lưu — handler DUY NHẤT ở trang cha (xem handleGuestSaveAttempt). */
   onGuestSaveAttempt: (word: string) => void;
+  /** Da-4 chặng 7: lịch sử tra từ của trang cha (cùng nguồn với
+   *  khối Lịch sử ở trạng thái chưa tra) — rail phải của thẻ kết
+   *  quả hiển thị 5 từ tra gần nhất từ nguồn này. */
+  historyItems: DictHistoryItem[];
 }
 
-function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSaveAttempt }: DictionaryResultProps) {
+function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSaveAttempt, historyItems }: DictionaryResultProps) {
   const nav = useWordNavigation(rootWord);
   const { status, result } = nav;
   const displayWord = result?.word ?? nav.currentWord ?? rootWord;
@@ -209,6 +214,37 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
       cancelled = true;
     };
   }, [failedWord]);
+
+  // Da-4 chặng 7 — hai khối phụ cho rail phải của thẻ kết quả, cả
+  // hai đều từ dữ liệu THẬT sẵn có, fail-soft ẩn khối khi rỗng:
+  // (1) "Đã tra gần đây": từ lịch sử trang cha truyền xuống, sắp
+  //     lại theo lastAt giảm dần (đúng nghĩa "gần đây" bất kể chế
+  //     độ sắp xếp của khối Lịch sử), loại từ đang xem, tối đa 5.
+  // (2) "Từ đã lưu": 5 từ đầu của sổ Đã lưu (getWords 'saved') —
+  //     chỉ khi đã đăng nhập; lỗi → để rỗng, không báo lỗi ở thẻ.
+  const currentWordKey = (resultWord ?? displayWord).toLowerCase();
+  const recentWords = [...historyItems]
+    .sort((a, b) => b.lastAt - a.lastAt)
+    .filter((item) => item.word.toLowerCase() !== currentWordKey)
+    .slice(0, 5);
+  const [savedWords, setSavedWords] = useState<string[]>([]);
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    let cancelled = false;
+    getWords('saved', 1, 5)
+      .then((page) => {
+        if (!cancelled) setSavedWords(page.items.map((item) => item.word));
+      })
+      .catch(() => {
+        if (!cancelled) setSavedWords([]);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [isLoggedIn]);
+  const savedWordsShown = savedWords
+    .filter((word) => word.toLowerCase() !== currentWordKey)
+    .slice(0, 5);
 
   return (
     <section
@@ -311,7 +347,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
               phiên âm/phát âm, gia đình từ, các dạng khác và nút Lưu
               (trước đây mọi khối xếp chồng trong một cột hẹp). */}
           <div className="mt-3 grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="min-w-0 space-y-3">
+            <div className="min-w-0 space-y-4">
           {/* Định nghĩa — nhóm theo loại từ liên tiếp, cùng mẫu popup */}
           {result.definitions.map((def, i) => {
             const showPos = i === 0 || result.definitions[i - 1].pos !== def.pos;
@@ -374,6 +410,50 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             <span aria-hidden="true">{saved ? '★' : '☆'}</span>
             <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
           </button>
+
+          {/* Da-4 chặng 7: khối phụ rail — lịch sử tra gần đây +
+              từ đã lưu (nguồn thật ở trên; rỗng thì ẩn cả khối). */}
+          {recentWords.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/45">
+                Đã tra gần đây
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {recentWords.map((item) => (
+                  <button
+                    key={item.word}
+                    type="button"
+                    onClick={() => onSearchWord(item.word)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  >
+                    <span>{item.word}</span>
+                    {isCefrLevel(item.cefr) && <CefrBadge level={item.cefr} size="mini" />}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {savedWordsShown.length > 0 && (
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-wider text-white/45">
+                Từ đã lưu
+              </p>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {savedWordsShown.map((word) => (
+                  <button
+                    key={word}
+                    type="button"
+                    onClick={() => onSearchWord(word)}
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  >
+                    <span aria-hidden="true" className="text-[var(--accent)]">★</span>
+                    <span>{word}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
             </div>
           </div>
         </div>
@@ -603,6 +683,7 @@ export default function DictionaryPage() {
               onSearchWord={runSearch}
               onLookupSuccess={history.record}
               onGuestSaveAttempt={handleGuestSaveAttempt}
+              historyItems={history.items}
             />
           ) : (
             <DictionaryHistory

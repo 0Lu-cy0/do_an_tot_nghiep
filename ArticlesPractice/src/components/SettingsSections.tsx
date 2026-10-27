@@ -60,6 +60,10 @@ interface SettingsSectionsProps {
 
 export default function SettingsSections({ settings, onUpdate, variant = 'panel', rightColumnExtra }: SettingsSectionsProps) {
   const sectionVariant = variant === 'page' ? 'card' : 'plain';
+  // Da-4 chặng 5 (H6): mô tả một dòng cho từng điều khiển + từng
+  // nhóm CHỈ ở trang Cài đặt (variant='page') — panel chỉnh nhanh
+  // dùng chung component này trong ngăn kéo 320px, không phình thêm.
+  const d = (text: string) => (variant === 'page' ? text : undefined);
   // Gói âm thanh: vùng "Chi tiết theo kênh" mặc định đóng cho gọn,
   // mở ra mới thấy kênh phát âm từ / tiếng phím / hiệu ứng.
   const [audioDetailsOpen, setAudioDetailsOpen] = useState(false);
@@ -68,8 +72,12 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
   const [punctHelpOpen, setPunctHelpOpen] = useState(false);
 
   const practiceSection = (
-    <SettingsSection title="Chế độ luyện tập" variant={sectionVariant}>
-        <SettingsField label="Chế độ mặc định">
+    <SettingsSection
+      title="Chế độ luyện tập"
+      variant={sectionVariant}
+      description={d('Giá trị mặc định cho mỗi buổi luyện mới — chỉnh ngay trên trang luyện chỉ áp cho buổi hiện tại.')}
+    >
+        <SettingsField label="Chế độ mặc định" description={d('Chế độ được chọn sẵn khi bạn mở một bài luyện.')}>
           <SettingsSegmented
             options={[
               { value: 'follow' as PracticeMode, label: 'Gõ theo' },
@@ -81,16 +89,19 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
         </SettingsField>
         <SettingsToggleRow
           label="Hiện bản dịch mặc định"
+          description={d('Hiện dòng dịch tiếng Việt dưới mỗi câu ngay khi bắt đầu buổi.')}
           checked={settings.showTranslationDefault}
           onChange={(checked) => onUpdate({ showTranslationDefault: checked })}
         />
         <SettingsToggleRow
           label="Gợi ý khi di chuột (Nghe chép)"
+          description={d('Ở chế độ Nghe chép, di chuột lên một từ để xem gợi ý của từ đó.')}
           checked={settings.allowHoverTipDefault}
           onChange={(checked) => onUpdate({ allowHoverTipDefault: checked })}
         />
         <SettingsToggleRow
           label="Kích hoạt âm thanh bàn phím"
+          description={d('Phát tiếng gõ phím mỗi khi bạn gõ trong buổi luyện.')}
           checked={settings.keyboardSoundEnabled}
           onChange={(checked) => onUpdate({ keyboardSoundEnabled: checked })}
         />
@@ -152,7 +163,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
             dùng tìm theo thói quen cũ. Áp dụng cho cả trang và panel. */}
         <div className="space-y-4 border-t border-white/5 pt-4">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiển thị</h4>
-          <SettingsField label="Cỡ chữ văn bản">
+          <SettingsField label="Cỡ chữ văn bản" description={d('Cỡ chữ của câu luyện trên trang luyện tập.')}>
             <SettingsSegmented
               options={[
                 { value: 'sm' as const, label: 'Nhỏ' },
@@ -168,12 +179,17 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
   );
 
   const audioSection = (
-    <SettingsSection title="Âm thanh" variant={sectionVariant}>
+    <SettingsSection
+      title="Âm thanh"
+      variant={sectionVariant}
+      description={d('Âm lượng và tốc độ mặc định; mức TỔNG nhân với từng kênh trong phần chi tiết bên dưới.')}
+    >
         {/* Gói âm thanh theo kênh: TỔNG nhân với từng kênh bên dưới.
             Kênh bài viết là hai control quen thuộc (âm lượng/tốc độ
             mặc định cũ) — giữ nguyên field và vị trí, chỉ làm rõ nhãn. */}
         <SettingsSliderRow
           label={`Âm lượng tổng ${settings.masterVolume}%`}
+          description={d('Âm lượng chung, nhân với âm lượng của từng kênh.')}
           value={settings.masterVolume}
           min={0}
           max={100}
@@ -182,20 +198,21 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
         />
         <SettingsSliderRow
           label={`Tốc độ tổng ${formatSpeed(settings.masterSpeed)}`}
+          description={d('Tốc độ chung, nhân với tốc độ của từng kênh.')}
           value={settings.masterSpeed}
           min={0.5}
           max={2}
           step={0.05}
           onChange={(value) => onUpdate({ masterSpeed: value })}
         />
-        <SettingsField label="Tốc độ bài viết">
+        <SettingsField label="Tốc độ bài viết" description={d('Tốc độ phát được chọn sẵn cho audio của bài luyện.')}>
           <SettingsSegmented
             options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
             value={settings.defaultPlaybackSpeed}
             onChange={(value) => onUpdate({ defaultPlaybackSpeed: value })}
           />
         </SettingsField>
-        <SettingsField label="Chế độ phát mặc định">
+        <SettingsField label="Chế độ phát mặc định" description={d('Liền mạch phát liền hết bài; Tách câu dừng lại sau mỗi câu.')}>
           <SettingsSegmented
             options={[
               { value: 'continuous' as const, label: 'Liền mạch' },
@@ -207,6 +224,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
         </SettingsField>
         <SettingsSliderRow
           label={`Âm lượng bài viết ${settings.defaultVolume}%`}
+          description={d('Âm lượng riêng của audio bài luyện.')}
           value={settings.defaultVolume}
           min={0}
           max={100}
@@ -215,6 +233,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
         />
         <SettingsToggleRow
           label="Tự phát âm thanh khi chuyển câu"
+          description={d('Tự phát audio của câu mới ngay khi bạn chuyển câu.')}
           checked={settings.autoPlayOnSegmentChange}
           onChange={(checked) => onUpdate({ autoPlayOnSegmentChange: checked })}
         />
@@ -235,6 +254,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
               <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Phát âm từ</h4>
               <SettingsSliderRow
                 label={`Âm lượng phát âm từ ${settings.wordVolume}%`}
+                description={d('Âm lượng khi nghe phát âm của từng từ.')}
                 value={settings.wordVolume}
                 min={0}
                 max={100}
@@ -243,6 +263,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
               />
               <SettingsSliderRow
                 label={`Tốc độ phát âm từ ${formatSpeed(settings.wordSpeed)}`}
+                description={d('Tốc độ khi nghe phát âm của từng từ.')}
                 value={settings.wordSpeed}
                 min={0.5}
                 max={2}
@@ -255,6 +276,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
               <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Tiếng phím</h4>
               <SettingsSliderRow
                 label={`Âm lượng tiếng phím ${settings.keyVolume}%`}
+                description={d('Âm lượng của tiếng gõ phím trong buổi luyện.')}
                 value={settings.keyVolume}
                 min={0}
                 max={100}
@@ -273,6 +295,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
               />
               <SettingsSliderRow
                 label={`Âm lượng hiệu ứng ${settings.effectsVolume}%`}
+                description={d('Âm lượng của âm báo gõ sai và chuông hoàn thành.')}
                 value={settings.effectsVolume}
                 min={0}
                 max={100}
@@ -303,12 +326,12 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
     // KHÔNG phải render hai bản (form Học từ vựng có trạng thái riêng,
     // nhân đôi DOM sẽ lệch dữ liệu khi đổi kích thước màn hình).
     return (
-      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
-        <div className="contents lg:flex lg:flex-col lg:gap-5">
+      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
+        <div className="contents lg:flex lg:flex-col lg:gap-4">
           <div className="order-1">{practiceSection}</div>
           <div className="order-3">{shortcutsSection}</div>
         </div>
-        <div className="contents lg:flex lg:flex-col lg:gap-5">
+        <div className="contents lg:flex lg:flex-col lg:gap-4">
           <div className="order-2">{audioSection}</div>
           <div className="order-4">{rightColumnExtra}</div>
         </div>
@@ -329,6 +352,7 @@ export function SettingsSection({
   title,
   children,
   variant = 'plain',
+  description,
 }: {
   title: string;
   children: ReactNode;
@@ -336,6 +360,9 @@ export function SettingsSection({
    *  độc lập (nền --surface, cùng kiểu thẻ lớn cũ của trang Cài đặt)
    *  cho lưới trang Cài đặt. */
   variant?: 'plain' | 'card';
+  /** Da-4 chặng 5 (H6): mô tả một dòng của cả nhóm, hiện ngay dưới
+   *  tiêu đề. Chỉ nơi gọi truyền vào mới hiện (trang Cài đặt). */
+  description?: string;
 }) {
   return (
     <section
@@ -346,15 +373,30 @@ export function SettingsSection({
       }
     >
       <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">{title}</h3>
+      {description && (
+        <p className="text-[13px] leading-relaxed text-white/50">{description}</p>
+      )}
       <div className="space-y-4">{children}</div>
     </section>
   );
 }
 
-export function SettingsField({ label, children }: { label: string; children: ReactNode }) {
+export function SettingsField({
+  label,
+  children,
+  description,
+}: {
+  label: string;
+  children: ReactNode;
+  /** Da-4 chặng 5 (H6): mô tả một dòng của điều khiển, hiện dưới nhãn. */
+  description?: string;
+}) {
   return (
     <label className="block">
       <div className="text-sm text-white/70 mb-2">{label}</div>
+      {description && (
+        <p className="text-xs leading-relaxed text-white/40 -mt-1 mb-2">{description}</p>
+      )}
       {children}
     </label>
   );
@@ -364,14 +406,22 @@ export function SettingsToggleRow({
   label,
   checked,
   onChange,
+  description,
 }: {
   label: string;
   checked: boolean;
   onChange: (checked: boolean) => void;
+  /** Da-4 chặng 5 (H6): mô tả một dòng của công tắc, hiện dưới nhãn. */
+  description?: string;
 }) {
   return (
     <div className="flex items-center justify-between gap-4 min-h-[48px]">
-      <span className="text-sm text-white/70">{label}</span>
+      <span className="min-w-0">
+        <span className="block text-sm text-white/70">{label}</span>
+        {description && (
+          <span className="mt-0.5 block text-xs leading-relaxed text-white/40">{description}</span>
+        )}
+      </span>
       <button
         type="button"
         onClick={() => onChange(!checked)}
@@ -431,6 +481,7 @@ export function SettingsSliderRow({
   max,
   step,
   onChange,
+  description,
 }: {
   label: string;
   value: number;
@@ -438,9 +489,11 @@ export function SettingsSliderRow({
   max: number;
   step: number;
   onChange: (value: number) => void;
+  /** Da-4 chặng 5 (H6): mô tả một dòng, chuyển xuống SettingsField. */
+  description?: string;
 }) {
   return (
-    <SettingsField label={label}>
+    <SettingsField label={label} description={description}>
       <input
         type="range"
         min={min}
@@ -816,7 +869,7 @@ export function VocabSettingsSection() {
               một hàng ngang full-width. Nút Lưu ở chân thẻ (sau lưới). */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-4">
-          <SettingsField label="Liều từ mới mỗi ngày (1–50)">
+          <SettingsField label="Liều từ mới mỗi ngày (1–50)" description="Số từ mới tối đa được đưa vào các phiên học mỗi ngày.">
             <input
               type="number"
               min={1}
@@ -827,7 +880,7 @@ export function VocabSettingsSection() {
             />
           </SettingsField>
 
-          <SettingsField label="Trần từ ôn mỗi phiên">
+          <SettingsField label="Trần từ ôn mỗi phiên" description="Số từ ôn trong một phiên tối đa bằng bấy nhiêu lần liều ngày.">
             <SettingsSegmented
               options={[
                 { value: 1, label: '×1 liều' },
@@ -856,7 +909,7 @@ export function VocabSettingsSection() {
           </div>
 
           <div className="space-y-4">
-            <SettingsField label="Ngưỡng sai — Dễ (0–20)">
+            <SettingsField label="Ngưỡng sai — Dễ (0–20)" description="Số lần gõ sai tối đa để một từ vẫn được xếp hạng Dễ.">
               <input
                 type="number"
                 min={0}
@@ -866,7 +919,7 @@ export function VocabSettingsSection() {
                 className={numberInputClass}
               />
             </SettingsField>
-            <SettingsField label="Ngưỡng sai — Tốt (0–20)">
+            <SettingsField label="Ngưỡng sai — Tốt (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Tốt.">
               <input
                 type="number"
                 min={0}
@@ -876,7 +929,7 @@ export function VocabSettingsSection() {
                 className={numberInputClass}
               />
             </SettingsField>
-            <SettingsField label="Ngưỡng sai — Khó (0–20)">
+            <SettingsField label="Ngưỡng sai — Khó (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Khó — sai hơn nữa sẽ phải học lại.">
               <input
                 type="number"
                 min={0}
@@ -938,7 +991,7 @@ export function VocabSettingsSection() {
             </p>
           </SettingsField>
 
-          <SettingsField label="Cấp CEFR cho từ mới">
+          <SettingsField label="Cấp CEFR cho từ mới" description="Chỉ lấy từ mới thuộc các cấp đã chọn vào phiên học.">
             <div className="flex flex-wrap gap-2" role="group" aria-label="Cấp CEFR cho từ mới">
               {VOCAB_CEFR_LEVELS.map((level) => {
                 const active = draft.cefrLevels.includes(level);

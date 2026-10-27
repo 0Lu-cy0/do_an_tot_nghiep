@@ -65,7 +65,14 @@ export default function SettingsPage() {
             không reset gì của thẻ đó. Tài khoản (ít khi đổi) ở
             cuối, tách thành HAI thẻ độc lập cạnh nhau (Hồ sơ |
             Đổi mật khẩu). Panel chỉnh nhanh ở trang Practice vẫn
-            dùng variant mặc định (một cột) của cùng component. */}
+            dùng variant mặc định (một cột) của cùng component.
+            Da-4 chặng 5 (H6): lưới cuối thành BA thẻ — thêm thẻ
+            Tài khoản (tóm tắt hiển thị + Đăng xuất) đứng đầu
+            lưới; khoảng cách giữa các khối theo thang H1 (gap
+            lưới 16px, nhịp khối 24px = --space-block); mỗi điều
+            khiển/nhóm ở trang có mô tả một dòng (gắn trong
+            SettingsSections qua prop description, chỉ variant
+            page). */}
         <SettingsSections
           settings={settings}
           onUpdate={updateSettings}
@@ -77,7 +84,7 @@ export default function SettingsPage() {
             hàng Hồ sơ | Đổi mật khẩu. Đổi vị trí là layout sau lưng
             đổi ngay (store useNavPosition) — xem trước trực tiếp,
             không cần nút Lưu. */}
-        <div className="mt-5">
+        <div className="mt-6">
           <SettingsSection title="Giao diện" variant="card">
             <div>
               <div className="text-sm text-white/70 mb-2">Vị trí thanh điều hướng</div>
@@ -115,7 +122,7 @@ export default function SettingsPage() {
             thanh/phím tắt), vị trí thanh điều hướng và trạng thái
             thu/mở sidebar. Cấu hình Học từ vựng lưu trên tài khoản
             KHÔNG thuộc phạm vi này (thẻ Học từ có nút riêng). */}
-        <div className="mt-5">
+        <div className="mt-6">
           <SettingsSection title="Khôi phục mặc định" variant="card">
             <p className="text-sm leading-relaxed text-white/55">
               Đặt lại toàn bộ cài đặt lưu trên thiết bị này về mặc định: chế độ luyện tập,
@@ -141,8 +148,24 @@ export default function SettingsPage() {
           </SettingsSection>
         </div>
 
-        <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
-          <SettingsSection title="Hồ sơ" variant="card">
+        {/* Da-4 chặng 5 (H6): lưới cuối mở đầu bằng thẻ TÀI KHOẢN
+            — bản tóm tắt hiển thị của tài khoản đang đăng nhập
+            (avatar/tên/email) + hành động Đăng xuất. Đây KHÔNG
+            phải rail tóm tắt: nó là một thẻ bình thường trong
+            cùng lưới 2 cột với Hồ sơ và Đổi mật khẩu. */}
+        <div className="mt-6 grid items-start gap-4 lg:grid-cols-2">
+          <SettingsSection
+            title="Tài khoản"
+            variant="card"
+            description="Tài khoản đang đăng nhập trên thiết bị này."
+          >
+            <AccountSummarySection />
+          </SettingsSection>
+          <SettingsSection
+            title="Hồ sơ"
+            variant="card"
+            description="Tên hiển thị và avatar dùng trên toàn app, gồm cả hồ sơ game Nối Từ."
+          >
             <ProfileSection />
           </SettingsSection>
           <SettingsSection title="Đổi mật khẩu" variant="card">
@@ -150,6 +173,47 @@ export default function SettingsPage() {
           </SettingsSection>
         </div>
       </main>
+    </div>
+  );
+}
+
+/**
+ * Thẻ Tài khoản (Da-4 chặng 5, H6): BẢN TÓM TẮT HIỂN THỊ của tài
+ * khoản đang đăng nhập — avatar, tên hiển thị, email (chỉ đọc, chi
+ * tiết sửa ở thẻ Hồ sơ bên cạnh) + hành động Đăng xuất (hành động
+ * đã có sẵn của store, cùng đích với nút đăng xuất ở thanh điều
+ * hướng). Trang nằm sau guard đăng nhập nên account luôn có; chốt
+ * null chỉ để an toàn kiểu ở lần render đầu.
+ */
+function AccountSummarySection() {
+  const account = useAuthStore((s) => s.account);
+  const logout = useAuthStore((s) => s.logout);
+
+  if (!account) return null;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-4">
+        <div
+          className="w-14 h-14 shrink-0 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center text-3xl"
+          aria-hidden="true"
+        >
+          {account.avatar || DEFAULT_AVATAR}
+        </div>
+        <div className="min-w-0">
+          <div className="text-base font-semibold text-white truncate">{account.displayName}</div>
+          <div className="text-sm text-white/50 truncate">{account.email}</div>
+        </div>
+      </div>
+      <div>
+        <button
+          type="button"
+          onClick={() => void logout()}
+          className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+        >
+          Đăng xuất
+        </button>
+      </div>
     </div>
   );
 }
@@ -286,9 +350,12 @@ function ProfileSection() {
         </div>
 
         <div>
-          <div className="text-sm text-white/70 mb-2" id="account-avatar-label">
+          <div className="text-sm text-white/70" id="account-avatar-label">
             Avatar
           </div>
+          <p className="text-xs leading-relaxed text-white/40 mt-1 mb-2">
+            Ảnh đại diện hiển thị cạnh tên của bạn trong app và trên bảng xếp hạng.
+          </p>
           {/* Số cột avatar tính theo bề rộng THẺ HỒ SƠ (từ đợt bố cục
               2026-10-26 hồ sơ là thẻ ~nửa trang): nút cố định 44px —
               4 cột ở mobile, 8 cột từ sm trở đi. 31 emoji dàn 8 cột
