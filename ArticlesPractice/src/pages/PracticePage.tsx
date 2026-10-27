@@ -957,7 +957,8 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
       {/* Toolbar — Da-4 chặng 8 (7.4): các thanh PHIÊN nới ra hết
           khung nội dung ở ≥lg (cùng bề rộng AppHeader phía trên);
-          trục gõ bên dưới GIỮ max-w-4xl như cũ. */}
+          sân khấu bên dưới cũng dùng cùng token ở ≥lg từ lượt nới
+          theo số đo DailyDictation (user, 2026-10-27). */}
       <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
         <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
           <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap sm:overflow-visible overflow-x-auto">
@@ -1144,7 +1145,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
       {/* Audio error banner — nối từ useAudio.onError (Impl-11) */}
       {audioError && !stats && (
-        <div className="relative z-10 max-w-4xl mx-auto px-6 mt-4" role="alert">
+        <div className="relative z-10 max-w-4xl mx-auto px-6 mt-4 lg:max-w-[var(--container-content)]" role="alert">
           <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-200 text-sm">
             <span aria-hidden="true">🔇</span>
             <p className="flex-1">
@@ -1161,21 +1162,22 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         </div>
       )}
 
-      {/* Da-4 chặng 8 (7.4): RAIL PHẢI thông tin phiên — chỉ hiện
-          khi khoảng trống mỗi bên trục gõ ≥200px. Hình học: trục gõ
-          max-w-4xl (56rem) giữ nguyên vị trí giữa; rail rộng 14rem
-          neo right ở 50%−44rem → mép trái rail ở 50%+30rem, cách
-          mép phải trục (50%+28rem) đúng 32px, mép phải rail ở
-          50%+44rem. Điều kiện đó chỉ đủ chỗ khi viewport ≥1920px
-          (cả nav trên lẫn nav trái/thu gọn — đã tính ở tài liệu
-          thiết kế và đối chiếu lại khi thi công) nên cổng là
-          min-[1920px]. Rail là absolute theo div gốc (đã thêm
-          relative), KHÔNG nằm trong dòng chảy — không bao giờ đẩy
-          hay trùm trục gõ; chỉ render trong phiên (chưa có stats). */}
+      {/* Da-4 chặng 8 (7.4) + nới sân khấu theo DailyDictation
+          (user, 2026-10-27): RAIL PHẢI thông tin phiên — chỉ hiện
+          khi khoảng trống mỗi bên sân khấu ≥200px. Hình học mới ở
+          ≥lg: sân khấu dùng --container-content (80rem) và nằm giữa;
+          rail rộng 14rem neo right ở 50%−56rem → mép trái rail ở
+          50%+42rem, cách mép phải sân khấu (50%+40rem) đúng 32px,
+          mép phải rail ở 50%+56rem. Ở viewport 1920px, offset phải
+          còn 4rem nên rail nằm gọn trong lề phải, không đè sân khấu
+          và không tràn trang; vì vậy cổng vẫn là min-[1920px].
+          Rail là absolute theo div gốc (đã thêm relative), KHÔNG
+          nằm trong dòng chảy — không bao giờ đẩy hay trùm sân khấu;
+          chỉ render trong phiên (chưa có stats). */}
       {!stats && (
         <aside
           aria-label="Thông tin phiên luyện"
-          className="absolute right-[calc(50%-44rem)] top-[15rem] z-10 hidden w-[14rem] min-[1920px]:block"
+          className="absolute right-[calc(50%-56rem)] top-[15rem] z-10 hidden w-[14rem] min-[1920px]:block"
         >
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
@@ -1238,7 +1240,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {/* Main content — P2-7: padding-bottom theo chiều cao player đo
           thật (cộng 24px khoảng thở); chưa đo được thì giữ pb-28 dự phòng. */}
       <main
-        className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28"
+        className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28 lg:max-w-[var(--container-content)]"
         style={!stats && playerBarHeight > 0 ? { paddingBottom: playerBarHeight + 24 } : undefined}
       >
         {stats ? (
@@ -1348,7 +1350,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {/* Audio player — fixed bottom bar */}
       {!stats && (
         <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}`}>
-          <div className="max-w-4xl mx-auto px-6 py-3">
+          <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
             <AudioPlayer
               isPlaying={audio.isPlaying}
               speed={audio.speed}
@@ -1373,7 +1375,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {/* Footer — only visible when practice is completed (to prevent fixed player overlap) */}
       {stats && (
         <footer className="relative z-10 mt-auto border-t border-white/5 py-4">
-          <div className="max-w-4xl mx-auto px-6 text-center text-xs text-white/20">
+          <div className="max-w-4xl mx-auto px-6 text-center text-xs text-white/20 lg:max-w-[var(--container-content)]">
             Articles Practice • Luyện gõ bài viết tiếng Anh
           </div>
         </footer>
