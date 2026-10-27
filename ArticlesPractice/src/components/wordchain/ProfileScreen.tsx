@@ -182,13 +182,18 @@ export default function ProfileScreen() {
           <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
             <IconList className="w-4 h-4 text-[var(--wc-accent-text)]" /> Lịch sử 20 ván gần nhất
           </h3>
-          {/* B-22: lịch sử DO server lưu cho mọi chế độ khi ván kết
-              thúc (saveMatchResult ở onGameEnd, truy vấn lịch sử
-              không lọc mode) — nhưng ván luyện bot bị rời giữa chừng
-              đi đường huỷ ván (abortGame) nên không chốt kết quả và
-              không vào lịch sử. */}
+          {/* B-22 + B15 (Đợt 2 chương trình 7/11): lịch sử DO server
+              lưu cho mọi chế độ khi ván kết thúc (saveMatchResult ở
+              onGameEnd, truy vấn lịch sử không lọc mode). Ván luyện
+              bot có HAI đường rời khác nhau, đừng gộp: huỷ ở màn chờ
+              ('queue:leave' → abortGame) thì ván mất hẳn, không lưu;
+              bấm Bỏ ván TRONG ván ('match:leave' → leaveMatch, xử lý
+              như bị loại) thì bot chơi tiếp tới khi ván tàn và kết
+              quả VẪN được lưu. Bản cũ của ghi chú này gộp cả hai
+              thành "rời giữa chừng = không vào lịch sử" — sai với
+              đường Bỏ ván, đã sửa theo code thật. */}
           <p className="text-xs text-gray-400 mt-1">
-            Gồm các ván đã kết thúc ở mọi chế độ. Ván luyện bot bỏ giữa chừng (rời ván) không được ghi vào lịch sử.
+            Gồm các ván đã kết thúc ở mọi chế độ. Ở ván luyện bot, nếu bạn bấm Bỏ ván giữa chừng, bot sẽ chơi tiếp đến hết ván và kết quả vẫn được ghi vào lịch sử.
           </p>
         </div>
         <div className="divide-y divide-white/5 max-h-[300px] overflow-y-auto">

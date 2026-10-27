@@ -52,6 +52,10 @@ export interface MatchStateSnapshot {
   currentPlayerId: string | null;
   /** Đợt A: id lượt hiện tại (server cộng thêm; cũ không gửi). */
   turnId?: number;
+  /** B15 (server cộng thêm): lượt hiện tại đang bị pause phía server
+   *  (chỉ vocab_practice) với số ms còn lại đã đóng băng; null khi
+   *  lượt không pause. Server cũ không gửi trường này. */
+  pausedTurn?: { playerId: string; turnId: number; remainingMs: number } | null;
   deadline: number;
   /** T-5: số gợi ý người chơi (chính chủ socket nhận snapshot) đã dùng —
    *  cộng thêm phía server; server cũ không gửi thì giữ nguyên số hiện tại. */
@@ -1296,6 +1300,23 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           segment: snapshotSegment,
         };
       }
+      // B15: snapshot là nguồn sự thật HIỆN TẠI về pause — chỉ khôi
+      // phục trạng thái đóng băng khi pausedTurn hợp lệ VÀ turnId của
+      // nó khớp lượt hiện tại của chính snapshot (data.turnId). Mọi
+      // trường hợp còn lại (pausedTurn null/vắng, sai kiểu, lệch
+      // turnId) đều xoá trạng thái pause, tránh pause ma sau reconnect
+      // thường khi server không hề pause (deadline trong snapshot khi
+      // đó là deadline thật đang chạy).
+      const pausedTurn = data.pausedTurn;
+      const resyncPaused =
+        !!pausedTurn &&
+        typeof pausedTurn.playerId === 'string' &&
+        typeof pausedTurn.turnId === 'number' &&
+        typeof pausedTurn.remainingMs === 'number' &&
+        typeof data.turnId === 'number' &&
+        pausedTurn.turnId === data.turnId
+          ? pausedTurn
+          : null;
       set({
         lastMatchState: data,
         screen: 'game',
@@ -1306,6 +1327,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         players: data.players,
         currentTurnUserId: data.currentPlayerId,
         ...(typeof data.turnId === 'number' ? { currentTurnId: data.turnId } : {}),
+        // B15: khôi phục / xoá trạng thái pause theo snapshot (xem
+        // resyncPaused ở trên) — GameTimer hiển thị pausedRemainingMs
+        // đứng yên thay vì deadline cũ đã qua khi lượt đang đóng băng.
+        turnPaused: resyncPaused !== null,
+        pausedRemainingMs: resyncPaused ? resyncPaused.remainingMs : null,
         turnDeadline: data.deadline,
         // Resync: chữ cái lấy từ trường server kèm snapshot; server cũ
         // không gửi thì suy từ chính snapshot chain (đầy đủ, khác hẳn

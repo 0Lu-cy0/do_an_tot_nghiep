@@ -283,7 +283,7 @@ describe('ResultsScreen — Đợt B: người thắng + số hạng (B-04)', ()
 // ─── ProfileScreen ──────────────────────────────────────────
 
 describe('ProfileScreen — Đợt B: ghi chú phạm vi tính chỉ số (B-22)', () => {
-  it('nói rõ chỉ số/RP chỉ tính từ đấu hạng và ván luyện bot bỏ giữa chừng không vào lịch sử', () => {
+  it('nói rõ chỉ số/RP chỉ tính từ đấu hạng và Bỏ ván luyện bot giữa chừng vẫn vào lịch sử (B15 sửa câu chữ theo code thật)', () => {
     useWordChainStore.setState({
       user: USER,
       matchHistory: [],
@@ -296,6 +296,6 @@ describe('ProfileScreen — Đợt B: ghi chú phạm vi tính chỉ số (B-22)
     const el = mount(createElement(MemoryRouter, null, createElement(ProfileScreen)));
     expect(el.textContent).toContain('chỉ tính từ ván đấu hạng');
     expect(el.textContent).toContain('Ván phòng riêng và ván luyện bot không cộng vào các chỉ số này');
-    expect(el.textContent).toContain('Ván luyện bot bỏ giữa chừng (rời ván) không được ghi vào lịch sử');
+    expect(el.textContent).toContain('Ở ván luyện bot, nếu bạn bấm Bỏ ván giữa chừng, bot sẽ chơi tiếp đến hết ván và kết quả vẫn được ghi vào lịch sử');
   });
 });

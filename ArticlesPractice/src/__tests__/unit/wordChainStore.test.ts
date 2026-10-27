@@ -645,3 +645,92 @@ describe('wordChainStore — Đợt A: turnId, STALE_TURN, vòng đời banner h
     expect(s.chainMeta[0].playerId).toBe('u2');
   });
 });
+
+// ─── B15 (Đợt 2): resync 'match:state' khôi phục trạng thái pause ──
+// Snapshot nay mang pausedTurn (server cộng thêm): reconnect/F5 đúng
+// lúc lượt đang pause ở vocab_practice → store phải vào lại trạng
+// thái đóng băng (turnPaused + pausedRemainingMs) thay vì đếm theo
+// deadline cũ đã qua. Snapshot không pause là nguồn sự thật hiện
+// tại → xoá trạng thái pause cũ, tránh pause ma sau reconnect thường.
+
+describe('wordChainStore — B15: resync match:state khôi phục / xoá trạng thái pause', () => {
+  let handlers: Map<string, Handler>;
+
+  beforeEach(() => {
+    const fake = makeFakeSocket();
+    handlers = fake.handlers;
+    useWordChainStore.setState({
+      socket: fake.socket,
+      user: { id: 'u1' } as any,
+      screen: 'game',
+      matchId: 'm1',
+      gameMode: 'vocab_practice',
+      wordChain: ['apple'],
+      chainMeta: [],
+      currentSegment: 1,
+      players: [
+        { id: 'u1', displayName: 'Mình', avatar: '😀', isBot: false, lives: 3, eliminated: false, wordsCount: 0 },
+      ] as any,
+      currentTurnUserId: 'u1',
+      currentTurnId: 5,
+      turnDeadline: 0,
+      turnPaused: false,
+      pausedRemainingMs: null,
+      requiredLetter: '',
+      hintWords: [],
+      presenceByPlayer: {},
+    });
+    useWordChainStore.getState()._setupSocketListeners();
+  });
+
+  function snapshotWith(pausedTurn: any, turnId: number) {
+    return {
+      matchId: 'm1',
+      mode: 'vocab_practice',
+      roomCode: null,
+      wordChain: ['apple'],
+      players: [{ id: 'u1', displayName: 'Mình', avatar: '😀', isBot: false, lives: 3, eliminated: false, wordsCount: 0 }],
+      currentPlayerId: 'u1',
+      // Deadline cũ đã qua — đúng hình dạng khoảng mù khi server đang
+      // đóng băng lượt; FE phải hiển thị theo pausedRemainingMs.
+      deadline: 1_000,
+      turnId,
+      pausedTurn,
+      requiredLetter: 'e',
+    };
+  }
+
+  it('resync có pausedTurn khớp turnId của snapshot → store vào trạng thái paused đúng', () => {
+    fire(handlers, 'match:state', snapshotWith({ playerId: 'u1', turnId: 5, remainingMs: 4200 }, 5));
+    const s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(true);
+    expect(s.pausedRemainingMs).toBe(4200);
+    expect(s.currentTurnId).toBe(5);
+  });
+
+  it('snapshot pausedTurn=null → xoá trạng thái paused cũ (không còn pause ma)', () => {
+    useWordChainStore.setState({ turnPaused: true, pausedRemainingMs: 9999 });
+    fire(handlers, 'match:state', snapshotWith(null, 6));
+    const s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(false);
+    expect(s.pausedRemainingMs).toBeNull();
+  });
+
+  it('snapshot KHÔNG mang pausedTurn (server cũ) → cũng xoá trạng thái paused cũ', () => {
+    useWordChainStore.setState({ turnPaused: true, pausedRemainingMs: 9999 });
+    const snap: any = snapshotWith(null, 6);
+    delete snap.pausedTurn;
+    fire(handlers, 'match:state', snap);
+    const s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(false);
+    expect(s.pausedRemainingMs).toBeNull();
+  });
+
+  it('pausedTurn lệch turnId của snapshot → KHÔNG khôi phục pause (dữ kiện cũ, bỏ qua)', () => {
+    fire(handlers, 'match:state', snapshotWith({ playerId: 'u1', turnId: 4, remainingMs: 4200 }, 5));
+    const s = useWordChainStore.getState();
+    expect(s.turnPaused).toBe(false);
+    expect(s.pausedRemainingMs).toBeNull();
+    expect(s.currentTurnId).toBe(5);
+  });
+});
