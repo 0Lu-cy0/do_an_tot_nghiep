@@ -164,18 +164,21 @@ export default function LearnPage() {
           </div>
         )}
 
-        {/* Da-4 chặng 3 (7.3e): lưới BENTO 12 cột ở ≥lg, gap 16px
-            (H1) thay lưới 2 cột của APP-LAYOUT — hàng hero: Phiên
-            hôm nay (thẻ Hôm nay) span 7 + Đến hạn ôn span 5; hàng
-            cấu hình: Cài đặt nhanh span 5 + Nguồn từ span 7 (giữ
-            nguyên thứ tự DOM và luồng đọc hiện tại); hàng dưới:
-            Sổ từ / Thói quen span 6 ở lg, span 4 ở ≥xl, Bản đồ
-            span 12 ở lg (tránh chật ở breakpoint giữa 1024), span
-            4 ở ≥xl. Dưới lg mọi ô xếp chồng theo thứ tự DOM. */}
-        <div className="grid items-start gap-4 lg:grid-cols-12">
+        {/* Bố cục 2 CỘT CHỦ (user chốt 2026-10-27 21:37, thay
+            lưới bento Da-4 chặng 3): ở ≥lg trang là lưới 12 cột
+            gồm đúng hai cột chồng thẻ — cột trái span 7: Hôm nay →
+            Nguồn từ → Bản đồ tiến độ; cột phải span 5: Đến hạn ôn →
+            Cài đặt nhanh → Sổ từ → Thói quen học — nên mọi mép thẻ
+            chỉ thẳng theo 3 đường dọc, mỗi cột tự xếp chặt không
+            để hố trống theo hàng ngang. Dưới lg hai div cột tan
+            thành display:contents, các khối về một cột duy nhất
+            và xếp theo order: Hôm nay → Đến hạn ôn → Nguồn từ →
+            Cài đặt nhanh → Sổ từ → Thói quen → Bản đồ. */}
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-12">
+          <div className="contents lg:col-span-7 lg:flex lg:flex-col lg:gap-4">
             <section
               aria-label="Hôm nay"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-7"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-1"
             >
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Hôm nay</h2>
 
@@ -265,142 +268,9 @@ export default function LearnPage() {
                 </div>
               )}
             </section>
-
-            {/* ── Ô hero Đến hạn ôn (Da-4 chặng 3, 7.3e) ── */}
-            <section
-              aria-label="Đến hạn ôn"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-5"
-            >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Đến hạn ôn</h2>
-
-              {!today ? (
-                <div className="mt-4 space-y-3" aria-busy="true">
-                  <div className="h-10 w-1/3 animate-pulse rounded bg-white/5" />
-                  <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
-                </div>
-              ) : (
-                <div className="mt-4 space-y-4">
-                  <div>
-                    <div className="font-display text-4xl font-bold text-white">
-                      {today.dueCount}
-                    </div>
-                    <p className="mt-1 text-sm text-white/60">Từ ôn đến hạn hôm nay</p>
-                  </div>
-
-                  {today.openSession ? (
-                    <>
-                      <p className="text-sm leading-relaxed text-white/75">
-                        Các từ đến hạn đang nằm trong phiên bạn đang học dở — học tiếp
-                        phiên là ôn đúng hạn.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleResume}
-                        className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
-                      >
-                        Học tiếp phiên đang mở
-                      </button>
-                    </>
-                  ) : today.dueCount > 0 ? (
-                    <>
-                      <p className="text-sm leading-relaxed text-white/75">
-                        Phiên học luôn bắt đầu bằng các từ đến hạn trước khi sang từ mới.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={handleStart}
-                        disabled={loading}
-                        className={
-                          today.todaySession
-                            ? 'min-h-[44px] w-full rounded-xl border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[var(--accent-soft)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] disabled:opacity-50'
-                            : `min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50 ${primaryButtonClassName}`
-                        }
-                      >
-                        {loading
-                          ? 'Đang chuẩn bị phiên…'
-                          : today.todaySession
-                            ? 'Học thêm phiên phụ'
-                            : 'Bắt đầu ôn ngay'}
-                      </button>
-                    </>
-                  ) : (
-                    <p className="text-sm leading-relaxed text-white/75">
-                      Không có từ nào đến hạn — bạn đang đúng lịch ôn. Từ mới vẫn chờ
-                      trong phiên hôm nay.
-                    </p>
-                  )}
-                </div>
-              )}
-            </section>
-
-            <section
-              aria-label="Cài đặt nhanh"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-5"
-            >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-                Cài đặt nhanh
-              </h2>
-              <div className="mt-4 space-y-4">
-                <div className="flex min-h-[44px] items-center justify-between gap-4">
-                  <span className="text-sm text-white/70">Liều từ mới mỗi ngày</span>
-                  <div className="flex items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => changeNewPerDay(-1)}
-                      disabled={!settings || settings.newPerDay <= 1}
-                      aria-label="Giảm liều từ mới"
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
-                    >
-                      −
-                    </button>
-                    <span className="w-10 text-center text-base font-bold" aria-live="polite">
-                      {settings?.newPerDay ?? '—'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => changeNewPerDay(1)}
-                      disabled={!settings || settings.newPerDay >= 50}
-                      aria-label="Tăng liều từ mới"
-                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
-                    >
-                      +
-                    </button>
-                  </div>
-                </div>
-                <div className="flex min-h-[44px] items-center justify-between gap-4">
-                  <span className="text-sm text-white/70">Trần từ ôn mỗi phiên</span>
-                  <div
-                    className="flex overflow-hidden rounded-lg border border-white/10 bg-white/5"
-                    role="group"
-                    aria-label="Tỉ lệ trần từ ôn so với liều từ mới"
-                  >
-                    {[1, 2, 3].map((ratio) => (
-                      <button
-                        key={ratio}
-                        type="button"
-                        onClick={() => void updateSettings({ reviewRatio: ratio })}
-                        aria-pressed={settings?.reviewRatio === ratio}
-                        className={`min-h-[44px] px-4 py-2 text-sm font-semibold transition-colors ${
-                          settings?.reviewRatio === ratio
-                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                            : 'text-white/55 hover:bg-white/5 hover:text-white/85'
-                        }`}
-                      >
-                        ×{ratio}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <p className="text-xs text-white/40">
-                  Trần từ ôn = liều từ mới × tỉ lệ. Bản đầy đủ (kèm ngưỡng chấm hạng) nằm ở
-                  trang Cài đặt, mục Học từ vựng.
-                </p>
-              </div>
-            </section>
-
             <section
               aria-label="Nguồn từ cho phiên mới"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-7"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-3"
             >
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Nguồn từ cho phiên mới
@@ -506,102 +376,10 @@ export default function LearnPage() {
                 </div>
               )}
             </section>
-
-          {/* ── Các sổ từ ─────────────────────────────── */}
-          <section
-            aria-label="Các sổ từ"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-6 xl:col-span-4"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-                Sổ từ của bạn
-              </h2>
-              <Link
-                to="/learn/words"
-                className="text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
-              >
-                Mở sổ từ →
-              </Link>
-            </div>
-            <div className="mt-4 grid grid-cols-2 gap-3">
-              {bookCards.map((card) => (
-                <Link
-                  key={card.book}
-                  to={`/learn/words?book=${card.book}`}
-                  className="rounded-xl bg-white/[0.03] px-4 py-3 transition-colors hover:bg-white/[0.06]"
-                >
-                  <div className="text-xl font-bold text-white">{card.count}</div>
-                  <div className="mt-0.5 text-sm font-medium text-white/80">{card.label}</div>
-                  <div className="mt-0.5 text-xs text-white/40">{card.hint}</div>
-                </Link>
-              ))}
-              {!today &&
-                [0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-[86px] animate-pulse rounded-xl bg-white/[0.03]" aria-hidden="true" />
-                ))}
-            </div>
-          </section>
-
-          {/* ── Thói quen học ──────────────────────────── */}
-          <section
-            aria-label="Thói quen học"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-6 xl:col-span-4"
-          >
-            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-              Thói quen học
-            </h2>
-            {!stats ? (
-              <p className="mt-4 text-sm text-white/50">Chưa có dữ liệu thói quen học.</p>
-            ) : (
-              <>
-                <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
-                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
-                    <dt className="text-xs text-white/50">Hôm nay</dt>
-                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
-                      {formatStudyMs(stats.todayMs)}
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
-                    <dt className="text-xs text-white/50">Số ngày đã học</dt>
-                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
-                      {stats.totalDays} ngày
-                    </dd>
-                  </div>
-                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
-                    <dt className="text-xs text-white/50">Tổng thời gian</dt>
-                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
-                      {formatStudyMs(stats.totalMs)}
-                    </dd>
-                  </div>
-                </dl>
-                <div
-                  className="mt-5 flex h-28 items-end gap-2"
-                  role="img"
-                  aria-label={`Thời gian học 7 ngày gần nhất: ${stats.week
-                    .map((d) => `${weekdayLabel(d.date)} ${formatStudyMs(d.ms)}`)
-                    .join(', ')}`}
-                >
-                  {stats.week.map((day) => (
-                    <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
-                      <div className="flex h-20 w-full items-end">
-                        <div
-                          className={`w-full rounded-t-md ${day.ms > 0 ? 'bg-[var(--accent)]/70' : 'bg-white/5'}`}
-                          style={{ height: `${Math.max(day.ms > 0 ? 8 : 3, (day.ms / maxWeekMs) * 100)}%` }}
-                          title={`${day.date}: ${formatStudyMs(day.ms)}`}
-                        />
-                      </div>
-                      <span className="text-[11px] text-white/45">{weekdayLabel(day.date)}</span>
-                    </div>
-                  ))}
-                </div>
-              </>
-            )}
-          </section>
-
           {/* ── Bản đồ tiến độ theo cấp (đợt 4) ─────────── */}
           <section
             aria-label="Bản đồ tiến độ"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-12 xl:col-span-4"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-7"
           >
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Bản đồ tiến độ
@@ -699,6 +477,228 @@ export default function LearnPage() {
               </>
             )}
           </section>
+          </div>
+          <div className="contents lg:col-span-5 lg:flex lg:flex-col lg:gap-4">
+            {/* ── Ô hero Đến hạn ôn (Da-4 chặng 3, 7.3e) ── */}
+            <section
+              aria-label="Đến hạn ôn"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-2"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Đến hạn ôn</h2>
+
+              {!today ? (
+                <div className="mt-4 space-y-3" aria-busy="true">
+                  <div className="h-10 w-1/3 animate-pulse rounded bg-white/5" />
+                  <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <div className="font-display text-4xl font-bold text-white">
+                      {today.dueCount}
+                    </div>
+                    <p className="mt-1 text-sm text-white/60">Từ ôn đến hạn hôm nay</p>
+                  </div>
+
+                  {today.openSession ? (
+                    <>
+                      <p className="text-sm leading-relaxed text-white/75">
+                        Các từ đến hạn đang nằm trong phiên bạn đang học dở — học tiếp
+                        phiên là ôn đúng hạn.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResume}
+                        className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
+                      >
+                        Học tiếp phiên đang mở
+                      </button>
+                    </>
+                  ) : today.dueCount > 0 ? (
+                    <>
+                      <p className="text-sm leading-relaxed text-white/75">
+                        Phiên học luôn bắt đầu bằng các từ đến hạn trước khi sang từ mới.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleStart}
+                        disabled={loading}
+                        className={
+                          today.todaySession
+                            ? 'min-h-[44px] w-full rounded-xl border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[var(--accent-soft)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] disabled:opacity-50'
+                            : `min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50 ${primaryButtonClassName}`
+                        }
+                      >
+                        {loading
+                          ? 'Đang chuẩn bị phiên…'
+                          : today.todaySession
+                            ? 'Học thêm phiên phụ'
+                            : 'Bắt đầu ôn ngay'}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm leading-relaxed text-white/75">
+                      Không có từ nào đến hạn — bạn đang đúng lịch ôn. Từ mới vẫn chờ
+                      trong phiên hôm nay.
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+            <section
+              aria-label="Cài đặt nhanh"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-4"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                Cài đặt nhanh
+              </h2>
+              <div className="mt-4 space-y-4">
+                <div className="flex min-h-[44px] items-center justify-between gap-4">
+                  <span className="text-sm text-white/70">Liều từ mới mỗi ngày</span>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => changeNewPerDay(-1)}
+                      disabled={!settings || settings.newPerDay <= 1}
+                      aria-label="Giảm liều từ mới"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
+                    >
+                      −
+                    </button>
+                    <span className="w-10 text-center text-base font-bold" aria-live="polite">
+                      {settings?.newPerDay ?? '—'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => changeNewPerDay(1)}
+                      disabled={!settings || settings.newPerDay >= 50}
+                      aria-label="Tăng liều từ mới"
+                      className="flex h-11 w-11 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-lg text-white/80 transition-colors hover:bg-white/10 disabled:opacity-40"
+                    >
+                      +
+                    </button>
+                  </div>
+                </div>
+                <div className="flex min-h-[44px] items-center justify-between gap-4">
+                  <span className="text-sm text-white/70">Trần từ ôn mỗi phiên</span>
+                  <div
+                    className="flex overflow-hidden rounded-lg border border-white/10 bg-white/5"
+                    role="group"
+                    aria-label="Tỉ lệ trần từ ôn so với liều từ mới"
+                  >
+                    {[1, 2, 3].map((ratio) => (
+                      <button
+                        key={ratio}
+                        type="button"
+                        onClick={() => void updateSettings({ reviewRatio: ratio })}
+                        aria-pressed={settings?.reviewRatio === ratio}
+                        className={`min-h-[44px] px-4 py-2 text-sm font-semibold transition-colors ${
+                          settings?.reviewRatio === ratio
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                            : 'text-white/55 hover:bg-white/5 hover:text-white/85'
+                        }`}
+                      >
+                        ×{ratio}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <p className="text-xs text-white/40">
+                  Trần từ ôn = liều từ mới × tỉ lệ. Bản đầy đủ (kèm ngưỡng chấm hạng) nằm ở
+                  trang Cài đặt, mục Học từ vựng.
+                </p>
+              </div>
+            </section>
+          {/* ── Các sổ từ ─────────────────────────────── */}
+          <section
+            aria-label="Các sổ từ"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-5"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                Sổ từ của bạn
+              </h2>
+              <Link
+                to="/learn/words"
+                className="text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
+              >
+                Mở sổ từ →
+              </Link>
+            </div>
+            <div className="mt-4 grid grid-cols-2 gap-3">
+              {bookCards.map((card) => (
+                <Link
+                  key={card.book}
+                  to={`/learn/words?book=${card.book}`}
+                  className="rounded-xl bg-white/[0.03] px-4 py-3 transition-colors hover:bg-white/[0.06]"
+                >
+                  <div className="text-xl font-bold text-white">{card.count}</div>
+                  <div className="mt-0.5 text-sm font-medium text-white/80">{card.label}</div>
+                  <div className="mt-0.5 text-xs text-white/40">{card.hint}</div>
+                </Link>
+              ))}
+              {!today &&
+                [0, 1, 2, 3].map((i) => (
+                  <div key={i} className="h-[86px] animate-pulse rounded-xl bg-white/[0.03]" aria-hidden="true" />
+                ))}
+            </div>
+          </section>
+          {/* ── Thói quen học ──────────────────────────── */}
+          <section
+            aria-label="Thói quen học"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 order-6"
+          >
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+              Thói quen học
+            </h2>
+            {!stats ? (
+              <p className="mt-4 text-sm text-white/50">Chưa có dữ liệu thói quen học.</p>
+            ) : (
+              <>
+                <dl className="mt-4 grid grid-cols-3 gap-3 text-center">
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Hôm nay</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {formatStudyMs(stats.todayMs)}
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Số ngày đã học</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {stats.totalDays} ngày
+                    </dd>
+                  </div>
+                  <div className="rounded-xl bg-white/[0.03] px-2 py-3">
+                    <dt className="text-xs text-white/50">Tổng thời gian</dt>
+                    <dd className="mt-1 text-sm font-bold text-white sm:text-base">
+                      {formatStudyMs(stats.totalMs)}
+                    </dd>
+                  </div>
+                </dl>
+                <div
+                  className="mt-5 flex h-28 items-end gap-2"
+                  role="img"
+                  aria-label={`Thời gian học 7 ngày gần nhất: ${stats.week
+                    .map((d) => `${weekdayLabel(d.date)} ${formatStudyMs(d.ms)}`)
+                    .join(', ')}`}
+                >
+                  {stats.week.map((day) => (
+                    <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
+                      <div className="flex h-20 w-full items-end">
+                        <div
+                          className={`w-full rounded-t-md ${day.ms > 0 ? 'bg-[var(--accent)]/70' : 'bg-white/5'}`}
+                          style={{ height: `${Math.max(day.ms > 0 ? 8 : 3, (day.ms / maxWeekMs) * 100)}%` }}
+                          title={`${day.date}: ${formatStudyMs(day.ms)}`}
+                        />
+                      </div>
+                      <span className="text-[11px] text-white/45">{weekdayLabel(day.date)}</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            )}
+          </section>
+          </div>
         </div>
       </main>
     </div>

@@ -2,9 +2,12 @@
 /**
  * Test bố cục đợt APP-LAYOUT 2026-10-26 (nới khung + cân cột):
  *
- *  1. LearnPage: lưới BENTO 12 cột (Da-4 chặng 3, 7.3e thay
- *     lưới hai cột APP-LAYOUT): mọi khối là con trực tiếp của
- *     lưới; hàng hero "Hôm nay" span 7 + "Đến hạn ôn" span 5.
+ *  1. LearnPage: 2 CỘT CHỦ thẳng hàng (user chốt 2026-10-27
+ *     21:37, thay lưới bento Da-4 chặng 3): cột trái span 7 =
+ *     Hôm nay → Nguồn từ → Bản đồ; cột phải span 5 = Đến hạn ôn
+ *     → Cài đặt nhanh → Sổ từ → Thói quen; dưới lg các khối về
+ *     một cột theo order 1–7. Lý do đổi: bento mỗi hàng một
+ *     kiểu chia cột làm các mép thẻ lồi thụt, không thẳng hàng.
  *  2. ListPage: lưới thẻ — bậc 2xl 4 cột của APP-LAYOUT đã được
  *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(280px,1fr)
  *     (vòng 2 thẻ gần vuông 2026-10-27 nâng từ 240px lên 280px)
@@ -125,7 +128,7 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     });
   });
 
-  it('bento Da-4: mọi khối là con trực tiếp của lưới 12 cột; hero Hôm nay span 7 + Đến hạn ôn span 5', async () => {
+  it('2 cột chủ: trái span 7 (Hôm nay/Nguồn từ/Bản đồ), phải span 5 (Đến hạn/Cài đặt/Sổ/Thói quen); order mobile 1–7', async () => {
     await mount(
       createElement(
         MemoryRouter,
@@ -143,24 +146,46 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     const due = container.querySelector('section[aria-label="Đến hạn ôn"]');
     const quick = container.querySelector('section[aria-label="Cài đặt nhanh"]');
     const source = container.querySelector('section[aria-label="Nguồn từ cho phiên mới"]');
+    const books = container.querySelector('section[aria-label="Các sổ từ"]');
+    const habits = container.querySelector('section[aria-label="Thói quen học"]');
+    const progressMap = container.querySelector('section[aria-label="Bản đồ tiến độ"]');
     expect(today).not.toBeNull();
     expect(due).not.toBeNull();
     expect(quick).not.toBeNull();
     expect(source).not.toBeNull();
-    // Bất biến của đợt Da-4 chặng 3 (7.3e thay lưới hai cột của
-    // APP-LAYOUT): mọi khối nằm PHẲNG trong cùng một lưới bento —
-    // không còn div cột trái/phải (trước đợt này test này khẳng
-    // định Cài đặt nhanh cùng cột trái với Hôm nay, Nguồn từ ở
-    // cột riêng; bố cục đó đã bị thay hợp lệ bởi bento).
-    expect(due!.parentElement).toBe(today!.parentElement);
-    expect(quick!.parentElement).toBe(today!.parentElement);
-    expect(source!.parentElement).toBe(today!.parentElement);
-    expect(today!.parentElement!.className).toContain('lg:grid-cols-12');
-    // Hàng hero bất đối xứng 7/5; hàng cấu hình 5/7.
-    expect(today!.className).toContain('lg:col-span-7');
-    expect(due!.className).toContain('lg:col-span-5');
-    expect(quick!.className).toContain('lg:col-span-5');
-    expect(source!.className).toContain('lg:col-span-7');
+    expect(books).not.toBeNull();
+    expect(habits).not.toBeNull();
+    expect(progressMap).not.toBeNull();
+    // Bất biến bố cục 2 cột chủ (user chốt 2026-10-27 21:37 thay
+    // bento Da-4 — test này trước đây khoá bento phẳng + span
+    // theo hàng; bố cục đó bị thay hợp lệ vì các mép thẻ không
+    // thẳng theo đường dọc nào): mỗi cột là một div chồng thẻ
+    // riêng, hai div là con của lưới 12 cột.
+    const leftCol = today!.parentElement;
+    const rightCol = due!.parentElement;
+    expect(leftCol).not.toBe(rightCol);
+    expect(source!.parentElement).toBe(leftCol);
+    expect(progressMap!.parentElement).toBe(leftCol);
+    expect(quick!.parentElement).toBe(rightCol);
+    expect(books!.parentElement).toBe(rightCol);
+    expect(habits!.parentElement).toBe(rightCol);
+    expect(leftCol!.className).toContain('lg:col-span-7');
+    expect(rightCol!.className).toContain('lg:col-span-5');
+    expect(leftCol!.parentElement).toBe(rightCol!.parentElement);
+    expect(leftCol!.parentElement!.className).toContain('lg:grid-cols-12');
+    // Khối không tự mang span nữa; thứ tự một cột ở <lg khoá
+    // bằng order: Hôm nay → Đến hạn → Nguồn từ → Cài đặt →
+    // Sổ từ → Thói quen → Bản đồ.
+    for (const s of [today, due, quick, source, books, habits, progressMap]) {
+      expect(s!.className).not.toContain('col-span');
+    }
+    expect(today!.className).toContain('order-1');
+    expect(due!.className).toContain('order-2');
+    expect(source!.className).toContain('order-3');
+    expect(quick!.className).toContain('order-4');
+    expect(books!.className).toContain('order-5');
+    expect(habits!.className).toContain('order-6');
+    expect(progressMap!.className).toContain('order-7');
   });
 });
 

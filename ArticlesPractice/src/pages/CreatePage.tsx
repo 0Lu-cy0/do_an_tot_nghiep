@@ -494,8 +494,8 @@ export default function CreatePage() {
   // tiến độ đầu tiên) + số giây đã chờ hiển thị cạnh thanh %.
   const [progress, setProgress] = useState<JobProgress | null>(null);
   const [elapsed, setElapsed] = useState(0);
-  // Da-4 chặng 6: bài mới nhất của người dùng cho khối phụ "Bài bạn
-  // vừa tạo" trong aside của form (fail-soft: null = ẩn khối). Nạp
+  // Da-4 chặng 6: bài mới nhất của người dùng cho thẻ "Bài bạn
+  // vừa tạo" dưới biểu mẫu (fail-soft: null = ẩn thẻ). Nạp
   // một lần khi mở trang — trang này mount mới mỗi lần ghé, và khi
   // một job chạy xong trang điều hướng đi nơi khác nên không cần
   // nạp lại trong phiên.
@@ -1222,7 +1222,12 @@ export default function CreatePage() {
             cùng ngày: đợt chính ghim max-w-5xl (64rem) khiến khối
             2 cột chỉ ~1.020px, hẹp hơn khung chung ~215px — nay
             dùng thẳng token --container-wide (80rem) như mọi
-            trang khác; cột phụ 300px và gap giữ nguyên. */}
+            trang khác; cột phụ 300px và gap giữ nguyên.
+            Dàn lại 2026-10-27 (user 21:34): BỎ cột phụ 300px —
+            trạng thái form thành MỘT cột theo bề ngang
+            --container-wide: biểu mẫu trên cùng, dưới là hàng 2
+            thẻ thông tin cạnh nhau, cuối là thẻ "Bài bạn vừa tạo"
+            trải ngang (xem các khối dưới). Token không đổi. */}
         <div className={pageState === 'form' ? 'w-full max-w-lg lg:max-w-[var(--container-wide)]' : 'w-full max-w-lg'}>
 
           {/* ─── Khách đã dùng bài free (đợt TRẢI NGHIỆM KHÁCH) ───
@@ -1268,7 +1273,7 @@ export default function CreatePage() {
 
           {/* ─── Form State ─── */}
           {pageState === 'form' && !guestUsedFreeArticle && (
-            <div className="animate-fadeIn lg:grid lg:grid-cols-[minmax(0,1fr)_300px] lg:items-start lg:gap-8">
+            <div className="animate-fadeIn">
               <div className="min-w-0">
               {guestLimitMessage && (
                 <p role="alert" className="mb-6 rounded-xl border border-amber-400/30 bg-amber-500/10 px-4 py-3 text-sm leading-6 text-amber-200">
@@ -1646,12 +1651,16 @@ export default function CreatePage() {
               </div>
               </div>
 
-              {/* Cột phụ (đợt APP-LAYOUT 2026-10-26): chỉ gồm thông
-                  tin ĐÃ CÓ trên trang — các bước xử lý (cùng nhãn
-                  STAGE_LABELS mà trạng thái processing hiển thị) và
-                  định dạng/giới hạn (vốn là chữ trong vùng thả tệp);
-                  không thêm dữ liệu hay tính năng mới. */}
-              <aside className="mt-10 min-w-0 lg:mt-0" aria-label="Thông tin hỗ trợ tạo bài">
+              {/* Hàng thẻ thông tin dưới biểu mẫu (dàn lại
+                  2026-10-27, user 21:34 — trước đây là cột phụ hẹp
+                  300px xếp chồng dọc): vẫn chỉ gồm thông tin ĐÃ CÓ
+                  trên trang — các bước xử lý (cùng nhãn STAGE_LABELS
+                  mà trạng thái processing hiển thị) và định dạng/
+                  giới hạn (vốn là chữ trong vùng thả tệp); nội dung
+                  giữ nguyên từng chữ, nay nằm CẠNH NHAU thành một
+                  hàng 2 cột ở ≥lg (xếp chồng ở mobile), hai thẻ cân
+                  chiều cao theo lưới. */}
+              <section aria-label="Thông tin hỗ trợ tạo bài" className="mt-10 grid gap-4 lg:grid-cols-2">
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                     Các bước xử lý
@@ -1671,7 +1680,7 @@ export default function CreatePage() {
                   </p>
                 </div>
 
-                <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+                <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
                   <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                     Định dạng &amp; giới hạn
                   </h2>
@@ -1691,19 +1700,26 @@ export default function CreatePage() {
                     </ul>
                   )}
                 </div>
+              </section>
 
-                {/* Da-4 chặng 6 (7.3c): khối "Bài bạn vừa tạo" —
-                    lấy từ danh sách bài của chính người dùng (GET
-                    /api/practice qua getLatestOwnArticle, fail-soft:
-                    lỗi/rỗng → ẩn khối). Đây là BÀI ĐÃ TẠO XONG mới
-                    nhất, không phải trạng thái job — không có
-                    endpoint liệt kê job nên không nói gì về job. */}
-                {latestArticle && (
-                  <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
+              {/* Da-4 chặng 6 (7.3c): khối "Bài bạn vừa tạo" —
+                  lấy từ danh sách bài của chính người dùng (GET
+                  /api/practice qua getLatestOwnArticle, fail-soft:
+                  lỗi/rỗng → ẩn khối). Đây là BÀI ĐÃ TẠO XONG mới
+                  nhất, không phải trạng thái job — không có
+                  endpoint liệt kê job nên không nói gì về job.
+                  Dàn lại 2026-10-27 (user 21:34): thẻ trải NGANG
+                  hết bề ngang dưới hàng 2 thẻ thông tin — nhãn +
+                  tiêu đề (serif, clamp 2 dòng) + meta ở phía trái,
+                  link "Mở bài này" ở phía phải giữa thẻ; logic
+                  fail-soft giữ nguyên tuyệt đối. */}
+              {latestArticle && (
+                <div className="mt-4 flex flex-col gap-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
                     <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                       Bài bạn vừa tạo
                     </h2>
-                    <p className="font-serif mt-3 text-base font-semibold leading-snug text-white">
+                    <p className="font-serif mt-2 line-clamp-2 text-base font-semibold leading-snug text-white">
                       {latestArticle.title}
                     </p>
                     <p className="mt-1.5 text-xs text-gray-400">
@@ -1715,16 +1731,16 @@ export default function CreatePage() {
                           year: 'numeric',
                         })}`}
                     </p>
-                    <Link
-                      to={`/practice/${latestArticle.id}`}
-                      className="mt-3 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-                    >
-                      Mở bài này
-                      <span aria-hidden="true">→</span>
-                    </Link>
                   </div>
-                )}
-              </aside>
+                  <Link
+                    to={`/practice/${latestArticle.id}`}
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 self-start rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:self-center"
+                  >
+                    Mở bài này
+                    <span aria-hidden="true">→</span>
+                  </Link>
+                </div>
+              )}
             </div>
           )}
 
