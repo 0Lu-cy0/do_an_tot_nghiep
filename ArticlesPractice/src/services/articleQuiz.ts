@@ -63,6 +63,14 @@ export interface ArticleQuiz {
   /** Có thể vắng khi server chỉ trả id + bộ câu hỏi. */
   articleId?: string;
   source: QuizSource;
+  /**
+   * B11 (Đợt 3): true khi bộ cơ học này được trả vì đã hết lượt
+   * tạo quiz bằng AI hôm nay (server trả 200 thay cho 429 cũ).
+   * FE dùng cờ này để gắn nhãn "bộ luyện cơ bản" kèm dòng giải
+   * thích hết lượt AI — phân biệt với bộ cơ học do AI tạm hỏng.
+   * Chỉ có trên response sinh mới; GET khôi phục không mang cờ.
+   */
+  dailyLimitReached?: boolean;
   status: 'active' | 'completed';
   questions: PublicQuizQuestion[];
   /** Số câu đúng — chỉ có khi completed (null tới khi đó). */
@@ -124,13 +132,16 @@ async function quizFetch<T>(path: string, init?: RequestInit): Promise<T> {
  */
 export function normalizeQuiz(raw: unknown): ArticleQuiz | null {
   if (!raw || typeof raw !== 'object') return null;
-  const candidate = (raw as { quiz?: unknown }).quiz !== undefined
-    ? (raw as { quiz?: unknown }).quiz
-    : raw;
+  const wrapper = raw as { quiz?: unknown; dailyLimitReached?: unknown };
+  const candidate = wrapper.quiz !== undefined ? wrapper.quiz : raw;
   if (!candidate || typeof candidate !== 'object') return null;
   const q = candidate as Partial<ArticleQuiz>;
   if (typeof q.id !== 'string' || !Array.isArray(q.questions)) return null;
-  return q as ArticleQuiz;
+  const quiz = q as ArticleQuiz;
+  // B11: cờ hết trần có thể nằm ở tầng body (cạnh { quiz }) hoặc
+  // ngay trong quiz — gộp về quiz để component chỉ đọc một chỗ.
+  if (wrapper.dailyLimitReached === true) quiz.dailyLimitReached = true;
+  return quiz;
 }
 
 /** Trạng thái quiz hiện hành (không kích hoạt sinh mới). */

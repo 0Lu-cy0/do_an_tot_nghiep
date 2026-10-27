@@ -21,6 +21,17 @@
  *
  * Token hoá + stopwords dùng chung module contentWords.ts
  * (TT-04 đã tách) — KHÔNG sao chép tay tập stopwords.
+ *
+ * Đợt 3 "Sửa cả cụm trước 7/11" (2026-10-27):
+ *  - B9b: segment có bản dịch fallback tiếng Anh (trùng nguyên
+ *    văn) không được làm câu hỏi "nghĩa"; bài ≤4 câu → 422
+ *    QUIZ_NOT_ENOUGH_CONTENT với thông điệp "bài quá ngắn để
+ *    tạo quiz" thay vì lỗi câm.
+ *  - B11: hết trần 5 bộ AI/ngày KHÔNG còn trả 429
+ *    QUIZ_DAILY_LIMIT (hành vi cũ, đã từng kiểm chứng live với
+ *    tài khoản exp-quizcap) — thay bằng 200 bộ cơ học kèm cờ
+ *    dailyLimitReached để FE gắn nhãn "bộ luyện cơ bản". Trần
+ *    chỉ đếm bộ source='ai'.
  */
 
 import { randomUUID as uuidv4 } from 'node:crypto';
@@ -132,10 +143,12 @@ function errorResult(status: number, code: string, message: string): VocabServic
   return { status, body: { error: { code, message } } };
 }
 
-/** Lỗi nghiệp vụ "bài không đủ nội dung để dựng quiz" → 422. */
+/** Lỗi nghiệp vụ "bài không đủ nội dung để dựng quiz" → 422.
+ *  Thông điệp là hợp đồng hiển thị phía FE (B9b, Đợt 3 mục 3.3):
+ *  nói thẳng "bài quá ngắn để tạo quiz" thay vì lỗi câm/500. */
 export class QuizNotEnoughContentError extends Error {
   constructor() {
-    super('Bài quá ngắn để sinh bài kiểm tra — hãy chọn một bài dài hơn');
+    super('Bài quá ngắn để tạo quiz — hãy chọn một bài dài hơn để có đủ câu hỏi');
   }
 }
 
@@ -148,6 +161,27 @@ export function wordCountOf(text: string): number {
 /** Segment đạt chuẩn §3.1: 6–40 từ và có translation không rỗng. */
 export function isEligibleSegment(seg: QuizSegmentInput): boolean {
   return wordCountOf(seg.text) >= 6 && wordCountOf(seg.text) <= 40 && (seg.translation ?? '').trim().length > 0;
+}
+
+/**
+ * Chuẩn hoá nhận diện bản dịch fallback (hợp đồng B9, Đợt 3 mục
+ * 3.3 — cùng luật với articleExport): trim + thường hoá + gộp
+ * khoảng trắng. KHÔNG bỏ dấu câu để tránh nuốt câu dịch đúng.
+ */
+export function normalizeTranslationCompare(value: string): string {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * true khi segment có bản dịch THẬT: không rỗng và không trùng
+ * nguyên văn tiếng Anh sau chuẩn hoá (translator fallback chép
+ * nguyên câu gốc). Segment fallback vẫn đạt chuẩn cho cloze/
+ * đúng-sai, nhưng TUYỆT ĐỐI không được làm câu hỏi "nghĩa" (B9b).
+ */
+export function hasRealTranslation(seg: QuizSegmentInput): boolean {
+  const vi = normalizeTranslationCompare(seg.translation ?? '');
+  if (!vi) return false;
+  return vi !== normalizeTranslationCompare(seg.text);
 }
 
 /** Chuẩn hoá nhẹ để so sánh option (§4.6): trim/lowercase/gộp
@@ -246,7 +280,11 @@ export function buildSlots(inputs: QuizSlotInputs): QuizSlot[] {
   const perSegment = eligible.map(({ seg, i }) => segmentCandidates(seg, i, inputs));
 
   // Ứng viên nghĩa tốt nhất mỗi segment: hạng 1–3 + có gloss.
+  // B9b: segment có bản dịch fallback tiếng Anh (trùng nguyên
+  // văn) bị loại khỏi dạng "nghĩa" — câu hỏi nghĩa dựa trên một
+  // "bản dịch" không phải tiếng Việt là câu hỏi sai bản chất.
   const meaningBest = perSegment
+    .filter((p) => hasRealTranslation({ text: p.text, translation: p.translation }))
     .map((p) => {
       const best = p.candidates
         .filter((c) => c.rank <= 3 && c.headword && c.def?.gloss)
@@ -907,31 +945,49 @@ export async function generateQuiz(profileId: string, articleId: string, force: 
         [active.id]
       );
     }
-    // Trần sinh: đếm dòng article_quizzes theo ngày Asia/Saigon;
-    // làm lại bộ cũ (cache/restart) không tính.
+    // Trần sinh AI: đếm CHỈ các dòng source='ai' theo ngày
+    // Asia/Saigon (B11, Đợt 3 mục 3.4); làm lại bộ cũ
+    // (cache/restart) không tính, bộ cơ học không tính vào trần.
     const today = saigonToday();
     const countRes = await pool.query(
       `SELECT COUNT(*)::int AS n FROM article_quizzes
-        WHERE profile_id = $1 AND (created_at AT TIME ZONE 'Asia/Saigon')::date = $2::date`,
+        WHERE profile_id = $1 AND source = 'ai' AND (created_at AT TIME ZONE 'Asia/Saigon')::date = $2::date`,
       [profileId, today]
     );
-    if ((countRes.rows[0]?.n ?? 0) >= QUIZ_DAILY_LIMIT) {
-      return errorResult(429, 'QUIZ_DAILY_LIMIT', 'Bạn đã sinh đủ 5 bộ câu hỏi hôm nay — hãy làm lại bộ hiện có');
-    }
+    const dailyLimitReached = (countRes.rows[0]?.n ?? 0) >= QUIZ_DAILY_LIMIT;
 
     const inputs = await loadQuizInputs(profileId, articleId);
+    // B9b: bài ≤4 câu không dựng nổi bộ cơ học tối thiểu (cần 5
+    // câu) — báo rõ 422 QUIZ_NOT_ENOUGH_CONTENT ngay, kể cả khi
+    // AI có thể cố sinh bộ rút gọn, để FE nói đúng một thông điệp.
+    const sentenceCount = inputs.segments.filter((s) => (s.text ?? '').trim().length > 0).length;
+    if (sentenceCount < QUIZ_MAX_QUESTIONS) {
+      return errorResult(422, 'QUIZ_NOT_ENOUGH_CONTENT', new QuizNotEnoughContentError().message);
+    }
     const slots = buildSlots(inputs);
     let generated: GeneratedQuiz;
-    try {
-      generated = await generateQuizQuestions(slots, async () => {
-        const fallback = await loadFallbackByLevel(inputs);
-        return buildMechanicalQuestions(inputs, fallback);
-      });
-    } catch (err) {
-      if (err instanceof QuizNotEnoughContentError) {
-        return errorResult(422, 'QUIZ_NOT_ENOUGH_CONTENT', err.message);
+    if (dailyLimitReached) {
+      // B11: hết trần AI KHÔNG còn chặn cứng 429 — rơi êm về bộ
+      // cơ học (đường cơ học sẵn có) kèm cờ dailyLimitReached để
+      // FE gắn nhãn trung thực "bộ luyện cơ bản". Không gọi LLM.
+      const fallback = await loadFallbackByLevel(inputs);
+      const mechanical = buildMechanicalQuestions(inputs, fallback);
+      if (!mechanical) {
+        return errorResult(422, 'QUIZ_NOT_ENOUGH_CONTENT', new QuizNotEnoughContentError().message);
       }
-      throw err;
+      generated = { source: 'mechanical', provider: null, model: null, promptVersion: null, llmCalls: 0, questions: mechanical };
+    } else {
+      try {
+        generated = await generateQuizQuestions(slots, async () => {
+          const fallback = await loadFallbackByLevel(inputs);
+          return buildMechanicalQuestions(inputs, fallback);
+        });
+      } catch (err) {
+        if (err instanceof QuizNotEnoughContentError) {
+          return errorResult(422, 'QUIZ_NOT_ENOUGH_CONTENT', err.message);
+        }
+        throw err;
+      }
     }
 
     const id = uuidv4();
@@ -960,7 +1016,14 @@ export async function generateQuiz(profileId: string, articleId: string, force: 
       created_at: row.created_at,
       completed_at: row.completed_at,
     };
-    return { status: 201, body: { cached: false, quiz: publicQuiz(quizRow) } };
+    const publicBody = publicQuiz(quizRow);
+    if (dailyLimitReached) {
+      // Cờ nhãn B11 phơi ở cả hai tầng (body + trong quiz) để FE
+      // service/component đọc được dù chuẩn hoá theo đường nào.
+      publicBody.dailyLimitReached = true;
+      return { status: 200, body: { cached: false, dailyLimitReached: true, quiz: publicBody } };
+    }
+    return { status: 201, body: { cached: false, quiz: publicBody } };
   } catch (err) {
     console.error('[Quiz] generateQuiz error:', err);
     return errorResult(500, 'INTERNAL_ERROR', 'Không thể sinh bài kiểm tra');

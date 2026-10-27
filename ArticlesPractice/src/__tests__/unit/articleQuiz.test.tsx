@@ -282,6 +282,28 @@ describe('ArticleQuiz — 7 trạng thái (TT-03 mục 7.2)', () => {
     expect(text()).toContain('Câu 1/5');
   });
 
+  it('5b) B11 hết trần AI: bộ cơ học hiện nhãn "bộ luyện cơ bản" + dòng hết lượt AI, không nhãn AI hỏng', async () => {
+    installFetch(async (url, init) => {
+      const method = init?.method ?? 'GET';
+      if (method === 'GET') return okRes({ quiz: null });
+      // Server B11: 200 + cờ ở tầng body, quiz source mechanical.
+      return okRes({
+        cached: false,
+        dailyLimitReached: true,
+        quiz: quizFixture({ source: 'mechanical' }),
+      });
+    });
+    mount();
+    await flush();
+    clickButton('Kiểm tra hiểu bài');
+    await flush();
+    expect(text()).toContain('Bộ luyện cơ bản');
+    expect(text()).toContain('đã hết lượt tạo quiz bằng AI hôm nay');
+    expect(text()).toContain('đơn giản hơn bộ AI đầy đủ');
+    expect(text()).not.toContain('AI tạm thời không khả dụng');
+    expect(text()).toContain('Câu 1/5');
+  });
+
   it('6) bài không đủ nội dung: thông điệp + gợi ý bài dài hơn, không nút sinh lại', async () => {
     installFetch(async (url, init) => {
       const method = init?.method ?? 'GET';

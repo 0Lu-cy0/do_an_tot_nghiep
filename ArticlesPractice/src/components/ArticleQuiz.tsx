@@ -361,7 +361,15 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
         </div>
       </div>
 
-      {quiz?.source === 'mechanical' && phase !== 'loading' && (
+      {quiz?.source === 'mechanical' && phase !== 'loading' && quiz.dailyLimitReached && (
+        <p className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
+          Bộ luyện cơ bản — bạn đã hết lượt tạo quiz bằng AI hôm nay. Bộ này được dựng
+          cơ học từ chính câu gốc trong bài (chỉ gồm câu điền từ) nên đơn giản hơn bộ
+          AI đầy đủ; bạn vẫn làm và được chấm bình thường.
+        </p>
+      )}
+
+      {quiz?.source === 'mechanical' && phase !== 'loading' && !quiz.dailyLimitReached && (
         <p className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-200">
           Bộ câu hỏi cơ học — AI tạm thời không khả dụng
         </p>
@@ -400,7 +408,7 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
       {phase === 'notEnough' && (
         <div className="rounded-xl border border-white/10 bg-[#111122] p-5">
           <p className="mb-2 text-sm text-white/85">
-            {notEnoughMessage || 'Bài này quá ngắn để sinh bài kiểm tra.'}
+            {notEnoughMessage || 'Bài quá ngắn để tạo quiz.'}
           </p>
           <p className="mb-4 text-sm text-white/60">
             Hãy chọn một bài dài hơn để có đủ câu hỏi cho bài kiểm tra.

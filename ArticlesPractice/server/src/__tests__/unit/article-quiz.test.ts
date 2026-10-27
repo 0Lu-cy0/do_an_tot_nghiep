@@ -12,7 +12,11 @@
  *  4. Prompt mock 3 ca (happy/edge/failure) — không tốn quota.
  *  5. Validate: correctIndex model sai → server chốt lại; nhiễu
  *     trùng gloss → loại; statement lạc đề 0 token chung → rớt.
- *  6. Trần ngày 5 bộ.
+ *  6. Trần ngày 5 bộ AI — B11 (Đợt 3): hết trần KHÔNG còn 429
+ *     QUIZ_DAILY_LIMIT (hành vi cũ đã thay thế), thay bằng 200
+ *     bộ cơ học kèm cờ dailyLimitReached; segment fallback
+ *     không làm câu hỏi nghĩa và export/quiz xử lý B9 (xem thêm
+ *     article-export.test.ts).
  *
  * DB là DB giả có trạng thái (khuôn typing-diagnosis-ai.test.ts);
  * LLM mock bằng seam _setQuizChatClientFactory. KHÔNG gọi API thật.
@@ -26,6 +30,7 @@ import {
   buildSlots,
   generateQuiz,
   generateQuizQuestions,
+  hasRealTranslation,
   restartQuiz,
   validateAiQuestions,
   type QuizQuestion,
@@ -308,6 +313,29 @@ describe('buildSlots — chọn khe bằng luật (§3)', () => {
     expect(slots.length).toBeGreaterThanOrEqual(3);
   });
 
+  it('B9b: segment có bản dịch fallback tiếng Anh không được làm câu hỏi nghĩa', () => {
+    // Segment 0 chứa simmer (hạng 1, gloss B2) nhưng "bản dịch"
+    // của nó là nguyên văn tiếng Anh đổi hoa thường/khoảng trắng
+    // (fallback) → khe nghĩa phải bỏ qua segment này hoàn toàn.
+    const segments = SEGMENTS.map((s, i) =>
+      i === 0 ? { ...s, translation: `  ${s.text.toUpperCase()}  ` } : s
+    );
+    const slots = buildSlots(fixtureInputs({ segments }));
+    const meaning = slots.filter((s) => s.type === 'meaning');
+    expect(meaning.length).toBeGreaterThan(0);
+    expect(meaning.every((s) => s.segmentIndex !== 0)).toBe(true);
+    expect(meaning.every((s) => s.focusWord !== 'simmer')).toBe(true);
+    // Các dạng khác vẫn được dùng segment fallback (chỉ nghĩa bị loại).
+    expect(slots.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('B9b: hasRealTranslation — fallback/rỗng là false, dịch thật là true', () => {
+    expect(hasRealTranslation({ text: 'Hello world today.', translation: 'hello   world today.' })).toBe(false);
+    expect(hasRealTranslation({ text: 'Hello world today.', translation: '' })).toBe(false);
+    expect(hasRealTranslation({ text: 'Hello world today.', translation: null })).toBe(false);
+    expect(hasRealTranslation({ text: 'Hello world today.', translation: 'Xin chào thế giới hôm nay.' })).toBe(true);
+  });
+
   it('bộ 5 chuẩn: 2 nghĩa + 2 cloze + 1 đúng/sai, segmentIndex theo vị trí bài', () => {
     const slots = buildSlots(fixtureInputs());
     expect(slots).toHaveLength(5);
@@ -483,6 +511,9 @@ describe('generateQuiz / answerQuiz qua DB giả', () => {
     const out = await generateQuiz(PROFILE, ARTICLE, false);
     expect(out.status).toBe(422);
     expect(out.body.error.code).toBe('QUIZ_NOT_ENOUGH_CONTENT');
+    // B9b: thông điệp nói thẳng "bài quá ngắn để tạo quiz" để FE
+    // hiển thị nguyên văn, thay vì lỗi câm/500 khó hiểu.
+    expect(out.body.error.message).toContain('Bài quá ngắn để tạo quiz');
   });
 
   it('chấm đúng/sai khớp đáp án lưu; trả lời lại → 409', async () => {
@@ -646,14 +677,41 @@ describe('generateQuiz / answerQuiz qua DB giả', () => {
     }
   });
 
-  it('vượt trần 5 bộ/ngày → 429 QUIZ_DAILY_LIMIT', async () => {
+  // B11 (Đợt 3, mục 3.4) — THAY THẾ hành vi cũ: trước đợt này ca
+  // này kỳ vọng 429 QUIZ_DAILY_LIMIT (hành vi đã kiểm chứng live
+  // bằng tài khoản exp-quizcap). Hợp đồng mới: hết trần AI → rơi
+  // êm về bộ cơ học có nhãn, KHÔNG 429, KHÔNG gọi LLM.
+  it('B11: vượt trần 5 bộ AI/ngày → 200 bộ cơ học có cờ dailyLimitReached, không gọi LLM, không 429', async () => {
+    const fake = freshFake();
+    fake.dailyCount = 5;
+    installFakeDb(fake);
+    const client = mockQuizClient([new Error('không được gọi khi đã hết trần')]);
+    _setQuizChatClientFactory(() => client);
+    const out = await generateQuiz(PROFILE, ARTICLE, false);
+    expect(out.status).toBe(200);
+    expect(out.body.error).toBeUndefined();
+    expect(out.body.dailyLimitReached).toBe(true);
+    expect((out.body.quiz as any).source).toBe('mechanical');
+    expect((out.body.quiz as any).dailyLimitReached).toBe(true);
+    expect((out.body.quiz as any).questions).toHaveLength(5);
+    // Bộ cơ học được lưu như bộ thường để chấm/ôn chạy tiếp, và
+    // không tốn lời gọi LLM nào.
+    expect(fake.quizzes).toHaveLength(1);
+    expect(fake.quizzes[0].source).toBe('mechanical');
+    expect(client.chat.completions.create.mock.calls.length).toBe(0);
+  });
+
+  it('B11: bộ cơ học khi hết trần không khoá các lần sinh sau (vẫn 200 cơ học, không 429)', async () => {
     const fake = freshFake();
     fake.dailyCount = 5;
     installFakeDb(fake);
     _setQuizChatClientFactory(() => mockQuizClient([new Error('quota')]));
-    const out = await generateQuiz(PROFILE, ARTICLE, false);
-    expect(out.status).toBe(429);
-    expect(out.body.error.code).toBe('QUIZ_DAILY_LIMIT');
+    const first = await generateQuiz(PROFILE, ARTICLE, false);
+    expect(first.status).toBe(200);
+    const second = await generateQuiz(PROFILE, ARTICLE, true);
+    expect(second.status).toBe(200);
+    expect((second.body.quiz as any).source).toBe('mechanical');
+    expect(second.body.dailyLimitReached).toBe(true);
   });
 });
 

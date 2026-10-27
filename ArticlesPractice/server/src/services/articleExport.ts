@@ -49,20 +49,48 @@ export interface ArticleExportModel {
   items: ArticleExportItem[];
 }
 
+/** Ghi chú thay dòng dịch khi câu chưa có bản dịch thật (B9a). */
+export const MISSING_TRANSLATION_NOTE = '(chưa có bản dịch)';
+
+/**
+ * Chuẩn hoá để nhận diện "bản dịch" fallback (hợp đồng B9, Đợt 3
+ * mục 3.3): trim + thường hoá + gộp mọi khoảng trắng liên tiếp
+ * thành một dấu cách. KHÔNG bỏ dấu câu/ký tự khác — câu dịch đúng
+ * mà ngắn không bị nuốt nhầm chỉ vì gần giống câu gốc.
+ */
+export function normalizeTranslationCompare(value: string): string {
+  return String(value ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * true khi segment KHÔNG có bản dịch thật: translation rỗng, hoặc
+ * trùng nguyên văn tiếng Anh sau chuẩn hoá (translator fallback
+ * chép nguyên câu gốc làm "bản dịch").
+ */
+export function isMissingOrFallbackTranslation(en: string, translation: string | null | undefined): boolean {
+  const vi = normalizeTranslationCompare(translation ?? '');
+  if (!vi) return true;
+  return vi === normalizeTranslationCompare(en);
+}
+
 /**
  * Hàm thuần: PracticeData → mô hình xuất. Segment rỗng chữ (text
  * chỉ gồm khoảng trắng) bị bỏ — câu trống trong tệp xuất chỉ gây
  * nhiễu; thứ tự + đánh số lại theo đúng thứ tự gốc sau khi lọc.
+ * Câu thiếu bản dịch thật (rỗng hoặc fallback trùng nguyên văn)
+ * nhận vi = '' — tầng dựng PDF/DOCX in MISSING_TRANSLATION_NOTE
+ * thay dòng dịch, TUYỆT ĐỐI không in tiếng Anh làm dòng dịch (B9a).
  */
 export function buildArticleExportModel(article: PracticeData): ArticleExportModel {
   const items: ArticleExportItem[] = [];
   for (const segment of article.segments ?? []) {
     const en = (segment.text ?? '').trim();
     if (!en) continue;
+    const rawVi = (segment.translation ?? '').trim();
     items.push({
       index: items.length + 1,
       en,
-      vi: (segment.translation ?? '').trim(),
+      vi: isMissingOrFallbackTranslation(en, rawVi) ? '' : rawVi,
     });
   }
   return { title: (article.title ?? '').trim(), items };
@@ -133,6 +161,8 @@ function buildDocumentXml(model: ArticleExportModel): string {
     paragraphs.push(docxParagraph(`${item.index}. ${item.en}`, { bold: true, sizeHalfPoints: 24 }));
     if (item.vi) {
       paragraphs.push(docxParagraph(item.vi, { color: '595959', sizeHalfPoints: 24 }));
+    } else {
+      paragraphs.push(docxParagraph(MISSING_TRANSLATION_NOTE, { color: '595959', sizeHalfPoints: 24 }));
     }
     paragraphs.push('<w:p/>');
   }
@@ -245,6 +275,8 @@ export async function generateArticlePdf(article: PracticeData): Promise<Buffer>
         doc.font('export-bold').fontSize(12).fillColor('#111111').text(`${item.index}. ${item.en}`);
         if (item.vi) {
           doc.font('export-regular').fontSize(12).fillColor('#595959').text(item.vi);
+        } else {
+          doc.font('export-regular').fontSize(12).fillColor('#595959').text(MISSING_TRANSLATION_NOTE);
         }
         doc.moveDown(0.8);
       }

@@ -128,6 +128,16 @@ describe('articleQuiz service — hợp đồng API TT-03', () => {
     await expect(generateQuiz(ARTICLE_ID)).rejects.toBeInstanceOf(VocabApiError);
   });
 
+  it('B11: generateQuiz hết trần — cờ dailyLimitReached ở tầng body được gộp vào quiz', async () => {
+    mockFetchOnce({
+      status: 200,
+      body: { cached: false, dailyLimitReached: true, quiz: publicQuiz({ source: 'mechanical' }) },
+    });
+    const quiz = await generateQuiz(ARTICLE_ID);
+    expect(quiz.source).toBe('mechanical');
+    expect(quiz.dailyLimitReached).toBe(true);
+  });
+
   it('normalizeQuiz: bộ thiếu id hoặc thiếu questions → null (không vỡ giao diện)', () => {
     expect(normalizeQuiz(null)).toBeNull();
     expect(normalizeQuiz({ quiz: { id: 'x' } })).toBeNull();

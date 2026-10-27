@@ -31,9 +31,11 @@ import {
   buildArticleExportModel,
   generateArticleDocx,
   generateArticlePdf,
+  isMissingOrFallbackTranslation,
   sanitizeExportFilename,
   resolvePdfFontPath,
   ExportError,
+  MISSING_TRANSLATION_NOTE,
 } from '../../services/articleExport';
 import type { PracticeData } from '../../types/pipeline';
 
@@ -119,6 +121,34 @@ describe('buildArticleExportModel', () => {
     });
     expect(model.items).toEqual([]);
   });
+
+  // B9a (Đợt 3, mục 3.3): bản dịch fallback/rỗng KHÔNG được in
+  // làm dòng dịch — mô hình gán vi='' để tầng dựng in ghi chú.
+  it('B9a: translation trùng nguyên văn (khác hoa thường/khoảng trắng) → vi rỗng', () => {
+    const model = buildArticleExportModel({
+      id: 'x', title: 'Fallback', audioUrl: '',
+      segments: [
+        { id: 's1', startTime: 0, endTime: 1, text: 'Learning English is fun.', translation: '  learning   english is fun. ' },
+        { id: 's2', startTime: 1, endTime: 2, text: 'Another good sentence here.', translation: '' },
+        { id: 's3', startTime: 2, endTime: 3, text: 'A real translated sentence.', translation: 'Một câu đã dịch thật.' },
+      ],
+    });
+    expect(model.items).toEqual([
+      { index: 1, en: 'Learning English is fun.', vi: '' },
+      { index: 2, en: 'Another good sentence here.', vi: '' },
+      { index: 3, en: 'A real translated sentence.', vi: 'Một câu đã dịch thật.' },
+    ]);
+  });
+
+  it('B9a: isMissingOrFallbackTranslation — rỗng/fallback là true, dịch thật ngắn là false', () => {
+    expect(isMissingOrFallbackTranslation('Hello world.', '')).toBe(true);
+    expect(isMissingOrFallbackTranslation('Hello world.', '   ')).toBe(true);
+    expect(isMissingOrFallbackTranslation('Hello world.', null)).toBe(true);
+    expect(isMissingOrFallbackTranslation('Hello world.', 'HELLO   WORLD.')).toBe(true);
+    // Câu dịch đúng mà ngắn/khác nguyên văn không bị nuốt nhầm.
+    expect(isMissingOrFallbackTranslation('Hello world.', 'Xin chào thế giới.')).toBe(false);
+    expect(isMissingOrFallbackTranslation('Yes.', 'Vâng.')).toBe(false);
+  });
 });
 
 // ─── 2. DOCX ────────────────────────────────────────────────────
@@ -158,6 +188,30 @@ describe('generateArticleDocx', () => {
   });
 });
 
+describe('generateArticleDocx — B9a câu fallback/rỗng', () => {
+  it('in ghi chú "chưa có bản dịch" thay dòng dịch; câu EN chỉ xuất hiện đúng một lần', async () => {
+    const fallbackFixture: PracticeData = {
+      id: 'article-export-fallback', title: 'Bài fallback', audioUrl: '',
+      segments: [
+        { id: 's1', startTime: 0, endTime: 2, text: 'The title sentence stays English here.', translation: 'The title sentence stays English here.' },
+        { id: 's2', startTime: 2, endTime: 4, text: 'This sentence has no translation at all.', translation: '' },
+        { id: 's3', startTime: 4, endTime: 6, text: 'This sentence is translated properly.', translation: 'Câu này được dịch tử tế.' },
+      ],
+    };
+    const buffer = await generateArticleDocx(fallbackFixture);
+    const zip = await JSZip.loadAsync(buffer);
+    const documentXml = await zip.file('word/document.xml')!.async('string');
+    // Hai câu thiếu dịch → hai ghi chú.
+    expect(documentXml.split(MISSING_TRANSLATION_NOTE).length - 1).toBe(2);
+    expect(documentXml).toContain('chưa có bản dịch');
+    // Câu fallback chỉ hiện ở dòng EN (đậm), không lặp lại làm dòng "dịch".
+    expect(documentXml.split('The title sentence stays English here.').length - 1).toBe(1);
+    expect(documentXml.split('This sentence has no translation at all.').length - 1).toBe(1);
+    // Câu dịch thật vẫn in bình thường, không ghi chú thừa.
+    expect(documentXml).toContain('Câu này được dịch tử tế.');
+  });
+});
+
 // ─── 3. PDF ─────────────────────────────────────────────────────
 
 describe('generateArticlePdf', () => {
@@ -187,6 +241,17 @@ describe('generateArticlePdf', () => {
     const buffer = await generateArticlePdf(fixture);
     expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
     expect(buffer.length).toBeGreaterThan(1000);
+  });
+
+  it('B9a: bài có câu fallback vẫn sinh PDF được (nhánh ghi chú không vỡ font/luồng)', async () => {
+    if (!resolvePdfFontPath()) return; // môi trường không font đã có test lỗi riêng ở trên
+    const buffer = await generateArticlePdf({
+      id: 'x', title: 'Fallback PDF', audioUrl: '',
+      segments: [
+        { id: 's1', startTime: 0, endTime: 1, text: 'The title sentence stays English here.', translation: 'The title sentence stays English here.' },
+      ],
+    });
+    expect(buffer.subarray(0, 5).toString()).toBe('%PDF-');
   });
 });
 
