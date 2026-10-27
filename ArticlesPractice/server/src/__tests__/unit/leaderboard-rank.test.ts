@@ -441,7 +441,7 @@ describe('Leaderboard B4b: lọc hiển thị khách chưa claim + tài khoản/
       LEADERBOARD_EXCLUDED_PROFILE_IDS,
     } = await import('../../routes/wordchain/leaderboardExclusions');
 
-    expect(LEADERBOARD_EXCLUDED_EMAILS).toHaveLength(11);
+    expect(LEADERBOARD_EXCLUDED_EMAILS).toHaveLength(12);
     expect(LEADERBOARD_EXCLUDED_EMAILS.every((e) => e.endsWith('@example.com'))).toBe(true);
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('browser-demo-2310@example.com');
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('dot2-p2-2710@example.com');

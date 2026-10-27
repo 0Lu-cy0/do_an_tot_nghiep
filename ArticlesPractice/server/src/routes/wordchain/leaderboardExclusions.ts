@@ -30,6 +30,10 @@ export const LEADERBOARD_EXCLUDED_EMAILS: readonly string[] = [
   'guestperf-2610@example.com',
   'dot1-b2-2710@example.com',
   'dot2-p2-2710@example.com',
+  // Tài khoản kiểm chứng riêng của B4b: tạo để kiểm chứng sống trường
+  // `me` cho người gọi KHÔNG bị lọc (hạng khớp tập hiển thị), kiểm chứng
+  // xong đưa vào danh sách như mọi tài khoản kiểm thử khác.
+  'dot2-me-2710@example.com',
 ];
 
 /**
