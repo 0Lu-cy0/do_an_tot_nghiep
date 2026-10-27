@@ -9,9 +9,21 @@ import {
   getGradedPool,
   poolEntriesFor,
   continuationMapFor,
+  lookupSystemWord,
   levelIndex,
   type CefrLevel,
 } from './gradedPool';
+
+/**
+ * Luật CHỈ DẠNG GỐC (user chốt 27/10) cho bot ván thường: ứng viên là form
+ * thuần của một headword khác (oracle lookupSystemWord cho entry.lemma
+ * khác chính chuỗi) thì bị loại. Pool chưa nạp → lookup trả null → giữ
+ * ứng viên (hành vi cũ). Song thân phận (lemma độc lập) được giữ.
+ */
+function isLemmaFormOk(word: string): boolean {
+  const entry = lookupSystemWord(word);
+  return !entry || entry.lemma === word;
+}
 
 // Bot name pool
 const BOT_NAMES = [
@@ -55,13 +67,13 @@ export function createBot(): BotPlayer {
 export function botSelectWord(lastLetter: string, usedWords: Set<string>): string | null {
   const candidates = findWordsStartingWith(lastLetter, true); // use common words
 
-  // Filter out already used words
-  const available = candidates.filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15);
+  // Filter out already used words (+ form thuần theo luật chỉ dạng gốc)
+  const available = candidates.filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15 && isLemmaFormOk(w));
 
   if (available.length === 0) {
     // Fallback: try full wordlist
     const allCandidates = findWordsStartingWith(lastLetter, false);
-    const allAvailable = allCandidates.filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15);
+    const allAvailable = allCandidates.filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15 && isLemmaFormOk(w));
     if (allAvailable.length === 0) return null;
     return allAvailable[Math.floor(Math.random() * allAvailable.length)];
   }
@@ -110,7 +122,9 @@ export function getGradedBotDelay(levelCap: CefrLevel): number {
 
 /**
  * Bot chọn từ ở ván có cấp: CHỈ từ trong pool của cấp phòng, bắt đầu
- * bằng chữ yêu cầu, chưa dùng. Độ khó theo cấp (§4.4):
+ * bằng chữ yêu cầu, chưa dùng. poolEntriesFor/continuationMapFor đã lọc
+ * lemma-only (luật chỉ dạng gốc 27/10) nên bot graded không bao giờ ra
+ * form thuần. Độ khó theo cấp (§4.4):
  * - Ưu tiên từ có cấp THẤP hơn cấp phòng (vốn từ thân thuộc hơn với
  *   người chơi ở cấp phòng) khi có ứng viên như vậy.
  * - 10 lượt đầu của đoạn hiện tại: CẤM ra từ kết thúc bằng chữ mà số nối

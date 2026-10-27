@@ -767,8 +767,14 @@ describe('POST /api/guest/claim + tự nhận khi đăng ký/đăng nhập', () 
     }), res);
 
     expect(statusOf(res)).toBe(201);
-    const newProfile = [...state.profiles.values()].find((p) => p.account_id !== null && p.display_name === 'Người Mới');
+    // Đợt tên ngẫu nhiên 2026-10-27 (GOOGLE-AUTH-DESIGN): register
+    // không còn nhận displayName từ client — hồ sơ tài khoản mới
+    // mang tên SERVER sinh, nên định vị bằng account_id (hồ sơ
+    // khách có account_id null) và kiểm mẫu tên ngẫu nhiên thay
+    // cho tên client gửi 'Người Mới' như trước.
+    const newProfile = [...state.profiles.values()].find((p) => p.account_id !== null);
     expect(newProfile).toBeDefined();
+    expect(newProfile!.display_name).toMatch(/^[A-Z][a-z]+\d{4}$/);
     expect(state.articles.get('article-claim-1')?.profile_id).toBe(newProfile!.id);
     expect(state.profiles.get(guest.profileId)?.claimed_at).not.toBeNull();
     const cleared = (res.clearCookie as any).mock.calls.find((c: any[]) => c[0] === 'guest_token');

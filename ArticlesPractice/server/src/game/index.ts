@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, eliminatePlayer, leaveMatch, abortGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, leaveMatch, abortGame, destroyGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
@@ -375,15 +375,61 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           removeRoom(game.roomCode);
         }
       },
+      onGameDestroyed: (game) => {
+        // Luật tự huỷ phòng (user chốt 28/10): ván bị huỷ vì không
+        // còn người thật nào hiện diện — KHÔNG lưu kết quả, KHÔNG
+        // tính RP (đó là điểm khác onGameEnd ở trên). Việc của tầng
+        // này: báo phòng đã đóng cho socket nào còn trong kênh trận
+        // (theo luật thì lúc huỷ không còn người thật — phát cho
+        // chắc, client cũ bỏ qua sự kiện lạ) rồi dọn registry +
+        // phòng y như khâu cleanup của onGameEnd.
+        io.to(matchSocketRoom).emit('room:closed', {
+          matchId: game.matchId,
+          roomCode: game.roomCode ?? null,
+          reason: 'NO_HUMANS_PRESENT',
+        });
+        matchCallbacks.delete(game.matchId);
+        unregisterGame(game.matchId);
+        if (game.roomCode) {
+          removeRoom(game.roomCode);
+        }
+      },
     };
+  }
+
+  // ─── Tự huỷ phòng/ván khi không còn người thật (28/10) ────
+  // Luật user chốt: phòng chỉ tồn tại khi còn ÍT NHẤT MỘT NGƯỜI THẬT
+  // hiện diện ở bất kỳ vai nào (đang chơi / đã bị loại còn ở lại xem /
+  // đang ở sảnh). HIỆN DIỆN ở tầng này được xét theo KẾT NỐI THẬT:
+  // người chơi còn socket đang nối (userSockets) HOẶC còn trong ân
+  // hạn reconnect (disconnectTimers — rời rồi quay lại trong ân hạn
+  // thì phòng KHÔNG huỷ). Cộng thêm điều kiện roster của engine
+  // (chưa rời chủ động — hasLeft) qua predicate truyền vào
+  // destroyGame. Điểm kiểm tra duy nhất này được gọi sau MỌI sự kiện
+  // thay đổi thành phần phòng: room:leave/match:leave (qua
+  // performRoomLeave và handler match:leave) và khi ân hạn reconnect
+  // chốt (onGraceExpired của handleDisconnect). Bị loại do hết mạng
+  // KHÔNG gọi điểm này — khán giả bị loại vẫn hiện diện, phòng sống.
+  function destroyGameIfNoHumansPresent(game: GameState): void {
+    destroyGame(game, ensureMatchCallbacks(game), (p) =>
+      !p.hasLeft && (userSockets.has(p.id) || disconnectTimers.has(p.id))
+    );
   }
 
   // ─── Rời phòng riêng (P1-14) ──────────────────────────────
   // Dùng chung cho sự kiện 'room:leave' (người chơi chủ động) và dọn ghế
   // khi mất kết nối ở phòng chờ. Hai pha xử lý khác nhau:
   // - Ván đang chạy: phát 'player:left' cho cả phòng trận rồi loại người
-  //   chơi khỏi trận NGAY qua eliminatePlayer (cùng cơ chế loại khi hết
-  //   ân hạn reconnect) — roster của trận giữ nguyên cho kết quả cuối ván.
+  //   chơi khỏi trận NGAY qua leaveMatch — đường rời CHỦ ĐỘNG duy nhất:
+  //   leaveMatch đặt cờ hasLeft TRƯỚC khi loại (qua eliminatePlayer bên
+  //   trong) nên resync 'match:state' không kéo người đã rời lại ván,
+  //   kể cả người ĐÃ bị loại sẵn (eliminatePlayer trần trả false ngay
+  //   với họ và không ghi nhận gì — đúng ca "đã bị loại → bấm Về sảnh →
+  //   quay lại tab bị đưa trở lại trận cũ"). Người đã bị loại thì
+  //   leaveMatch chỉ đánh dấu hasLeft, không phát loại lần hai. Đường
+  //   hết ân hạn reconnect (handleDisconnect → eliminatePlayer) KHÔNG
+  //   đi qua đây và không đặt hasLeft — mất kết nối khác rời chủ động.
+  //   Roster của trận giữ nguyên cho kết quả cuối ván.
   // - Phòng chờ: leaveRoom gỡ thành viên + chuyển host/giải tán, rồi phát
   //   'room:state' mới cho những người còn lại.
   // Đợt B (B-11): `leaverSocketId` là socket của chính người rời (khi
@@ -409,7 +455,14 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         reason: 'leave',
       });
       leaveRoom(roomCode, userId);
-      eliminatePlayer(game, userId, callbacks);
+      leaveMatch(game, userId, callbacks);
+      // Luật tự huỷ (28/10): người vừa rời có thể là người thật hiện
+      // diện CUỐI CÙNG (kể cả khi họ chỉ là khán giả đã bị loại —
+      // leaveMatch lúc đó chỉ đặt hasLeft). Nếu vậy, huỷ ván ngay:
+      // bot không tự đấu tiếp trong một phòng không còn ai xem.
+      // leaveMatch đã kết ván có kết quả (chỉ còn ≤1 người đang chơi)
+      // thì destroyGame tự no-op trên ván đã ended.
+      destroyGameIfNoHumansPresent(game);
       return;
     }
 
@@ -999,6 +1052,13 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
 
       leaveMatch(game, userInfo.userId, callbacks);
 
+      // Luật tự huỷ (28/10): cùng điểm kiểm tra như đường phòng riêng
+      // — người rời là người thật hiện diện cuối cùng thì huỷ ván
+      // (ván ranked thường đã được onlyBotsRemainActive chốt CÓ kết
+      // quả trong leaveMatch nên destroyGame no-op; chủ yếu áp cho
+      // ván còn bot tự đấu mà không còn ai xem).
+      destroyGameIfNoHumansPresent(game);
+
       // Người rời không nhận thêm sự kiện nào của ván này nữa (kể cả
       // 'match:end' muộn) — kết quả ván vẫn xem lại được qua lịch sử.
       socket.leave(matchRoom);
@@ -1035,6 +1095,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // cấp thật của từ + nghĩa Việt để FE hiện ngay tại chỗ.
           ...(result.wordLevel ? { wordLevel: result.wordLevel } : {}),
           ...(result.code === 'OUT_OF_LEVEL' ? { meaningVi: result.meaningVi ?? null } : {}),
+          // Luật chỉ dạng gốc (27/10): NOT_LEMMA kèm lemma gợi ý để FE
+          // hiện "hãy nộp dạng gốc X" (message đã chứa sẵn gợi ý này).
+          ...(result.code === 'NOT_LEMMA' && result.lemma ? { lemma: result.lemma } : {}),
         });
       }
     });
@@ -1067,6 +1130,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           viaLifeline: true,
           ...(result.wordLevel ? { wordLevel: result.wordLevel } : {}),
           ...(result.code === 'OUT_OF_LEVEL' ? { meaningVi: result.meaningVi ?? null } : {}),
+          ...(result.code === 'NOT_LEMMA' && result.lemma ? { lemma: result.lemma } : {}),
         });
       }
     });
@@ -1215,10 +1279,27 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           const callbacks = ensureMatchCallbacks(activeGame);
           const existing = disconnectTimers.get(userInfo.userId);
           if (existing) clearTimeout(existing);
-          disconnectTimers.set(
+          // Luật tự huỷ (28/10): khi ân hạn CHỐT (onGraceExpired —
+          // chạy sau eliminatePlayer, kể cả với khán giả đã bị loại
+          // sẵn), trước hết dọn entry ân hạn của CHÍNH timer này khỏi
+          // disconnectTimers (nếu không, entry cũ khiến predicate
+          // hiện diện cứ tính người này "còn trong ân hạn" mãi và
+          // phòng không bao giờ huỷ được), rồi xét lại hiện diện:
+          // người thật cuối cùng vừa hết ân hạn → huỷ ván.
+          let graceTimer: ReturnType<typeof setTimeout>;
+          graceTimer = handleDisconnect(
+            activeGame,
             userInfo.userId,
-            handleDisconnect(activeGame, userInfo.userId, callbacks, () => !userSockets.has(userInfo.userId))
+            callbacks,
+            () => !userSockets.has(userInfo.userId),
+            () => {
+              if (disconnectTimers.get(userInfo.userId) === graceTimer) {
+                disconnectTimers.delete(userInfo.userId);
+              }
+              destroyGameIfNoHumansPresent(activeGame);
+            }
           );
+          disconnectTimers.set(userInfo.userId, graceTimer);
         }
       } else {
         // Không trong trận: nếu đang ngồi ở PHÒNG CHỜ riêng chưa bắt đầu

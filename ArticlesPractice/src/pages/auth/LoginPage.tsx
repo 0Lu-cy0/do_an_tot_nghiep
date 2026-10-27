@@ -9,6 +9,8 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
 import PasswordInput from './PasswordInput';
 import AuthLayout, { getAuthRedirectTarget } from './AuthLayout';
+import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import { getGoogleClientId } from '../../services/googleIdentity';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -45,17 +47,20 @@ export default function LoginPage() {
 
   return (
     <AuthLayout title="Đăng nhập" subtitle="Articles Practice">
+      {/* Khối lỗi đặt NGOÀI form (đợt GOOGLE-AUTH 2026-10-27): cùng state
+          `error` phục vụ cả lỗi submit lẫn lỗi từ GoogleSignInButton nằm
+          dưới form, để lỗi Google hiện ngay đầu thẻ, luôn thấy rõ. */}
+      {error && (
+        <div role="alert" className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm mb-5">
+          {error}
+        </div>
+      )}
       <form onSubmit={handleSubmit} className="space-y-5">
         {loginNoticeFrom ? (
           <div role="status" className="px-4 py-3 rounded-xl bg-[var(--accent-soft)] border border-[color-mix(in_srgb,var(--accent)_25%,transparent)] text-[#FFB59F] text-sm">
             Bạn cần đăng nhập để tiếp tục — đăng nhập xong bạn sẽ quay lại trang vừa mở.
           </div>
         ) : null}
-        {error && (
-          <div role="alert" className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm">
-            {error}
-          </div>
-        )}
 
         <div>
           <label htmlFor="login-email" className="block text-sm text-white/70 mb-1.5">Email</label>
@@ -108,6 +113,25 @@ export default function LoginPage() {
           </Link>
         </div>
       </form>
+
+      {/* Đợt GOOGLE-AUTH 2026-10-27: vạch "hoặc" + nút Google dưới form.
+          Cả khối chỉ hiện khi có VITE_GOOGLE_CLIENT_ID — chưa cấu hình
+          thì không để lại vạch "hoặc" mồ côi (fail-soft trọn khối). */}
+      {getGoogleClientId() ? (
+        <>
+          <div className="mt-6 flex items-center gap-3" aria-hidden="true">
+            <span className="h-px flex-1 bg-white/10" />
+            <span className="text-xs text-white/40">hoặc</span>
+            <span className="h-px flex-1 bg-white/10" />
+          </div>
+          <div className="mt-4">
+            <GoogleSignInButton
+              onSuccess={() => navigate(getAuthRedirectTarget(location.state), { replace: true })}
+              onError={setError}
+            />
+          </div>
+        </>
+      ) : null}
     </AuthLayout>
   );
 }

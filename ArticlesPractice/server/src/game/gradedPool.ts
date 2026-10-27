@@ -31,6 +31,16 @@
  * liệu → pool không sẵn sàng: game theo cấp từ chối tạo ván một cách
  * sạch (mã POOL_NOT_READY ở tầng socket), các chế độ cũ không bị ảnh
  * hưởng. Không bao giờ ném lỗi ra ngoài đường khởi động.
+ *
+ * Luật CHỈ DẠNG GỐC (user chốt 27/10): chỉ lemma mới chơi được. Tầng
+ * nộp từ (game.ts checkSystemWord / nhánh ván thường) chặn form thuần
+ * bằng mã NOT_LEMMA dựa trên dữ kiện entry.lemma !== entry.word của
+ * `system` (giữ nguyên đầy đủ để phân biệt song thân phận: chuỗi vừa là
+ * lemma độc lập vừa là form của từ khác có entry.lemma === chính nó —
+ * buildGradedPool đã cho lemma quyền thẩm quyền — nên được chấp nhận).
+ * Tầng CHỌN từ (poolEntriesFor / continuationMapFor / pickRichSeed ở
+ * dưới) lọc lemma-only để bot/gợi ý/hạt giống/đếm nối tiếp chỉ thấy từ
+ * thật sự chơi được; thống kê levelStats/startCounts giữ nguyên.
  */
 
 import { readFileSync, existsSync } from 'fs';
@@ -245,10 +255,18 @@ export function lookupSystemWord(word: string): PoolEntry | null {
   return currentPool.system.get(word) ?? null;
 }
 
-/** Các mục pool chơi được của cấp phòng bắt đầu bằng `letter` (mảng gốc chỉ-đọc — caller không sửa). */
+/**
+ * Các mục pool chơi được của cấp phòng bắt đầu bằng `letter`.
+ * Luật CHỈ DẠNG GỐC (user chốt 27/10): chỉ lemma (entry.lemma === entry.word)
+ * mới chơi được — dạng biến thể (form thuần) bị lọc TẠI ĐÂY để bot, gợi ý và
+ * đếm nối tiếp không bao giờ chạm tới chúng. `system`/`byCap`/`levelStats`
+ * giữ nguyên (pool-info giữ nguyên số liệu); lọc chỉ ở tầng chọn từ này.
+ * Trả mảng mới sau lọc — caller không sửa.
+ */
 export function poolEntriesFor(cap: CefrLevel, letter: string): PoolEntry[] {
   if (!currentPool) return [];
-  return currentPool.byCap.get(cap)?.get(letter.toLowerCase()) ?? [];
+  const bucket = currentPool.byCap.get(cap)?.get(letter.toLowerCase()) ?? [];
+  return bucket.filter(e => e.lemma === e.word);
 }
 
 /** Số từ nối tiếp CHƯA DÙNG bắt đầu bằng `letter` trong pool của cấp phòng. */
@@ -270,6 +288,8 @@ export function continuationMapFor(cap: CefrLevel, usedWords: Set<string>): Map<
   for (const [letter, bucket] of letterMap) {
     let n = 0;
     for (const entry of bucket) {
+      // Luật chỉ dạng gốc: form thuần không tính là nối tiếp chơi được.
+      if (entry.lemma !== entry.word) continue;
       if (!usedWords.has(entry.word)) n++;
     }
     result.set(letter, n);
@@ -292,6 +312,8 @@ export function pickRichSeed(cap: CefrLevel, usedWords: Set<string>): PoolEntry 
   const unused: PoolEntry[] = [];
   for (const bucket of letterMap.values()) {
     for (const entry of bucket) {
+      // Luật chỉ dạng gốc: hạt giống chỉ gieo lemma, không gieo form thuần.
+      if (entry.lemma !== entry.word) continue;
       if (!usedWords.has(entry.word)) unused.push(entry);
     }
   }

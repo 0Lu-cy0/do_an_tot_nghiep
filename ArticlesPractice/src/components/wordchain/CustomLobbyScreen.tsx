@@ -153,25 +153,35 @@ export default function CustomLobbyScreen() {
             Người chơi ({roomPlayers.length}/5)
           </h3>
           <div className="space-y-2">
+            {/* Vá 27/10: hàng người chơi dàn theo CỘT CỐ ĐỊNH
+                [avatar w-8] | [tên flex-1, text-left] | [nhãn w-24] —
+                trước đây tên bị căn giữa theo text-center của khối bọc
+                ngoài và huy hiệu "Chủ phòng" xuất hiện là vùng tên co
+                lại, đẩy tên lệch trục so với hàng không có huy hiệu.
+                Ô nhãn LUÔN render (rỗng khi không phải chủ phòng) để
+                mọi hàng có cùng cấu trúc cột. */}
             {roomPlayers.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2 bg-white/[0.02] rounded-lg">
-                <span className="text-lg">{p.avatar}</span>
-                <span className="text-sm text-gray-300 flex-1">{p.displayName}</span>
-                {/* P1-14: huy hiệu theo hostId THẬT từ server — trước đây
-                    gán cho người đầu danh sách nên sai khi chủ phòng rời
-                    và host được chuyển. */}
-                {roomHostId !== null && p.id === roomHostId && (
-                  <span className="text-xs px-2 py-1 bg-violet-500/20 text-violet-300 rounded-full">
-                    Chủ phòng
-                  </span>
-                )}
+                <span className="w-8 shrink-0 text-center text-lg">{p.avatar}</span>
+                <span className="text-sm text-gray-300 flex-1 min-w-0 truncate text-left">{p.displayName}</span>
+                <span className="w-24 shrink-0 flex justify-end">
+                  {/* P1-14: huy hiệu theo hostId THẬT từ server — trước đây
+                      gán cho người đầu danh sách nên sai khi chủ phòng rời
+                      và host được chuyển. */}
+                  {roomHostId !== null && p.id === roomHostId && (
+                    <span className="text-xs px-2 py-1 bg-violet-500/20 text-violet-300 rounded-full">
+                      Chủ phòng
+                    </span>
+                  )}
+                </span>
               </div>
             ))}
-            {/* Empty slots */}
+            {/* Empty slots — cùng khung cột với hàng thật để thẳng hàng */}
             {Array.from({ length: 5 - roomPlayers.length }).map((_, i) => (
               <div key={`empty-${i}`} className="flex items-center gap-3 px-3 py-2 bg-white/[0.01] rounded-lg border border-dashed border-white/5">
-                <span className="opacity-20 text-gray-300"><IconUser className="w-5 h-5" /></span>
-                <span className="text-sm text-gray-400">Chờ người chơi...</span>
+                <span className="w-8 shrink-0 flex items-center justify-center opacity-20 text-gray-300"><IconUser className="w-5 h-5" /></span>
+                <span className="text-sm text-gray-400 flex-1 min-w-0 truncate text-left">Chờ người chơi...</span>
+                <span className="w-24 shrink-0" aria-hidden="true" />
               </div>
             ))}
           </div>

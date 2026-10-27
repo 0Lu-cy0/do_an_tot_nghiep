@@ -315,9 +315,10 @@ interface WordChainState {
   pausedRemainingMs: number | null;
   pauseTurn: () => void;
   resumeTurn: () => void;
-  /** Đợt A: đã giải thích luật thử-lại-khi-hết-giờ cho người chơi
-   *  trong ván này chưa — chỉ hiện câu giải thích ở lần mất mạng vì
-   *  timeout ĐẦU TIÊN của chính mình trong ván; reset ở match:start. */
+  /** Đợt A: đã giải thích luật hết-giờ (mất mạng + chuyển lượt, luật
+   *  mới 27/10) cho người chơi trong ván này chưa — chỉ hiện câu giải
+   *  thích ở lần mất mạng vì timeout ĐẦU TIÊN của chính mình trong
+   *  ván; reset ở match:start. */
   timeoutRuleExplained: boolean;
   /** Đợt A: từ gần nhất của CHÍNH mình được 'word:accepted' + turnId
    *  của lượt nộp từ đó — lớp chặn hậu kỳ cho banner hết giờ: một
@@ -356,7 +357,7 @@ interface WordChainState {
   patchChainWordLevel: (word: string, level: string | null) => void;
   /** Số từ nối tiếp CHƯA DÙNG của chữ yêu cầu trong pool cấp phòng (turn:start / hint:reveal); null = chưa rõ / ván luật cũ. */
   continuationCount: number | null;
-  /** Số lần nộp bị chặn (NOT_IN_SYSTEM / OUT_OF_LEVEL) trong lượt hiện tại — client đếm, reset mỗi turn:start. Trần server: 3/lượt. */
+  /** Số lần nộp bị chặn (NOT_IN_SYSTEM / OUT_OF_LEVEL / NOT_LEMMA) trong lượt hiện tại — client đếm, reset mỗi turn:start. Trần server: 3/lượt. */
   blockedAttemptsThisTurn: number;
   /** Bài học kèm theo lần từ chối gần nhất: cấp thật của từ, nghĩa Việt, có qua phao không. */
   rejectedMeta: { wordLevel: string | null; meaningVi: string | null; viaLifeline: boolean } | null;
@@ -1602,10 +1603,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           meaningVi: typeof data?.meaningVi === 'string' ? data.meaningVi : null,
           viaLifeline: data?.viaLifeline === true,
         },
-        // Pha 1: đếm lần nộp bị chặn trong lượt — CHỈ hai mã bị chặn
-        // theo luật phòng (server đếm đúng hai mã này, trần 3/lượt);
+        // Pha 1: đếm lần nộp bị chặn trong lượt — các mã bị chặn theo
+        // luật phòng (server đếm đúng các mã này, trần 3/lượt): hai mã
+        // cũ + NOT_LEMMA của luật chỉ dạng gốc (27/10, ở ván có cấp nó
+        // qua bộ đếm chặn như hai mã kia; message server đã chứa gợi ý
+        // dạng gốc và được giữ nguyên ở rejectionReason ở trên);
         // các mã trừ mạng thật (sai chữ đầu/đã dùng/độ dài) không tính.
-        ...(data?.code === 'NOT_IN_SYSTEM' || data?.code === 'OUT_OF_LEVEL'
+        ...(data?.code === 'NOT_IN_SYSTEM' || data?.code === 'OUT_OF_LEVEL' || data?.code === 'NOT_LEMMA'
           ? { blockedAttemptsThisTurn: state.blockedAttemptsThisTurn + 1 }
           : {}),
       }));
@@ -1658,14 +1662,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           data.turnId === state.lastAcceptedTurnId &&
           state.lastAcceptedWord !== null;
         // Đợt A: lần mất mạng vì timeout ĐẦU TIÊN của chính mình
-        // trong ván kèm câu giải thích luật thử lại cùng chữ cái;
+        // trong ván kèm câu giải thích luật hết giờ (luật mới 27/10:
+        // mất mạng + chuyển lượt, chữ yêu cầu giữ nguyên);
         // các lần sau giữ câu ngắn như trước.
         const isFirstMyTimeout =
           isMe && data.reason === 'timeout' && !state.timeoutRuleExplained && !suppressTimeoutFeed;
         const eventFeed = data.reason === 'timeout'
           ? (isMe
               ? (isFirstMyTimeout
-                  ? 'Hết giờ — mất 1 mạng. Bạn được thử lại cùng chữ cái ở lượt mới.'
+                  ? 'Hết giờ — mất 1 mạng. Lượt chuyển cho người chơi tiếp theo, chữ cái yêu cầu giữ nguyên.'
                   : 'Hết giờ — bạn mất 1 mạng')
               : `${loserName} hết giờ — mất 1 mạng`)
           : (isMe

@@ -4,6 +4,7 @@
  *
  * POST /register       — Create account + profile + set JWT cookie
  * POST /login          — Authenticate + set JWT cookie
+ * POST /google         — Sign in / sign up with a Google ID token
  * GET  /me             — Get current session info
  * PATCH /me            — Update own display name and/or avatar (account + linked profile)
  * POST /logout         — Clear JWT cookie
@@ -26,6 +27,24 @@ import { requireAuth } from '../middleware/authMiddleware';
 import { EMOJI_WHITELIST } from './wordchain/validation';
 import { resolveGuestProfile, claimGuestIntoAccount } from '../services/guestIdentity';
 import { clearGuestCookie } from '../auth/guestCookie';
+import { generateUniqueRandomDisplayName } from '../auth/randomDisplayName';
+import { isGoogleAuthConfigured, verifyGoogleIdToken } from '../auth/googleAuth';
+
+/**
+ * Sinh tên hiển thị ngẫu nhiên cho tài khoản mới (đợt Đăng nhập
+ * Google + Tên ngẫu nhiên 2026-10-27): client KHÔNG còn gửi tên
+ * khi đăng ký — mọi tài khoản mới đều mang tên server sinh
+ * (auth/randomDisplayName.ts). Kiểm tra trùng bằng một SELECT
+ * nhẹ trên pool, NGOÀI transaction tạo tài khoản: tên không có
+ * ràng buộc duy nhất nên trùng tên không phải lỗi cứng, checker
+ * này chỉ giảm khả năng trùng.
+ */
+async function generateAccountDisplayName(): Promise<string> {
+  return generateUniqueRandomDisplayName(async (name: string) => {
+    const result = await pool.query('SELECT 1 FROM accounts WHERE display_name = $1', [name]);
+    return result.rows.length > 0;
+  });
+}
 
 /**
  * Tự nhận dữ liệu khách khi đăng ký/đăng nhập thành công (đợt
@@ -90,7 +109,10 @@ const forgotPasswordLimiter = rateLimit({
 
 router.post('/register', authLimiter, async (req: Request, res: Response) => {
   try {
-    const { email, password, displayName } = req.body;
+    // Tên ngẫu nhiên (2026-10-27): displayName từ client bị BỎ QUA
+    // HOÀN TOÀN — kể cả khi client cũ vẫn gửi kèm. Tên của tài
+    // khoản mới do server sinh bên dưới; đổi tên vẫn ở Cài đặt.
+    const { email, password } = req.body;
 
     // Validate inputs
     const emailCheck = validateEmail(email);
@@ -109,11 +131,10 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       res.status(422).json({ error: { code: 'WEAK_PASSWORD', message: passwordCheck.error } });
       return;
     }
-    const nameCheck = validateDisplayName(displayName);
-    if (!nameCheck.valid) {
-      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: nameCheck.error } });
-      return;
-    }
+
+    // Tên hiển thị ngẫu nhiên do server sinh (giảm trùng bằng
+    // checker trên pool, ngoài transaction — xem helper ở đầu file).
+    const displayName = await generateAccountDisplayName();
 
     // Hash password (SR-01: argon2id, never store plaintext)
     const passwordHash = await hashPassword(password);
@@ -145,7 +166,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         `INSERT INTO accounts (email, password_hash, display_name, avatar)
          VALUES ($1, $2, $3, $4)
          RETURNING id, email, display_name, avatar, created_at, token_version`,
-        [email.trim(), passwordHash, displayName.trim(), '👤']
+        [email.trim(), passwordHash, displayName, '👤']
       );
       account = accountResult.rows[0];
 
@@ -156,7 +177,7 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
         `INSERT INTO profiles (id, display_name, avatar, rp, account_id)
          VALUES (gen_random_uuid()::text, $1, $2, 0, $3)
          RETURNING id`,
-        [displayName.trim(), '👤', account.id]
+        [displayName, '👤', account.id]
       );
       accountProfileId = profileResult.rows[0]?.id;
 
@@ -234,6 +255,20 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 
     const account = result.rows[0];
 
+    // Tài khoản tạo qua Google chưa có mật khẩu (password_hash NULL,
+    // migration 041): chặn TRƯỚC verifyPassword (không verify trên
+    // hash null) và nói rõ đường đi thay thế thay vì INVALID_CREDENTIALS
+    // gây hiểu nhầm là sai mật khẩu.
+    if (account.password_hash === null || account.password_hash === undefined) {
+      res.status(401).json({
+        error: {
+          code: 'GOOGLE_ACCOUNT_NO_PASSWORD',
+          message: 'Tài khoản này được tạo qua Google và chưa có mật khẩu — hãy đăng nhập bằng Google, hoặc đặt mật khẩu qua "Quên mật khẩu".',
+        },
+      });
+      return;
+    }
+
     // Verify password
     const valid = await verifyPassword(password, account.password_hash);
     if (!valid) {
@@ -275,6 +310,145 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
   } catch (err) {
     console.error('[Auth] Login error:', (err as Error).message);
     res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi đăng nhập' } });
+  }
+});
+
+// ─── POST /google — Đăng nhập / đăng ký bằng Google ─────────
+// Body: { idToken } từ Google Identity Services phía FE.
+// Email đã xác thực của Google là khoá liên kết DUY NHẤT (thiết
+// kế mục 2): email đã có tài khoản → đăng nhập vào đúng tài
+// khoản đó; chưa có → tạo tài khoản mới với password_hash NULL
+// (migration 041) + tên ngẫu nhiên như /register.
+
+router.post('/google', authLimiter, async (req: Request, res: Response) => {
+  try {
+    if (!isGoogleAuthConfigured()) {
+      res.status(503).json({
+        error: { code: 'GOOGLE_AUTH_NOT_CONFIGURED', message: 'Đăng nhập bằng Google chưa được cấu hình trên máy chủ' },
+      });
+      return;
+    }
+
+    const { idToken } = req.body ?? {};
+    if (typeof idToken !== 'string' || idToken.length === 0) {
+      res.status(400).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Thiếu mã đăng nhập Google' },
+      });
+      return;
+    }
+
+    const identity = await verifyGoogleIdToken(idToken);
+    if (!identity) {
+      // Một thông báo chung cho mọi lý do (hết hạn / sai aud / sai
+      // chữ ký / email chưa xác thực) — chi tiết chỉ ở log server.
+      res.status(401).json({
+        error: { code: 'INVALID_GOOGLE_TOKEN', message: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn' },
+      });
+      return;
+    }
+
+    const email = identity.email.trim();
+
+    // Tra tài khoản theo email (CITEXT: không phân biệt hoa thường)
+    const existing = await pool.query(
+      'SELECT id, email, display_name, avatar, token_version FROM accounts WHERE email = $1',
+      [email]
+    );
+
+    if (existing.rows.length > 0) {
+      // ── Đã có tài khoản → đăng nhập (tự liên kết theo email) ──
+      const account = existing.rows[0];
+      const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
+      setAuthCookie(res, token);
+
+      // Gộp dữ liệu khách GIỐNG HỆT nhánh /login: chỉ tra profile
+      // khi request thật sự mang cookie khách.
+      if (req.cookies?.guest_token) {
+        try {
+          const profileResult = await pool.query(
+            'SELECT id FROM profiles WHERE account_id = $1',
+            [account.id]
+          );
+          if (profileResult.rows.length > 0) {
+            await claimGuestBestEffort(req, res, profileResult.rows[0].id, 'google-login');
+          }
+        } catch (err) {
+          console.error('[Auth] Tra profile cho tự nhận khách thất bại (google-login) — bỏ qua:', (err as Error).message);
+        }
+      }
+
+      console.log(`[Auth] Google login successful: ${account.email}`);
+
+      res.json({
+        id: account.id,
+        email: account.email,
+        displayName: account.display_name,
+        avatar: account.avatar,
+      });
+      return;
+    }
+
+    // ── Chưa có → tạo tài khoản + profile trong MỘT transaction ──
+    // (cùng khuôn B-09 của /register; password_hash = NULL)
+    const displayName = await generateAccountDisplayName();
+
+    const client = await pool.connect();
+    let account: { id: string; email: string; display_name: string; avatar: string; token_version: number };
+    let accountProfileId: string | undefined;
+    try {
+      await client.query('BEGIN');
+
+      const accountResult = await client.query(
+        `INSERT INTO accounts (email, password_hash, display_name, avatar)
+         VALUES ($1, $2, $3, $4)
+         RETURNING id, email, display_name, avatar, created_at, token_version`,
+        [email, null, displayName, '👤']
+      );
+      account = accountResult.rows[0];
+
+      const profileResult = await client.query(
+        `INSERT INTO profiles (id, display_name, avatar, rp, account_id)
+         VALUES (gen_random_uuid()::text, $1, $2, 0, $3)
+         RETURNING id`,
+        [displayName, '👤', account.id]
+      );
+      accountProfileId = profileResult.rows[0]?.id;
+
+      await client.query('COMMIT');
+    } catch (txErr) {
+      try { await client.query('ROLLBACK'); } catch { /* transaction đã kết thúc */ }
+      // Hai request Google đồng thời cùng email mới: một cái thua ở
+      // UNIQUE của CITEXT — coi như email đã tồn tại, client đăng
+      // nhập lại sẽ vào nhánh có tài khoản.
+      if ((txErr as { code?: string })?.code === '23505') {
+        res.status(409).json({
+          error: { code: 'EMAIL_ALREADY_EXISTS', message: 'Email này đã được đăng ký' },
+        });
+        return;
+      }
+      throw txErr;
+    } finally {
+      client.release();
+    }
+
+    const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
+    setAuthCookie(res, token);
+
+    if (accountProfileId) {
+      await claimGuestBestEffort(req, res, accountProfileId, 'google-register');
+    }
+
+    console.log(`[Auth] New account registered via Google: ${account.email} (${account.id})`);
+
+    res.status(201).json({
+      id: account.id,
+      email: account.email,
+      displayName: account.display_name,
+      avatar: account.avatar,
+    });
+  } catch (err) {
+    console.error('[Auth] Google auth error:', (err as Error).message);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi đăng nhập bằng Google' } });
   }
 });
 
@@ -600,6 +774,20 @@ router.post('/change-password', authLimiter, requireAuth, async (req: Request, r
     if (result.rows.length === 0) {
       res.status(401).json({
         error: { code: 'UNAUTHENTICATED', message: 'Tài khoản không tồn tại' },
+      });
+      return;
+    }
+
+    // Tài khoản Google chưa có mật khẩu (password_hash NULL,
+    // migration 041): không có "mật khẩu hiện tại" để verify —
+    // trả hướng dẫn đặt mật khẩu lần đầu qua Quên mật khẩu (luồng
+    // reset ghi password_hash như thường) thay vì verify trên null.
+    if (result.rows[0].password_hash === null || result.rows[0].password_hash === undefined) {
+      res.status(400).json({
+        error: {
+          code: 'NO_PASSWORD_SET',
+          message: 'Tài khoản này chưa có mật khẩu — hãy đặt mật khẩu qua "Quên mật khẩu" để có thể đăng nhập và đổi mật khẩu bằng mật khẩu.',
+        },
       });
       return;
     }

@@ -442,6 +442,54 @@ describe('CustomLobbyScreen — xác nhận rời, banner chuyển chủ, chép 
     expect(writeText).toHaveBeenCalledWith('ABC123');
     expect(container.textContent).toContain('Đã chép mã');
   });
+
+  it('vá 27/10: hàng có/không huy hiệu "Chủ phòng" dùng CÙNG cấu trúc cột cố định (avatar w-8, tên flex-1 text-left, nhãn w-24 luôn render)', () => {
+    renderLobby({ roomPlayers: [HOST, GUEST] as any, roomHostId: 'u1' });
+
+    const rowFor = (name: string) =>
+      Array.from(container.querySelectorAll('span')).find((s) => s.textContent === name)
+        ?.parentElement;
+
+    const hostRow = rowFor('Chủ Cũ');
+    const guestRow = rowFor('Người Hai');
+    expect(hostRow).toBeDefined();
+    expect(guestRow).toBeDefined();
+
+    for (const [row, badgeText] of [
+      [hostRow, 'Chủ phòng'],
+      [guestRow, ''],
+    ] as const) {
+      const cells = Array.from(row!.children);
+      expect(cells).toHaveLength(3);
+      // Cột avatar: bề rộng cố định, không co.
+      expect(cells[0].className).toContain('w-8');
+      expect(cells[0].className).toContain('shrink-0');
+      // Cột tên: flex-1 nhưng căn trái + truncate — không còn bị
+      // text-center của khối bọc ngoài / huy hiệu đẩy lệch trục.
+      expect(cells[1].className).toContain('flex-1');
+      expect(cells[1].className).toContain('min-w-0');
+      expect(cells[1].className).toContain('truncate');
+      expect(cells[1].className).toContain('text-left');
+      // Cột nhãn: LUÔN có mặt với bề rộng cố định; chỉ chủ phòng
+      // mới có pill bên trong.
+      expect(cells[2].className).toContain('w-24');
+      expect(cells[2].className).toContain('shrink-0');
+      expect(cells[2].textContent).toBe(badgeText);
+    }
+
+    // Hàng chờ dùng cùng khung cột (avatar cố định + chữ text-left).
+    const emptyRows = Array.from(container.querySelectorAll('span'))
+      .filter((s) => s.textContent === 'Chờ người chơi...')
+      .map((s) => s.parentElement);
+    expect(emptyRows).toHaveLength(3);
+    for (const row of emptyRows) {
+      const cells = Array.from(row!.children);
+      expect(cells).toHaveLength(3);
+      expect(cells[0].className).toContain('w-8');
+      expect(cells[1].className).toContain('text-left');
+      expect(cells[2].className).toContain('w-24');
+    }
+  });
 });
 
 // ─── CustomRoomScreen: B-14 / B-15 / B-16 ───────────────────

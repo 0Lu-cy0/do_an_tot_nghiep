@@ -210,15 +210,22 @@ export default function GameScreen() {
   // life:lost nên coi như có trừ.
   const LIFE_LOSS_REJECTION_CODES = new Set([
     'INVALID_LENGTH', 'NOT_IN_DICTIONARY', 'WRONG_START_LETTER', 'ALREADY_USED',
+    // Luật chỉ dạng gốc (27/10): NOT_LEMMA ở VÁN THƯỜNG trừ mạng như
+    // NOT_IN_DICTIONARY. Ở ván có cấp nó thuộc nhóm bị chặn bên dưới
+    // (gradedBlocked nhận trước, không tới nhánh chung này).
+    'NOT_LEMMA',
   ]);
   const rejectionCostLife = rejectedCode === null || LIFE_LOSS_REJECTION_CODES.has(rejectedCode);
 
-  // Pha 1: hai mã bị chặn theo luật phòng có cấp — KHÔNG trừ mạng,
+  // Pha 1: các mã bị chặn theo luật phòng có cấp — KHÔNG trừ mạng,
   // tối đa 3 lần nộp bị chặn trong một lượt phía server; lần thứ 4
-  // tính như bỏ lượt. Hai mã này hiện PANEL BÀI HỌC riêng thay cho
+  // tính như bỏ lượt. Các mã này hiện PANEL BÀI HỌC riêng thay cho
   // đoạn chữ đỏ chung; các mã còn lại giữ nguyên bề mặt cũ.
+  // NOT_LEMMA (luật chỉ dạng gốc 27/10) ở ván có cấp cũng thuộc nhóm
+  // bị chặn này — panel hiện nguyên message server (đã chứa gợi ý
+  // dạng gốc cần nộp lại).
   const gradedBlocked =
-    graded && (rejectedCode === 'OUT_OF_LEVEL' || rejectedCode === 'NOT_IN_SYSTEM');
+    graded && (rejectedCode === 'OUT_OF_LEVEL' || rejectedCode === 'NOT_IN_SYSTEM' || rejectedCode === 'NOT_LEMMA');
   const blockedAttemptsLeft = Math.max(
     0,
     MAX_BLOCKED_ATTEMPTS_PER_TURN - blockedAttemptsThisTurn,
@@ -495,7 +502,7 @@ export default function GameScreen() {
 
       {/* Lý do từ bị từ chối, hiện ngay dưới ô nhập (message từ server
           qua 'word:rejected'; fallback là suy luận client khi sự kiện
-          thật không tới). Pha 1: hai mã bị chặn của phòng có cấp hiện
+          thật không tới). Pha 1: các mã bị chặn của phòng có cấp hiện
           PANEL BÀI HỌC riêng — nêu rõ luật phòng, nghĩa của từ bị chặn
           và số lần nộp còn lại, KHÔNG mang sắc thái trừ mạng. */}
       {rejectedWord && !iAmEliminated && gradedBlocked ? (

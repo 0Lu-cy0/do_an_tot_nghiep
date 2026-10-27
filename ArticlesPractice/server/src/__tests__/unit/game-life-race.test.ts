@@ -9,16 +9,16 @@
  * người thật để bot không chen vào):
  *  1. Nộp từ TRƯỚC deadline → timer của lượt đó bị huỷ: thời gian
  *     trôi qua deadline cũ KHÔNG trừ mạng.
- *  2. Hết giờ TRƯỚC (trừ đúng 1, reason 'timeout') → từ nộp muộn
- *     rơi vào lượt THỬ LẠI (FR-05: hết giờ không qua lượt, người
- *     chơi nhận lượt mới với timer mới) và được chấp nhận ở đó:
- *     tổng trừ vẫn đúng 1 — lần trừ KHÔNG thuộc cùng lượt với lần
- *     chấp nhận, dù người chơi cảm nhận như "vừa nối được vừa bị
- *     báo hết giờ".
- *  3. Hai lượt hết giờ LIÊN TIẾP (người chơi chậm/chờ lâu — đúng
- *     nhịp thao tác rời rạc của tác nhân kiểm thử): trừ đúng 2 mạng
- *     qua HAI sự kiện life:lost riêng biệt, 3 → 1. Đây là cơ chế đủ
- *     để giải thích quan sát live mà không cần lỗi trừ trùng.
+ *  2. Hết giờ TRƯỚC (trừ đúng 1, reason 'timeout') → lượt CHUYỂN
+ *     ngay sang người kế tiếp (luật mới user chốt 27/10, thay FR-05
+ *     ở nhánh timeout: hết giờ không còn lượt thử lại). Từ nộp muộn
+ *     của người vừa bị trừ không được nhận ở lượt của người khác;
+ *     tổng trừ vẫn đúng 1.
+ *  3. Các lượt hết giờ nối nhau LUÂN PHIÊN giữa hai người (mỗi lần
+ *     timeout chuyển lượt): u1 bị trừ ở hai lượt của chính mình xen
+ *     giữa một lượt timeout của u2 → u1 trừ đúng 2 mạng qua HAI sự
+ *     kiện life:lost riêng biệt, 3 → 1. Đây là cơ chế đủ để giải
+ *     thích quan sát live mà không cần lỗi trừ trùng.
  *  4. Ân hạn 250ms (WC-13): nộp trong ân hạn → chấp nhận, timer bị
  *     huỷ, không trừ; nộp NGOÀI ân hạn → TURN_EXPIRED và KHÔNG trừ
  *     (việc trừ thuộc về timer của lượt đó, cháy sau đó đúng 1 lần).
@@ -112,52 +112,66 @@ describe('bất thường (b): trừ mạng quanh một lần nộp từ', () =>
     expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(3);
   });
 
-  it('ca 2: hết giờ trước (trừ đúng 1) → từ nộp muộn được chấp nhận ở lượt thử lại, tổng vẫn trừ 1', () => {
+  it('ca 2 (luật mới 27/10): hết giờ trước (trừ đúng 1) → lượt chuyển sang u2, từ nộp muộn của u1 bị từ chối, tổng vẫn trừ 1', () => {
     const cap = makeCapture();
     const game = makeGame(cap.callbacks);
     const word = validWordFor(game);
 
     // Đúng 10s: timer lượt đầu cháy. Đợt A: phạt của NGƯỜI THẬT bị
     // hoãn qua cửa sổ ân hạn 1500ms (TIMEOUT_GRACE_MS) — phải cho cả
-    // cửa sổ trôi qua thì phạt 'timeout' mới áp và lượt thử lại mới mở.
+    // cửa sổ trôi qua thì phạt 'timeout' mới áp.
     vi.advanceTimersByTime(10_000);
     vi.advanceTimersByTime(1_500);
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout' },
     ]);
-    // FR-05: hết giờ KHÔNG qua lượt — u1 nhận lượt thử lại ngay
-    // (turn:start phát lại cho u1, deadline mới T0+20s), chuỗi chưa đổi.
-    expect(getCurrentPlayer(game)?.id).toBe('u1');
+    // Luật mới 27/10 (thay FR-05 ở nhánh timeout): hết giờ là QUA
+    // LƯỢT — u2 giữ lượt ngay (deadline mới), chuỗi/chữ yêu cầu chưa đổi.
+    expect(getCurrentPlayer(game)?.id).toBe('u2');
 
-    // Từ "nộp muộn" tới sau khi đã bị trừ: nó thuộc về lượt thử lại
-    // và được chấp nhận ở đó — người chơi thấy CẢ hai sự kiện quanh
-    // một lần bấm gửi, nhưng server chỉ trừ đúng 1 mạng, cho lượt đã
-    // hết giờ, không phải cho lượt mà từ được chấp nhận.
-    const res = submitWord(game, 'u1', word, cap.callbacks);
+    // Từ "nộp muộn" của u1 tới sau khi đã bị trừ: không còn lượt thử
+    // lại để rơi vào — bị từ chối ở lượt của u2, server vẫn chỉ trừ
+    // đúng 1 mạng cho lượt đã hết giờ.
+    const lateRes = submitWord(game, 'u1', word, cap.callbacks);
+    expect(lateRes.valid).toBe(false);
+    expect(lateRes.code).toBe('NOT_YOUR_TURN');
+    expect(game.wordChain).not.toContain(word);
+    expect(cap.lifeLost).toHaveLength(1);
+    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
+
+    // Cùng từ đó (chữ yêu cầu giữ nguyên vì chuỗi chưa đổi) do u2 —
+    // người đang giữ lượt — nộp thì được chấp nhận bình thường.
+    const res = submitWord(game, 'u2', word, cap.callbacks);
     expect(res.valid).toBe(true);
     expect(game.wordChain).toContain(word);
     expect(cap.lifeLost).toHaveLength(1);
-    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
   });
 
-  it('ca 3: hai lượt hết giờ liên tiếp → 3 → 1 qua hai sự kiện riêng (đủ giải thích quan sát live)', () => {
+  it('ca 3 (luật mới 27/10): timeout luân phiên u1 → u2 → u1, u1 bị trừ từ 3 → 1 qua hai sự kiện riêng (đủ giải thích quan sát live)', () => {
     const cap = makeCapture();
     const game = makeGame(cap.callbacks);
 
     // Đợt A: mỗi lần hết giờ của người thật gồm 10s lượt + 1500ms ân
-    // hạn hoãn phạt (TIMEOUT_GRACE_MS) rồi mới áp phạt và mở lượt thử lại.
-    vi.advanceTimersByTime(10_000); // timer cháy lần 1 → pending-timeout
-    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt lần 1 → lượt thử lại của u1
-    vi.advanceTimersByTime(10_000); // timer cháy lần 2 → pending-timeout
-    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt lần 2 → lượt thử lại nữa
+    // hạn hoãn phạt (TIMEOUT_GRACE_MS) rồi mới áp phạt. Luật mới
+    // 27/10: mỗi lần phạt timeout CHUYỂN lượt cho người kế tiếp, nên
+    // các lần timeout nối nhau luân phiên giữa u1 và u2.
+    vi.advanceTimersByTime(10_000); // timer cháy lượt u1 → pending-timeout
+    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt u1 lần 1 → chuyển lượt u2
+    vi.advanceTimersByTime(10_000); // timer cháy lượt u2 → pending-timeout
+    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt u2 → chuyển lượt về u1
+    vi.advanceTimersByTime(10_000); // timer cháy lượt u1 (lần 2) → pending-timeout
+    vi.advanceTimersByTime(1_500);  // hết ân hạn → phạt u1 lần 2 → chuyển lượt u2
 
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout' },
+      { playerId: 'u2', livesRemaining: 2, reason: 'timeout' },
       { playerId: 'u1', livesRemaining: 1, reason: 'timeout' },
     ]);
     expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(1);
-    // Mỗi lần hết giờ là một turn:start mới cho chính u1 (cộng lượt mở đầu).
-    expect(cap.turns.filter((id) => id === 'u1')).toHaveLength(3);
+    expect(game.players.find((p) => p.id === 'u2')?.lives).toBe(2);
+    // Chuỗi lượt mở: u1 (mở đầu) → u2 → u1 → u2 — mỗi timeout mở
+    // đúng một lượt mới cho NGƯỜI KẾ TIẾP, không ai giữ lượt hai lần liền.
+    expect(cap.turns).toEqual(['u1', 'u2', 'u1', 'u2']);
   });
 
   it('ca 4a: nộp trong ân hạn 250ms sau deadline → chấp nhận, không trừ, timer bị huỷ', () => {

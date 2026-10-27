@@ -55,7 +55,8 @@ interface AuthState {
 
   checkSession: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  register: (email: string, password: string, displayName: string) => Promise<{ ok: boolean; error?: string }>;
+  register: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  loginWithGoogle: (idToken: string) => Promise<{ ok: boolean; error?: string }>;
   updateProfile: (patch: { displayName?: string; avatar?: string }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
   changePassword: (currentPassword: string, newPassword: string) => Promise<{ ok: boolean; error?: string }>;
@@ -179,9 +180,12 @@ export const useAuthStore = create<AuthState>((set) => ({
     }
   },
 
-  register: async (email, password, displayName) => {
+  // Đợt GOOGLE-AUTH / tên ngẫu nhiên 2026-10-27 (GOOGLE-AUTH-DESIGN mục 1):
+  // client KHÔNG gửi tên nữa — server tự cấp tên hiển thị ngẫu nhiên cho
+  // mọi tài khoản mới; đổi tên vẫn ở trang Cài đặt.
+  register: async (email, password) => {
     try {
-      const res = await apiPost('/api/auth/register', { email, password, displayName });
+      const res = await apiPost('/api/auth/register', { email, password });
       const data = await res.json();
       if (res.ok) {
         setSessionHint();
@@ -192,6 +196,34 @@ export const useAuthStore = create<AuthState>((set) => ({
         return { ok: true };
       }
       return { ok: false, error: authErrorMessage(data, 'Đăng ký thất bại') };
+    } catch {
+      return { ok: false, error: CONNECTION_ERROR };
+    }
+  },
+
+  // Đợt GOOGLE-AUTH 2026-10-27 (GOOGLE-AUTH-DESIGN mục 2): đăng nhập bằng
+  // Google Identity Services — FE chỉ gửi idToken, server xác thực và cấp
+  // phiên như /login (kèm gộp dữ liệu khách phía server). Xử lý thành
+  // công GIỐNG HỆT login: setSessionHint + set account + isAuthenticated.
+  loginWithGoogle: async (idToken) => {
+    try {
+      const res = await apiPost('/api/auth/google', { idToken });
+      const data = await res.json();
+      if (res.ok) {
+        setSessionHint();
+        set({
+          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
+          isAuthenticated: true,
+        });
+        return { ok: true };
+      }
+      return {
+        ok: false,
+        error: authErrorMessage(data, 'Đăng nhập bằng Google thất bại', {
+          INVALID_GOOGLE_TOKEN: 'Phiên đăng nhập Google không hợp lệ hoặc đã hết hạn. Vui lòng thử lại.',
+          GOOGLE_AUTH_NOT_CONFIGURED: 'Đăng nhập bằng Google chưa được bật trên hệ thống này.',
+        }),
+      };
     } catch {
       return { ok: false, error: CONNECTION_ERROR };
     }

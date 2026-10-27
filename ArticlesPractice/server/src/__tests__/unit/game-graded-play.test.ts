@@ -4,7 +4,9 @@
  * - Thứ tự kiểm: định dạng → NOT_IN_SYSTEM → OUT_OF_LEVEL →
  *   WRONG_START_LETTER → ALREADY_USED; hai mã mới KHÔNG trừ mạng.
  * - Mỗi lượt tối đa 3 lần nộp bị chặn; lần thứ 4 trừ mạng như bỏ lượt.
- * - Form qua lemma chơi được; từ kết thúc x bị chặn; OUT_OF_LEVEL mang
+ * - (Luật cũ) Form qua lemma chơi được → ĐÃ THAY bằng luật CHỈ DẠNG
+ *   GỐC (user chốt 27/10): form thuần bị chặn NOT_LEMMA — xem
+ *   game-lemma-rule.test.ts. Từ kết thúc x bị chặn; OUT_OF_LEVEL mang
  *   wordLevel + meaningVi làm bài học.
  * - Phao đổi chữ: bỏ qua chữ đầu, không giới hạn số lần, ghi thống kê.
  * - Đứt chuỗi lớp 3: không phạt, segment tăng, gieo hạt giống mới.
@@ -142,7 +144,7 @@ describe('gác cổng ở ván có cấp', () => {
     expect(game.players[0].lives).toBe(3);
   });
 
-  it('trần chặn: 3 lần đầu không trừ mạng, lần thứ 4 trừ mạng như bỏ lượt và lượt mới làm mới bộ đếm', () => {
+  it('trần chặn: 3 lần đầu không trừ mạng, lần thứ 4 trừ mạng (reason mặc định, giữ FR-05 thử lại cùng người) và lượt mới làm mới bộ đếm', () => {
     const { game, callbacks } = makeGradedGame(['ab']);
     for (let i = 0; i < 3; i++) {
       expect(submitWord(game, 'u1', 'notaword', callbacks).code).toBe('NOT_IN_SYSTEM');
@@ -153,7 +155,7 @@ describe('gác cổng ở ván có cấp', () => {
     expect(r4.code).toBe('NOT_IN_SYSTEM'); // vẫn trả mã của chính lần nộp đó
     expect(game.players[0].lives).toBe(2);
     expect(game.blockedAttempts).toBe(0); // lượt mới sau loseLife
-    expect(getCurrentPlayer(game)?.id).toBe('u1'); // còn mạng → giữ lượt như luật timeout
+    expect(getCurrentPlayer(game)?.id).toBe('u1'); // còn mạng → giữ lượt: lần chặn thứ 4 gọi loseLife bằng reason MẶC ĐỊNH nên giữ FR-05 (thử lại cùng người) — luật chuyển lượt 27/10 chỉ áp cho reason 'timeout', phạm vi chốt không mở rộng sang bộ đếm chặn
   });
 
   it('WRONG_START_LETTER ở ván có cấp vẫn trừ mạng như luật cũ', () => {
@@ -170,14 +172,15 @@ describe('gác cổng ở ván có cấp', () => {
     expect(game.players[0].lives).toBe(2);
   });
 
-  it('form qua lemma được chơi như từ hệ thống (bas = form của ba)', () => {
+  it('form thuần bị chặn NOT_LEMMA kèm gợi ý lemma (bas = form của ba) — luật chỉ dạng gốc 27/10 thay luật cũ "form qua lemma chơi được"', () => {
     const { game, callbacks } = makeGradedGame(['ab']); // chữ yêu cầu 'b'
     const r = submitWord(game, 'u1', 'bas', callbacks);
-    expect(r.valid).toBe(true);
-    expect(game.wordChain[1]).toBe('bas');
-    // 'bas' kết thúc bằng 's' — chữ chết trong fixture nhỏ này — nên lượt kế
-    // đứt chuỗi và được gieo hạt giống mới: đúng hành vi lớp 3, wordChain
-    // vì thế dài hơn 2. Điều cần khoá ở đây chỉ là 'bas' đã vào chuỗi.
+    expect(r).toMatchObject({ valid: false, code: 'NOT_LEMMA', lemma: 'ba' });
+    expect(r.error).toContain('"bas" là dạng biến thể của "ba"');
+    expect(r.error).toContain('Hãy nộp dạng gốc "ba"');
+    expect(game.players[0].lives).toBe(3); // qua bộ đếm chặn, không trừ mạng
+    expect(game.blockedAttempts).toBe(1);
+    expect(game.wordChain).toHaveLength(1); // không vào chuỗi
   });
 });
 
@@ -277,12 +280,14 @@ describe('bot ở ván có cấp', () => {
   it('chỉ ra từ trong pool của cấp phòng; chữ không có từ trong pool → null', () => {
     for (let i = 0; i < 20; i++) {
       const w = botSelectGradedWord('A1', 'b', new Set(), 20);
-      expect(['ba', 'bc', 'bas']).toContain(w);
+      // Luật chỉ dạng gốc (27/10): 'bas' (form của ba) không còn là nước
+      // đi của bot — poolEntriesFor đã lọc lemma-only (trước đây gồm bas).
+      expect(['ba', 'bc']).toContain(w);
     }
     // 'z' ở A1: 'zebra' là B2 — ngoài pool A1 → bot không có nước đi
     expect(botSelectGradedWord('A1', 'z', new Set(), 20)).toBeNull();
     // Tôn trọng từ đã dùng
-    expect(botSelectGradedWord('A1', 'b', new Set(['ba', 'bc', 'bas']), 20)).toBeNull();
+    expect(botSelectGradedWord('A1', 'b', new Set(['ba', 'bc']), 20)).toBeNull();
   });
 
   it('10 lượt đầu của đoạn: cấm từ kết thúc bằng chữ còn ≤ 50 nối tiếp', () => {

@@ -212,6 +212,13 @@ function makeFakeQuery(state: FakeDbState) {
     // qua state.calls để ca test PATCH kiểm chứng.
     if (/UPDATE profiles/i.test(sql)) return { rows: [{ id: 'profile-1' }] };
 
+    // SELECT kiểm tra trùng tên hiển thị (đợt tên ngẫu nhiên
+    // 2026-10-27): mặc định trả 0 row = tên chưa ai dùng, để
+    // generateUniqueRandomDisplayName nhận ứng viên đầu tiên.
+    if (/FROM accounts/i.test(sql) && /WHERE display_name/i.test(sql)) {
+      return { rows: [] };
+    }
+
     // SELECT từ accounts: theo email (login/register/forgot) hoặc theo id
     if (/FROM accounts/i.test(sql)) {
       const byEmail = /WHERE email/i.test(sql);
@@ -303,7 +310,11 @@ describe('Route: POST /api/auth/register', () => {
 
     expect(statusOf(res)).toBe(201);
     const body = bodyOf(res);
-    expect(body).toMatchObject({ email: 'nguoi-moi@example.com', displayName: 'Người Mới' });
+    // Đợt tên ngẫu nhiên 2026-10-27 (GOOGLE-AUTH-DESIGN): tên do
+    // SERVER sinh theo mẫu Từ + 4 chữ số — KHÁC tên client gửi.
+    expect(body.email).toBe('nguoi-moi@example.com');
+    expect(body.displayName).toMatch(/^[A-Z][a-z]+\d{4}$/);
+    expect(body.displayName).not.toBe('Người Mới');
     expect(res.cookie).toHaveBeenCalledWith('auth_token', expect.any(String), expect.any(Object));
   });
 
@@ -358,7 +369,17 @@ describe('Route: POST /api/auth/register', () => {
     expect(pool.connect).not.toHaveBeenCalled();
   });
 
-  it('tên hiển thị chứa ký tự HTML → 422 VALIDATION_ERROR', async () => {
+  it('displayName rác (chứa HTML) vẫn → 201 và tên lưu là tên ngẫu nhiên hợp lệ', async () => {
+    // LÝ DO ĐỔI CA NÀY (đợt tên ngẫu nhiên 2026-10-27 theo
+    // GOOGLE-AUTH-DESIGN): client KHÔNG còn gửi tên khi đăng ký —
+    // server bỏ qua displayName hoàn toàn và tự sinh tên, nên
+    // displayName rác không còn là lỗi validate 422 nữa. Hàng
+    // rào chống HTML trong tên vẫn sống ở PATCH /me (nơi user tự
+    // đổi tên) — ca PATCH tương ứng trong file này vẫn khoá 422.
+    const state = freshState();
+    state.account.email = 'chua-co@example.com';
+    installFakeDb(state);
+
     const res = makeRes();
     await registerHandler(
       makeReq({
@@ -371,9 +392,8 @@ describe('Route: POST /api/auth/register', () => {
       res
     );
 
-    expect(statusOf(res)).toBe(422);
-    expect(bodyOf(res).error.code).toBe('VALIDATION_ERROR');
-    expect(pool.connect).not.toHaveBeenCalled();
+    expect(statusOf(res)).toBe(201);
+    expect(bodyOf(res).displayName).toMatch(/^[A-Z][a-z]+\d{4}$/);
   });
 
   it('email sai định dạng → 422 VALIDATION_ERROR', async () => {

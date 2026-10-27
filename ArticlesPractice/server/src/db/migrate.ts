@@ -297,5 +297,13 @@ export async function runMigrations(): Promise<void> {
   const feedbackSql = readMigration('040_feedback.sql');
   await pool.query(feedbackSql);
 
+  // Migration 041: Cho phép accounts.password_hash NULL cho
+  // tài khoản tạo qua Đăng nhập Google (không có mật khẩu;
+  // đặt mật khẩu lần đầu qua luồng Quên mật khẩu); chỉ nới
+  // ràng buộc NOT NULL, không sửa dữ liệu — idempotent:
+  // DROP NOT NULL chạy lại vô hại
+  const accountsPasswordNullableSql = readMigration('041_accounts_password_nullable.sql');
+  await pool.query(accountsPasswordNullableSql);
+
   console.log('[DB] Migrations applied');
 }

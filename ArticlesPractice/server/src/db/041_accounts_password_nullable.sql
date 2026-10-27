@@ -1,0 +1,24 @@
+-- =====================================================
+-- Migration 041: Cho phép accounts.password_hash NULL —
+-- tài khoản tạo qua Đăng nhập Google (2026-10-27,
+-- GOOGLE-AUTH-DESIGN mục 2)
+-- =====================================================
+-- Bối cảnh:
+--   * Đợt Đăng nhập Google: tài khoản tạo lần đầu qua Google
+--     KHÔNG có mật khẩu — password_hash để NULL thay vì một
+--     hash ngẫu nhiên không dùng được. NULL là tín hiệu rõ
+--     ràng cho tầng auth: chặn đăng nhập mật khẩu bằng thông
+--     báo riêng (GOOGLE_ACCOUNT_NO_PASSWORD) và chặn đổi mật
+--     khẩu (NO_PASSWORD_SET, hướng dẫn dùng Quên mật khẩu để
+--     ĐẶT mật khẩu lần đầu qua luồng reset sẵn có).
+--   * Tài khoản email hiện hữu không đổi: password_hash của
+--     chúng vẫn là hash Argon2id như cũ; migration chỉ NỚI
+--     ràng buộc, không sửa dữ liệu nào.
+--
+-- Nguyên tắc an toàn (như 013–040):
+--   * IDEMPOTENT: ALTER ... DROP NOT NULL chạy lại vô hại khi
+--     cột đã nullable — runner chạy toàn bộ migration mỗi lần
+--     boot vẫn an toàn, không cần khối DO dò trạng thái.
+--   * CHỈ NỚI RÀNG BUỘC: không thêm/xoá cột, không backfill.
+
+ALTER TABLE accounts ALTER COLUMN password_hash DROP NOT NULL;

@@ -12,8 +12,15 @@
  *  (c) hết ân hạn mà không có submit → trừ đúng 1 mạng 'timeout'.
  *  (d) pause ở vocab_practice đóng băng remainingMs, resume giữ đúng
  *      turnId; tự resume sau 60s; pause ở solo_rank bị bỏ qua.
- *  (e) submit KHÔNG mang turnId giữ hành vi cũ (client cũ): hết giờ +
- *      hết ân hạn → phạt áp, từ nộp sau đó vào lượt thử lại (FR-05).
+ *  (e) submit KHÔNG mang turnId (client cũ): hết giờ + hết ân hạn →
+ *      phạt áp và lượt CHUYỂN cho người kế tiếp (luật mới 27/10); người
+ *      kế tiếp nộp không turnId vẫn được nhận như thường, còn người vừa
+ *      bị timeout nộp không turnId thì bị NOT_YOUR_TURN.
+ *  (f) luật mới 27/10 (thay FR-05 ở nhánh timeout): timeout còn mạng →
+ *      lượt thuộc người kế tiếp CHƯA BỊ LOẠI, chữ yêu cầu giữ nguyên,
+ *      turnId tăng, người bị timeout chỉ mất đúng 1 mạng.
+ *  (g) phạm vi chốt 27/10: nộp từ SAI (reason 'invalid_word') còn mạng
+ *      vẫn giữ FR-05 — thử lại CÙNG người, cùng chữ yêu cầu.
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import {
@@ -86,6 +93,16 @@ function makeSoloGame(callbacks: GameCallbacks): GameState {
   return game;
 }
 
+/** Ba NGƯỜI THẬT ở solo_rank — dùng cho ca chuyển lượt bỏ qua người đã bị loại. */
+function makeThreePlayerGame(callbacks: GameCallbacks): GameState {
+  const game = createGame('solo_rank');
+  addPlayer(game, 'u1', 'An', '😀', false, 's1');
+  addPlayer(game, 'u2', 'Bình', '😀', false, 's2');
+  addPlayer(game, 'u3', 'Chi', '😀', false, 's3');
+  startGame(game, callbacks);
+  return game;
+}
+
 /** vocab_practice (15s/lượt, luật cũ không cấp): 1 người thật + 1 bot. */
 function makeVocabGame(callbacks: GameCallbacks): GameState {
   const game = createGame('vocab_practice');
@@ -149,8 +166,9 @@ describe('Đợt A — ân hạn phạt timeout + turnId + pause', () => {
     const game = makeSoloGame(cap.callbacks);
     const staleTurnId = game.currentTurnId;
 
-    // Hết lượt + hết ân hạn: phạt áp đúng 1, lượt thử lại (turnId mới)
-    // mở cho cùng người (FR-05).
+    // Hết lượt + hết ân hạn: phạt áp đúng 1 và lượt CHUYỂN cho u2 với
+    // turnId mới (luật mới 27/10 thay FR-05 ở nhánh timeout — không còn
+    // lượt thử lại cho cùng người).
     vi.advanceTimersByTime(10_000 + TIMEOUT_GRACE_MS);
     expect(cap.lifeLost).toEqual([
       { playerId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: staleTurnId },
@@ -168,8 +186,9 @@ describe('Đợt A — ân hạn phạt timeout + turnId + pause', () => {
     expect(game.blockedAttempts).toBe(0);
     expect(cap.lifeLost).toHaveLength(1);
     expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
-    // Lượt thử lại vẫn còn nguyên cho một submit đúng turnId.
-    expect(getCurrentPlayer(game)?.id).toBe('u1');
+    // Lượt hiện tại thuộc về u2 (người kế tiếp), không phải lượt thử
+    // lại của u1.
+    expect(getCurrentPlayer(game)?.id).toBe('u2');
   });
 
   it('(c) hết ân hạn không submit → trừ đúng 1 mạng timeout', () => {
@@ -189,6 +208,8 @@ describe('Đợt A — ân hạn phạt timeout + turnId + pause', () => {
     ]);
     expect(game.pendingTimeout).toBeNull();
     expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
+    // Luật mới 27/10: phạt áp xong là chuyển lượt ngay cho u2.
+    expect(getCurrentPlayer(game)?.id).toBe('u2');
   });
 
   it('(d) pause ở vocab_practice giữ nguyên remaining và resume đúng turnId', () => {
@@ -264,21 +285,32 @@ describe('Đợt A — ân hạn phạt timeout + turnId + pause', () => {
     ]);
   });
 
-  it('(e) submit không turnId giữ hành vi cũ: phạt áp sau ân hạn, từ nộp sau vào lượt thử lại', () => {
+  it('(e) submit không turnId sau khi phạt timeout đã áp: lượt đã chuyển — u1 bị NOT_YOUR_TURN, u2 (client cũ) vẫn nộp được', () => {
     const cap = makeCapture();
     const game = makeSoloGame(cap.callbacks);
     const word = validWordFor(game);
 
     vi.advanceTimersByTime(10_000 + TIMEOUT_GRACE_MS);
     expect(cap.lifeLost).toHaveLength(1);
+    // Luật mới 27/10: không còn lượt thử lại — lượt thuộc về u2.
+    expect(getCurrentPlayer(game)?.id).toBe('u2');
 
-    // Client cũ (không turnId): không có STALE_TURN — từ được xử lý ở
-    // lượt thử lại của chính người đó như trước Đợt A.
-    const res = submitWord(game, 'u1', word, cap.callbacks);
+    // Client cũ (không turnId) của u1: không có STALE_TURN, nhưng
+    // cũng không còn lượt thử lại để vào — bị chặn NOT_YOUR_TURN,
+    // không đổi chuỗi/mạng.
+    const lateRes = submitWord(game, 'u1', word, cap.callbacks);
+    expect(lateRes.valid).toBe(false);
+    expect(lateRes.code).toBe('NOT_YOUR_TURN');
+    expect(game.wordChain).not.toContain(word);
+    expect(cap.lifeLost).toHaveLength(1);
+    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
+
+    // Người đang giữ lượt (u2) nộp không turnId vẫn được nhận như
+    // thường — hành vi client cũ ở đúng lượt mình không đổi.
+    const res = submitWord(game, 'u2', word, cap.callbacks);
     expect(res.valid).toBe(true);
     expect(game.wordChain).toContain(word);
     expect(cap.lifeLost).toHaveLength(1);
-    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
   });
 
   it('(e2) submit không turnId trước deadline vẫn được nhận như thường', () => {
@@ -290,5 +322,58 @@ describe('Đợt A — ân hạn phạt timeout + turnId + pause', () => {
     const res = submitWord(game, 'u1', word, cap.callbacks);
     expect(res.valid).toBe(true);
     expect(cap.lifeLost).toHaveLength(0);
+  });
+
+  it('(f) luật mới 27/10: timeout còn mạng → chuyển lượt cho người kế tiếp CHƯA BỊ LOẠI, chữ yêu cầu giữ nguyên, turnId tăng, chỉ mất đúng 1 mạng', () => {
+    const cap = makeCapture();
+    const game = makeThreePlayerGame(cap.callbacks);
+    // u2 đã bị loại từ trước → advanceTurn phải bỏ qua ghế của u2.
+    const u2 = game.players.find((p) => p.id === 'u2')!;
+    u2.eliminated = true;
+    u2.lives = 0;
+
+    const turnIdBefore = game.currentTurnId;
+    const requiredBefore = getRequiredLetter(game);
+    const chainLengthBefore = game.wordChain.length;
+    expect(getCurrentPlayer(game)?.id).toBe('u1');
+    expect(requiredBefore).toBeTruthy();
+
+    vi.advanceTimersByTime(10_000 + TIMEOUT_GRACE_MS);
+
+    expect(cap.lifeLost).toEqual([
+      { playerId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: turnIdBefore },
+    ]);
+    // Người bị timeout chỉ mất đúng 1 mạng (3 → 2), người khác nguyên mạng.
+    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
+    expect(game.players.find((p) => p.id === 'u3')?.lives).toBe(3);
+    // Lượt thuộc về u3 — người chưa bị loại kế tiếp theo thứ tự ghế
+    // (bỏ qua u2 đã bị loại), KHÔNG dừng lại ở u1.
+    expect(getCurrentPlayer(game)?.id).toBe('u3');
+    expect(cap.turns[cap.turns.length - 1]?.playerId).toBe('u3');
+    // turnId tăng đúng 1 và chuỗi không có từ mới → chữ yêu cầu giữ nguyên.
+    expect(game.currentTurnId).toBe(turnIdBefore + 1);
+    expect(game.wordChain).toHaveLength(chainLengthBefore);
+    expect(getRequiredLetter(game)).toBe(requiredBefore);
+  });
+
+  it('(g) phạm vi chốt 27/10: nộp từ sai (invalid_word) còn mạng → vẫn thử lại CÙNG người, cùng chữ (FR-05 giữ nguyên)', () => {
+    const cap = makeCapture();
+    const game = makeSoloGame(cap.callbacks);
+    const requiredBefore = getRequiredLetter(game);
+    const turnIdBefore = game.currentTurnId;
+
+    // Từ không có trong từ điển → loseLife('invalid_word').
+    const res = submitWord(game, 'u1', 'zzqqxw', cap.callbacks);
+    expect(res.valid).toBe(false);
+    expect(res.code).toBe('NOT_IN_DICTIONARY');
+    expect(cap.lifeLost).toEqual([
+      { playerId: 'u1', livesRemaining: 2, reason: 'invalid_word', turnId: turnIdBefore },
+    ]);
+    expect(game.players.find((p) => p.id === 'u1')?.lives).toBe(2);
+    // Khác hẳn nhánh timeout: lượt VẪN ở u1 (turnId mới cho lượt thử
+    // lại), chữ yêu cầu không đổi, u2 chưa được chạm lượt.
+    expect(getCurrentPlayer(game)?.id).toBe('u1');
+    expect(game.currentTurnId).toBe(turnIdBefore + 1);
+    expect(getRequiredLetter(game)).toBe(requiredBefore);
   });
 });

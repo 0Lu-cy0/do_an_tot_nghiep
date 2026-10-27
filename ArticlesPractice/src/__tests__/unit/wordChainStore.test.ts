@@ -570,9 +570,11 @@ describe('wordChainStore — Đợt A: turnId, STALE_TURN, vòng đời banner h
     expect(s.eventFeedKind).toBeNull();
   });
 
-  it('lần hết giờ đầu của mình kèm giải thích luật thử lại — lần sau chỉ còn câu ngắn', () => {
+  // Luật mới 27/10 (thay luật thử lại khi timeout): lần hết giờ đầu kèm
+  // câu giải thích chuyển lượt — lần sau chỉ còn câu ngắn.
+  it('lần hết giờ đầu của mình kèm giải thích luật chuyển lượt — lần sau chỉ còn câu ngắn', () => {
     fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 2, reason: 'timeout', turnId: 3 });
-    expect(useWordChainStore.getState().eventFeed).toBe('Hết giờ — mất 1 mạng. Bạn được thử lại cùng chữ cái ở lượt mới.');
+    expect(useWordChainStore.getState().eventFeed).toBe('Hết giờ — mất 1 mạng. Lượt chuyển cho người chơi tiếp theo, chữ cái yêu cầu giữ nguyên.');
     expect(useWordChainStore.getState().timeoutRuleExplained).toBe(true);
 
     fire(handlers, 'life:lost', { userId: 'u1', livesRemaining: 1, reason: 'timeout', turnId: 4 });

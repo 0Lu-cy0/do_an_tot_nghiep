@@ -60,7 +60,7 @@ export interface GameState {
   levelCap: CefrLevel | null;      // cấp phòng; null = ván luật cũ (words.txt)
   currentSegment: number;          // đoạn chuỗi hiện tại (tăng khi đứt chuỗi lớp 3), bắt đầu từ 1
   chainBreaks: number;             // số lần đứt chuỗi trong ván
-  blockedAttempts: number;         // số lần nộp bị chặn (NOT_IN_SYSTEM/OUT_OF_LEVEL) trong LƯỢT hiện tại
+  blockedAttempts: number;         // số lần nộp bị chặn (NOT_IN_SYSTEM/OUT_OF_LEVEL/NOT_LEMMA) trong LƯỢT hiện tại
   hintUsedThisTurn: boolean;       // lượt hiện tại đã dùng gợi ý chưa (điều kiện "nối chữ hiếm" tự lực)
   chainMeta: ChainWordMeta[];      // metadata song song 1-1 với wordChain (hạt giống/phao/chữ hiếm/đoạn)
   // Đợt A: phạt timeout đang HOÃN trong cửa sổ TIMEOUT_GRACE_MS (chỉ
@@ -126,8 +126,9 @@ const TURN_GRACE_MS = 250; // WC-13: ân hạn trễ mạng khi kiểm tra deadl
 // Đợt A (audit 2026-10-25, A-01/A-02): cửa sổ ân hạn ĐƯỜNG TRUYỀN sau khi
 // turn timer của NGƯỜI THẬT cháy — phạt 'timeout' bị HOÃN tối đa chừng này
 // để một submit đã gửi trong lượt (mang turnId của lượt đó) nhưng tới trễ
-// vẫn kịp được xử lý như thuộc lượt đó, thay vì vừa được nhận ở lượt thử
-// lại (FR-05) vừa bị trừ mạng của lượt cũ. 1500ms: đủ phủ độ trễ mạng +
+// vẫn kịp được xử lý như thuộc lượt đó, thay vì bị áp phạt timeout (trừ
+// mạng + CHUYỂN LƯỢT theo luật mới user chốt 27/10) trong khi submit chỉ
+// tới trễ vì đường truyền. 1500ms: đủ phủ độ trễ mạng +
 // độ lệch nhịp xử lý socket thực tế quan sát được, nhưng đủ ngắn để nhịp
 // ván không bị khựng rõ rệt khi người chơi thật sự bỏ lượt. Bot KHÔNG áp
 // cửa sổ này (phạt ngay như cũ) để nhịp bot không đổi.
@@ -136,8 +137,10 @@ export const TIMEOUT_GRACE_MS = 1500;
 // (mở hộp tra từ / hộp xác nhận bỏ ván) — hết trần, lượt tự resume.
 export const TURN_PAUSE_MAX_MS = 60_000;
 // Pha 1 game theo cấp (quyết định chốt #1): mỗi lượt tối đa 3 lần nộp bị chặn
-// (NOT_IN_SYSTEM / OUT_OF_LEVEL) mà không trừ mạng; lần chặn thứ 4 trong cùng
-// một lượt xử lý như bỏ lượt (trừ mạng như timeout).
+// (NOT_IN_SYSTEM / OUT_OF_LEVEL / NOT_LEMMA) mà không trừ mạng; lần chặn thứ 4 trong cùng
+// một lượt thì trừ mạng qua loseLife với reason MẶC ĐỊNH ('invalid_word') —
+// phạm vi chốt 27/10: đường này GIỮ hành vi FR-05 (thử lại cùng người/cùng
+// chữ), KHÔNG áp luật chuyển lượt mới vốn chỉ dành cho reason 'timeout'.
 const MAX_BLOCKED_ATTEMPTS_PER_TURN = 3;
 // Pha 1 game theo cấp (§4.5 lớp 2): chữ yêu cầu còn ≤ 5 từ nối tiếp chưa dùng
 // = "chữ hiếm/nguy hiểm" — gợi ý ở chữ này là gợi ý học; tự nối được (không
@@ -168,6 +171,12 @@ export interface GameCallbacks {
   onPlayerEliminated: (game: GameState, playerId: string, placement: number) => void;
   onHintReveal: (game: GameState, playerId: string, words: [string, string]) => void;
   onGameEnd: (game: GameState, results: MatchResult[]) => void;
+  /** Tuỳ chọn — ván bị TỰ HUỶ vì không còn người thật nào hiện diện
+   *  (destroyGame, luật user chốt 28/10): khác onGameEnd ở chỗ KHÔNG có
+   *  kết quả — không lưu trận, không tính RP cho ai. Tầng socket dùng
+   *  để dọn registry/phòng và báo 'room:closed'. Harness cũ không khai
+   *  vẫn chạy (huỷ vẫn diễn ra, chỉ không có thông báo/dọn dẹp phụ). */
+  onGameDestroyed?: (game: GameState) => void;
   // ── Tuỳ chọn — chỉ ván có cấp mới phát; harness cũ không khai vẫn chạy ──
   /** Đứt chuỗi lớp 3: chữ `letter` hết từ nối tiếp → đã gieo `seedWord` mở đoạn `segment` mới, không ai bị phạt. */
   onChainBroken?: (game: GameState, letter: string, segment: number, seedWord: string) => void;
@@ -201,6 +210,13 @@ export type LifeLostReason = 'timeout' | 'invalid_word';
  * Pha 3 cộng LIFELINE_EXHAUSTED — KHÔNG trừ mạng, KHÔNG qua bộ đếm chặn:
  * người chơi đấu hạng (solo_rank) đã dùng hết phao của mình (1 lần/ván,
  * §4.5) — phao là tài nguyên, hết thì thôi, như hết gợi ý.
+ * Luật CHỈ DẠNG GỐC (user chốt 27/10) cộng NOT_LEMMA: chuỗi là dạng biến
+ * thể (form thuần) của một headword khác — số nhiều, -s/-es ngôi ba, quá
+ * khứ -ed, -ing và cả dạng bất quy tắc. Kỷ luật theo ván: ván CÓ cấp đi
+ * qua bộ đếm chặn như NOT_IN_SYSTEM/OUT_OF_LEVEL (không trừ mạng, trừ
+ * lần chặn thứ 4); ván THƯỜNG trừ mạng như NOT_IN_DICTIONARY. Chuỗi song
+ * thân phận (vừa là lemma độc lập vừa là form của từ khác) được chấp
+ * nhận theo lemma của chính nó. Kết quả mang thêm `lemma` gợi ý.
  */
 export type WordRejectionCode =
   | 'GAME_ENDED'
@@ -212,6 +228,7 @@ export type WordRejectionCode =
   | 'ALREADY_USED'
   | 'NOT_IN_SYSTEM'
   | 'OUT_OF_LEVEL'
+  | 'NOT_LEMMA'
   | 'LIFELINE_UNAVAILABLE'
   | 'LIFELINE_EXHAUSTED'
   | 'STALE_TURN';
@@ -225,6 +242,8 @@ export interface SubmitWordResult {
   wordLevel?: CefrLevel;
   /** OUT_OF_LEVEL: nghĩa Việt của từ vừa nộp (bài học §4.3). */
   meaningVi?: string | null;
+  /** NOT_LEMMA: dạng gốc (lemma) mà từ vừa nộp là biến thể của nó — gợi ý để nộp lại. */
+  lemma?: string;
 }
 
 export interface MatchResult {
@@ -524,8 +543,10 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
     }
   }
 
-  // Bộ đếm theo lượt luôn làm mới khi một lượt bắt đầu — kể cả lượt lặp
-  // lại của cùng một người sau khi mất mạng (loseLife → startNextTurn).
+  // Bộ đếm theo lượt luôn làm mới khi một lượt bắt đầu — kể cả lượt thử
+  // lại của cùng một người sau khi nộp sai (loseLife 'invalid_word' →
+  // startNextTurn) và lượt chuyển sang người kế tiếp sau timeout
+  // (loseLife 'timeout' → advanceTurn → startNextTurn).
   game.blockedAttempts = 0;
   game.hintUsedThisTurn = false;
 
@@ -620,11 +641,13 @@ function turnGate(
 }
 
 /**
- * Ghi nhận một lần nộp bị chặn ở ván có cấp (NOT_IN_SYSTEM / OUT_OF_LEVEL,
+ * Ghi nhận một lần nộp bị chặn ở ván có cấp (NOT_IN_SYSTEM / OUT_OF_LEVEL / NOT_LEMMA,
  * quyết định chốt #1): lần chặn 1–3 trong một lượt chỉ bị từ chối, đồng hồ
- * lượt vẫn chạy tiếp; lần chặn thứ 4 xử lý như bỏ lượt — trừ mạng qua
- * loseLife như timeout. Hàm này không tự tạo rejection: caller vẫn trả mã
- * của chính lần nộp đó để người nộp biết vì sao.
+ * lượt vẫn chạy tiếp; lần chặn thứ 4 trừ mạng qua loseLife với reason
+ * MẶC ĐỊNH ('invalid_word') — phạm vi chốt 27/10: giữ FR-05 (thử lại cùng
+ * người/cùng chữ), không áp luật chuyển lượt của nhánh 'timeout'. Hàm này
+ * không tự tạo rejection: caller vẫn trả mã của chính lần nộp đó để người
+ * nộp biết vì sao.
  */
 function registerBlockedAttempt(game: GameState, player: Player, callbacks: GameCallbacks): void {
   game.blockedAttempts++;
@@ -633,9 +656,14 @@ function registerBlockedAttempt(game: GameState, player: Player, callbacks: Game
   }
 }
 
+/** Câu báo luật chỉ dạng gốc kèm gợi ý lemma — dùng chung ván có cấp (qua bộ đếm chặn) và ván thường (trừ mạng). */
+export function notLemmaMessage(word: string, lemma: string): string {
+  return `Chỉ dùng dạng gốc — "${word}" là dạng biến thể của "${lemma}". Hãy nộp dạng gốc "${lemma}".`;
+}
+
 /**
  * Kiểm tra hệ thống/cấp cho một từ ở ván có cấp (dùng chung đường thường
- * và đường phao). Thứ tự: NOT_IN_SYSTEM → OUT_OF_LEVEL → luật chữ x.
+ * và đường phao). Thứ tự: NOT_IN_SYSTEM → OUT_OF_LEVEL → NOT_LEMMA → luật chữ x.
  * Qua hết thì trả entry của từ; bị chặn thì trả rejection (đã qua bộ đếm).
  */
 function checkSystemWord(
@@ -670,6 +698,22 @@ function checkSystemWord(
         code: 'OUT_OF_LEVEL',
         wordLevel: entry.level,
         meaningVi: entry.meaningVi,
+      },
+    };
+  }
+
+  if (entry.lemma !== sanitized) {
+    // Luật CHỈ DẠNG GỐC: entry có lemma khác chính chuỗi ⟺ chuỗi là form
+    // thuần của headword đó (lemma độc lập luôn có entry.lemma === chính
+    // nó, kể cả khi đồng thời là form của từ khác — song thân phận được
+    // chấp nhận theo lemma của chính nó, không lọt vào nhánh này).
+    registerBlockedAttempt(game, player, callbacks);
+    return {
+      rejection: {
+        valid: false,
+        error: notLemmaMessage(sanitized, entry.lemma),
+        code: 'NOT_LEMMA',
+        lemma: entry.lemma,
       },
     };
   }
@@ -764,13 +808,29 @@ export function submitWord(
   if (game.levelCap) {
     // Ván có cấp: words.txt không còn là luật — luật là pool theo cấp.
     // Thứ tự kiểm (thiết kế §4.3): định dạng → NOT_IN_SYSTEM →
-    // OUT_OF_LEVEL → WRONG_START_LETTER → ALREADY_USED.
+    // OUT_OF_LEVEL → NOT_LEMMA → WRONG_START_LETTER → ALREADY_USED.
     const sys = checkSystemWord(game, player, sanitized, callbacks);
     if ('rejection' in sys) return sys.rejection;
   } else if (!isValidWord(sanitized)) {
     // Check word exists in wordlist
     loseLife(game, player, callbacks);
     return { valid: false, error: 'Từ không có trong từ điển', code: 'NOT_IN_DICTIONARY' };
+  } else {
+    // Ván thường — luật CHỈ DẠNG GỐC (27/10): từ có trong words.txt nhưng
+    // là form thuần của một headword khác (theo oracle pool theo cấp) thì
+    // bị từ chối NOT_LEMMA và trừ mạng như NOT_IN_DICTIONARY. Pool chưa
+    // nạp (lookup trả null) → bỏ qua kiểm tra này, hành vi cũ nguyên vẹn.
+    // Song thân phận: entry.lemma === chính chuỗi → qua như lemma độc lập.
+    const sysEntry = lookupSystemWord(sanitized);
+    if (sysEntry && sysEntry.lemma !== sanitized) {
+      loseLife(game, player, callbacks);
+      return {
+        valid: false,
+        error: notLemmaMessage(sanitized, sysEntry.lemma),
+        code: 'NOT_LEMMA',
+        lemma: sysEntry.lemma,
+      };
+    }
   }
 
   // Check word chains correctly (starts with last letter)
@@ -800,6 +860,8 @@ export function submitWord(
  * vocab_practice và custom_room KHÔNG giới hạn; solo_rank (Pha 3) đúng
  * 1 lần/người/ván — hết phao bị từ chối bằng LIFELINE_EXHAUSTED mà
  * KHÔNG trừ mạng và KHÔNG tính vào bộ đếm chặn (phao là tài nguyên).
+ * Đường phao đi qua checkSystemWord nên tự hưởng luật chỉ dạng gốc
+ * (NOT_LEMMA) như đường thường.
  * Mỗi lần thành công cộng vào thống kê lifelinesUsed của người chơi
  * trong ván. Nối bằng phao không tính là nối chữ hiếm (không phải tự
  * lực nối chữ khó).
@@ -913,8 +975,15 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
   }
 
   // Find 2 valid words that haven't been used
+  // Luật CHỈ DẠNG GỐC (27/10): gợi ý không bao giờ đưa form thuần — lọc
+  // bằng cùng oracle lookupSystemWord như đường nộp ván thường (pool
+  // chưa nạp thì lookup trả null → giữ ứng viên như hành vi cũ).
   const candidates = findWordsStartingWith(lastLetter, false)
-    .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12);
+    .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12)
+    .filter(w => {
+      const e = lookupSystemWord(w);
+      return !e || e.lemma === w;
+    });
 
   if (candidates.length < 2) {
     return { success: false, error: 'Không đủ từ để gợi ý' };
@@ -975,8 +1044,21 @@ function loseLife(game: GameState, player: Player, callbacks: GameCallbacks, rea
 
     // Advance to next player (skip eliminated)
     advanceTurn(game, callbacks);
+  } else if (reason === 'timeout') {
+    // Luật mới (user chốt 27/10, thay FR-05 ở nhánh timeout): hết giờ
+    // còn mạng → mất 1 mạng (đã trừ ở trên) và CHUYỂN NGAY lượt cho
+    // người chưa bị loại kế tiếp theo thứ tự ghế. Chuỗi chưa có từ mới
+    // nên chữ yêu cầu tự giữ nguyên (startNextTurn lấy từ getLastLetter
+    // của chuỗi không đổi; ở ván có cấp, nếu chữ đó đã chết thật sự thì
+    // cơ chế gieo hạt sẵn có trong startNextTurn xử lý như thường).
+    // Đường này áp cho cả bot (handleTimeout của bot gọi loseLife
+    // 'timeout' ngay) lẫn phạt hoãn của người thật sau TIMEOUT_GRACE_MS.
+    advanceTurn(game, callbacks);
   } else {
-    // FR-05: player gets a new turn with fresh timer (NOT advancing to next player)
+    // FR-05 (còn hiệu lực cho nộp từ sai — reason 'invalid_word', gồm
+    // cả lần chặn thứ 4 của bộ đếm chặn ván cấp qua registerBlockedAttempt):
+    // người chơi được lượt thử lại cùng chữ cái với đồng hồ mới,
+    // KHÔNG chuyển lượt.
     startNextTurn(game, callbacks);
   }
 }
@@ -990,8 +1072,11 @@ function handleTimeout(game: GameState, player: Player, callbacks: GameCallbacks
   // này, một submit mang turnId của lượt này vẫn được xử lý như thuộc
   // lượt đó (turnGate): được nhận → acceptWord huỷ pending, KHÔNG trừ
   // mạng; sai luật thường → loseLife('invalid_word') thay thế pending.
-  // Hết cửa sổ mà chưa được xử lý → áp phạt 'timeout' như cũ.
-  // Bot giữ hành vi cũ (phạt ngay) để nhịp bot không đổi.
+  // Hết cửa sổ mà chưa được xử lý → áp phạt 'timeout': trừ 1 mạng và
+  // CHUYỂN LƯỢT cho người kế tiếp (luật mới 27/10, xem loseLife).
+  // Bot giữ hành vi cũ về THỜI ĐIỂM phạt (phạt ngay, không ân hạn) để
+  // nhịp bot không đổi — nhưng khi phạt áp xuống, bot cũng chuyển lượt
+  // như người theo cùng luật mới.
   if (player.isBot) {
     loseLife(game, player, callbacks, 'timeout');
     return;
@@ -1379,16 +1464,31 @@ export function leaveMatch(game: GameState, playerId: string, callbacks: GameCal
  * reconnect mà register thắng, còn sự kiện disconnect của socket cũ tới
  * sau và đặt timer này) thì timer tự vô hiệu, không loại oan người đang
  * chơi bình thường qua socket mới. Không truyền guard → hành vi cũ.
+ *
+ * Tham số tuỳ chọn `onGraceExpired` (luật tự huỷ phòng 28/10): chạy
+ * trong timer SAU eliminatePlayer mỗi khi ân hạn thật sự chốt (guard
+ * không chặn) — kể cả khi người chơi đã bị loại sẵn (khán giả) và
+ * eliminatePlayer không làm gì. Tầng socket dùng điểm này để xét lại
+ * hiện diện người thật của ván (xem destroyGame).
  */
 export function handleDisconnect(
   game: GameState,
   playerId: string,
   callbacks: GameCallbacks,
-  shouldEliminate?: () => boolean
+  shouldEliminate?: () => boolean,
+  onGraceExpired?: (game: GameState, playerId: string) => void
 ): ReturnType<typeof setTimeout> {
   return setTimeout(() => {
     if (shouldEliminate && !shouldEliminate()) return;
     eliminatePlayer(game, playerId, callbacks);
+    // Luật tự huỷ phòng (28/10): báo cho tầng socket SAU khi lần loại
+    // vì hết ân hạn đã chốt, để tầng đó xét lại hiện diện người thật.
+    // Chạy cả khi eliminatePlayer trả false (người chơi ĐÃ bị loại sẵn
+    // và chỉ còn ở lại XEM — loại lại là no-op nhưng tư cách khán giả
+    // của họ vừa chấm dứt cùng kết nối, hiện diện vẫn phải xét lại).
+    // Guard chặn (đã reconnect) thì KHÔNG chạy — người chơi còn hiện
+    // diện qua socket mới.
+    onGraceExpired?.(game, playerId);
   }, 15_000);
 }
 
@@ -1408,5 +1508,61 @@ export function abortGame(game: GameState): boolean {
   // Đợt A: dọn cả timer phạt hoãn + timer tự resume của pause.
   clearPendingTimeout(game);
   clearPausedTurn(game);
+  return true;
+}
+
+// ─── Tự huỷ ván khi không còn người thật hiện diện ──────────
+// Luật user chốt 2026-10-28: một phòng/ván chỉ còn tồn tại khi còn ÍT
+// NHẤT MỘT NGƯỜI THẬT hiện diện trong phòng ở BẤT KỲ vai nào — đang
+// chơi, ĐÃ BỊ LOẠI nhưng còn ở lại xem, hay đang ở sảnh phòng. Chỉ còn
+// toàn bot và không còn người nào ở lại xem → phòng TỰ HUỶ.
+//
+// "Hiện diện" KHÁC "còn đang chơi": bị loại (hết mạng) không làm mất
+// hiện diện — khán giả bị loại vẫn giữ phòng sống ("1 người xem 2 bot
+// chơi" phải chạy tiếp tới hết ván). Hiện diện chỉ mất khi người chơi
+// RỜI HẲN: rời chủ động (hasLeft) hoặc mất kết nối đã hết ân hạn
+// reconnect. Vì vậy điểm kiểm tra huỷ KHÔNG nằm trong
+// eliminatePlayer/loseLife (đó là sự kiện luật chơi, không phải sự
+// kiện thành phần phòng) mà nằm ở các điểm thay đổi thành phần do
+// tầng socket điều phối: sau room:leave/match:leave và khi ân hạn
+// reconnect chốt (handleDisconnect → onGraceExpired).
+
+/**
+ * Hàm xét hiện diện của MỘT người chơi — tầng socket truyền hàm xét
+ * theo kết nối thật (còn socket đang nối HOẶC còn trong ân hạn
+ * reconnect); engine khi không được truyền thì dùng mức roster:
+ * chưa rời chủ động (!hasLeft).
+ */
+export type HumanPresenceCheck = (player: Player) => boolean;
+
+/**
+ * Ván còn ÍT NHẤT MỘT người thật hiện diện hay không. Bot không bao
+ * giờ tính là hiện diện. Mặc định (không truyền `isPresent`): người
+ * thật chưa rời chủ động được coi là còn hiện diện.
+ */
+export function hasPresentHuman(game: GameState, isPresent?: HumanPresenceCheck): boolean {
+  const check = isPresent ?? ((p: Player) => !p.hasLeft);
+  return game.players.some(p => !p.isBot && check(p));
+}
+
+/**
+ * Tự huỷ ván NẾU không còn người thật nào hiện diện: dừng mọi timer
+ * (lượt + bot + phạt hoãn + pause — qua abortGame) và phát
+ * onGameDestroyed để tầng socket dọn phòng/registry. KHÔNG đi qua
+ * onGameEnd: ván huỷ không có kết quả — không lưu trận, không tính
+ * RP cho ai, kể cả người thật đã rời trước đó.
+ *
+ * Trả về true nếu ván vừa bị huỷ. Ván chưa bắt đầu / đã kết thúc /
+ * còn người thật hiện diện → false, không đổi trạng thái. Nhờ điều
+ * kiện ván-đã-kết-thúc, điểm kiểm tra này an toàn khi gọi sau mọi
+ * đường rời: ở solo_rank, onlyBotsRemainActive thường đã chốt ván
+ * CÓ kết quả ngay khi người thật đang-chơi cuối cùng rời/bị loại,
+ * nên destroyGame tại đó là no-op và hành vi ranked không đổi.
+ */
+export function destroyGame(game: GameState, callbacks: GameCallbacks, isPresent?: HumanPresenceCheck): boolean {
+  if (!game.started || game.ended) return false;
+  if (hasPresentHuman(game, isPresent)) return false;
+  abortGame(game);
+  callbacks.onGameDestroyed?.(game);
   return true;
 }

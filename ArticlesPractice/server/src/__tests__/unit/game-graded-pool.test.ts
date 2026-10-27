@@ -129,20 +129,27 @@ describe('truy vấn runtime trên pool đã nạp', () => {
   it('countContinuations trừ từ đã dùng; lookupSystemWord tra theo chuỗi', () => {
     const data = buildFixture();
     __setGradedPoolForTest(data);
-    expect(countContinuations('A1', 'a', new Set())).toBe(2); // apple, apples
-    expect(countContinuations('A1', 'a', new Set(['apple']))).toBe(1);
+    // Luật CHỈ DẠNG GỐC (27/10): countContinuations chỉ đếm lemma chơi
+    // được — 'a' chỉ còn apple (form 'apples' bị loại khỏi đếm; trước
+    // luật mới test này khoá 2). lookupSystemWord vẫn thấy cả form để
+    // tầng nộp từ phân biệt NOT_LEMMA.
+    expect(countContinuations('A1', 'a', new Set())).toBe(1); // apple (lemma) — apples là form
+    expect(countContinuations('A1', 'a', new Set(['apple']))).toBe(0);
     expect(lookupSystemWord('zebra')?.level).toBe('B2');
+    expect(lookupSystemWord('apples')).toMatchObject({ lemma: 'apple' });
     expect(lookupSystemWord('nope')).toBeNull();
   });
 
   it('pickRichSeed ở pool nhỏ: lui về từ có số nối tiếp của chữ kết thúc cao nhất', () => {
     const data = buildFixture();
     __setGradedPoolForTest(data);
-    // Pool A1 chơi được: apple(e:0) apples(s:1) banana(a:2) can(n:0)
-    // interesting(g:0) shared(d:0) boxing(g:0) cans(s:1) → cao nhất là banana (chữ kết thúc 'a' còn 2 từ)
+    // Luật CHỈ DẠNG GỐC (27/10): hạt giống + đếm nối tiếp chỉ tính lemma.
+    // Pool A1 lemma chơi được: apple(e:0) banana(a:1 — chỉ apple bắt đầu
+    // bằng 'a' là lemma) can(n:0) interesting(g:0) → cao nhất là banana.
+    // (Trước luật mới: apples/cans/shared/boxing cũng được tính.)
     expect(pickRichSeed('A1', new Set())?.word).toBe('banana');
     const seed2 = pickRichSeed('A1', new Set(['banana']));
-    expect(['apples', 'cans']).toContain(seed2?.word);
+    expect(['apple', 'can', 'interesting']).toContain(seed2?.word);
     // Cạn pool → null
     const allUsed = new Set(data.byCap.get('A1') ? [...data.system.keys()] : []);
     expect(pickRichSeed('A1', allUsed)).toBeNull();
