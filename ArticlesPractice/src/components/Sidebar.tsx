@@ -1,6 +1,7 @@
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/useAuthStore';
 import Button from './ui/Button';
+import FeedbackButton from './FeedbackDialog';
 
 interface SidebarProps {
   /** Trạng thái thu rail hiệu lực (App quyết: lựa chọn user ?? trang luyện). */
@@ -245,6 +246,8 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
           ) : account ? (
             collapsed ? (
               <div className="flex flex-col items-center gap-1">
+                {/* Kênh góp ý (mục 3.6) — bản icon khi sidebar thu gọn. */}
+                <FeedbackButton collapsed />
                 <button
                   type="button"
                   onClick={() => handleNavigate('/settings')}
@@ -283,6 +286,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                     <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
                   </svg>
                 </button>
+                {/* Kênh góp ý (mục 3.6): cùng hàng hành động tài khoản
+                    như bản trên AppTopBar; FeedbackButton tự căn theo
+                    biến thể mặc định (icon + nhãn). */}
+                <div className="px-1">
+                  <FeedbackButton />
+                </div>
                 <button
                   type="button"
                   onClick={() => { void handleLogout(); }}

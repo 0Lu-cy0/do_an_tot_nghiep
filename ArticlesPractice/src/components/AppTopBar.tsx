@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/useAuthStore';
+import FeedbackButton from './FeedbackDialog';
 
 /**
  * AppTopBar — thanh điều hướng NGANG cho layout đã đăng nhập ở chế
@@ -113,6 +114,9 @@ export default function AppTopBar() {
             <div className="h-11 w-36 rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
           ) : account ? (
             <>
+              {/* Kênh góp ý (mục 3.6): chỉ tài khoản đã đăng nhập —
+                  FeedbackButton tự ẩn khi không có tài khoản. */}
+              <FeedbackButton />
               <button
                 type="button"
                 onClick={() => navigate('/settings')}

@@ -12,6 +12,7 @@ import {
 import {
   getVocabSettings,
   updateVocabSettings,
+  DEFAULT_VOCAB_SETTINGS,
   type VocabSettings,
 } from '../services/vocab';
 
@@ -689,21 +690,15 @@ function ShortcutBindings({
  */
 const VOCAB_CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1'];
 
-export interface VocabSettingsSectionProps {
-  /** Nút/hành động phụ do trang đặt ở CHÂN THẺ (trang Cài đặt truyền
-   *  nút "Khôi phục mặc định" vào đây). Trước đây nút này là khối độc
-   *  lập nằm NGOÀI thẻ — ngay dưới thẻ Học từ vựng, canh phải trong
-   *  khoảng trống trước hàng tài khoản — trông như nút của thẻ nhưng
-   *  không thuộc thẻ; nay render trong thẻ để đúng ngữ nghĩa thị giác.
-   *  Không truyền thì thẻ giữ nguyên như cũ. */
-  footerExtra?: ReactNode;
-}
-
-export function VocabSettingsSection({ footerExtra }: VocabSettingsSectionProps) {
+export function VocabSettingsSection() {
   const [draft, setDraft] = useState<VocabSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
   const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  // B13: trạng thái của nút đặt lại RIÊNG của thẻ này (reset cấu
+  // hình học phía server) — tách khỏi saveState của nút Lưu vì hai
+  // hành động khác phạm vi và khác thông báo xác nhận.
+  const [resetState, setResetState] = useState<'idle' | 'resetting' | 'success' | 'error'>('idle');
 
   useEffect(() => {
     let cancelled = false;
@@ -723,7 +718,32 @@ export function VocabSettingsSection({ footerExtra }: VocabSettingsSectionProps)
   const patch = (partial: Partial<VocabSettings>) => {
     setDraft((prev) => (prev ? { ...prev, ...partial } : prev));
     setSaveState('idle');
+    setResetState('idle');
     setFieldError(null);
+  };
+
+  /**
+   * B13 — đặt lại ĐÚNG phạm vi của thẻ này: PUT bộ mặc định
+   * (DEFAULT_VOCAB_SETTINGS — lấy từ DEFAULT của schema phía
+   * server, xem services/vocab.ts) qua /api/vocab/settings, rồi
+   * nạp lại giá trị hiển thị từ chính phản hồi của server. Tuyệt
+   * đối không đụng app_settings local: cài đặt app có nút khôi
+   * phục riêng ở trang Cài đặt/panel (resetSettings), và trước
+   * B13 nút ở chân thẻ này trỏ nhầm vào reset đó — bấm "của thẻ
+   * Học từ" mà chỉ reset cài đặt app, cấu hình học không đổi.
+   */
+  const handleResetVocab = async () => {
+    if (resetState === 'resetting') return;
+    setResetState('resetting');
+    setSaveState('idle');
+    setFieldError(null);
+    try {
+      const saved = await updateVocabSettings({ ...DEFAULT_VOCAB_SETTINGS });
+      setDraft(saved);
+      setResetState('success');
+    } catch {
+      setResetState('error');
+    }
   };
 
   const parseThreshold = (value: string): number => {
@@ -974,9 +994,42 @@ export function VocabSettingsSection({ footerExtra }: VocabSettingsSectionProps)
               )}
             </div>
           </div>
+
+          {/* B13: khối đặt lại RIÊNG của thẻ Học từ vựng ở chân thẻ.
+              Phạm vi ghi rõ ngay cạnh nút để không còn cảnh nút
+              "Khôi phục mặc định" mơ hồ như trước (nút cũ ở đây
+              trỏ vào resetSettings local — không reset gì của thẻ
+              này). Nút này chỉ PUT cấu hình học phía server về
+              mặc định; cài đặt app trên thiết bị không bị đụng. */}
+          <div className="border-t border-white/5 pt-4">
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={() => void handleResetVocab()}
+                disabled={resetState === 'resetting'}
+                className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {resetState === 'resetting' ? 'Đang đặt lại...' : 'Khôi phục mặc định'}
+              </button>
+              <span className="text-xs leading-relaxed text-white/40">
+                Đặt lại liều/ngày, tỉ lệ ôn, ngưỡng sai, cấp CEFR, trình độ và ôn bù về mặc định.
+              </span>
+              <div aria-live="polite">
+                {resetState === 'success' && (
+                  <span className="inline-block rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+                    Đã đặt lại cấu hình học từ vựng về mặc định.
+                  </span>
+                )}
+                {resetState === 'error' && (
+                  <span className="inline-block rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-300">
+                    Đặt lại thất bại. Vui lòng thử lại.
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
         </>
       )}
-      {footerExtra ? <div className="flex justify-end">{footerExtra}</div> : null}
     </SettingsSection>
   );
 }

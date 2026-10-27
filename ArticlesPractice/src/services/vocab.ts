@@ -54,6 +54,31 @@ export interface VocabSettings {
   levelSource?: 'declared' | 'derived' | 'default';
 }
 
+/**
+ * Giá trị MẶC ĐỊNH của cấu hình học phía server — nguồn sự thật là
+ * DEFAULT của các cột trong schema, KHÔNG tự chế số:
+ * - server/src/db/022_vocab_study_fsrs.sql: new_per_day 15,
+ *   review_ratio 2, easy_max_wrong 0, good_max_wrong 3,
+ *   hard_max_wrong 6, cefr_levels ARRAY['A1','A2','B1','B2','C1'].
+ * - server/src/db/026_article_difficulty.sql: current_level không
+ *   có DEFAULT → NULL (chưa khai báo).
+ * - server/src/db/030_fill_review_setting.sql: fill_review_enabled
+ *   DEFAULT false.
+ * Nút "Khôi phục mặc định" của thẻ Học từ vựng (B13) PUT đúng bộ
+ * này qua /api/vocab/settings; effectiveLevel/levelSource là trường
+ * server tự tính nên không nằm trong payload đặt lại.
+ */
+export const DEFAULT_VOCAB_SETTINGS: VocabSettings = {
+  newPerDay: 15,
+  reviewRatio: 2,
+  easyMaxWrong: 0,
+  goodMaxWrong: 3,
+  hardMaxWrong: 6,
+  cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1'],
+  currentLevel: null,
+  fillReviewEnabled: false,
+};
+
 export interface VocabToday {
   date: string;
   openSession: {

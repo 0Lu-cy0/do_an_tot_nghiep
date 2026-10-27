@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { AppSettings } from '../types';
 import SettingsSections from './SettingsSections';
 
@@ -24,6 +24,15 @@ export default function SettingsPanel({
   onClose,
 }: SettingsPanelProps) {
   const panelRef = useRef<HTMLElement>(null);
+  // B13: xác nhận sau khi khôi phục mặc định — reset ở đây là
+  // resetSettings dùng chung với trang Cài đặt (đủ phạm vi app:
+  // app_settings + vị trí thanh điều hướng + thu/mở sidebar).
+  const [resetDone, setResetDone] = useState(false);
+
+  const handleReset = () => {
+    onReset();
+    setResetDone(true);
+  };
 
   // Khi đóng (UI-05): inert + aria-hidden để không Tab vào được phần tử vô hình;
   // đóng bằng phím Escape khi đang mở.
@@ -85,12 +94,26 @@ export default function SettingsPanel({
             {/* P0-10: đổi mật khẩu chỉ còn ở trang Cài đặt (SettingsPage) —
                 nguồn duy nhất với luật đầy đủ (≥8 ký tự + cảnh báo đăng xuất
                 mọi thiết bị). Panel luyện tập chỉ giữ chỉnh nhanh. */}
+            {/* B13: ghi rõ phạm vi ngay tại nút — khôi phục mặc định ở
+                đây đặt lại cài đặt trên thiết bị này, KHÔNG đụng cấu
+                hình Học từ vựng lưu trên tài khoản. */}
+            <p className="text-xs leading-relaxed text-white/40 mb-3">
+              Đặt lại cài đặt luyện tập, âm thanh, phím tắt, vị trí thanh điều hướng và
+              trạng thái thu/mở thanh bên trên thiết bị này. Cấu hình Học từ vựng không bị ảnh hưởng.
+            </p>
             <button
-              onClick={onReset}
+              onClick={handleReset}
               className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
             >
               Khôi phục mặc định
             </button>
+            <div aria-live="polite">
+              {resetDone && (
+                <p className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+                  Đã khôi phục cài đặt trên thiết bị này về mặc định.
+                </p>
+              )}
+            </div>
           </div>
         </div>
       </aside>

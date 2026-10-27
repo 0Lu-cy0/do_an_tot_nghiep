@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 /**
  * Lựa chọn thu/mở sidebar do user tự bấm (nút ở chân sidebar).
@@ -45,10 +45,46 @@ function persistSidebarCollapsePreference(collapsed: boolean): void {
   }
 }
 
+/**
+ * Sự kiện nội bộ báo "lựa chọn thu/mở đã bị đặt lại về mặc định"
+ * (B13). Khác các khoá `app:*` còn lại, trạng thái này sống trong
+ * useState của App (không phải store dùng chung) nên việc xoá khoá
+ * ở nơi khác (nút Khôi phục mặc định) cần một tín hiệu để hook đang
+ * mount tự đưa preference về null ngay, không chờ tải lại trang.
+ */
+export const SIDEBAR_PREFERENCE_RESET_EVENT = 'app:sidebarPreferenceReset';
+
+/**
+ * Đặt lại lựa chọn thu/mở sidebar về MẶC ĐỊNH: xoá khoá
+ * localStorage (vắng khoá = chưa chọn = quy tắc cũ trang luyện tự
+ * thu, trang khác mở) + phát sự kiện để hook đang mount áp dụng
+ * ngay. Dùng bởi resetSettings (hooks/useSettings.ts).
+ */
+export function clearSidebarCollapsePreference(): void {
+  try {
+    localStorage.removeItem(SIDEBAR_COLLAPSED_STORAGE_KEY);
+  } catch {
+    // Không xoá được khoá: sự kiện bên dưới vẫn đưa state về mặc định.
+  }
+  try {
+    window.dispatchEvent(new Event(SIDEBAR_PREFERENCE_RESET_EVENT));
+  } catch {
+    // Môi trường không có window (SSR/test lạ): bỏ qua tín hiệu.
+  }
+}
+
 export function useSidebarPreference(isPracticePage: boolean) {
   const [preference, setPreference] = useState<SidebarCollapsePreference>(() =>
     readSidebarCollapsePreference(),
   );
+
+  // B13: nút Khôi phục mặc định xoá khoá ở nơi khác — nghe sự kiện
+  // đặt lại để preference về null (mặc định) ngay trong phiên.
+  useEffect(() => {
+    const onReset = () => setPreference(null);
+    window.addEventListener(SIDEBAR_PREFERENCE_RESET_EVENT, onReset);
+    return () => window.removeEventListener(SIDEBAR_PREFERENCE_RESET_EVENT, onReset);
+  }, []);
 
   const collapsed = resolveSidebarCollapsed(preference, isPracticePage);
 

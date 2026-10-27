@@ -15,9 +15,17 @@ const NAV_POSITION_OPTIONS: { value: NavPosition; label: string; description: st
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings();
   // Vị trí thanh điều hướng sống ở store riêng (useNavPosition,
-  // khóa app:navPosition) — KHÔNG thuộc app_settings nên nút
-  // "Khôi phục mặc định" (resetSettings) không đụng vào nó.
+  // khóa app:navPosition) — KHÔNG thuộc app_settings. Từ B13,
+  // resetSettings đặt lại CẢ hai lựa chọn bố cục này (navPosition
+  // + app:sidebarCollapsed) cùng app_settings, đúng phạm vi ghi
+  // tại thẻ "Khôi phục mặc định" bên dưới.
   const { position: navPosition, setPosition: setNavPosition } = useNavPosition();
+  const [appResetDone, setAppResetDone] = useState(false);
+
+  const handleResetAppSettings = () => {
+    resetSettings();
+    setAppResetDone(true);
+  };
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
@@ -47,32 +55,21 @@ export default function SettingsPage() {
         {/* Bố cục (đợt sắp xếp lại 2026-10-26): <SettingsSections
             variant="page"/> dàn HAI CỘT ĐỘC LẬP — trái: Luyện tập +
             Phím tắt; phải: Âm thanh + Học từ vựng (truyền vào qua
-            rightColumnExtra) — mỗi thẻ cao theo nội dung của nó. Nút
-            "Khôi phục mặc định" nằm ở CHÂN THẺ Học từ vựng (truyền qua
-            footerExtra của VocabSettingsSection): trước đây nó là một
-            khối độc lập nằm ngoài thẻ, lơ lửng canh phải ngay dưới thẻ
-            trong khoảng trống trước hàng tài khoản nên trông như nút
-            của thẻ mà không thuộc thẻ. Tài khoản (ít khi đổi) ở cuối,
-            tách thành HAI thẻ độc lập cạnh nhau (Hồ sơ | Đổi mật khẩu)
-            thay cho một thẻ full-width bị trống 1/3 phía dưới như
-            trước. Panel chỉnh nhanh ở trang Practice vẫn dùng variant
-            mặc định (một cột) của cùng component. */}
+            rightColumnExtra) — mỗi thẻ cao theo nội dung của nó.
+            B13: mỗi phạm vi có nút khôi phục RIÊNG — thẻ Học từ
+            vựng tự mang nút đặt lại cấu hình học phía server ở
+            chân thẻ; cài đặt app có thẻ "Khôi phục mặc định"
+            riêng bên dưới. Trước B13, chân thẻ Học từ là nút
+            resetSettings local — trông như nút của thẻ nhưng
+            không reset gì của thẻ đó. Tài khoản (ít khi đổi) ở
+            cuối, tách thành HAI thẻ độc lập cạnh nhau (Hồ sơ |
+            Đổi mật khẩu). Panel chỉnh nhanh ở trang Practice vẫn
+            dùng variant mặc định (một cột) của cùng component. */}
         <SettingsSections
           settings={settings}
           onUpdate={updateSettings}
           variant="page"
-          rightColumnExtra={
-            <VocabSettingsSection
-              footerExtra={
-                <button
-                  onClick={resetSettings}
-                  className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
-                >
-                  Khôi phục mặc định
-                </button>
-              }
-            />
-          }
+          rightColumnExtra={<VocabSettingsSection />}
         />
 
         {/* Thẻ Giao diện (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): nằm TRƯỚC
@@ -106,6 +103,38 @@ export default function SettingsPage() {
                     </button>
                   );
                 })}
+              </div>
+            </div>
+          </SettingsSection>
+        </div>
+
+        {/* Thẻ Khôi phục mặc định của CÀI ĐẶT APP (B13, thiết kế
+            3.5): phạm vi ghi rõ ngay tại thẻ và resetSettings nay
+            đặt lại đủ cả ba phần — app_settings (luyện tập/âm
+            thanh/phím tắt), vị trí thanh điều hướng và trạng thái
+            thu/mở sidebar. Cấu hình Học từ vựng lưu trên tài khoản
+            KHÔNG thuộc phạm vi này (thẻ Học từ có nút riêng). */}
+        <div className="mt-5">
+          <SettingsSection title="Khôi phục mặc định" variant="card">
+            <p className="text-sm leading-relaxed text-white/55">
+              Đặt lại toàn bộ cài đặt lưu trên thiết bị này về mặc định: chế độ luyện tập,
+              âm thanh, phím tắt, vị trí thanh điều hướng và trạng thái thu/mở thanh bên.
+              Cấu hình Học từ vựng (lưu trên tài khoản) không bị ảnh hưởng.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="button"
+                onClick={handleResetAppSettings}
+                className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+              >
+                Khôi phục mặc định
+              </button>
+              <div aria-live="polite">
+                {appResetDone && (
+                  <span className="inline-block rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
+                    Đã khôi phục cài đặt trên thiết bị này về mặc định.
+                  </span>
+                )}
               </div>
             </div>
           </SettingsSection>

@@ -1,6 +1,8 @@
 import { create } from 'zustand';
 import type { AppSettings } from '../types';
 import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../utils/shortcuts';
+import { useNavPositionStore } from './useNavPosition';
+import { clearSidebarCollapsePreference } from './useSidebarPreference';
 
 const SETTINGS_KEY = 'app_settings';
 
@@ -100,6 +102,16 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
       // ignore
     }
     set({ settings: DEFAULT_SETTINGS });
+    // B13 (thiết kế 3.5): "Khôi phục mặc định" của phần cài đặt app
+    // phải reset ĐÚNG và ĐỦ phạm vi đã ghi tại UI — ngoài
+    // app_settings còn gồm hai lựa chọn bố cục khung app lưu ở
+    // khoá riêng: vị trí thanh điều hướng (app:navPosition → mặc
+    // định 'top') và trạng thái thu/mở sidebar (app:sidebarCollapsed
+    // → xoá lựa chọn, về quy tắc mặc định). Cấu hình Học từ vựng
+    // lưu PHÍA SERVER không thuộc phạm vi này — thẻ Học từ có nút
+    // đặt lại riêng trong SettingsSections.
+    useNavPositionStore.getState().resetPosition();
+    clearSidebarCollapsePreference();
   },
 }));
 

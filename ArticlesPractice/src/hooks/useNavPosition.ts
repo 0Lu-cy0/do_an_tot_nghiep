@@ -45,6 +45,10 @@ function persistNavPosition(position: NavPosition): void {
 interface NavPositionStore {
   position: NavPosition;
   setPosition: (position: NavPosition) => void;
+  /** B13: đưa vị trí về MẶC ĐỊNH — xoá khoá localStorage (vắng
+   *  khoá = 'top' theo readNavPosition) và state về 'top' ngay,
+   *  layout áp dụng tức thì như setPosition. */
+  resetPosition: () => void;
 }
 
 export const useNavPositionStore = create<NavPositionStore>((set) => ({
@@ -53,6 +57,15 @@ export const useNavPositionStore = create<NavPositionStore>((set) => ({
   setPosition: (position) => {
     persistNavPosition(position);
     set({ position });
+  },
+
+  resetPosition: () => {
+    try {
+      localStorage.removeItem(NAV_POSITION_STORAGE_KEY);
+    } catch {
+      // Không xoá được khoá: state vẫn về mặc định cho phiên này.
+    }
+    set({ position: 'top' });
   },
 }));
 
@@ -64,6 +77,7 @@ export const useNavPositionStore = create<NavPositionStore>((set) => ({
 export function useNavPosition() {
   const position = useNavPositionStore((s) => s.position);
   const setPosition = useNavPositionStore((s) => s.setPosition);
+  const resetPosition = useNavPositionStore((s) => s.resetPosition);
 
-  return { position, setPosition };
+  return { position, setPosition, resetPosition };
 }

@@ -112,23 +112,17 @@ describe('VocabSettingsSection — công tắc ôn bù', () => {
   });
 });
 
-describe('VocabSettingsSection — footerExtra nằm trong thẻ', () => {
-  it('nút truyền qua footerExtra render BÊN TRONG thẻ Học từ vựng và bấm được', async () => {
-    const onReset = vi.fn();
+describe('VocabSettingsSection — nút Khôi phục mặc định nằm trong thẻ (B13)', () => {
+  // Hợp đồng cũ (footerExtra do trang truyền vào) đã bị B13 thay
+  // thế: thẻ tự mang nút đặt lại của CHÍNH nó. Bộ khoá chi tiết
+  // (PUT đúng bộ mặc định, không đụng app_settings, reload giá
+  // trị) nằm ở settingsResetScope.test.tsx; ở đây chỉ giữ khoá
+  // cấu trúc: nút thuộc đúng thẻ Học từ vựng kèm ghi phạm vi.
+  it('nút Khôi phục mặc định render BÊN TRONG thẻ Học từ vựng kèm dòng ghi phạm vi', async () => {
     await act(async () => {
-      root.render(
-        createElement(VocabSettingsSection, {
-          footerExtra: createElement(
-            'button',
-            { onClick: onReset },
-            'Khôi phục mặc định'
-          ),
-        })
-      );
+      root.render(createElement(VocabSettingsSection));
     });
     await flush();
-    // Thẻ là <section> chứa tiêu đề "Học từ vựng"; nút phải thuộc
-    // đúng section đó (trước đợt vá nó là khối độc lập nằm ngoài thẻ).
     const card = [...container.querySelectorAll('section')].find((s) =>
       s.querySelector('h3')?.textContent?.includes('Học từ vựng')
     );
@@ -137,17 +131,6 @@ describe('VocabSettingsSection — footerExtra nằm trong thẻ', () => {
       b.textContent?.includes('Khôi phục mặc định')
     ) as HTMLButtonElement | undefined;
     expect(btn).toBeDefined();
-    await act(async () => {
-      btn!.click();
-    });
-    expect(onReset).toHaveBeenCalledTimes(1);
-  });
-
-  it('không truyền footerExtra thì không có nút Khôi phục mặc định nào trong thẻ', async () => {
-    await act(async () => {
-      root.render(createElement(VocabSettingsSection));
-    });
-    await flush();
-    expect(container.textContent).not.toContain('Khôi phục mặc định');
+    expect(card!.textContent).toContain('Đặt lại liều/ngày, tỉ lệ ôn');
   });
 });

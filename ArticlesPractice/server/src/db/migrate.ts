@@ -291,5 +291,11 @@ export async function runMigrations(): Promise<void> {
   const articleProgressPerModeSql = readMigration('039_article_progress_per_mode.sql');
   await pool.query(articleProgressPerModeSql);
 
+  // Migration 040: Kênh góp ý tối thiểu (mục 3.6) — bảng feedback
+  // cho POST /api/feedback của tài khoản đã đăng nhập; chỉ thêm
+  // bảng mới, idempotent: CREATE TABLE/INDEX IF NOT EXISTS
+  const feedbackSql = readMigration('040_feedback.sql');
+  await pool.query(feedbackSql);
+
   console.log('[DB] Migrations applied');
 }
