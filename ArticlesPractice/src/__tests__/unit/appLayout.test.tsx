@@ -2,19 +2,20 @@
 /**
  * Test bố cục đợt APP-LAYOUT 2026-10-26 (nới khung + cân cột):
  *
- *  1. LearnPage: thẻ "Cài đặt nhanh" nằm CÙNG cột (cùng phần tử
- *     cha trực tiếp) với thẻ "Hôm nay" ở cột trái; thẻ "Nguồn từ
- *     cho phiên mới" ở cột riêng bên phải — trước đây Cài đặt
- *     nhanh nằm dưới Nguồn từ, cột trái để lại hố trống ~500px.
- *  2. ListPage: lưới thẻ có bậc 2xl 4 cột; mỗi thẻ là flex-col
- *     h-full, nút "Luyện tập" được ghim đáy bằng mt-auto và mọi
- *     thẻ (kể cả "chưa học") đều có vùng trạng thái dự trữ
- *     min-h — khoá phần LỚP BỐ CỤC, logic tiến trình từ API do
- *     listPageProgressStatus.test.tsx khoá riêng.
- *  3. StatsPage: banner độ chính xác dạng hàng ngang chứa luôn
- *     4 số tổng quan (buổi/bài/WPM/thời gian) và mỗi nhãn chỉ
- *     xuất hiện ĐÚNG một lần trên trang (hàng thẻ tổng quan cũ
- *     đã bỏ, không trùng lặp).
+ *  1. LearnPage: lưới BENTO 12 cột (Da-4 chặng 3, 7.3e thay
+ *     lưới hai cột APP-LAYOUT): mọi khối là con trực tiếp của
+ *     lưới; hàng hero "Hôm nay" span 7 + "Đến hạn ôn" span 5.
+ *  2. ListPage: lưới thẻ — bậc 2xl 4 cột của APP-LAYOUT đã được
+ *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(240px,1fr)
+ *     để số cột theo bề rộng cột chính thật khi có ContextRail;
+ *     mỗi thẻ là flex-col h-full, nút "Luyện tập" được ghim đáy
+ *     bằng mt-auto và mọi thẻ (kể cả "chưa học") đều có vùng
+ *     trạng thái dự trữ min-h — khoá phần LỚP BỐ CỤC, logic tiến
+ *     trình từ API do listPageProgressStatus.test.tsx khoá riêng.
+ *  3. StatsPage: lưới bento (Da-4 chặng 2, 7.3f thay banner
+ *     ngang APP-LAYOUT): các số tổng quan nằm trong các ô bento
+ *     và mỗi nhãn vẫn chỉ xuất hiện ĐÚNG một lần trên trang
+ *     (không số nào hiện trùng hai lần).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -123,7 +124,7 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     });
   });
 
-  it('Cài đặt nhanh cùng cột với Hôm nay; Nguồn từ ở cột riêng', async () => {
+  it('bento Da-4: mọi khối là con trực tiếp của lưới 12 cột; hero Hôm nay span 7 + Đến hạn ôn span 5', async () => {
     await mount(
       createElement(
         MemoryRouter,
@@ -138,15 +139,27 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     await act(async () => {});
 
     const today = container.querySelector('section[aria-label="Hôm nay"]');
+    const due = container.querySelector('section[aria-label="Đến hạn ôn"]');
     const quick = container.querySelector('section[aria-label="Cài đặt nhanh"]');
     const source = container.querySelector('section[aria-label="Nguồn từ cho phiên mới"]');
     expect(today).not.toBeNull();
+    expect(due).not.toBeNull();
     expect(quick).not.toBeNull();
     expect(source).not.toBeNull();
-    // Cùng phần tử cha trực tiếp = cùng cột trái.
+    // Bất biến của đợt Da-4 chặng 3 (7.3e thay lưới hai cột của
+    // APP-LAYOUT): mọi khối nằm PHẲNG trong cùng một lưới bento —
+    // không còn div cột trái/phải (trước đợt này test này khẳng
+    // định Cài đặt nhanh cùng cột trái với Hôm nay, Nguồn từ ở
+    // cột riêng; bố cục đó đã bị thay hợp lệ bởi bento).
+    expect(due!.parentElement).toBe(today!.parentElement);
     expect(quick!.parentElement).toBe(today!.parentElement);
-    // Nguồn từ ở cột khác.
-    expect(source!.parentElement).not.toBe(today!.parentElement);
+    expect(source!.parentElement).toBe(today!.parentElement);
+    expect(today!.parentElement!.className).toContain('lg:grid-cols-12');
+    // Hàng hero bất đối xứng 7/5; hàng cấu hình 5/7.
+    expect(today!.className).toContain('lg:col-span-7');
+    expect(due!.className).toContain('lg:col-span-5');
+    expect(quick!.className).toContain('lg:col-span-5');
+    expect(source!.className).toContain('lg:col-span-7');
   });
 });
 
@@ -189,7 +202,7 @@ describe('APP-LAYOUT — ListPage lưới + thẻ đều nhau', () => {
     );
   });
 
-  it('lưới có bậc 2xl 4 cột; thẻ flex-col h-full, nút ghim đáy, vùng trạng thái dự trữ', async () => {
+  it('lưới thẻ auto-fill theo bề rộng cột chính; thẻ flex-col h-full, nút ghim đáy, vùng trạng thái dự trữ', async () => {
     await mount(
       createElement(MemoryRouter, null, createElement(ListPage)),
     );
@@ -198,8 +211,14 @@ describe('APP-LAYOUT — ListPage lưới + thẻ đều nhau', () => {
     const cards = [...container.querySelectorAll('article')];
     expect(cards.length).toBe(2);
     const grid = cards[0].parentElement;
-    expect(grid?.className).toContain('2xl:grid-cols-4');
-    expect(grid?.className).toContain('xl:grid-cols-3');
+    // Da-4 chặng 1 (7.3b): bỏ bậc viewport cố định xl:3/2xl:4 —
+    // ContextRail 320px thu hẹp cột chính ở ≥xl, giữ bậc cũ sẽ
+    // cho thẻ ~200px (nav trái + rail). Auto-fill minmax 240px
+    // cho số cột đúng ở mọi tổ hợp rail/nav; gap vẫn 16px (H1).
+    expect(grid?.className).toContain(
+      'grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))]',
+    );
+    expect(grid?.className).toContain('gap-4');
 
     for (const card of cards) {
       expect(card.className).toContain('flex');

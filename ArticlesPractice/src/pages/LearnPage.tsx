@@ -150,7 +150,7 @@ export default function LearnPage() {
       <AppHeader title="Học từ" />
 
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
-        <div className="mb-6 max-w-3xl">
+        <div className="mb-[var(--space-section)] max-w-3xl">
           <h1 className="text-2xl font-bold">Học từ vựng hôm nay</h1>
           <p className="mt-1 text-sm text-white/60">
             Mỗi phiên gồm từ ôn đến hạn và từ mới lấy từ chính bài luyện, từ bạn đã tra và
@@ -164,17 +164,18 @@ export default function LearnPage() {
           </div>
         )}
 
-        <div className="grid items-start gap-6 lg:grid-cols-2">
-          {/* ── Thẻ Hôm nay ─────────────────────────────── */}
-          {/* Cột trái: Hôm nay + Cài đặt nhanh (đợt APP-LAYOUT
-              2026-10-26). Trước đây Cài đặt nhanh nằm ở cột phải
-              dưới Nguồn từ — cột trái chỉ có thẻ Hôm nay ngắn nên
-              để lại hố trống ~500px; nay dời sang trái cho hai
-              cột cân nhau, cột phải chỉ còn Nguồn từ. */}
-          <div className="space-y-6">
+        {/* Da-4 chặng 3 (7.3e): lưới BENTO 12 cột ở ≥lg, gap 16px
+            (H1) thay lưới 2 cột của APP-LAYOUT — hàng hero: Phiên
+            hôm nay (thẻ Hôm nay) span 7 + Đến hạn ôn span 5; hàng
+            cấu hình: Cài đặt nhanh span 5 + Nguồn từ span 7 (giữ
+            nguyên thứ tự DOM và luồng đọc hiện tại); hàng dưới:
+            Sổ từ / Thói quen span 6 ở lg, span 4 ở ≥xl, Bản đồ
+            span 12 ở lg (tránh chật ở breakpoint giữa 1024), span
+            4 ở ≥xl. Dưới lg mọi ô xếp chồng theo thứ tự DOM. */}
+        <div className="grid items-start gap-4 lg:grid-cols-12">
             <section
               aria-label="Hôm nay"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-7"
             >
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Hôm nay</h2>
 
@@ -218,11 +219,11 @@ export default function LearnPage() {
                 </div>
               ) : (
                 <div className="mt-4 space-y-4">
-                  <dl className="grid grid-cols-2 gap-3 text-sm">
-                    <div className="rounded-xl bg-white/[0.03] px-4 py-3">
-                      <dt className="text-white/50">Từ ôn đến hạn</dt>
-                      <dd className="mt-1 text-xl font-bold text-white">{today.dueCount}</dd>
-                    </div>
+                  {/* Da-4 chặng 3: số từ ôn đến hạn đã tách sang
+                      ô hero "Đến hạn ôn" bên cạnh — một số không
+                      hiện trùng hai lần trên cùng trang; ô này chỉ
+                      còn liều từ mới của phiên hôm nay. */}
+                  <dl className="grid grid-cols-1 gap-3 text-sm">
                     <div className="rounded-xl bg-white/[0.03] px-4 py-3">
                       <dt className="text-white/50">Liều từ mới / ngày</dt>
                       <dd className="mt-1 text-xl font-bold text-white">{settings?.newPerDay ?? '—'}</dd>
@@ -265,9 +266,76 @@ export default function LearnPage() {
               )}
             </section>
 
+            {/* ── Ô hero Đến hạn ôn (Da-4 chặng 3, 7.3e) ── */}
+            <section
+              aria-label="Đến hạn ôn"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-5"
+            >
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Đến hạn ôn</h2>
+
+              {!today ? (
+                <div className="mt-4 space-y-3" aria-busy="true">
+                  <div className="h-10 w-1/3 animate-pulse rounded bg-white/5" />
+                  <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
+                </div>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  <div>
+                    <div className="font-display text-4xl font-bold text-white">
+                      {today.dueCount}
+                    </div>
+                    <p className="mt-1 text-sm text-white/60">Từ ôn đến hạn hôm nay</p>
+                  </div>
+
+                  {today.openSession ? (
+                    <>
+                      <p className="text-sm leading-relaxed text-white/75">
+                        Các từ đến hạn đang nằm trong phiên bạn đang học dở — học tiếp
+                        phiên là ôn đúng hạn.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleResume}
+                        className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
+                      >
+                        Học tiếp phiên đang mở
+                      </button>
+                    </>
+                  ) : today.dueCount > 0 ? (
+                    <>
+                      <p className="text-sm leading-relaxed text-white/75">
+                        Phiên học luôn bắt đầu bằng các từ đến hạn trước khi sang từ mới.
+                      </p>
+                      <button
+                        type="button"
+                        onClick={handleStart}
+                        disabled={loading}
+                        className={
+                          today.todaySession
+                            ? 'min-h-[44px] w-full rounded-xl border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[var(--accent-soft)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] disabled:opacity-50'
+                            : `min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50 ${primaryButtonClassName}`
+                        }
+                      >
+                        {loading
+                          ? 'Đang chuẩn bị phiên…'
+                          : today.todaySession
+                            ? 'Học thêm phiên phụ'
+                            : 'Bắt đầu ôn ngay'}
+                      </button>
+                    </>
+                  ) : (
+                    <p className="text-sm leading-relaxed text-white/75">
+                      Không có từ nào đến hạn — bạn đang đúng lịch ôn. Từ mới vẫn chờ
+                      trong phiên hôm nay.
+                    </p>
+                  )}
+                </div>
+              )}
+            </section>
+
             <section
               aria-label="Cài đặt nhanh"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-5"
             >
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Cài đặt nhanh
@@ -329,13 +397,10 @@ export default function LearnPage() {
                 </p>
               </div>
             </section>
-          </div>
 
-          {/* ── Chọn nguồn (cột phải) ─────────────── */}
-          <div className="space-y-6">
             <section
               aria-label="Nguồn từ cho phiên mới"
-              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-7"
             >
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Nguồn từ cho phiên mới
@@ -442,12 +507,10 @@ export default function LearnPage() {
               )}
             </section>
 
-          </div>
-
           {/* ── Các sổ từ ─────────────────────────────── */}
           <section
             aria-label="Các sổ từ"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-6 xl:col-span-4"
           >
             <div className="flex items-center justify-between gap-3">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
@@ -482,7 +545,7 @@ export default function LearnPage() {
           {/* ── Thói quen học ──────────────────────────── */}
           <section
             aria-label="Thói quen học"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-6 xl:col-span-4"
           >
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Thói quen học
@@ -538,7 +601,7 @@ export default function LearnPage() {
           {/* ── Bản đồ tiến độ theo cấp (đợt 4) ─────────── */}
           <section
             aria-label="Bản đồ tiến độ"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-2"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-12 xl:col-span-4"
           >
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Bản đồ tiến độ

@@ -108,16 +108,32 @@ export default function StatsPage() {
 
         {loadState === 'loading' && (
           <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
-            <div className="p-6 rounded-2xl bg-white/5 border border-white/10 mb-6">
-              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-32 mx-auto mb-3" />
-              <div className="skeleton-shimmer h-12 rounded bg-white/10 w-24 mx-auto" />
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-              {Array.from({ length: 6 }).map((_, i) => (
-                <div key={i} className="p-4 rounded-xl bg-white/5 border border-white/10">
-                  <div className="skeleton-shimmer h-6 rounded bg-white/10 w-8 mx-auto mb-2" />
-                  <div className="skeleton-shimmer h-7 rounded bg-white/10 w-16 mx-auto mb-2" />
-                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mx-auto" />
+            {/* Skeleton theo đúng lưới bento ở dưới (Da-4 chặng 2):
+                4 ô KPI + ô neo + 4 ô breakdown — trang không nhảy
+                bố cục khi số liệu về. */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={`kpi-${i}`}
+                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3"
+                >
+                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mb-3" />
+                  <div className="skeleton-shimmer h-9 rounded bg-white/10 w-24" />
+                </div>
+              ))}
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 sm:col-span-2 lg:col-span-12">
+                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
+                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
+                <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+              </div>
+              {Array.from({ length: 4 }).map((_, i) => (
+                <div
+                  key={`bd-${i}`}
+                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3"
+                >
+                  <div className="skeleton-shimmer h-6 rounded bg-white/10 w-8 mb-2" />
+                  <div className="skeleton-shimmer h-8 rounded bg-white/10 w-16 mb-2" />
+                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20" />
                 </div>
               ))}
             </div>
@@ -159,66 +175,73 @@ export default function StatsPage() {
 
         {loadState === 'success' && summary && !isEmpty && (
           <>
-            {/* Độ chính xác trung bình — điểm nhấn chính. Đợt
-                APP-LAYOUT 2026-10-26: banner đổi từ khối căn giữa
-                (con số nằm lẻ giữa banner rộng, trống ~400px mỗi
-                bên) thành HÀNG NGANG — số % lớn bên trái, bên phải
-                là 4 số tổng quan vốn nằm ở hàng thẻ riêng bên dưới
-                (buổi/bài/WPM/tổng thời gian); hàng thẻ cũ được bỏ
-                để cùng một số không hiện trùng hai lần. */}
-            <div className="mb-6 flex flex-col gap-6 rounded-2xl border border-white/10 bg-white/5 p-6 sm:flex-row sm:items-center">
-              <div className="shrink-0 text-center sm:text-left">
-                <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">
-                  Độ chính xác trung bình
+            {/* Da-4 chặng 2 (7.3f): lưới BENTO 12 cột ở ≥lg, gap
+                16px duy nhất (H1) — thay banner ngang + hàng thẻ
+                rời của APP-LAYOUT. Thứ tự: dải KPI (4 ô span 3) →
+                hàng neo (panel AI) → hàng breakdown (4 ô span 3).
+                Tổng 9 ô trong lưới. Mọi số đều từ summary thật;
+                endpoint không trả delta kỳ trước và không có
+                trục thời gian của người dùng ở client → KPI không
+                có delta, ô "Hoạt động 7 ngày" không dựng, panel
+                AI chiếm trọn hàng neo (span 12) đúng luật 7.3f.
+                Mỗi nhãn chỉ xuất hiện đúng một lần (giữ bất biến
+                của test APP-LAYOUT: không số nào hiện trùng). */}
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
+              <BentoKpi
+                label="Buổi đã luyện"
+                value={formatNumber(summary.totalAttempts)}
+              />
+              <BentoKpi
+                label="Độ chính xác trung bình"
+                value={formatPercent(summary.averageAccuracy)}
+                valueClass={accuracyColor}
+                sub={lastPracticed ? `Lần luyện gần nhất: ${lastPracticed}` : undefined}
+              />
+              <BentoKpi
+                label="Tốc độ trung bình"
+                value={`${formatNumber(Math.round(summary.averageWpm))} WPM`}
+              />
+              <BentoKpi
+                label="Tổng thời gian luyện"
+                value={formatTotalDuration(summary.totalDurationSeconds)}
+              />
+
+              {/* Hàng neo: ô panel AI giữ DIỆN TÍCH CỐ ĐỊNH ở ≥lg
+                  (h-[30rem]) trong mọi trạng thái của panel — các
+                  trạng thái (tải/chưa đủ dữ liệu/đang sinh/có chẩn
+                  đoán/lỗi) render BÊN TRONG ô, nội dung dài cuộn
+                  nội bộ, lưới không bao giờ sắp xếp lại (luật ô
+                  neo 7.3f). Panel tự fetch riêng; lỗi của nó không
+                  ảnh hưởng thống kê này. */}
+              <div className="sm:col-span-2 lg:col-span-12 lg:h-[30rem] lg:overflow-y-auto lg:rounded-2xl">
+                <div className="[&>section]:mb-0">
+                  <ErrorDiagnosisPanel />
                 </div>
-                <div className={`text-5xl font-bold ${accuracyColor} font-display`}>
-                  {formatPercent(summary.averageAccuracy)}
-                </div>
-                {lastPracticed && (
-                  <div className="text-xs text-white/40 mt-2">
-                    Lần luyện gần nhất: {lastPracticed}
-                  </div>
-                )}
               </div>
-              <dl className="grid flex-1 grid-cols-2 gap-3 lg:grid-cols-4">
-                <BannerStat label="Buổi đã luyện" value={formatNumber(summary.totalAttempts)} />
-                <BannerStat label="Bài đã luyện" value={formatNumber(summary.articlesPracticed)} />
-                <BannerStat
-                  label="Tốc độ trung bình"
-                  value={`${formatNumber(Math.round(summary.averageWpm))} WPM`}
-                />
-                <BannerStat
-                  label="Tổng thời gian luyện"
-                  value={formatTotalDuration(summary.totalDurationSeconds)}
-                />
-              </dl>
-            </div>
 
-            {/* TT-02 (thiết kế mục 6): panel "AI nhận xét" ngay dưới thẻ
-                Độ chính xác — lớp diễn giải đứng trên số thô. Panel tự
-                fetch riêng; lỗi của nó không ảnh hưởng thống kê này. */}
-            <ErrorDiagnosisPanel />
-
-            {/* Tổng số từ đã gõ kèm đúng/sai */}
-            <div className="grid grid-cols-3 gap-3 mb-3">
-              <StatCard label="Tổng từ đã gõ" value={formatNumber(summary.totalWords)} icon="📝" />
-              <StatCard
+              <BentoBreakdown
+                label="Bài đã luyện"
+                value={formatNumber(summary.articlesPracticed)}
+                icon="📚"
+              />
+              <BentoBreakdown
+                label="Tổng từ đã gõ"
+                value={formatNumber(summary.totalWords)}
+                icon="📝"
+              />
+              <BentoBreakdown
                 label="Từ đúng"
                 value={formatNumber(summary.correctWords)}
                 icon="✅"
                 valueClass="text-emerald-400"
               />
-              <StatCard
+              <BentoBreakdown
                 label="Từ sai"
                 value={formatNumber(summary.wrongWords)}
                 icon="❌"
                 valueClass={summary.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
               />
             </div>
-
-            {/* Hàng "Tổng quan luyện tập" (4 thẻ buổi/bài/WPM/thời
-                gian) đã dời vào banner độ chính xác ở trên — đợt
-                APP-LAYOUT 2026-10-26, xem comment tại banner. */}
           </>
         )}
 
@@ -234,39 +257,51 @@ export default function StatsPage() {
   );
 }
 
-/** Ô số phụ trong banner độ chính xác (đợt APP-LAYOUT 2026-10-26). */
-function BannerStat({ label, value }: { label: string; value: string }) {
+/** Ô KPI ở dải đầu của lưới bento (Da-4 chặng 2, 7.3f): nhãn +
+ *  số lớn font-display; `sub` là dòng phụ thật (lần luyện gần
+ *  nhất ở ô độ chính xác). valueClass giữ hệ màu trạng thái của
+ *  độ chính xác như trước đợt (emerald/amber/red theo ngưỡng). */
+function BentoKpi({
+  label,
+  value,
+  valueClass = 'text-white',
+  sub,
+}: {
+  label: string;
+  value: string;
+  valueClass?: string;
+  sub?: string;
+}) {
   return (
-    <div className="rounded-xl bg-white/[0.03] px-4 py-3 text-center sm:text-left">
-      <dt className="text-xs text-white/50">{label}</dt>
-      <dd className="mt-1 font-display text-xl font-bold text-white">{value}</dd>
+    <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3">
+      <div className="text-xs uppercase tracking-wider text-white/50">{label}</div>
+      <div className={`mt-2 font-display text-3xl font-bold ${valueClass}`}>{value}</div>
+      {sub && <div className="mt-1 text-xs text-white/40">{sub}</div>}
     </div>
   );
 }
 
-function StatCard({
+/** Ô breakdown ở hàng cuối của lưới bento (Da-4 chặng 2, 7.3f):
+ *  một ô đúng một ý; màu số của Từ đúng/Từ sai là màu trạng thái,
+ *  giữ nguyên như trước đợt. */
+function BentoBreakdown({
   label,
   value,
-  unit,
   icon,
   valueClass = 'text-white',
-  smallValue = false,
 }: {
   label: string;
   value: string;
-  unit?: string;
   icon: string;
   valueClass?: string;
-  smallValue?: boolean;
 }) {
   return (
-    <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center hover:bg-white/8 transition-colors">
-      <div className="text-xl mb-1">{icon}</div>
-      <div className={`${smallValue ? 'text-lg' : 'text-2xl'} font-bold font-display ${valueClass}`}>
-        {value}
-        {unit && <span className="text-sm text-white/40 font-sans"> {unit}</span>}
+    <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 text-center lg:col-span-3">
+      <div className="text-xl mb-1" aria-hidden="true">
+        {icon}
       </div>
-      <div className="text-xs text-white/50 mt-1">{label}</div>
+      <div className={`font-display text-2xl font-bold ${valueClass}`}>{value}</div>
+      <div className="mt-1 text-xs text-white/50">{label}</div>
     </div>
   );
 }

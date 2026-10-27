@@ -134,10 +134,17 @@ describe('ListPage — trạng thái học từ API (không còn đọc localSto
 
   it('bài không có progress → không hiện dòng "Đã học"', async () => {
     await renderListPage();
-    // Đúng HAI dòng tiến độ "Đã học a/b câu" trong cả danh sách:
+    // Đúng HAI dòng tiến độ "Đã học a/b câu" trong các THẺ bài:
     // bài đang học dở (12/37) + bài đang gõ câu đầu (0/12). Bài
     // chưa học, bài đã mở (0,0) và bài đã xong không sinh dòng này.
-    const matches = container.textContent?.match(/Đã học \d+\/\d+ câu/g) ?? [];
+    // Cập nhật Da-4 chặng 1 (7.3b): đếm phải giới hạn trong các
+    // thẻ <article> — ContextRail mới thêm khối "Học tiếp" mang
+    // dòng tiến độ của đúng bài frontier (12/37) ở ngoài lưới thẻ;
+    // ý của test là về THẺ, không phải toàn trang.
+    const cardsText = Array.from(container.querySelectorAll('article'))
+      .map((el) => el.textContent ?? '')
+      .join('\n');
+    const matches = cardsText.match(/Đã học \d+\/\d+ câu/g) ?? [];
     expect(matches).toHaveLength(2);
   });
 
@@ -164,10 +171,17 @@ describe('ListPage — trạng thái học từ API (không còn đọc localSto
       setter?.call(select, 'not_started');
       select!.dispatchEvent(new Event('change', { bubbles: true }));
     });
-    expect(container.textContent).toContain('Bài đã mở chưa gõ');
-    expect(container.textContent).toContain('Bài chưa học');
-    expect(container.textContent).not.toContain('Bài đang học dở');
-    expect(container.textContent).not.toContain('Bài đã học xong');
+    // Cập nhật Da-4 chặng 1 (7.3b): khẳng định áp cho LƯỚI THẺ —
+    // ContextRail là bề mặt ngữ cảnh bền vững ngoài lưới lọc, nó
+    // vẫn hiện bài frontier ("Bài đang học dở") bất kể bộ lọc,
+    // đúng thiết kế; bộ lọc chỉ điều khiển lưới thẻ.
+    const cardsText = Array.from(container.querySelectorAll('article'))
+      .map((el) => el.textContent ?? '')
+      .join('\n');
+    expect(cardsText).toContain('Bài đã mở chưa gõ');
+    expect(cardsText).toContain('Bài chưa học');
+    expect(cardsText).not.toContain('Bài đang học dở');
+    expect(cardsText).not.toContain('Bài đã học xong');
   });
 
   it('bản ghi localStorage lạc không ảnh hưởng trạng thái theo API', async () => {

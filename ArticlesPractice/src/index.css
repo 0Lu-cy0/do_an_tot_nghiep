@@ -73,6 +73,15 @@
   --bg-secondary: #12122a;
 }
 
+/* --space-section ở mobile (mục 7.2): 2rem (32px), vẫn trên thang 8px.
+   Khai ở tầng token từ Da-4 chặng 1 (thư viện) để mọi màn dùng
+   --space-section đều đúng cả hai cỡ — desktop giữ 2.5rem (40px). */
+@media (max-width: 767px) {
+  :root {
+    --space-section: 2rem;
+  }
+}
+
 /* =====================
    Base Styles
    ===================== */

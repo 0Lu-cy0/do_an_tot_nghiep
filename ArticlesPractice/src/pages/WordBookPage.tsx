@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import WordLookup from '../components/WordLookup';
 import WordTagChips from '../components/vocab/WordTagChips';
@@ -7,11 +7,13 @@ import { CefrBadge } from '../components/dictionary/DictionaryExtras';
 import type { CefrLevel } from '../types';
 import {
   enqueueWord,
+  getToday,
   getWords,
   setWordMastered,
   setWordSaved,
   type VocabBook,
   type VocabBookItem,
+  type VocabToday,
 } from '../services/vocab';
 
 /**
@@ -66,7 +68,25 @@ export default function WordBookPage() {
   const [enqueued, setEnqueued] = useState<Set<string>>(new Set());
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPos, setLookupPos] = useState<{ x: number; y: number } | null>(null);
+  // Dải đếm theo trạng thái ở đầu trang (Da-4 chặng 3, 7.3e) —
+  // số thật từ getToday (cùng nguồn với trang Học từ). Tải lỗi
+  // thì ẩn dải, không chặn trang.
+  const [todayCounts, setTodayCounts] = useState<VocabToday | null>(null);
   const requestSeq = useRef(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    getToday()
+      .then((t) => {
+        if (!cancelled) setTodayCounts(t);
+      })
+      .catch(() => {
+        if (!cancelled) setTodayCounts(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const loadPage = useCallback(
     async (targetBook: VocabBook, targetPage: number, append: boolean) => {
@@ -216,6 +236,51 @@ export default function WordBookPage() {
             />
           </div>
         </div>
+
+        {/* Dải đếm theo trạng thái (Da-4 chặng 3, 7.3e — khuôn
+            hàng-đợi): chỉ các số có nguồn thật ở client từ
+            getToday — đến hạn hôm nay (dueCount) + counts của ba
+            sổ. Trạng thái "Mới" KHÔNG có số tổng ở client nên
+            không dựng ô (không chế số). Mỗi ô bấm được: ba ô sổ
+            chuyển sổ tương ứng, ô đến hạn về trang Học từ. */}
+        {todayCounts && (
+          <div
+            aria-label="Số từ theo trạng thái"
+            className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4"
+          >
+            <Link
+              to="/learn"
+              className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 transition-colors hover:bg-white/[0.07]"
+            >
+              <span className="block font-display text-2xl font-bold text-white">
+                {todayCounts.dueCount}
+              </span>
+              <span className="mt-0.5 block text-xs text-white/55">Đến hạn hôm nay</span>
+            </Link>
+            {(
+              [
+                { book: 'learning' as VocabBook, label: 'Đang học', value: todayCounts.counts.learning },
+                { book: 'mastered' as VocabBook, label: 'Đã thuộc', value: todayCounts.counts.mastered },
+                { book: 'saved' as VocabBook, label: 'Đã lưu', value: todayCounts.counts.saved },
+              ]
+            ).map((cell) => (
+              <button
+                key={cell.book}
+                type="button"
+                onClick={() => switchBook(cell.book)}
+                aria-current={book === cell.book ? 'true' : undefined}
+                className={`rounded-xl border px-4 py-3 text-left transition-colors ${
+                  book === cell.book
+                    ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)]'
+                    : 'border-white/10 bg-[var(--surface)] hover:bg-white/[0.07]'
+                }`}
+              >
+                <span className="block font-display text-2xl font-bold text-white">{cell.value}</span>
+                <span className="mt-0.5 block text-xs text-white/55">{cell.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         {notice && (
           <p role="status" className="mb-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">

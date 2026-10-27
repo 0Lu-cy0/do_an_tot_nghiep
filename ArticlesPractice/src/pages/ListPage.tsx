@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import ArticleExportButtons from '../components/ArticleExportButtons';
+import ContextRail, { type ContextRailContinueItem } from '../components/ContextRail';
 import DifficultyBadges from '../components/DifficultyBadges';
 import { getNextSuggestion, type NextSuggestion } from '../services/practiceArticles';
 import { hasTypedFrontier } from '../services/practiceProgress';
@@ -283,6 +284,39 @@ export default function ListPage() {
     return map;
   }, [articles]);
 
+  // Da-4 chặng 1 (7.3b): bài frontier cho khối "Học tiếp" của
+  // ContextRail — bài đang học (frontier đã gõ vượt (0,0), chưa
+  // hoàn thành) có tiến trình xa nhất; hoà thì % cao hơn thắng,
+  // rồi tới bài mới tạo hơn. Cùng định nghĩa trạng thái với thẻ
+  // (statusById) và modal Học tiếp (B10) — không tính lại khác đi.
+  const continueItem = useMemo<ContextRailContinueItem | null>(() => {
+    let best: { article: ArticleListItem; segmentIndex: number; percent: number } | null =
+      null;
+    for (const article of articles) {
+      const st = statusById.get(article.id);
+      if (!st || st.kind !== 'in_progress') continue;
+      if (
+        !best ||
+        st.segmentIndex > best.segmentIndex ||
+        (st.segmentIndex === best.segmentIndex && st.percent > best.percent) ||
+        (st.segmentIndex === best.segmentIndex &&
+          st.percent === best.percent &&
+          article.created_at > best.article.created_at)
+      ) {
+        best = { article, segmentIndex: st.segmentIndex, percent: st.percent };
+      }
+    }
+    return best
+      ? {
+          articleId: best.article.id,
+          title: best.article.title,
+          segmentIndex: best.segmentIndex,
+          segmentCount: best.article.segment_count,
+          percent: best.percent,
+        }
+      : null;
+  }, [articles, statusById]);
+
   const visibleArticles = useMemo(() => {
     const normalizedQuery = normalizeText(query.trim());
     const filtered = articles.filter((article) => {
@@ -332,7 +366,7 @@ export default function ListPage() {
 
       <AppHeader title="Danh sách bài" />
 
-      <main className="relative z-10 max-w-[var(--container-wide)] mx-auto px-4 sm:px-6 py-8">
+      <main className="relative z-10 max-w-[var(--container-content)] mx-auto px-4 sm:px-6 py-8">
         {/* P1-9: nút Tạo bài mới LUÔN hiện ở đầu trang, không chỉ khi thư viện rỗng. */}
         <div className="mb-6 flex items-start justify-between gap-4">
           <p className="text-sm text-white/40 pt-2.5">Chọn một bài đã tạo hoặc tạo bài mới từ audio/video.</p>
@@ -346,7 +380,7 @@ export default function ListPage() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
             {Array.from({ length: 4 }).map((_, index) => (
               <SkeletonCard key={index} />
             ))}
@@ -471,7 +505,7 @@ export default function ListPage() {
             {suggestions.length > 0 && (
               <section
                 aria-label="Gợi ý bài tiếp theo"
-                className="mb-6 rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-4"
+                className="rounded-2xl border border-emerald-400/20 bg-emerald-400/5 p-4"
               >
                 <h2 className="mb-3 text-sm font-semibold text-emerald-200">
                   Bài hợp trình độ của bạn — học tiếp
@@ -494,10 +528,20 @@ export default function ListPage() {
               </section>
             )}
 
-            {/* Đợt APP-LAYOUT 2026-10-26: lưới thẻ thêm bậc 2xl
-                4 cột — ở viewport xl (1280) vùng làm việc sau
-                sidebar chỉ còn ~1060px, 4 cột sẽ chật ~253px/thẻ;
-                từ 2xl (≥1536) khung 1280px đủ cho 4 cột ~300px. */}
+            {/* Da-4 chặng 1 (7.3b): vùng nội dung thành hai vùng ở
+                ≥xl — cột chính (lưới thẻ) + ContextRail phải 320px
+                sticky, gap 32px; dưới xl rail xếp thành dải ngang
+                TRÊN lưới (thứ tự flex). Khoảng từ vùng đầu trang
+                (lọc/gợi ý) xuống vùng nội dung là --space-section
+                theo thang 7.2. Lưới thẻ: bỏ bậc cột theo viewport
+                (1/2/3/4 cũ) sang auto-fill minmax(240px,1fr) — số
+                cột tự theo bề rộng cột chính THẬT (rail hiện thì
+                cột chính hẹp lại, hết cảnh 4 cột ~200px ở nav trái
+                + rail); thẻ giữ nguyên nội dung/hành vi, gap lưới
+                16px theo H1. */}
+            <div className="mt-[var(--space-section)] flex flex-col gap-6 xl:flex-row xl:gap-8">
+              <ContextRail continueItem={continueItem} />
+              <div className="order-2 min-w-0 flex-1 xl:order-1">
             {visibleArticles.length === 0 ? (
               <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-12 text-center">
                 <h2 className="text-lg font-semibold text-white mb-2">Không tìm thấy bài nào phù hợp</h2>
@@ -515,7 +559,7 @@ export default function ListPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-4">
                 {visibleArticles.map((article) => {
                   const status = statusById.get(article.id) ?? { kind: 'not_started' as const };
                   return (
@@ -670,6 +714,8 @@ export default function ListPage() {
                 })}
               </div>
             )}
+              </div>
+            </div>
           </>
         )}
       </main>
