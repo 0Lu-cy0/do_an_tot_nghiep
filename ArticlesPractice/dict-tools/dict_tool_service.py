@@ -654,22 +654,25 @@ def glossfix_backup(words: list[str]) -> dict:
 
 
 def _gloss_fix_one(defs: list[dict], fix: dict):
-    """Logic thuần (test được không cần DB): tìm định nghĩa khớp
-    (pos + meaning_en); chỉ thay meaning_vi khi giá trị hiện tại đúng
-    như kỳ vọng expect_vi — chốt chặn chống sửa nhầm dòng đã đổi.
+    """Logic thuần (test được không cần DB): tìm định nghĩa khớp bộ ba
+    (pos + meaning_en + meaning_vi == expect_vi) rồi thay gloss của
+    ĐÚNG dòng đó. Dữ liệu thật có dòng trùng khoá (pos + meaning_en)
+    mang gloss khác nhau (phát hiện Đợt 3, từ "resilient") — quét mọi
+    dòng trùng và chỉ áp khi gặp dòng có gloss đúng như kỳ vọng; có
+    dòng trùng khoá nhưng không dòng nào khớp expect -> expect_mismatch
+    (chốt chặn chống sửa nhầm dòng đã đổi). Không có khoá -> no_match.
     Trả (defs_mới | None, trạng thái)."""
-    for d in defs:
+    seen_key = False
+    for i, d in enumerate(defs):
         if (d.get("pos") == fix["pos"]
                 and d.get("meaning_en") == fix["meaning_en"]):
-            if d.get("meaning_vi") != fix["expect_vi"]:
-                return None, "expect_mismatch"
-            new_defs = [dict(x) for x in defs]
-            for nd in new_defs:
-                if (nd.get("pos") == fix["pos"]
-                        and nd.get("meaning_en") == fix["meaning_en"]):
-                    nd["meaning_vi"] = fix["new_vi"]
-                    break
-            return new_defs, "applied"
+            seen_key = True
+            if d.get("meaning_vi") == fix["expect_vi"]:
+                new_defs = [dict(x) for x in defs]
+                new_defs[i]["meaning_vi"] = fix["new_vi"]
+                return new_defs, "applied"
+    if seen_key:
+        return None, "expect_mismatch"
     return None, "no_match"
 
 

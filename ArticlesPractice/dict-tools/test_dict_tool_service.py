@@ -39,6 +39,32 @@ def test_gloss_fix_no_match():
     assert status == "no_match" and new_defs is None
 
 
+def test_gloss_fix_duplicate_key_second_row():
+    # Dữ liệu thật (Đợt 3, "resilient"): hai dòng trùng (pos, meaning_en)
+    # mang gloss khác nhau; fix nhắm dòng thứ hai theo expect_vi.
+    defs = [{"pos": "adjective", "meaning_en": "Elastic.",
+             "meaning_vi": "bật nảy; đàn hồi"},
+            {"pos": "adjective", "meaning_en": "Elastic.",
+             "meaning_vi": "sôi nổi; không nản lòng"}]
+    fix = {"word": "resilient", "pos": "adjective",
+           "meaning_en": "Elastic.",
+           "expect_vi": "sôi nổi; không nản lòng",
+           "new_vi": "đàn hồi; trở lại hình dạng ban đầu"}
+    new_defs, status = svc._gloss_fix_one(defs, fix)
+    assert status == "applied", status
+    assert new_defs[0]["meaning_vi"] == "bật nảy; đàn hồi"  # dòng 1 nguyên
+    assert new_defs[1]["meaning_vi"] == "đàn hồi; trở lại hình dạng ban đầu"
+
+
+def test_gloss_fix_duplicate_key_none_matches_expect():
+    defs = [{"pos": "noun", "meaning_en": "Sense A.", "meaning_vi": "một"},
+            {"pos": "noun", "meaning_en": "Sense A.", "meaning_vi": "hai"}]
+    fix = {"word": "w", "pos": "noun", "meaning_en": "Sense A.",
+           "expect_vi": "sai", "new_vi": "đúng A"}
+    new_defs, status = svc._gloss_fix_one(defs, fix)
+    assert status == "expect_mismatch" and new_defs is None
+
+
 def test_dedupe():
     assert svc._dedupe(["a", "b", "a", "", "c", "b"]) == ["a", "b", "c"]
 
@@ -322,6 +348,8 @@ if __name__ == "__main__":
     test_gloss_fix_applied()
     test_gloss_fix_expect_mismatch()
     test_gloss_fix_no_match()
+    test_gloss_fix_duplicate_key_second_row()
+    test_gloss_fix_duplicate_key_none_matches_expect()
     test_dedupe()
     test_cefr_classify_counts_and_remainder()
     test_cefr_classify_empty_sets()
@@ -344,4 +372,4 @@ if __name__ == "__main__":
     test_align_sample_deterministic()
     test_pool_playable_words()
     test_neon_migration_files_match()
-    print("OK — 25 tests passed")
+    print("OK — 27 tests passed")
