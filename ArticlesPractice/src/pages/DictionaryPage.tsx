@@ -339,10 +339,14 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
           {result.phonetic && (
             <div className="font-mono text-sm text-emerald-400/80">{result.phonetic}</div>
           )}
-          {result.audio_url && (
+          {result.audio_url ? (
             <div className="flex flex-wrap gap-2">
               <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
             </div>
+          ) : (
+            // B8 (Đợt 3): từ chưa có audio thì nói rõ thay vì để nút
+            // nghe biến mất lặng lẽ. Không làm TTS bù trong đợt này.
+            <p className="text-xs text-white/45">🔇 Chưa có audio cho từ này</p>
           )}
 
           {hasVisibleFamily(result.family) && (

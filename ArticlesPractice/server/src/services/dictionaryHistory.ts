@@ -2,10 +2,13 @@
  * Lịch sử tra từ điển theo tài khoản (migration 034 — đợt "Từ điển
  * mở cho khách + lịch sử tra từ", user duyệt 2026-10-26).
  *
- *  - POST /api/dictionary/history: FE báo MỘT lượt tra THÀNH CÔNG ở
- *    trang Từ điển (phía FE là trọng tài điểm ghi — chỉ ghi khi thẻ
- *    định nghĩa hiện thành công; popup tra từ trong bài luyện KHÔNG
- *    đi qua đây). Server upsert theo (profile_id, word): cộng số
+ *  - POST /api/dictionary/history: FE báo MỘT lượt tra THÀNH CÔNG
+ *    (phía FE là trọng tài điểm ghi — chỉ ghi khi thẻ định nghĩa
+ *    hiện thành công). Ban đầu chỉ trang Từ điển ghi; từ B8 (Đợt 3
+ *    chương trình 7/11) các popup tra từ (WordLookup trong bài
+ *    luyện/sổ/thống kê, WordPopup trong game) cũng báo qua ĐÚNG
+ *    đường này qua recordDictionaryLookup phía FE — hợp đồng và
+ *    luật gộp/trần dưới đây không đổi. Server upsert theo (profile_id, word): cộng số
  *    lần, giữ mốc đầu, cập nhật mốc gần nhất + ảnh chụp CEFR/nghĩa.
  *  - GET /api/dictionary/history: danh sách cho khối "Lịch sử tra
  *    từ" — sort recent (mốc gần nhất) hoặc frequent (số lần giảm

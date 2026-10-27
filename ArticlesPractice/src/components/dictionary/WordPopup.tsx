@@ -10,12 +10,15 @@
  * (useWordNavigation).
  */
 
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { useEffect } from 'react';
 import { useNavigationViewEffects, useWordNavigation } from '../../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './DictionaryExtras';
 import { hasVisibleFamily } from '../../utils/dictionaryLookup';
 import { tuneWordAudio } from '../../utils/wordAudio';
+import { getWordSaved, setWordSaved } from '../../services/vocab';
+import { useAuthStore } from '../../stores/useAuthStore';
+import { glossFromDefinitions, recordDictionaryLookup } from '../../services/dictionaryHistory';
 
 interface WordPopupProps {
   word: string;
@@ -46,6 +49,64 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
 
   const { status, result } = nav;
   const data = status === 'success' ? result : null;
+  const isLoggedIn = useAuthStore((s) => s.account !== null);
+
+  // B8 (Đợt 3 chương trình 7/11): popup trong game cũng ghi LỊCH SỬ
+  // TRA TỪ ĐIỂN — dùng chung ĐÚNG cơ chế của trang Từ điển
+  // (services/dictionaryHistory.recordDictionaryLookup: đăng nhập →
+  // server theo luật gộp/trần sẵn có; khách → local). Mỗi từ phân
+  // biệt ghi 1 lần cho một phiên mở popup; điều hướng họ từ ghi từ
+  // mới, quay lại từ cũ không ghi lại — cùng ngữ nghĩa WordLookup.
+  const historyRecordedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (status !== 'success' || !data) return;
+    if (historyRecordedRef.current.has(data.word)) return;
+    historyRecordedRef.current.add(data.word);
+    recordDictionaryLookup(
+      data.word,
+      data.cefr_level,
+      glossFromDefinitions(data.definitions),
+      isLoggedIn,
+    );
+  }, [status, data, isLoggedIn]);
+
+  // B8: nút Lưu trong game — trước đây popup này KHÔNG lưu được
+  // (hai điểm tra kia đều có). Nay dùng chung ĐÚNG cơ chế lưu của
+  // popup bài luyện (WordLookup): cùng sổ/đường API favorite qua
+  // services/vocab. Popup game không có recordLookup mang cờ saved
+  // nên trạng thái khởi tạo đọc từ GET favorite như trang Từ điển;
+  // khi bấm, trạng thái lấy từ chính response của endpoint ghi.
+  // Hai chốt chống ghi đè sai cùng mẫu WordLookup/trang Từ điển.
+  const [saved, setSaved] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const resultWord = data?.word ?? null;
+  const resultWordRef = useRef<string | null>(null);
+  resultWordRef.current = resultWord;
+  const savedTouchedRef = useRef(false);
+  useEffect(() => {
+    setSaved(false);
+    setSaving(false);
+    savedTouchedRef.current = false;
+  }, [resultWord]);
+  useEffect(() => {
+    if (!isLoggedIn) return;
+    if (status !== 'success' || !resultWord) return;
+    void getWordSaved(resultWord).then((current) => {
+      if (current === null) return;
+      if (resultWordRef.current !== resultWord) return;
+      if (savedTouchedRef.current) return;
+      setSaved(current);
+    });
+  }, [status, resultWord, isLoggedIn]);
+
+  const handleToggleSaved = async () => {
+    if (!resultWord || saving) return;
+    savedTouchedRef.current = true;
+    setSaving(true);
+    const next = await setWordSaved(resultWord, !saved);
+    if (next !== null) setSaved(next);
+    setSaving(false);
+  };
 
   // PERF: nạp trước phát âm ngay khi data.audio_url sẵn sàng, để cú
   // bấm không phải tạo Audio lạnh rồi mới bắt đầu tải.
@@ -171,6 +232,12 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                 <FormBanner formOf={data.form_of} onNavigate={nav.navigate} />
               )}
 
+              {!data.audio_url && (
+                // B8: từ chưa có audio thì nói rõ thay vì để nút
+                // nghe biến mất lặng lẽ. Không làm TTS bù đợt này.
+                <p className="text-xs text-gray-400">🔇 Chưa có audio cho từ này</p>
+              )}
+
               {data.definitions.map((def, i) => (
                 <div key={i} className="space-y-1">
                   <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
@@ -195,6 +262,23 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
               )}
 
               <FormsChips forms={data.forms} />
+
+              {/* B8: Lưu từ vào sổ — cùng cơ chế/nút như popup bài
+                  luyện (WordLookup): ghi qua /api/vocab favorite,
+                  trạng thái hiển thị lấy từ response sau khi ghi. */}
+              <button
+                onClick={handleToggleSaved}
+                disabled={saving}
+                aria-pressed={saved}
+                className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${
+                  saved
+                    ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                    : 'border-white/10 bg-white/5 text-gray-200 hover:border-white/20 hover:bg-white/10'
+                }`}
+              >
+                <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+                <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
+              </button>
             </div>
           )}
 

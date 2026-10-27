@@ -307,6 +307,45 @@ export async function mergeServerHistory(
   }
 }
 
+// ─── Điểm ghi DÙNG CHUNG cho mọi điểm tra (B8 — Đợt 3) ───────
+
+/**
+ * Ảnh chụp gloss cho một lượt ghi lịch sử, trích từ định nghĩa của
+ * kết quả tra: ưu tiên nghĩa Việt đầu tiên, thiếu thì lấy nghĩa Anh
+ * đầu tiên, cắt 200 ký tự — đúng luật trang Từ điển đang dùng.
+ */
+export function glossFromDefinitions(
+  definitions: Array<{ meaning_vi: string | null; meaning_en: string }> | undefined,
+): string | null {
+  if (!definitions || definitions.length === 0) return null;
+  const raw =
+    definitions.find((d) => d.meaning_vi)?.meaning_vi ?? definitions[0].meaning_en ?? null;
+  return raw ? raw.slice(0, 200) : null;
+}
+
+/**
+ * Ghi một lượt tra THÀNH CÔNG từ BẤT KỲ điểm tra nào (trang Từ
+ * điển qua useDictionaryHistory, popup WordLookup trong bài luyện/
+ * sổ từ/thống kê, popup WordPopup trong game Nối Từ) vào ĐÚNG cơ
+ * chế lịch sử của trang Từ điển: đã đăng nhập → server (bảng
+ * dictionary_lookup_history — luật gộp/trần sẵn có của
+ * recordHistoryItem phía server, không đổi hợp đồng); khách →
+ * localStorage (để gộp lên server khi đăng nhập). Đây là việc nền:
+ * cả hai tầng đều nuốt lỗi có kiểm soát nên không chặn luồng tra.
+ */
+export function recordDictionaryLookup(
+  word: string,
+  cefr: string | null,
+  gloss: string | null,
+  isLoggedIn: boolean,
+): void {
+  if (isLoggedIn) {
+    void recordServerLookup(word, cefr, gloss);
+  } else {
+    recordLocalLookup(word, cefr, gloss);
+  }
+}
+
 // ─── Thời gian tương đối ───────────────────────────────────────
 
 /**

@@ -4,6 +4,8 @@ import { CefrBadge, FamilySection, FormBanner, FormsChips } from './dictionary/D
 import { hasVisibleFamily } from '../utils/dictionaryLookup';
 import { tuneWordAudio } from '../utils/wordAudio';
 import { recordLookup, setWordSaved, type LookupContext } from '../services/vocab';
+import { useAuthStore } from '../stores/useAuthStore';
+import { glossFromDefinitions, recordDictionaryLookup } from '../services/dictionaryHistory';
 
 interface WordLookupProps {
   word: string | null;
@@ -88,6 +90,7 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
 
 export default function WordLookup({ word, position, onClose, context }: WordLookupProps) {
   const nav = useWordNavigation(word);
+  const isLoggedIn = useAuthStore((s) => s.account !== null);
   const popoverRef = useRef<HTMLDivElement>(null);
   const contentRef = useRef<HTMLDivElement>(null);
   const titleRef = useRef<HTMLHeadingElement>(null);
@@ -120,6 +123,33 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
       setSaved(result.saved);
     });
   }, [context, word, nav.status, nav.result, nav.currentWord]);
+
+  // B8 (Đợt 3 chương trình 7/11): ghi LỊCH SỬ TRA TỪ ĐIỂN cho popup
+  // — trước đây chỉ trang Từ điển mới ghi, tra trong bài luyện (điểm
+  // tra phổ biến nhất) thì mất hút. Dùng chung ĐÚNG cơ chế của trang
+  // Từ điển (services/dictionaryHistory.recordDictionaryLookup: đăng
+  // nhập → server theo luật gộp/trần sẵn có; khách → local). Mỗi từ
+  // phân biệt ghi 1 lần cho một PHIÊN mở popup: mở phiên mới ghi
+  // tiếp (đúng ngữ nghĩa trang Từ điển); điều hướng họ từ ghi từ
+  // mới, quay lại từ cũ trong ngăn xếp không ghi lại. Khác
+  // recordLookup ở trên: lịch sử ghi cho MỌI lượt tra thành công ở
+  // popup này, kể cả nơi không có ngữ cảnh bài (thống kê, sổ từ).
+  const historyRecordedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    historyRecordedRef.current.clear();
+  }, [word]);
+  useEffect(() => {
+    if (nav.status !== 'success' || !nav.result) return;
+    const lookedUpWord = nav.result.word;
+    if (historyRecordedRef.current.has(lookedUpWord)) return;
+    historyRecordedRef.current.add(lookedUpWord);
+    recordDictionaryLookup(
+      lookedUpWord,
+      nav.result.cefr_level,
+      glossFromDefinitions(nav.result.definitions),
+      isLoggedIn,
+    );
+  }, [nav.status, nav.result, isLoggedIn]);
 
   // Nút Lưu từ (DX-03): sau mỗi lần ghi, trạng thái lấy từ chính
   // response của endpoint favorite; mở từ mới thì trở về chưa-lưu rồi
@@ -269,10 +299,15 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
             {result.phonetic && (
               <div className="font-mono text-sm text-emerald-400/80">{result.phonetic}</div>
             )}
-            {result.audio_url && (
+            {result.audio_url ? (
               <div className="mt-1 flex flex-wrap gap-2">
                 <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
               </div>
+            ) : (
+              // B8: từ chưa có audio thì nói rõ thay vì để nút nghe
+              // biến mất lặng lẽ (người học không biết là thiếu dữ
+              // liệu hay popup lỗi). Không làm TTS bù trong đợt này.
+              <p className="mt-1 text-xs text-white/45">🔇 Chưa có audio cho từ này</p>
             )}
 
             {/* Định nghĩa — nhóm theo loại từ liên tiếp */}

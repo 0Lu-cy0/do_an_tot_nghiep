@@ -24,6 +24,9 @@
  *     bị mock — chỉ kiểm tra route + middleware + khoá giới hạn).
  *  7. Endpoint game giữ nguyên mức chặt: GET /wordchain/leaderboard
  *     không cookie → 401.
+ *  8. (B8, Đợt 3) Đường popup: payload chỉ {word, cefr, gloss} ghi
+ *     qua cùng POST /history — hai lượt cùng từ gộp đúng luật (1
+ *     dòng, count cộng, first giữ, snapshot mới thắng).
  *
  * Harness theo article-progress.test.ts: pool bị mock bằng DB giả
  * có trạng thái; middleware auth THẬT chạy trước handler.
@@ -476,6 +479,35 @@ describe('Mở khách hai đường đọc từ điển (words.route)', () => {
     }));
     expect(statusOf(res)).toBe(200);
     expect(lookupCalls[0].key).toBe('guest:ip:203.0.113.7');
+  });
+});
+
+describe('Đường popup (B8 — Đợt 3 chương trình 7/11)', () => {
+  it('payload popup {word, cefr, gloss}: hai lượt cùng từ gộp 1 dòng count 2, snapshot mới thắng; từ khác là dòng riêng', async () => {
+    // Popup FE chỉ gửi {word, cefr, gloss} — count/mốc do server
+    // gán như mọi lượt ghi 1 lần khác; không có trường riêng cho
+    // popup trong hợp đồng.
+    const p1 = await callDict('post', '/history', authReq({ body: { word: 'Serene', cefr: 'B1', gloss: 'yên bình' } }));
+    expect(statusOf(p1)).toBe(201);
+    expect(bodyOf(p1).item.word).toBe('serene');
+    expect(bodyOf(p1).item.count).toBe(1);
+
+    const p2 = await callDict('post', '/history', authReq({ body: { word: 'serene', cefr: 'B1', gloss: 'yên bình (mới)' } }));
+    expect(statusOf(p2)).toBe(201);
+    expect(bodyOf(p2).item.count).toBe(2);
+    expect(bodyOf(p2).item.first_looked_at).toBe(bodyOf(p1).item.first_looked_at);
+    expect(bodyOf(p2).item.gloss).toBe('yên bình (mới)');
+    expect(state.history.size).toBe(1);
+
+    const p3 = await callDict('post', '/history', authReq({ body: { word: 'vivid', cefr: 'B2', gloss: 'sống động' } }));
+    expect(statusOf(p3)).toBe(201);
+    expect(bodyOf(p3).item.count).toBe(1);
+    expect(state.history.size).toBe(2);
+
+    const list = await callDict('get', '/history', authReq({ query: {} }));
+    const serene = bodyOf(list).items.find((i: any) => i.word === 'serene');
+    expect(serene.count).toBe(2);
+    expect(serene.gloss).toBe('yên bình (mới)');
   });
 });
 
