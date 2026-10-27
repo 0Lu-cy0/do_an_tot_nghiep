@@ -68,4 +68,24 @@ export const LEADERBOARD_EXCLUDED_PROFILE_IDS: readonly string[] = [
   '9db93ae4-f739-4daf-bd72-ffc884b8a1c3',
   '32bb898c-cec3-4938-9c0a-aeb0aa80dfd0',
   '64b35ebf-779c-4bfe-b405-811aa0b51a22',
+  // Lượt 3 (27/10): lớp fixture của các đợt audit game 25/10 (Joiner*/
+  // Clean*/Private*/LifelineLimit25/RankedFollow25) nổi lên sau lượt 2.
+  // Cùng quy tắc: ID cụ thể quan sát trên bảng live, ghi ở checkpoint.
+  '1fbbc920-1a9f-4eb5-868d-1d082dbf6918',
+  'f1bbd955-665a-4e91-a0d6-72b236624f84',
+  'ad7aca27-4b30-414f-b844-729180ed8aac',
+  'e3845e3e-f8b9-4566-8f54-9df4aade7b99',
+  'c7195ee9-f047-46da-94e1-ab0fd8871edc',
+  'a324af1f-b3eb-4785-8b56-0bfee3043122',
+  '66b1a875-9c6e-467d-b15d-ddd262d2b0b7',
+  'fc630895-a7a1-40f4-a4d3-4126ff992717',
+  '8c24cdc2-f222-4dd2-aa4b-80a2bd6356d5',
+  '9e58206a-07da-416b-b5a4-25e3b2399b5b',
+  'f071dd61-62c1-4799-9480-e4f1ef907fa0',
+  '4222c6a0-e262-4778-bba3-aaa93db46905',
+  'a1b75508-209b-4843-99ca-93cd87fa3e1d',
+  '702ea1ec-7cba-41f0-971a-5fafca0d1b4a',
+  'aec9c30b-c367-44a6-bf26-e6a7f253c584',
+  'f17507f1-f1f2-4bf3-aa94-c34430aaf43c',
+  '85d30c51-de0d-4f82-adb5-6bf579226f81',
 ];
