@@ -151,16 +151,16 @@ export default function AudioPlayer({
       {/* Play/Pause Button */}
       <button
         onClick={onPlayPause}
-        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/5 hover:bg-violet-600/20 text-white flex items-center justify-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 flex-shrink-0"
+        className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-full bg-white/5 hover:bg-[var(--accent-soft)] text-white flex items-center justify-center transition-all duration-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] flex-shrink-0"
         title="Bật/Tạm dừng phát âm thanh"
         aria-label={isPlaying ? "Tạm dừng phát lại" : "Phát âm thanh"}
       >
         {isPlaying ? (
-          <svg className="w-4 h-4 text-violet-400 animate-pulse" fill="currentColor" viewBox="0 0 20 20">
+          <svg className="w-4 h-4 text-[var(--accent)] animate-pulse" fill="currentColor" viewBox="0 0 20 20">
             <path d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zM7 8a1 1 0 012 0v4a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v4a1 1 0 102 0V8a1 1 0 00-1-1z" />
           </svg>
         ) : (
-          <svg className="w-4 h-4 text-gray-300 hover:text-violet-400 transition-colors" fill="currentColor" viewBox="0 0 20 20">
+          <svg className="w-4 h-4 text-gray-300 hover:text-[var(--accent)] transition-colors" fill="currentColor" viewBox="0 0 20 20">
             <path d="M4 4l12 6-12 6V4z" />
           </svg>
         )}
@@ -172,7 +172,7 @@ export default function AudioPlayer({
           nút này người dùng tự gán trong Cài đặt → Phím tắt.) */}
       <button
         onClick={onReplay}
-        className="px-2.5 py-2 min-h-[44px] min-w-[44px] text-xs font-semibold rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+        className="px-2.5 py-2 min-h-[44px] min-w-[44px] text-xs font-semibold rounded-lg border border-white/10 bg-white/5 text-gray-300 hover:text-white hover:bg-white/10 transition-all flex items-center gap-1.5 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         title="Nghe lại câu hiện tại"
         aria-label="Nghe lại câu hiện tại"
       >
@@ -203,16 +203,16 @@ export default function AudioPlayer({
         title="Nhấn hoặc dùng các phím Mũi Tên để tua"
       >
         <div className="w-full bg-white/10 rounded-full h-1.5 group-hover:h-2 group-focus-visible:h-2 transition-all overflow-hidden relative">
-          {/* Filled gradient bar */}
+          {/* Filled bar — đã phát: --accent đặc; chưa phát: bg-white/10 của rãnh (Da-3) */}
           <div
-            className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-[width] duration-75"
+            className="h-full bg-[var(--accent)] rounded-full transition-[width] duration-75"
             style={{ width: `${progress * 100}%` }}
           />
         </div>
         {/* Thumb dot */}
         <div
-          className={`absolute w-3 h-3 rounded-full bg-white shadow-md shadow-violet-500/50 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none ${isScrubbing ? 'opacity-100' : 'opacity-0'}`}
-          style={{ left: `calc(${progress * 100}% - 6px)` }}
+          className={`absolute w-3 h-3 rounded-full bg-white shadow-md group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none ${isScrubbing ? 'opacity-100' : 'opacity-0'}`}
+          style={{ left: `calc(${progress * 100}% - 6px)`, boxShadow: '0 4px 6px -1px color-mix(in srgb, var(--accent) 50%, transparent), 0 2px 4px -2px color-mix(in srgb, var(--accent) 50%, transparent)' }}
         />
       </div>
 
@@ -251,7 +251,7 @@ export default function AudioPlayer({
             vẫn làm được bằng cách kéo trượt về 0% trong popover). */}
         <button
           onClick={() => setShowVolume(v => !v)}
-          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-lg text-gray-400 hover:text-white hover:bg-white/5 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           title={isMuted ? 'Âm lượng (đang tắt tiếng) — nhấn để điều chỉnh' : 'Điều chỉnh âm lượng'}
           aria-label={isMuted ? 'Điều chỉnh âm lượng, đang tắt tiếng' : 'Điều chỉnh âm lượng'}
           aria-expanded={showVolume}
@@ -269,14 +269,14 @@ export default function AudioPlayer({
         </button>
 
         {showVolume && (
-          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-[#1a1a2e] border border-white/10 rounded-xl p-3 shadow-xl z-dropdown flex items-center gap-2 min-w-[130px]">
+          <div className="absolute bottom-full left-1/2 -translate-x-1/2 mb-2 bg-[var(--surface-raised)] border border-white/10 rounded-xl p-3 shadow-xl z-dropdown flex items-center gap-2 min-w-[130px]">
             <input
               type="range"
               min={0}
               max={100}
               value={volume}
               onChange={e => onVolumeChange(Number(e.target.value))}
-              className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-violet-500 hover:accent-violet-400 transition-all"
+              className="w-20 h-1.5 bg-white/20 rounded-lg appearance-none cursor-pointer accent-[var(--accent)] hover:accent-[var(--accent)] transition-all"
               aria-label="Điều chỉnh âm lượng"
             />
             <div className="text-xs font-mono text-gray-400 min-w-[28px] text-right">{volume}%</div>
@@ -287,9 +287,9 @@ export default function AudioPlayer({
       {/* Playback Mode Toggle */}
       <button
         onClick={onAudioModeChange}
-        className={`px-2.5 py-2 min-h-[44px] text-xs font-semibold rounded border transition-all flex items-center gap-1 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
+        className={`px-2.5 py-2 min-h-[44px] text-xs font-semibold rounded border transition-all flex items-center gap-1 flex-shrink-0 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
           ${audioMode === 'continuous'
-            ? 'bg-violet-500/10 border-violet-500/35 text-violet-300 hover:bg-violet-500/20'
+            ? 'bg-[var(--accent-soft)] border-[color-mix(in_srgb,var(--accent)_35%,transparent)] text-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)]'
             : 'bg-white/5 border-white/10 text-gray-300 hover:bg-white/10 hover:text-white'
           }`}
         title={audioMode === 'continuous' 
@@ -305,7 +305,7 @@ export default function AudioPlayer({
       <div className="relative flex items-center flex-shrink-0" onClick={e => e.stopPropagation()}>
         <button
           onClick={() => setShowSpeed(v => !v)}
-          className="px-2.5 py-2 min-h-[44px] text-xs font-mono font-bold rounded border border-white/10 text-gray-300 hover:text-white hover:border-white/30 hover:bg-white/5 transition-all min-w-[44px] text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+          className="px-2.5 py-2 min-h-[44px] text-xs font-mono font-bold rounded border border-white/10 text-gray-300 hover:text-white hover:border-white/30 hover:bg-white/5 transition-all min-w-[44px] text-center focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           title="Tốc độ phát (Nhấn để đổi)"
           aria-label={`Tốc độ phát hiện tại là ${speed}x. Nhấn để mở bảng chọn.`}
           aria-expanded={showSpeed}
@@ -314,7 +314,7 @@ export default function AudioPlayer({
         </button>
 
         {showSpeed && (
-          <div className="absolute bottom-full right-0 mb-2 bg-[#1a1a2e] border border-white/10 rounded-xl overflow-hidden shadow-xl z-dropdown min-w-[70px]">
+          <div className="absolute bottom-full right-0 mb-2 bg-[var(--surface-raised)] border border-white/10 rounded-xl overflow-hidden shadow-xl z-dropdown min-w-[70px]">
             {SPEEDS.map(s => (
               <button
                 key={s}
@@ -324,7 +324,7 @@ export default function AudioPlayer({
                 }}
                 className={`block w-full px-3 py-2.5 min-h-[44px] text-xs text-left transition-colors font-mono font-semibold
                   ${s === speed
-                    ? 'bg-violet-600/30 text-violet-300'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-gray-300 hover:bg-white/5 hover:text-white'
                   }`}
               >

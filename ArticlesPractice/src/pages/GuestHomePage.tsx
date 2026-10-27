@@ -16,15 +16,15 @@ function FeatureCard({
   cta: { label: string; to: string };
 }) {
   return (
-    <article className="flex flex-col rounded-2xl border border-white/10 bg-[#1a1a2e] p-6">
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-600/15 text-violet-300">
+    <article className="flex flex-col rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6">
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
         {icon}
       </div>
       <h3 className="text-lg font-semibold text-white">{title}</h3>
       <p className="mt-2 flex-1 text-sm leading-6 text-white/60">{description}</p>
       <Link
         to={cta.to}
-        className="mt-5 inline-flex min-h-[44px] items-center text-sm font-semibold text-violet-300 transition-colors hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 rounded-lg"
+        className="mt-5 inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
       >
         {cta.label} →
       </Link>
@@ -43,7 +43,7 @@ function StepCard({
 }) {
   return (
     <article className="rounded-2xl border border-white/10 bg-white/[0.03] p-6">
-      <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-full bg-gradient-to-br from-violet-600 to-indigo-600 text-sm font-bold text-white shadow-lg shadow-violet-600/20">
+      <div className="mb-5 flex h-11 w-11 items-center justify-center rounded-full bg-[var(--accent)] text-sm font-bold text-[var(--on-accent)] shadow-lg shadow-black/20">
         {number}
       </div>
       <h3 className="text-base font-semibold text-white">{title}</h3>
@@ -187,14 +187,14 @@ function PracticeMockup() {
    số này chỉ còn giữ phần bố cục/kích thước riêng của trang chủ
    khách, không còn định nghĩa màu/mép riêng. */
 const primaryButtonClassName =
-  `inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a] ${sharedPrimaryButtonClassName}`;
+  `inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${sharedPrimaryButtonClassName}`;
 
 export default function GuestHomePage() {
   return (
-    <div className="relative min-h-screen overflow-hidden bg-[#0a0a1a] text-white">
+    <div className="relative min-h-screen overflow-hidden bg-[var(--bg)] text-white">
       <div className="pointer-events-none absolute inset-0" aria-hidden="true">
-        <div className="absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-violet-600/10 blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/10 blur-[128px]" />
+        <div className="absolute -top-24 left-1/4 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-white/[0.04] blur-[128px]" />
       </div>
 
       {/* Khung: max-w-6xl (72rem) → token --container-wide (80rem
@@ -203,19 +203,16 @@ export default function GuestHomePage() {
       <main className="relative z-10 mx-auto w-full max-w-[var(--container-wide)] px-4 py-10 sm:px-6 sm:py-14 lg:px-8 lg:py-16">
         <section className="mx-auto max-w-3xl text-center" aria-labelledby="guest-home-title">
           <div className="flex items-center justify-center gap-3">
-            <span className="text-4xl sm:text-5xl" aria-hidden="true">
-              🎧
-            </span>
-            <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-2xl font-bold text-transparent sm:text-3xl">
-              Articles Practice
+            <span className="font-display text-2xl font-bold text-[var(--text)] sm:text-3xl">
+              Articles Practice<span className="caret-mark" aria-hidden="true" />
             </span>
           </div>
 
           <h1
             id="guest-home-title"
-            className="mt-9 text-4xl font-extrabold leading-[1.12] tracking-tight text-white sm:text-5xl lg:text-6xl"
+            className="font-display mt-9 text-4xl font-extrabold leading-[1.12] tracking-tight text-[var(--text)] sm:text-5xl lg:text-6xl"
           >
-            Luyện gõ tiếng Anh từ video &amp; audio của riêng bạn
+            Luyện gõ tiếng Anh từ video &amp; audio của riêng bạn<span className="caret-mark" aria-hidden="true" />
           </h1>
           <p className="mx-auto mt-5 max-w-2xl text-base leading-8 text-white/65 sm:text-lg">
             Biến nội dung bạn yêu thích thành bài học tương tác: nghe từng câu, gõ lại,
@@ -329,13 +326,13 @@ export default function GuestHomePage() {
             </Link>
           </div>
 
-          <p className="mt-6 rounded-2xl border border-indigo-400/20 bg-indigo-500/10 px-5 py-4 text-center text-sm leading-6 text-indigo-100/80">
+          <p className="mt-6 rounded-2xl border border-white/10 bg-white/[0.03] px-5 py-4 text-center text-sm leading-6 text-[var(--text-muted)]">
             Khách được tạo 1 bài miễn phí: bài và tiến độ lưu trên hệ thống (không chỉ trên trình duyệt này) và sẽ tự nhận về tài khoản của bạn khi đăng ký hoặc đăng nhập — không phải học lại từ đầu.
           </p>
         </section>
 
         <section
-          className="mt-16 rounded-3xl border border-violet-400/20 bg-gradient-to-br from-violet-600/20 via-[#1a1a2e] to-indigo-600/20 px-6 py-10 text-center sm:mt-20 sm:px-10"
+          className="mt-16 rounded-3xl border border-white/10 bg-[var(--surface-raised)] px-6 py-10 text-center sm:mt-20 sm:px-10"
           aria-labelledby="guest-final-cta-title"
         >
           <h2 id="guest-final-cta-title" className="mx-auto max-w-2xl text-2xl font-bold text-white sm:text-3xl">

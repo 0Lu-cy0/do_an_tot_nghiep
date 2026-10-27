@@ -4,6 +4,7 @@ import AppHeader from '../components/AppHeader';
 import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { hasTypedFrontier } from '../services/practiceProgress';
+import { primaryButtonClassName } from '../components/ui/Button';
 
 /**
  * GuestLibraryPage — Danh sách bài của khách (route /articles, đợt
@@ -71,7 +72,7 @@ const SAMPLE_ARTICLES = [
 ];
 
 const createCardClassName =
-  'flex h-full min-h-[44px] flex-col items-start justify-center gap-1 rounded-xl border border-dashed border-violet-400/40 bg-violet-600/10 p-5 text-left transition-colors hover:bg-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+  'flex h-full min-h-[44px] flex-col items-start justify-center gap-1 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] p-5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
 export default function GuestLibraryPage() {
   const navigate = useNavigate();
@@ -109,10 +110,10 @@ export default function GuestLibraryPage() {
   const isLoading = sessionLoading || loading;
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-violet-600/5 blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/5 blur-[128px]" />
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-white/[0.04] blur-[128px]" />
       </div>
 
       <AppHeader title="Danh sách bài" />
@@ -142,31 +143,33 @@ export default function GuestLibraryPage() {
               return (
                 <article
                   key={article.id}
-                  className="flex h-full flex-col rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10"
+                  className="flex h-full flex-col rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 transition-all hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:shadow-lg hover:shadow-black/30"
                 >
-                  <h2 className="mb-3 line-clamp-2 min-h-[3.25rem] text-base font-semibold text-white" title={article.title}>
+                  <h2 className="font-serif mb-3 line-clamp-2 min-h-[3.25rem] text-base font-semibold text-white" title={article.title}>
                     {article.title}
                   </h2>
                   <p className="text-sm text-white/50">
                     {article.segmentCount} câu · {formatDuration(article.durationSeconds)}
                   </p>
-                  <div className="mt-3 min-h-[1.25rem] text-xs text-white/45">
-                    {article.progress?.completed
-                      ? 'Đã hoàn thành'
-                      : article.progress && !hasTypedFrontier(article.progress)
-                        ? // B10: khớp thẻ thư viện chính — mở bài mà
-                          // frontier vẫn (0,0) thì chưa phải "đang học".
-                          'Đã mở · chưa gõ câu nào'
-                        : article.progress
-                          ? `Đã học ${percent}%`
-                          : 'Chưa học'}
+                  <div className="mt-3 min-h-[1.25rem] text-xs">
+                    {article.progress?.completed ? (
+                      <span className="font-medium text-[var(--state-correct)]">Đã hoàn thành</span>
+                    ) : article.progress && !hasTypedFrontier(article.progress) ? (
+                      // B10: khớp thẻ thư viện chính — mở bài mà
+                      // frontier vẫn (0,0) thì chưa phải "đang học".
+                      <span className="inline-flex items-center rounded-full bg-white/10 px-2 py-0.5 text-[var(--text-muted)]">Đã mở · chưa gõ câu nào</span>
+                    ) : article.progress ? (
+                      <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2 py-0.5 font-medium text-[var(--accent)]">{`Đã học ${percent}%`}</span>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-white/10 px-2 py-0.5 text-[var(--text-muted)]">Chưa học</span>
+                    )}
                   </div>
                   <div className="mt-auto pt-4">
                     <button
                       type="button"
                       onClick={() => navigate(`/practice/${article.id}`)}
                       aria-label={`Luyện tập bài: ${article.title}`}
-                      className="inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2.5 text-sm font-semibold text-white transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                     >
                       Luyện tập: {article.title}
                     </button>
@@ -179,7 +182,7 @@ export default function GuestLibraryPage() {
                 thì vẫn hiện nhưng việc tạo tiếp do server/CreatePage
                 xử lý theo giới hạn 1 bài free. */}
             <Link to="/create" className={createCardClassName}>
-              <span className="text-base font-semibold text-violet-200">+ Tạo bài miễn phí</span>
+              <span className="text-base font-semibold text-[var(--accent)]">+ Tạo bài miễn phí</span>
               <span className="text-sm text-white/50">
                 Từ video/audio của bạn — không cần tài khoản.
               </span>
@@ -192,18 +195,18 @@ export default function GuestLibraryPage() {
                 data-testid="library-sample-card"
                 onClick={() => openAuthPrompt('library-sample')}
                 aria-label={`Bài mẫu: ${sample.title}. Mở hộp thoại đăng nhập để trải nghiệm đầy đủ.`}
-                className="flex h-full flex-col rounded-xl border border-white/10 bg-[#1a1a2e] p-5 text-left transition-all hover:border-violet-500/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="flex h-full flex-col rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 text-left transition-all hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <span className="mb-3 w-fit rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">
                   Bài mẫu
                 </span>
-                <span className="mb-3 line-clamp-2 min-h-[3.25rem] text-base font-semibold text-white/85">
+                <span className="font-serif mb-3 line-clamp-2 min-h-[3.25rem] text-base font-semibold text-white/85">
                   {sample.title}
                 </span>
                 <span className="text-sm text-white/45">
                   {sample.segmentCount} câu · {formatDuration(sample.durationSeconds)}
                 </span>
-                <span className="mt-auto pt-4 text-sm font-medium text-violet-300">
+                <span className="mt-auto pt-4 text-sm font-medium text-[var(--accent)]">
                   Đăng nhập để học bài như thế này →
                 </span>
               </button>

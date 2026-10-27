@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Segment, Word, PracticeMode } from '../types';
 import TypingWord from './TypingWord';
 
@@ -81,6 +81,37 @@ export default function TypingArea({
     [segmentIndex, isEnd]
   );
 
+  // Micro-feedback 4.5 (Da-3): pulse caret khi HOÀN THÀNH CÂU bằng gõ.
+  // Tín hiệu hoàn thành câu sống Ở ĐÂY (segmentIndex tăng), không có
+  // trong TypingWord — từ cuối câu cũ mất caret ngay khi câu xong nên
+  // pulse áp lên caret của từ active đầu câu MỚI, giữ 600ms một lần.
+  // Điều kiện chống pulse giả: segmentIndex chỉ tăng đúng 1 VÀ lần
+  // render trước đang đứng ở TỪ CUỐI của câu vừa xong (nhảy câu bằng
+  // nút "Gõ lại"/phím tắt từ vị trí giữa câu không kích hoạt; nhảy
+  // lùi càng không). Chỉ lớp trình bày — engine không đổi.
+  const prevPositionRef = useRef({ segmentIndex, wordIndex });
+  const [caretDonePulse, setCaretDonePulse] = useState(false);
+  useEffect(() => {
+    const prev = prevPositionRef.current;
+    prevPositionRef.current = { segmentIndex, wordIndex };
+    if (isEnd) return;
+    const prevSegment = segments[prev.segmentIndex];
+    const completedByTyping =
+      segmentIndex === prev.segmentIndex + 1 &&
+      prevSegment !== undefined &&
+      prev.wordIndex >= prevSegment.words.length - 1;
+    if (!completedByTyping) return;
+    setCaretDonePulse(true);
+  }, [segmentIndex, wordIndex, isEnd, segments]);
+  // Timer tắt pulse tách riêng theo STATE (không gắn vào effect phát
+  // hiện): người học gõ tiếp trong cửa sổ 600ms không được xoá timer
+  // làm caret kẹt màu xanh — hết 600ms kể từ lần bật, pulse tự tắt.
+  useEffect(() => {
+    if (!caretDonePulse) return;
+    const timer = setTimeout(() => setCaretDonePulse(false), 600);
+    return () => clearTimeout(timer);
+  }, [caretDonePulse]);
+
   // P2-2 (Đợt 4): cửa sổ hoá — trước đây render TOÀN BỘ bài (bài dài 657
   // câu = hàng chục nghìn node DOM, mỗi lần gõ phím là một lượt re-render
   // trên toàn bộ cây đó). Nay chỉ render ±WINDOW_RADIUS câu quanh câu hiện
@@ -123,7 +154,7 @@ export default function TypingArea({
           {/* Segment number indicator */}
           {isSegmentActive(si) && (
             <div className="flex items-center gap-2 mb-2">
-              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-violet-500/20 text-violet-400 border border-violet-500/30">
+              <span className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[var(--accent-soft)] text-[var(--accent)] border border-[color-mix(in_srgb,var(--accent)_35%,transparent)]">
                 {si + 1}/{segments.length}
               </span>
             </div>
@@ -142,7 +173,7 @@ export default function TypingArea({
               <button
                 type="button"
                 onClick={() => onJumpToSegment(si)}
-                className="px-2 py-1 min-h-[28px] text-[11px] font-semibold rounded-md border border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className="px-2 py-1 min-h-[28px] text-[11px] font-semibold rounded-md border border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 title="Quay lại câu này để nghe và gõ lại — tiến độ đã lưu của bạn không đổi"
                 aria-label={`Quay lại câu ${si + 1} để gõ lại`}
               >
@@ -182,6 +213,7 @@ export default function TypingArea({
                       isActive={active}
                       isDictation={mode === 'dictation'}
                       isSegmentCompleted={isSegmentCompleted(si)}
+                      caretDonePulse={active && caretDonePulse}
                       onClick={(w, e) => onWordClick(w, e, { segmentIndex: si, sentence: segment.text })}
                     />
                     {/* Active word bottom highlight */}
@@ -206,7 +238,7 @@ export default function TypingArea({
                       {active && (isSpace || charIndex >= word.word.length) && (
                         <>
                           <span className="absolute bottom-[2px] left-[1px] right-[1px] h-[2px] bg-white/20 rounded-full" />
-                          <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-emerald-400 rounded-sm animate-blink" />
+                          <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-[var(--caret)] rounded-sm animate-blink" />
                         </>
                       )}
                     </span>
@@ -225,10 +257,10 @@ export default function TypingArea({
             <div
               className={`mt-1.5 text-[13px] leading-relaxed transition-all duration-500 ${
                 isSegmentActive(si)
-                  ? 'text-violet-300/60'
+                  ? 'text-[color-mix(in_srgb,var(--accent)_60%,transparent)]'
                   : isSegmentCompleted(si)
-                    ? 'text-violet-300/20'
-                    : 'text-violet-300/30'
+                    ? 'text-[color-mix(in_srgb,var(--accent)_20%,transparent)]'
+                    : 'text-[color-mix(in_srgb,var(--accent)_30%,transparent)]'
               }`}
               style={{ fontFamily: "'Inter', sans-serif" }}
             >

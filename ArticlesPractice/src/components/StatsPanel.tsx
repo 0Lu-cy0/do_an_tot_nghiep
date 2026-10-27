@@ -2,6 +2,7 @@ import { useCallback, useState } from 'react';
 import type { MouseEvent } from 'react';
 import type { Stats } from '../types';
 import WordLookup from './WordLookup';
+import { primaryButtonClassName } from './ui/Button';
 
 interface StatsPanelProps {
   stats: Stats;
@@ -140,7 +141,7 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
         <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onRestart}
-            className="px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 hover:shadow-violet-500/30 hover:-translate-y-0.5"
+            className={`px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}
           >
             🔄 Luyện lại
           </button>

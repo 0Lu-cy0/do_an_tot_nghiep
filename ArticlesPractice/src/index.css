@@ -45,6 +45,7 @@
   --ring: var(--accent); /* focus ring hợp nhất */
   --state-correct: #34d399; /* trạng thái đúng — GIỮ NGUYÊN giá trị (mục 4.7), chỉ đổi tên vai trò */
   --state-error: #f87171; /* trạng thái sai — GIỮ NGUYÊN giá trị (mục 4.7), chỉ đổi tên vai trò */
+  --caret-feedback: 1; /* micro-feedback caret khi gõ (mục 4.5, Da-3): 1 = BẬT, đổi thành 0 = TẮT trọn gói (màu lỗi/xong suy về --caret, rung về 0ms) — chỉ sửa giá trị này, không sửa component */
 
   /* Phông theo vai trò (mục 4.3) */
   --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
@@ -114,6 +115,22 @@ body {
   background-color: var(--caret);
   vertical-align: -0.12em;
   animation: blink 1s ease-in-out infinite;
+}
+
+/* Micro-feedback của caret (mục 4.5, Da-3) — kênh PHỤ, không thay màu
+   ký tự đúng/sai (luật 4.7). Cả hai class đều suy từ --caret-feedback:
+   = 1 thì màu trạng thái hiện đầy đủ + rung 160ms; = 0 thì color-mix
+   trả màu về đúng --caret và thời lượng rung về 0ms — tắt trọn gói
+   bằng MỘT giá trị ở :root. prefers-reduced-motion toàn cục ở cuối
+   file vẫn ghi đè animation/transition như cũ (chỉ còn đổi màu). */
+.caret-fb-error {
+  background-color: color-mix(in srgb, var(--state-error) calc(var(--caret-feedback) * 100%), var(--caret));
+  animation: blink 1s ease-in-out infinite, shake calc(var(--caret-feedback) * 160ms) ease-in-out;
+}
+
+.caret-fb-done {
+  background-color: color-mix(in srgb, var(--state-correct) calc(var(--caret-feedback) * 100%), var(--caret));
+  transition: background-color 150ms ease;
 }
 
 /* =====================

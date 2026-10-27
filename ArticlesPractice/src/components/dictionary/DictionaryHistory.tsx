@@ -146,7 +146,7 @@ export default function DictionaryHistory({
               key={w}
               type="button"
               onClick={() => onSearchWord(w)}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-violet-400/40 hover:bg-violet-500/10 hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] hover:text-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {w}
             </button>
@@ -185,9 +185,9 @@ export default function DictionaryHistory({
                 type="button"
                 onClick={() => onSortChange(option.value)}
                 aria-pressed={sort === option.value}
-                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                   sort === option.value
-                    ? 'bg-violet-600 text-white'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/60 hover:text-white/90'
                 }`}
               >
@@ -241,7 +241,7 @@ export default function DictionaryHistory({
               type="button"
               onClick={() => onSearchWord(item.word)}
               aria-label={`Tra lại từ ${item.word}`}
-              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span className="shrink-0 font-mono text-[15px] font-semibold text-white/90">
                 {item.word}

@@ -226,7 +226,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
       role="dialog"
       aria-modal="false"
       aria-label={`Tra từ: ${nav.currentWord ?? word}`}
-      className="animate-in z-popup flex max-h-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[#1a1a2e]/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
+      className="animate-in z-popup flex max-h-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[var(--surface-raised)]/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
     >
       {/* Header dính — từ + huy hiệu CEFR + nút đóng luôn nhìn thấy khi cuộn */}
       <div className="flex shrink-0 items-center gap-1.5 px-5 pb-2 pt-4">
@@ -316,7 +316,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
               return (
                 <div key={i} className="space-y-1.5">
                   {showPos && def.pos && (
-                    <div className="text-xs font-semibold uppercase tracking-wider text-violet-400">
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
                       {def.pos}
                     </div>
                   )}

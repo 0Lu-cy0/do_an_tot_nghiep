@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Word } from '../types';
 
 interface TypingWordProps {
@@ -8,6 +8,11 @@ interface TypingWordProps {
   /** C-02: câu chứa từ này đã hoàn thành (đã sang câu tiếp) — render
    * sạch theo đúng văn bản gốc, không giữ chữ sai màu đỏ của lúc gõ. */
   isSegmentCompleted?: boolean;
+  /** Micro-feedback 4.5 (Da-3): TypingArea bật cờ này 600ms ngay sau
+   * khi một câu vừa hoàn thành bằng gõ — caret của từ active đầu câu
+   * mới pulse sang --state-correct một lần. Tuỳ chọn: không truyền
+   * (mặc định false) thì hành vi caret như cũ. */
+  caretDonePulse?: boolean;
   onClick?: (word: string, event: React.MouseEvent) => void;
 }
 
@@ -16,7 +21,7 @@ interface CharSegment {
   text: string;
 }
 
-export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, onClick }: TypingWordProps) {
+export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick }: TypingWordProps) {
   const segments = useMemo((): CharSegment[] => {
     const result: CharSegment[] = [];
 
@@ -107,6 +112,30 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
     return result;
   }, [word.input, word.word, isActive, isSegmentCompleted]);
 
+  // Micro-feedback caret (mục 4.5, Da-3) — CHỈ lớp trình bày, suy từ
+  // segments đã tính ở trên, không đổi logic gõ/chấm: từ active vừa có
+  // ký tự sai (segment 'wrong') thì caret mang class caret-fb-error
+  // (--state-error + rung shake) và GIỮ trạng thái đó 300ms sau ký tự
+  // sai cuối cùng (mỗi ký tự sai mới đổi wrongSignature → hẹn giờ lại
+  // từ đầu) rồi trả về --caret. Màu ký tự đúng/sai giữ nguyên (4.7) —
+  // caret chỉ là kênh phụ. Toàn bộ hiệu ứng gói sau --caret-feedback
+  // ở index.css (đổi 1 giá trị là tắt trọn gói).
+  const wrongSignature = useMemo(
+    () => segments.filter((seg) => seg.type === 'wrong').map((seg) => seg.text).join('|'),
+    [segments]
+  );
+  const hasWrong = wrongSignature.length > 0;
+  const [caretErrorFlash, setCaretErrorFlash] = useState(false);
+  useEffect(() => {
+    if (!isActive || !hasWrong) {
+      setCaretErrorFlash(false);
+      return;
+    }
+    setCaretErrorFlash(true);
+    const timer = setTimeout(() => setCaretErrorFlash(false), 300);
+    return () => clearTimeout(timer);
+  }, [isActive, hasWrong, wrongSignature]);
+
   const isCompleted = word.input.length >= word.word.length;
   const canClick = word.type === 'word';
 
@@ -133,7 +162,13 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
           return (
             <span
               key={`cursor-${i}`}
-              className="inline-block w-[2px] h-[1.1em] bg-emerald-400 animate-blink align-text-bottom relative top-[0.12em] mx-[0px]"
+              className={`inline-block w-[2px] h-[1.1em] align-text-bottom relative top-[0.12em] mx-[0px] ${
+                caretErrorFlash
+                  ? 'caret-fb-error'
+                  : caretDonePulse
+                    ? 'caret-fb-done'
+                    : 'bg-[var(--caret)] animate-blink'
+              }`}
             />
           );
         }

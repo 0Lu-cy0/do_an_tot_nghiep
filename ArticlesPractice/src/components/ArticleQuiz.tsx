@@ -47,11 +47,12 @@ import {
   type ArticleQuiz,
 } from '../services/articleQuiz';
 import { VocabApiError } from '../services/vocab';
+import { primaryButtonClassName } from './ui/Button';
 
 const PRIMARY_BUTTON_CLASS =
-  'px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
 const SECONDARY_BUTTON_CLASS =
-  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
 
 type Phase =
   | 'loading'
@@ -384,7 +385,7 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
       )}
 
       {phase === 'loadError' && (
-        <div className="rounded-xl border border-white/10 bg-[#111122] p-5 text-center">
+        <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-5 text-center">
           <p className="mb-4 text-sm text-white/60">
             Không tải được phần kiểm tra hiểu bài. Phần kết quả gõ phía trên không bị
             ảnh hưởng — bạn cứ xem tiếp, hoặc thử tải lại phần này.
@@ -406,7 +407,7 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
       )}
 
       {phase === 'notEnough' && (
-        <div className="rounded-xl border border-white/10 bg-[#111122] p-5">
+        <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-5">
           <p className="mb-2 text-sm text-white/85">
             {notEnoughMessage || 'Bài quá ngắn để tạo quiz.'}
           </p>
@@ -420,7 +421,7 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
       )}
 
       {phase === 'generateError' && (
-        <div className="rounded-xl border border-white/10 bg-[#111122] p-5 text-center">
+        <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-5 text-center">
           <p className="mb-4 text-sm text-white/60">
             {actionError || 'Không sinh được bài kiểm tra lúc này.'}
           </p>
@@ -540,7 +541,7 @@ function AnsweringView({
         aria-valuetext={`Đã trả lời ${answered} trên ${total} câu`}
       >
         <div
-          className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-300"
+          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
           style={{ width: `${progressPercent}%` }}
         />
       </div>
@@ -565,8 +566,11 @@ function AnsweringView({
           const isWrongChoice = isAnswered && isChosen && question.correct === false;
           const disabled = isAnswered || pendingChoice !== null;
           let className =
-            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed';
-          if (!isAnswered) {
+            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+          if (!isAnswered && pendingChoice === idx) {
+            // Đang chọn (đã bấm, chờ server chấm) → dạng MỀM SELECTED (Da-3).
+            className += ' border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]';
+          } else if (!isAnswered) {
             className += ' hover:bg-white/10 hover:text-white';
           } else if (isCorrectOption) {
             className += ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
@@ -605,7 +609,7 @@ function AnsweringView({
 
       {isAnswered && (
         <div aria-live="polite" className="mt-4">
-          <div className="rounded-xl border border-white/10 bg-[#111122] px-4 py-3">
+          <div className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3">
             <p className="mb-1 text-sm font-semibold text-white">
               {question.correct === true ? '✓ Đúng rồi!' : '✗ Chưa đúng.'}
             </p>
@@ -613,7 +617,7 @@ function AnsweringView({
               <p className="text-sm leading-relaxed text-white/70">{question.explanation}</p>
             )}
             {question.correct === false && question.focusWord && meta && (
-              <p className="mt-2 text-sm text-violet-200">
+              <p className="mt-2 text-sm text-[var(--accent)]">
                 {meta.enqueued
                   ? '✓ Từ này đã được đưa vào hàng ôn của bạn.'
                   : 'Từ này chưa được đưa vào hàng ôn.'}
@@ -689,13 +693,13 @@ function CompletedView({
 
       {enqueuedWords.length > 0 && (
         <div className="mb-6 rounded-xl border border-white/10 bg-white/5 p-4">
-          <h3 className="mb-3 text-sm font-semibold text-violet-300">
+          <h3 className="mb-3 text-sm font-semibold text-[var(--accent)]">
             Từ đã vào hàng ôn ({enqueuedWords.length})
           </h3>
           <div className="flex flex-col gap-2">
             {enqueuedWords.map((word) => (
               <div key={word} className="flex flex-wrap items-baseline gap-2 text-sm">
-                <span className="rounded-md border border-violet-500/30 bg-violet-500/15 px-2 py-1 font-mono text-violet-200">
+                <span className="rounded-md border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] px-2 py-1 font-mono text-[var(--accent)]">
                   {word}
                 </span>
                 {snippetFor(word) && (

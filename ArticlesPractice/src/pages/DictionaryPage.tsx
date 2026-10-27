@@ -16,6 +16,7 @@ import { tuneWordAudio } from '../utils/wordAudio';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
 import { getWordSaved, setWordSaved } from '../services/vocab';
+import { primaryButtonClassName } from '../components/ui/Button';
 
 /**
  * Trang tra từ điển độc lập (route /dictionary) — user duyệt 2026-10-26.
@@ -292,7 +293,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
           <button
             type="button"
             onClick={nav.retry}
-            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Thử lại
           </button>
@@ -317,7 +318,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             return (
               <div key={i} className="space-y-1.5">
                 {showPos && def.pos && (
-                  <div className="text-xs font-semibold uppercase tracking-wider text-violet-400">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
                     {def.pos}
                   </div>
                 )}
@@ -364,10 +365,10 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             onClick={handleToggleSaved}
             disabled={saving}
             aria-pressed={saved}
-            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${
+            className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-60 ${
               saved
-                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                : 'border-white/10 bg-white/5 text-white/85 hover:border-white/20 hover:bg-white/10'
+                ? 'border border-emerald-400/40 bg-emerald-500/15 font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25'
+                : `font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`
             }`}
           >
             <span aria-hidden="true">{saved ? '★' : '☆'}</span>
@@ -492,10 +493,10 @@ export default function DictionaryPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-violet-600/5 blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/5 blur-[128px]" />
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_5%,transparent)] blur-[128px]" />
       </div>
 
       <AppHeader title="Từ điển" showBackButton />
@@ -544,14 +545,14 @@ export default function DictionaryPage() {
                     highlight >= 0 ? `dictionary-suggestion-${highlight}` : undefined
                   }
                   aria-autocomplete="list"
-                  className="min-h-[48px] w-full rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-violet-400/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  className="min-h-[48px] w-full rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 />
                 {suggestOpen && suggestions.length > 0 && (
                   <ul
                     id="dictionary-suggestions"
                     role="listbox"
                     aria-label="Gợi ý từ"
-                    className="absolute inset-x-0 top-full z-dropdown mt-2 overflow-hidden rounded-xl border border-white/10 bg-[#1a1a2e] shadow-2xl shadow-black/50"
+                    className="absolute inset-x-0 top-full z-dropdown mt-2 overflow-hidden rounded-xl border border-white/10 bg-[var(--surface-raised)] shadow-2xl shadow-black/50"
                   >
                     {suggestions.map((s, i) => (
                       <li
@@ -571,7 +572,7 @@ export default function DictionaryPage() {
                           onMouseEnter={() => setHighlight(i)}
                           className={`flex min-h-[44px] w-full items-center gap-2.5 px-4 py-2.5 text-left text-sm transition-colors ${
                             i === highlight
-                              ? 'bg-violet-600/20 text-white'
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                               : 'text-white/80 hover:bg-white/5'
                           }`}
                         >
@@ -585,7 +586,7 @@ export default function DictionaryPage() {
               </div>
               <button
                 type="submit"
-                className="inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl bg-violet-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-violet-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />

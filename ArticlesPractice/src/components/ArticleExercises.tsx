@@ -52,6 +52,7 @@ import {
   fetchMixedExerciseSet,
   saveExerciseResult,
 } from '../services/exercises';
+import { primaryButtonClassName } from './ui/Button';
 
 /** Dạng của một PHIÊN: 4 dạng gốc hoặc phiên trộn 'mixed'. */
 export type SessionKind = ExerciseKind | 'mixed';
@@ -117,9 +118,9 @@ export function breakdownOf(session: {
 }
 
 const PRIMARY_BUTTON_CLASS =
-  'px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
 const SECONDARY_BUTTON_CLASS =
-  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
 const LISTEN_BUTTON_CLASS =
   'px-4 py-2 min-h-[44px] rounded-xl border border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50 disabled:cursor-not-allowed';
 
@@ -368,7 +369,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
                 key={meta.kind}
                 type="button"
                 onClick={() => void startSession(meta.kind)}
-                className={`min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-left transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500${meta.wide ? ' sm:col-span-2' : ''}`}
+                className={`min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-left transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]${meta.wide ? ' sm:col-span-2' : ''}`}
               >
                 <span className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-white">
                   <span aria-hidden="true">{meta.icon}</span>
@@ -420,7 +421,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
             aria-valuetext={`Đã trả lời ${session.results.length} trên ${session.questions.length} câu`}
           >
             <div
-              className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-300"
+              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
               style={{
                 width: `${Math.round((session.results.length / session.questions.length) * 100)}%`,
               }}
@@ -483,7 +484,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
             Bạn đã hoàn thành phiên {kindTitle(finished.kind).toLowerCase()} này.
           </p>
           {finished.kind === 'mixed' && (
-            <div className="mx-auto mb-5 max-w-md rounded-xl border border-white/10 bg-[#111122] px-4 py-3">
+            <div className="mx-auto mb-5 max-w-md rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3">
               <p className="mb-2 text-sm font-semibold text-white">Kết quả theo dạng</p>
               <ul className="space-y-1.5">
                 {breakdownOf(finished).map((row) => (
@@ -535,7 +536,7 @@ function FeedbackBlock({
 }) {
   return (
     <div aria-live="polite" className="mt-4">
-      <div className="rounded-xl border border-white/10 bg-[#111122] px-4 py-3">
+      <div className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3">
         <p className="mb-1 text-sm font-semibold text-white">
           {correct ? '✓ Đúng rồi!' : '✗ Chưa đúng.'}
         </p>
@@ -591,9 +592,9 @@ function WordOrderView({
   };
 
   const chipClass = (used: boolean) =>
-    `min-h-[44px] rounded-full border px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+    `min-h-[44px] rounded-full border px-4 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
       used
-        ? 'border-violet-500/40 bg-violet-500/15 text-white hover:bg-violet-500/25'
+        ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)]'
         : 'border-white/15 bg-white/5 text-white/85 hover:bg-white/10'
     }`;
 
@@ -605,7 +606,7 @@ function WordOrderView({
       </div>
 
       <div
-        className="mb-4 flex min-h-[56px] flex-wrap items-center gap-2 rounded-xl border border-dashed border-white/15 bg-[#111122] px-3 py-2"
+        className="mb-4 flex min-h-[56px] flex-wrap items-center gap-2 rounded-xl border border-dashed border-white/15 bg-[var(--surface)] px-3 py-2"
         aria-label="Câu bạn đang dựng"
       >
         {picked.length === 0 && (
@@ -715,16 +716,16 @@ function OrderLinesView({
                 onClick={() => toggleLine(lineIndex)}
                 disabled={graded !== null}
                 aria-pressed={isPicked}
-                className={`flex min-h-[44px] flex-1 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm leading-relaxed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed ${
+                className={`flex min-h-[44px] flex-1 items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm leading-relaxed transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed ${
                   isPicked
-                    ? 'border-violet-500/40 bg-violet-500/15 text-white'
+                    ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-white'
                     : 'border-white/10 bg-white/5 text-white/85 hover:bg-white/10'
                 }`}
               >
                 <span
                   aria-hidden="true"
                   className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-bold ${
-                    isPicked ? 'bg-violet-500 text-white' : 'bg-white/10 text-white/40'
+                    isPicked ? 'bg-[var(--accent)] text-[var(--on-accent)]' : 'bg-white/10 text-white/40'
                   }`}
                 >
                   {isPicked ? order + 1 : '·'}
@@ -827,7 +828,7 @@ function FillBlankView({
           const isChosen = selected === idx;
           const isAnswer = option === question.answer;
           let className =
-            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-not-allowed';
+            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
           if (selected === null) {
             className += ' hover:bg-white/10 hover:text-white';
           } else if (isAnswer) {
@@ -926,7 +927,7 @@ function SpotErrorView({
           const isError = idx === question.errorIndex;
           const isWrongPick = wrongPicks.includes(idx);
           let className =
-            'rounded-md px-1 py-0.5 text-white/90 underline decoration-white/20 decoration-dotted underline-offset-4 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:cursor-default';
+            'rounded-md px-1 py-0.5 text-white/90 underline decoration-white/20 decoration-dotted underline-offset-4 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default';
           if (resolved === 'found' && isError) {
             className += ' bg-emerald-500/20 text-emerald-200 decoration-emerald-400';
           } else if (resolved === 'revealed' && isError) {

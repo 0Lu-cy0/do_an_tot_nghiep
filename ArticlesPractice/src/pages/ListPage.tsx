@@ -7,6 +7,7 @@ import { getNextSuggestion, type NextSuggestion } from '../services/practiceArti
 import { hasTypedFrontier } from '../services/practiceProgress';
 import { updateVocabSettings } from '../services/vocab';
 import type { ArticleDifficultyInfo } from '../types';
+import { primaryButtonClassName } from '../components/ui/Button';
 
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -138,7 +139,7 @@ type SortBy = 'newest' | 'oldest' | 'title';
 type StatusFilter = 'all' | LearningStatus['kind'];
 
 const selectClassName =
-  'w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all [&>option]:bg-[#1a1a2e]';
+  'w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all [&>option]:bg-[var(--surface-raised)]';
 
 export default function ListPage() {
   const navigate = useNavigate();
@@ -314,7 +315,7 @@ export default function ListPage() {
   const createButton = (
     <Link
       to="/create"
-      className="inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold shadow-lg shadow-violet-600/20 transition-all shrink-0"
+      className={`inline-flex items-center gap-2 px-4 py-2 min-h-[44px] rounded-xl text-sm font-semibold shrink-0 ${primaryButtonClassName}`}
     >
       <span>+</span>
       <span className="hidden sm:inline">Tạo bài mới</span>
@@ -323,10 +324,10 @@ export default function ListPage() {
   );
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/8 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/8 rounded-full blur-[128px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
       </div>
 
       <AppHeader title="Danh sách bài" />
@@ -374,7 +375,7 @@ export default function ListPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Tìm theo tiêu đề bài…"
-                  className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
                 />
               </div>
               <div className="sm:w-44">
@@ -431,7 +432,7 @@ export default function ListPage() {
                     type="button"
                     onClick={() => setLevelPickerOpen((v) => !v)}
                     aria-expanded={levelPickerOpen}
-                    className="font-semibold text-violet-300 underline decoration-violet-300/40 underline-offset-2 hover:text-violet-200"
+                    className="font-semibold text-[var(--accent)] underline decoration-[color-mix(in_srgb,var(--accent)_40%,transparent)] underline-offset-2 hover:text-[#FFB59F]"
                   >
                     Chọn trình độ của bạn
                   </button>
@@ -445,7 +446,7 @@ export default function ListPage() {
                           type="button"
                           disabled={levelSaveState === 'saving'}
                           onClick={() => void handlePickLevel(level)}
-                          className="min-h-[44px] rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/70 transition-colors hover:bg-violet-500/25 hover:text-white disabled:opacity-50"
+                          className="min-h-[44px] rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm font-semibold text-white/70 transition-colors hover:bg-[var(--accent-soft)] hover:text-[var(--accent)] disabled:opacity-50"
                         >
                           {level}
                         </button>
@@ -481,7 +482,7 @@ export default function ListPage() {
                       key={s.articleId}
                       type="button"
                       onClick={() => navigate(`/practice/${s.articleId}`)}
-                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/10 bg-[#1a1a2e] px-4 py-3 text-left transition-colors hover:border-emerald-400/40"
+                      className="flex w-full flex-wrap items-center gap-x-3 gap-y-1.5 rounded-xl border border-white/10 bg-[var(--surface-raised)] px-4 py-3 text-left transition-colors hover:border-emerald-400/40"
                     >
                       <span className="min-w-0 flex-1 truncate text-sm font-medium text-white">
                         {s.title}
@@ -520,14 +521,14 @@ export default function ListPage() {
                   return (
                     <article
                       key={article.id}
-                      className={`flex h-full flex-col rounded-xl border border-white/10 bg-[#1a1a2e] p-5 transition-all duration-200 hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 ${
+                      className={`flex h-full flex-col rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 transition-all duration-200 hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:shadow-lg hover:shadow-black/30 ${
                         fadingId === article.id ? 'opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
                       }`}
                     >
                       <div className="mb-3 min-h-[3.25rem]">
                         {/* C-04 (Đợt C): tiêu đề dài bị line-clamp cắt —
                             title đầy đủ để di chuột xem được toàn bộ. */}
-                        <h2 className="line-clamp-2 text-lg font-semibold text-white" title={article.title}>
+                        <h2 className="font-serif line-clamp-2 text-lg font-semibold text-white" title={article.title}>
                           {article.title}
                         </h2>
                       </div>
@@ -567,17 +568,17 @@ export default function ListPage() {
                             aria-label={`Tiến độ học: ${status.percent}%`}
                           >
                             <div
-                              className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                              className="h-full rounded-full bg-[var(--accent)]"
                               style={{ width: `${status.percent}%` }}
                             />
                           </div>
-                          <div className="text-xs text-white/50">
+                          <div className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
                             Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
                           </div>
                         </div>
                       )}
                       {status.kind === 'opened' && (
-                        <div className="flex items-center gap-1.5 text-sm text-white/50">
+                        <div className="flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-sm text-[var(--text-muted)]">
                           <span aria-hidden="true">📖</span>
                           <span>Đã mở · chưa gõ câu nào</span>
                         </div>
@@ -593,7 +594,7 @@ export default function ListPage() {
                       <div className="mt-auto">
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
-                          className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                          className={`w-full px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                         >
                           Luyện tập
                         </button>
@@ -649,7 +650,7 @@ export default function ListPage() {
                                 setConfirmDeleteId(null);
                                 setDeleteError((prev) => (prev?.id === article.id ? null : prev));
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                             >
                               Hủy
                             </button>
@@ -687,7 +688,7 @@ function MetaRow({ icon, text }: { icon: string; text: string }) {
 
 function SkeletonCard() {
   return (
-    <div className="rounded-xl border border-white/10 bg-[#1a1a2e] p-5 overflow-hidden">
+    <div className="rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 overflow-hidden">
       <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-3 w-4/5" />
       <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-6 w-2/3" />
       <div className="space-y-2 mb-5">

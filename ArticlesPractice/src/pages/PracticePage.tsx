@@ -29,6 +29,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import WordLookup from '../components/WordLookup';
 import SettingsPanel from '../components/SettingsPanel';
+import { primaryButtonClassName } from '../components/ui/Button';
 
 export default function PracticePage() {
   const { articleId } = useParams<{ articleId: string }>();
@@ -280,9 +281,9 @@ export default function PracticePage() {
   // Loading state
   if (loading || (practiceData && resumeState === 'checking')) {
     return (
-      <div className="min-h-screen bg-[#0d0d1a] flex items-center justify-center">
+      <div className="min-h-screen bg-[var(--overlay)] flex items-center justify-center">
         <div className="text-center">
-          <div className="w-8 h-8 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-4" />
+          <div className="w-8 h-8 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-4" />
           <p className="text-gray-400 text-sm">Đang tải bài luyện tập...</p>
         </div>
       </div>
@@ -292,10 +293,10 @@ export default function PracticePage() {
   // Error state
   if (error || !practiceData) {
     return (
-      <div className="min-h-screen bg-[#0d0d1a] flex items-center justify-center">
+      <div className="min-h-screen bg-[var(--overlay)] flex items-center justify-center">
         <div className="text-center">
           <p className="text-red-400 mb-4">{error || 'Không tải được bài viết.'}</p>
-          <button onClick={() => navigate('/create')} className="text-violet-400 underline text-sm">
+          <button onClick={() => navigate('/create')} className="text-[var(--accent)] underline text-sm">
             Quay lại
           </button>
         </div>
@@ -310,13 +311,13 @@ export default function PracticePage() {
       : 0;
     return (
       <div
-        className="min-h-screen bg-[#0a0a1a] flex items-center justify-center p-4"
+        className="min-h-screen bg-[var(--bg)] flex items-center justify-center p-4"
         onKeyDown={handleResumeDialogKeyDown}
       >
         {/* Background Gradients */}
         <div className="fixed inset-0 pointer-events-none">
-          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-violet-600/5 rounded-full blur-[128px]" />
-          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[128px]" />
+          <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+          <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
         </div>
 
         <div
@@ -324,7 +325,7 @@ export default function PracticePage() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="resume-dialog-title"
-          className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1a2e]/90 p-6 shadow-2xl backdrop-blur-md animate-in fade-in duration-300"
+          className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-[color-mix(in_srgb,var(--surface-raised)_90%,transparent)] p-6 shadow-2xl backdrop-blur-md animate-in fade-in duration-300"
         >
           <h2 id="resume-dialog-title" className="text-xl font-bold text-white mb-4 flex items-center gap-2">
             <span>📖</span> Bạn đang học dở bài này
@@ -349,13 +350,13 @@ export default function PracticePage() {
             <button
               ref={resumePrimaryRef}
               onClick={handleResume}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold shadow-lg shadow-violet-600/20 transition-all flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className={`flex-1 px-4 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
             >
               <span>▶</span> Học tiếp
             </button>
             <button
               onClick={handleRestart}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 transition-all flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/30"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 transition-all flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span>↺</span> Học lại từ đầu
             </button>
@@ -877,12 +878,12 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     : Math.min(engine.segmentIndex + 1, totalSentences);
 
   return (
-    <div className={`app min-h-screen bg-[#0a0a1a] text-white font-size-${settings.fontSize}`}>
+    <div className={`app min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}`}>
       {/* Gradient background */}
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/8 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/8 rounded-full blur-[128px]" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/5 rounded-full blur-[200px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-white/[0.03] rounded-full blur-[200px]" />
       </div>
 
       {/* Header + Toolbar DÍNH ĐỈNH khi cuộn (user yêu cầu 2026-10-25):
@@ -926,7 +927,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
             <ArticleExportButtons articleId={data.id} title={data.title} size="sm" />
             <button
               onClick={() => setSettingsOpen(true)}
-              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-white/5 hover:bg-violet-500/20 text-white/55 hover:text-violet-200 flex items-center justify-center transition-colors"
+              className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-white/5 hover:bg-[var(--accent-soft)] text-white/55 hover:text-[var(--accent)] flex items-center justify-center transition-colors"
               title="Cài đặt"
             >
               ⚙
@@ -945,7 +946,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 onClick={() => setMode('follow')}
                 className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
                   mode === 'follow'
-                    ? 'bg-violet-500/30 text-violet-300'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
@@ -955,7 +956,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 onClick={() => setMode('dictation')}
                 className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
                   mode === 'dictation'
-                    ? 'bg-violet-500/30 text-violet-300'
+                    ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
@@ -1099,7 +1100,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               aria-valuetext={`Câu ${currentSentence} trên ${totalSentences}, đã hoàn thành ${sessionPercent}%`}
             >
               <div
-                className="h-full bg-gradient-to-r from-violet-500 to-emerald-400 rounded-full transition-[width] duration-300"
+                className="h-full bg-[var(--accent)] rounded-full transition-[width] duration-300"
                 style={{ width: `${sessionPercent}%` }}
               />
             </div>
@@ -1145,7 +1146,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               /* Thẻ khoá cho khách thay hai khối tài khoản bên dưới. */
               <section
                 aria-label="Quiz và Bài tập mở rộng"
-                className="mt-6 rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 text-center"
+                className="mt-6 rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 text-center"
               >
                 <div className="mb-3 text-2xl" aria-hidden="true">🔒</div>
                 <h2 className="text-base font-semibold text-white">
@@ -1158,7 +1159,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('practice-extras')}
-                  className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                  className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                 >
                   Mở khoá Quiz &amp; Bài tập
                 </button>
@@ -1239,7 +1240,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
       {/* Audio player — fixed bottom bar */}
       {!stats && (
-        <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}`}>
+        <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}`}>
           <div className="max-w-4xl mx-auto px-6 py-3">
             <AudioPlayer
               isPlaying={audio.isPlaying}

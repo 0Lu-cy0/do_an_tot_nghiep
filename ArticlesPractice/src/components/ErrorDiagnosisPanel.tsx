@@ -28,13 +28,14 @@ import {
   type TypingDiagnosis,
 } from '../services/typingDiagnosis';
 import { createSession, VocabApiError } from '../services/vocab';
+import { primaryButtonClassName } from './ui/Button';
 
 type PanelPhase = 'loading' | 'error' | 'ready';
 
 const PRIMARY_BUTTON_CLASS =
-  'px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
 const SECONDARY_BUTTON_CLASS =
-  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 disabled:opacity-50 disabled:cursor-not-allowed';
+  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** "14:05 24/10" — mốc sinh chẩn đoán ở dòng meta. */
 function formatGeneratedAt(iso: string): string {
@@ -164,7 +165,7 @@ export default function ErrorDiagnosisPanel() {
       )}
 
       {phase === 'error' && (
-        <div className="rounded-xl border border-white/10 bg-[#111122] p-5 text-center">
+        <div className="rounded-xl border border-white/10 bg-[var(--surface)] p-5 text-center">
           <p className="mb-4 text-sm text-white/60">
             Không tải được phần nhận xét lỗi gõ. Phần thống kê phía trên không bị ảnh
             hưởng — bạn cứ xem tiếp, hoặc thử tải lại phần này.
@@ -280,7 +281,7 @@ function InsufficientView({
               aria-label={row.label}
             >
               <div
-                className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                className="h-full rounded-full bg-[var(--accent)]"
                 style={{ width: `${Math.min(100, (row.have / row.need) * 100)}%` }}
               />
             </div>
@@ -399,7 +400,7 @@ function DiagnosisView({
         {diagnosis.patterns.map((pattern, idx) => (
           <article
             key={`${pattern.code}-${idx}`}
-            className="rounded-xl border border-white/10 bg-[#111122] p-5"
+            className="rounded-xl border border-white/10 bg-[var(--surface)] p-5"
           >
             <h3 className="mb-1.5 font-semibold text-white">{pattern.title}</h3>
             <p className="mb-3 text-sm leading-relaxed text-white/60">
@@ -422,7 +423,7 @@ function DiagnosisView({
               </div>
             )}
 
-            <p className="mb-4 rounded-lg bg-violet-500/10 px-3 py-2 text-sm text-violet-100/90">
+            <p className="mb-4 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[color-mix(in_srgb,var(--accent)_80%,white)]">
               💡 {pattern.action}
             </p>
 
