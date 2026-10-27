@@ -31,7 +31,7 @@ import CustomLobbyScreen from '../components/wordchain/CustomLobbyScreen';
  * class emerald/teal khắp nơi như trước:
  * - --wc-accent*: emerald — màu định danh module (dạng đặc + dạng RGB
  *   để dùng kèm độ mờ). --wc-accent-text bám token toàn app
- *   --accent-emerald (index.css) để module không lệch hệ chung.
+ *   --state-correct (index.css) để module không lệch hệ chung.
  * - --wc-accent2*: teal — màu phụ đi cặp trong gradient định danh.
  * - Hai mức bề rộng container DUY NHẤT của module: rộng (sảnh, trong
  *   trận, kết quả, hồ sơ — bám --container-content của app) và hẹp
@@ -44,7 +44,7 @@ const WC_TOKENS = {
   '--wc-accent-rgb': '16 185 129',
   '--wc-accent-strong': '#059669',
   '--wc-accent-strong-rgb': '5 150 105',
-  '--wc-accent-text': 'var(--accent-emerald)',
+  '--wc-accent-text': 'var(--state-correct)',
   '--wc-accent-text-rgb': '52 211 153',
   '--wc-accent-text-soft': '#6ee7b7',
   '--wc-accent-deep-rgb': '6 78 59',

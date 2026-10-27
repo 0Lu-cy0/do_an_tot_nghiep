@@ -61,12 +61,9 @@
   --space-section: 2.5rem; /* 40px desktop */
   --space-block: 1.5rem; /* 24px */
 
-  /* Alias chuyển tiếp Da-1→Da-3: các điểm chưa quét vẫn chạy đúng hình.
-     Gỡ ở Da-5 sau khi grep xác nhận 0 điểm dùng. */
-  --text-primary: var(--text);
-  --accent-violet: var(--accent);
-  --accent-emerald: var(--state-correct);
-  --accent-red: var(--state-error);
+  /* Bốn alias chuyển tiếp Da-1→Da-3 ĐÃ GỠ ở Da-5: mọi điểm dùng đã trỏ về
+     token gốc (--text / --accent / --state-correct / --state-error),
+     grep toàn src = 0 điểm dùng (kể cả khai báo ở đây). */
 
   /* Alias tương thích ngược cho các khai báo cũ trong chính file này */
   --bg-primary: var(--bg);
@@ -102,7 +99,7 @@ body {
   margin: 0;
   padding: 0;
   background: var(--bg-primary);
-  color: var(--text-primary);
+  color: var(--text);
   min-height: 100vh;
   /* Phòng thủ chống tràn ngang (UI-09/UI-12) */
   overflow-x: clip;
