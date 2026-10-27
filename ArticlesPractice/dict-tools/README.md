@@ -116,6 +116,27 @@ Kịch bản điều phối (audit trước → backup đối chứng → apply 
 chứng idempotent → audit sau + ca điểm danh) nằm ở hồ sơ nghiên cứu
 `cefr-gd2-work/run_gd2_apply.py`.
 
+## Đợt 7 — Align nghĩa từ điển B7 (2026-10-27)
+
+Bối cảnh: chương trình "Sửa cả cụm trước 7/11" mục 8 — vá nghĩa từ điển
+theo tầng: Tầng 0 áp các verdict đã qua mắt người của lượt rà mẫu D-02;
+Tầng 1 sinh + chấm đề xuất cho các quần thể hay chạm nhất, chỉ áp sau
+khi điều phối ra lệnh, mỗi quần thể một bảng backup riêng. Bổ sung vào
+`dict_tool_service.py` (mọi endpoint vẫn sau cổng Bearer `TOOL_TOKEN`):
+
+| Endpoint | Vai trò |
+|---|---|
+| `POST /jobs/align-backup` | `{table, fixes?\|words?}` — chụp từng định nghĩa (word, pos, meaning_en, meaning_vi) của các dòng sẽ sửa vào bảng backup caller chỉ định (họ `dict_backup_*`, whitelist tên bảng). Idempotent: khoá định nghĩa đã chụp thì giữ bản đầu. |
+| `POST /jobs/align-apply` | `{fixes:[{word,pos,meaning_en,expect_vi,new_vi}]}` — 1 giao dịch, theo đúng mẫu glossfix: chỉ UPDATE khi gloss hiện tại == `expect_vi`; trả `applied`/`skipped` + đếm chi tiết. |
+| `POST /jobs/align-restore` | `{table}` — khôi phục `meaning_vi` từ backup cho mọi định nghĩa đang lệch. |
+| `POST /jobs/align-sample` | `{seed, limit, population}` — rút mẫu ngẫu nhiên tái lập được (sắp xếp theo khoá xác định + `random.Random(seed)`) từ một quần thể (`t1a`/`t1b`/`t1c`/`all`/`words`). |
+| `POST /jobs/align-population` | Trả 3 quần thể Tầng 1 kèm đếm + danh sách định nghĩa: (a) pool chơi được của game Nối Từ (tái lập luật `gradedPool.ts`: allowlist gốc trong `cefr-allowlist.json` đóng gói kèm service + `word_forms`, loại chuỗi kết thúc `x`); (b) từ tra nhiều nhất theo `dictionary_lookup_history` (tối đa 500 từ, kèm `lookup_count`); (c) rổ chuẩn CEFR `cefr_suggested` chưa true, cấp A1→B2. |
+
+Test logic thuần (`_validate_align_table`, `_validate_align_fixes`,
+`_align_sample_items`, `_pool_playable_words`): `test_dict_tool_service.py`
+(25 test). Khi dựng lại service đợt này PHẢI sao thêm env `PG_SSL` từ
+backend (Neon bắt buộc TLS) như Đợt 5/6.
+
 ## Đợt 4 — Chuyển database sang Neon (2026-10-25)
 
 Thực thi `NEON-MIGRATION-RUNBOOK.md`: service tạm là phương tiện chạy bên

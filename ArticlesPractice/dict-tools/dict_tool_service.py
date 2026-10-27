@@ -33,6 +33,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import random
 import re
 import shutil
 import subprocess
@@ -1123,6 +1124,359 @@ def test_seed_rp(payload: dict) -> dict:
 
 
 # --------------------------------------------------------------------------
+# Đợt 7 — ALIGN nghĩa từ điển B7 (2026-10-27, chương trình "Sửa cả cụm
+# trước 7/11", mục 8 của SUA-CA-CUM-7-11-DESIGN): bộ endpoint align theo
+# đúng mẫu glossfix (backup có tên bảng do caller chỉ định -> apply có
+# chốt chặn expect_vi trong 1 giao dịch -> restore từ backup), cộng rút
+# mẫu có seed và liệt kê các quần thể Tầng 1:
+#   (a) t1a/pool   — định nghĩa của các từ thuộc pool chơi được của game
+#       Nối Từ: pool dựng theo server/src/game/gradedPool.ts (allowlist
+#       CEFR gốc 7.803 từ trong cefr-allowlist.json đóng gói kèm service
+#       + ánh xạ word_forms -> lemma; loại chuỗi kết thúc 'x'; luật loại
+#       số nhiều "+s" sau âm xuýt khi có dạng "+es" đúng).
+#   (b) t1b/lookup — định nghĩa của các từ được tra nhiều nhất theo
+#       dictionary_lookup_history (tổng lookup_count, tối đa 500 từ).
+#   (c) t1c/cefr   — rổ chuẩn CEFR: cefr_suggested không phải true, cấp
+#       A1 -> B2, thứ tự A1 trước.
+# Backup align chụp TỪNG ĐỊNH NGHĨA (word, pos, meaning_en, meaning_vi)
+# thay vì nguyên JSONB như glossfix; idempotent theo khoá định nghĩa —
+# bản chụp đầu tiên thắng, chạy lại không ghi đè.
+# --------------------------------------------------------------------------
+_ALIGN_TABLE_RE = re.compile(r"^dict_backup_[a-z0-9_]{1,48}$")
+CEFR_ORDER = {"A1": 0, "A2": 1, "B1": 2, "B2": 3, "C1": 4, "C2": 5}
+ALIGN_LOOKUP_WORD_LIMIT = 500
+
+
+def _validate_align_table(name):
+    """Logic thuần: tên bảng backup do caller chỉ định phải thuộc họ
+    dict_backup_* (chữ thường/số/gạch dưới) — tên này được nội suy vào
+    SQL nên whitelist là chốt chặn duy nhất. Trả tên hoặc raise."""
+    if not isinstance(name, str) or not _ALIGN_TABLE_RE.match(name):
+        raise ValueError("bad_table")
+    return name
+
+
+def _validate_align_fixes(payload: dict):
+    """Logic thuần: kiểm payload fixes của align — mỗi fix là dict
+    {word, pos, meaning_en, expect_vi, new_vi} với word/new_vi là chuỗi
+    khác rỗng, pos là chuỗi, meaning_en/expect_vi là chuỗi hoặc None;
+    khoá (word, pos, meaning_en) không được trùng. Trả list đã chuẩn hoá
+    hoặc raise ValueError với mã ngắn."""
+    fixes = payload.get("fixes")
+    if not isinstance(fixes, list) or not fixes:
+        raise ValueError("bad_fixes")
+    out, seen = [], set()
+    for f in fixes:
+        if not isinstance(f, dict):
+            raise ValueError("bad_fix_item")
+        w = f.get("word")
+        if not isinstance(w, str) or not w:
+            raise ValueError(f"bad_word:{w}")
+        if not isinstance(f.get("pos"), str):
+            raise ValueError(f"bad_pos:{w}")
+        if f.get("meaning_en") is not None and \
+                not isinstance(f.get("meaning_en"), str):
+            raise ValueError(f"bad_meaning_en:{w}")
+        if f.get("expect_vi") is not None and \
+                not isinstance(f.get("expect_vi"), str):
+            raise ValueError(f"bad_expect_vi:{w}")
+        nv = f.get("new_vi")
+        if not isinstance(nv, str) or not nv:
+            raise ValueError(f"bad_new_vi:{w}")
+        key = (w, f["pos"], f.get("meaning_en"))
+        if key in seen:
+            raise ValueError(f"dup_fix:{w}")
+        seen.add(key)
+        out.append({"word": w, "pos": f["pos"],
+                    "meaning_en": f.get("meaning_en"),
+                    "expect_vi": f.get("expect_vi"), "new_vi": nv})
+    return out
+
+
+def _align_sample_items(items: list[dict], seed: int, limit: int):
+    """Logic thuần: rút mẫu ngẫu nhiên TÁI LẬP được — sắp xếp quần thể
+    theo khoá xác định (word, pos, meaning_en) rồi dùng
+    random.Random(seed).sample. limit >= cỡ quần thể -> trả toàn bộ
+    (đã sắp xếp). seed/limit sai kiểu -> ValueError."""
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bad_seed")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("bad_limit")
+    ordered = sorted(items, key=lambda d: (d["word"], d.get("pos") or "",
+                                           d.get("meaning_en") or ""))
+    if limit >= len(ordered):
+        return ordered
+    return random.Random(seed).sample(ordered, limit)
+
+
+def _is_game_word(s: str) -> bool:
+    return bool(re.fullmatch(r"[a-z]+", s or "")) and 2 <= len(s) <= 24
+
+
+def _pool_playable_words(allowlist: dict, form_pairs) -> set:
+    """Logic thuần — tái lập phần xác định TẬP CHUỖI CHƠI ĐƯỢC của
+    gradedPool.ts (buildGradedPool): lemma hợp lệ theo luật game; form
+    chỉ tính khi lemma thuộc allowlist; loại dạng '+s' sai sau âm xuýt
+    khi dữ liệu có dạng '+es' đúng cho cùng lemma; chuỗi kết thúc 'x'
+    bị loại khỏi pool chơi được ở mọi cấp."""
+    valid = {w for w in allowlist if _is_game_word(w)}
+    pair_set = {(f, l) for f, l in form_pairs}
+    system = set(valid)
+    for form, lemma in pair_set:
+        if lemma not in valid or form == lemma or not _is_game_word(form):
+            continue
+        if form == lemma + "s" and re.search(r"(?:s|x|z|ch|sh)$", lemma) \
+                and (lemma + "es", lemma) in pair_set:
+            continue
+        system.add(form)
+    return {w for w in system if not w.endswith("x")}
+
+
+_FLATTEN_SQL = (
+    "SELECT wd.word, d->>'pos', d->>'meaning_en', d->>'meaning_vi', "
+    "wd.cefr_level FROM word_definitions wd, "
+    "LATERAL jsonb_array_elements(wd.definitions) AS d")
+
+
+def _item(word, pos, meaning_en, meaning_vi, cefr_level, **extra):
+    d = {"word": word, "pos": pos, "meaning_en": meaning_en,
+         "meaning_vi": meaning_vi, "cefr_level": cefr_level}
+    d.update(extra)
+    return d
+
+
+def _defs_for_words(cur, words: list[str]) -> list[dict]:
+    if not words:
+        return []
+    cur.execute(_FLATTEN_SQL + " WHERE wd.word = ANY(%s)", (words,))
+    return [_item(*r) for r in cur.fetchall()]
+
+
+def _pool_population(cur):
+    """Quần thể (a): định nghĩa của các từ thuộc pool chơi được."""
+    path = os.path.join(BASE_DIR, "cefr-allowlist.json")
+    if not os.path.exists(path):
+        raise ValueError("allowlist_missing")
+    with open(path, encoding="utf-8") as f:
+        allowlist = (json.load(f).get("words") or {})
+    allowlist = {str(k).lower(): v for k, v in allowlist.items()}
+    cur.execute("SELECT DISTINCT form, lemma FROM word_forms "
+                "WHERE lemma = ANY(%s)", (sorted(allowlist),))
+    pairs = [(r[0].lower(), r[1].lower()) for r in cur.fetchall()]
+    playable = _pool_playable_words(allowlist, pairs)
+    items = _defs_for_words(cur, sorted(playable))
+    return {"population": "t1a_pool", "pool_words": len(playable),
+            "words_with_definitions": len({i["word"] for i in items}),
+            "definitions": len(items)}, items
+
+
+def _lookup_population(cur):
+    """Quần thể (b): định nghĩa của các từ được tra nhiều nhất."""
+    cur.execute(
+        "SELECT word, SUM(lookup_count)::int FROM "
+        "dictionary_lookup_history GROUP BY word "
+        "ORDER BY 2 DESC, word LIMIT %s", (ALIGN_LOOKUP_WORD_LIMIT,))
+    rows = cur.fetchall()
+    counts = {w: n for w, n in rows}
+    items = _defs_for_words(cur, [w for w, _ in rows])
+    for it in items:
+        it["lookup_count"] = counts.get(it["word"])
+    items.sort(key=lambda d: (-(d.get("lookup_count") or 0), d["word"],
+                              d.get("pos") or "", d.get("meaning_en") or ""))
+    return {"population": "t1b_lookup", "words": len(rows),
+            "definitions": len(items),
+            "top": [{"word": w, "lookup_count": n} for w, n in rows[:50]]}, \
+        items
+
+
+def _cefr_population(cur, levels=("A1", "A2", "B1", "B2")):
+    """Quần thể (c): rổ chuẩn CEFR (cefr_suggested không phải true)."""
+    cur.execute(_FLATTEN_SQL + " WHERE wd.cefr_suggested IS NOT TRUE "
+                "AND wd.cefr_level = ANY(%s)", (list(levels),))
+    items = [_item(*r) for r in cur.fetchall()]
+    items.sort(key=lambda d: (CEFR_ORDER.get(d["cefr_level"], 99),
+                              d["word"], d.get("pos") or "",
+                              d.get("meaning_en") or ""))
+    return {"population": "t1c_cefr",
+            "words": len({i["word"] for i in items}),
+            "definitions": len(items)}, items
+
+
+def _population_items(cur, spec):
+    """spec: chuỗi ('t1a'|'t1b'|'t1c'|'all' + bí danh) hoặc dict
+    {kind, words?, levels?}. Trả (meta, items)."""
+    if isinstance(spec, str):
+        kind, spec = spec, {}
+    elif isinstance(spec, dict):
+        kind = spec.get("kind", "")
+    else:
+        raise ValueError("bad_population")
+    if kind in ("t1a", "pool", "game_pool"):
+        return _pool_population(cur)
+    if kind in ("t1b", "lookup", "most_looked_up"):
+        return _lookup_population(cur)
+    if kind in ("t1c", "cefr", "cefr_basket"):
+        levels = spec.get("levels") or ("A1", "A2", "B1", "B2")
+        if not all(isinstance(x, str) and x in CEFR_ORDER for x in levels):
+            raise ValueError("bad_levels")
+        return _cefr_population(cur, tuple(levels))
+    if kind == "all":
+        cur.execute(_FLATTEN_SQL)
+        items = [_item(*r) for r in cur.fetchall()]
+        return {"population": "all",
+                "words": len({i["word"] for i in items}),
+                "definitions": len(items)}, items
+    if kind == "words":
+        words = _dedupe(spec.get("words") or [])
+        if not words:
+            raise ValueError("bad_words")
+        items = _defs_for_words(cur, words)
+        return {"population": "words", "words": len(words),
+                "definitions": len(items)}, items
+    raise ValueError("bad_population")
+
+
+def align_population() -> dict:
+    with _pg() as conn, conn.cursor() as cur:
+        out = {}
+        for key, fn in (("t1a_pool", _pool_population),
+                        ("t1b_lookup", _lookup_population),
+                        ("t1c_cefr", _cefr_population)):
+            meta, items = fn(cur)
+            out[key] = {**meta, "items": items}
+    return out
+
+
+def align_sample(payload: dict) -> dict:
+    seed = payload.get("seed")
+    limit = payload.get("limit")
+    if isinstance(seed, bool) or not isinstance(seed, int):
+        raise ValueError("bad_seed")
+    if isinstance(limit, bool) or not isinstance(limit, int) or limit <= 0:
+        raise ValueError("bad_limit")
+    with _pg() as conn, conn.cursor() as cur:
+        meta, items = _population_items(cur, payload.get("population"))
+    sample = _align_sample_items(items, seed, limit)
+    return {"meta": meta, "seed": seed, "limit": limit,
+            "sample_size": len(sample), "items": sample}
+
+
+def align_backup(payload: dict) -> dict:
+    """Chụp (word, pos, meaning_en, meaning_vi) của các dòng SẼ sửa vào
+    bảng backup caller chỉ định. Phạm vi: payload.fixes (đúng các định
+    nghĩa đó) > payload.words (mọi định nghĩa của các từ) > toàn bộ.
+    Idempotent: khoá định nghĩa đã có trong backup thì giữ bản đầu."""
+    import psycopg
+    table = _validate_align_table(payload.get("table"))
+    fixes = None
+    if payload.get("fixes"):
+        fixes = _validate_align_fixes(payload)
+    words = _dedupe(payload.get("words") or [])
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute(
+                f"CREATE TABLE IF NOT EXISTS {table} ("
+                "word VARCHAR(64) NOT NULL, pos TEXT, meaning_en TEXT, "
+                "meaning_vi TEXT, "
+                "backed_up_at TIMESTAMPTZ NOT NULL DEFAULT now())")
+            if fixes is not None:
+                source = []
+                for fx in fixes:
+                    cur.execute(
+                        _FLATTEN_SQL + " WHERE wd.word = %s AND "
+                        "d->>'pos' IS NOT DISTINCT FROM %s AND "
+                        "d->>'meaning_en' IS NOT DISTINCT FROM %s",
+                        (fx["word"], fx["pos"], fx["meaning_en"]))
+                    source.extend(cur.fetchall())
+            elif words:
+                cur.execute(_FLATTEN_SQL + " WHERE wd.word = ANY(%s)",
+                            (words,))
+                source = cur.fetchall()
+            else:
+                cur.execute(_FLATTEN_SQL)
+                source = cur.fetchall()
+            cur.execute(f"SELECT word, pos, meaning_en FROM {table}")
+            existing = {(r[0], r[1], r[2]) for r in cur.fetchall()}
+            fresh = [r for r in source
+                     if (r[0], r[1], r[2]) not in existing]
+            for r in fresh:
+                cur.execute(
+                    f"INSERT INTO {table} (word, pos, meaning_en, "
+                    "meaning_vi) VALUES (%s, %s, %s, %s)",
+                    (r[0], r[1], r[2], r[3]))
+            cur.execute(f"SELECT COUNT(*) FROM {table}")
+            total = cur.fetchone()[0]
+    finally:
+        conn.close()
+    return {"backup_table": table, "source_definitions": len(source),
+            "newly_backed_up": len(fresh), "backup_rows_total": total}
+
+
+def align_apply(payload: dict) -> dict:
+    """Áp fixes align trong MỘT giao dịch, theo đúng mẫu glossfix: mỗi
+    fix chỉ UPDATE khi gloss hiện tại == expect_vi (chốt chặn chống sửa
+    nhầm dòng đã drift). Trả applied/skipped + đếm chi tiết."""
+    fixes = _validate_align_fixes(payload)
+    res = glossfix_apply(fixes)
+    counts = res["counts"]
+    applied = counts.get("applied", 0)
+    skipped = len(fixes) - applied
+    return {"applied": applied, "skipped": skipped, "counts": counts,
+            "details": res["details"]}
+
+
+def align_restore(payload: dict) -> dict:
+    """Khôi phục meaning_vi từ bảng backup align cho mọi định nghĩa
+    đang lệch giá trị đã chụp. Một giao dịch."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+    table = _validate_align_table(payload.get("table"))
+    conn = psycopg.connect(database_url())
+    try:
+        with conn, conn.cursor() as cur:
+            cur.execute("SELECT 1 FROM information_schema.tables WHERE "
+                        "table_schema = 'public' AND table_name = %s",
+                        (table,))
+            if cur.fetchone() is None:
+                raise ValueError("backup_table_missing")
+            cur.execute(f"SELECT word, pos, meaning_en, meaning_vi "
+                        f"FROM {table}")
+            backup_rows = cur.fetchall()
+            by_word: dict[str, list] = {}
+            for r in backup_rows:
+                by_word.setdefault(r[0], []).append(r)
+            restored = 0
+            words_touched = 0
+            for word, rows in by_word.items():
+                cur.execute("SELECT definitions FROM word_definitions "
+                            "WHERE word = %s FOR UPDATE", (word,))
+                row = cur.fetchone()
+                if row is None:
+                    continue
+                defs = row[0]
+                changed = False
+                for _, pos, meaning_en, meaning_vi in rows:
+                    for d in defs:
+                        if d.get("pos") == pos and \
+                                d.get("meaning_en") == meaning_en and \
+                                d.get("meaning_vi") != meaning_vi:
+                            d["meaning_vi"] = meaning_vi
+                            restored += 1
+                            changed = True
+                            break
+                if changed:
+                    cur.execute(
+                        "UPDATE word_definitions SET definitions = %s "
+                        "WHERE word = %s", (Jsonb(defs), word))
+                    words_touched += 1
+    finally:
+        conn.close()
+    return {"backup_table": table, "backup_rows": len(backup_rows),
+            "restored": restored, "words_touched": words_touched}
+
+
+# --------------------------------------------------------------------------
 # Đợt chuyển database sang Neon (2026-10-25) — baseline counts, chuyển
 # dữ liệu, đối chiếu. Đích lấy từ env NEON_DATABASE_URL của CHÍNH service
 # (không đi qua body, không in ra log/response ở bất kỳ đâu).
@@ -1726,6 +2080,46 @@ class Handler(BaseHTTPRequestHandler):
                 payload = self._body_json()
                 return self._send(200,
                                   glossfix_apply(payload.get("fixes", [])))
+            if self.path == "/jobs/align-backup":
+                payload = self._body_json()
+                try:
+                    result = align_backup(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/align-apply":
+                payload = self._body_json()
+                try:
+                    result = align_apply(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/align-restore":
+                payload = self._body_json()
+                try:
+                    result = align_restore(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/align-sample":
+                payload = self._body_json()
+                try:
+                    result = align_sample(payload)
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
+            if self.path == "/jobs/align-population":
+                self._body_json()
+                try:
+                    result = align_population()
+                except ValueError as ve:
+                    return self._send(400, {"error": "bad_request",
+                                            "detail": str(ve)})
+                return self._send(200, result)
             if self.path == "/jobs/words-sample":
                 payload = self._body_json()
                 return self._send(200, words_sample(payload.get("words", [])))

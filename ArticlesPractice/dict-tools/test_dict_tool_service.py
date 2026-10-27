@@ -222,6 +222,91 @@ def test_validate_seed_rp_rejects():
         raise AssertionError(f"không raise cho {payload!r}")
 
 
+def test_validate_align_table():
+    assert svc._validate_align_table(
+        "dict_backup_20261027_align_t0") == "dict_backup_20261027_align_t0"
+    assert svc._validate_align_table(
+        "dict_backup_20261027_align_t1a") == "dict_backup_20261027_align_t1a"
+    bad = [None, "", "word_definitions", "dict_backup_X",
+           "dict_backup_a; DROP TABLE word_definitions",
+           "dict_backup_a b", "xdict_backup_a", 42]
+    for name in bad:
+        try:
+            svc._validate_align_table(name)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho {name!r}")
+
+
+def test_validate_align_fixes_ok():
+    out = svc._validate_align_fixes({"fixes": [
+        {"word": "ash", "pos": "noun", "meaning_en": "Fine particles.",
+         "expect_vi": "cây tần bì", "new_vi": "tro núi lửa"},
+        {"word": "hindostani", "pos": "noun", "meaning_en": None,
+         "expect_vi": None, "new_vi": "tiếng Hinduxtani"},
+    ]})
+    assert len(out) == 2
+    assert out[0]["new_vi"] == "tro núi lửa"
+    assert out[1]["meaning_en"] is None and out[1]["expect_vi"] is None
+
+
+def test_validate_align_fixes_rejects():
+    good = {"word": "w", "pos": "noun", "meaning_en": "E.",
+            "expect_vi": "x", "new_vi": "y"}
+    bad_payloads = [
+        {}, {"fixes": []}, {"fixes": "abc"}, {"fixes": ["w"]},
+        {"fixes": [{**good, "word": ""}]},
+        {"fixes": [{**good, "pos": None}]},
+        {"fixes": [{**good, "meaning_en": 5}]},
+        {"fixes": [{**good, "expect_vi": 5}]},
+        {"fixes": [{**good, "new_vi": ""}]},
+        {"fixes": [{**good, "new_vi": None}]},
+        {"fixes": [good, good]},  # khoá trùng
+    ]
+    for p in bad_payloads:
+        try:
+            svc._validate_align_fixes(p)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho {p!r}")
+
+
+def test_align_sample_deterministic():
+    items = [{"word": f"w{i:03d}", "pos": "noun",
+              "meaning_en": f"E{i}", "meaning_vi": f"v{i}",
+              "cefr_level": "A1"} for i in range(100)]
+    a = svc._align_sample_items(items, seed=42, limit=10)
+    b = svc._align_sample_items(list(reversed(items)), seed=42, limit=10)
+    assert a == b and len(a) == 10  # seed cố định + thứ tự vào không đổi kết quả
+    c = svc._align_sample_items(items, seed=43, limit=10)
+    assert c != a
+    whole = svc._align_sample_items(items, seed=42, limit=250)
+    assert len(whole) == 100
+    assert whole == sorted(items, key=lambda d: d["word"])
+    for seed, limit in (("42", 10), (42, 0), (42, -1), (True, 10),
+                        (42, 1.5)):
+        try:
+            svc._align_sample_items(items, seed=seed, limit=limit)
+        except ValueError:
+            continue
+        raise AssertionError(f"không raise cho seed={seed} limit={limit}")
+
+
+def test_pool_playable_words():
+    allow = {"apple": "A1", "box": "A1", "fox": "A1", "ox": "A1",
+             "a": "A1", "sandwich": "A2"}
+    pairs = [("apples", "apple"), ("boxes", "box"), ("foxes", "fox"),
+             ("sandwichs", "sandwich"), ("sandwiches", "sandwich"),
+             ("ghostform", "notlemma")]
+    pool = svc._pool_playable_words(allow, pairs)
+    # lemma + form hợp lệ, trừ: 'a' (dài <2), 'box'/'fox'/'ox' (chính
+    # chuỗi kết thúc 'x'), 'sandwichs' (số nhiều +s sai khi có +es
+    # đúng), 'ghostform' (lemma ngoài allowlist). Dạng 'boxes'/'foxes'
+    # kết thúc 's' nên vẫn chơi được — đúng luật entry.word endsWith x.
+    assert pool == {"apple", "apples", "boxes", "foxes", "sandwich",
+                    "sandwiches"}, pool
+
+
 def test_neon_migration_files_match():
     import os as _os
     d = svc.NEON_MIGRATIONS_DIR
@@ -253,5 +338,10 @@ if __name__ == "__main__":
     test_database_url_ssl_flag()
     test_validate_seed_rp_ok()
     test_validate_seed_rp_rejects()
+    test_validate_align_table()
+    test_validate_align_fixes_ok()
+    test_validate_align_fixes_rejects()
+    test_align_sample_deterministic()
+    test_pool_playable_words()
     test_neon_migration_files_match()
-    print("OK — 20 tests passed")
+    print("OK — 25 tests passed")
