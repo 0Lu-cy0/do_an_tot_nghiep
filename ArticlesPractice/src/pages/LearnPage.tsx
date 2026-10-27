@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import { primaryButtonClassName } from '../components/ui/Button';
 import { useVocabStore } from '../stores/useVocabStore';
 import { formatStudyMs, weekdayLabel } from '../utils/studyTime';
 import type { SessionSources, VocabBook } from '../services/vocab';
@@ -140,10 +141,10 @@ export default function LearnPage() {
     : [];
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-violet-600/5 blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/5 blur-[128px]" />
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-white/[0.04] blur-[128px]" />
       </div>
 
       <AppHeader title="Học từ" />
@@ -173,9 +174,9 @@ export default function LearnPage() {
           <div className="space-y-6">
             <section
               aria-label="Hôm nay"
-              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
             >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">Hôm nay</h2>
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Hôm nay</h2>
 
               {!today ? (
                 <div className="mt-4 space-y-3" aria-busy="true">
@@ -201,7 +202,7 @@ export default function LearnPage() {
                     aria-label="Tiến độ phiên đang mở"
                   >
                     <div
-                      className="h-full rounded-full bg-violet-500 transition-all"
+                      className="h-full rounded-full bg-[var(--accent)] transition-all"
                       style={{
                         width: `${today.openSession.totalItems > 0 ? (today.openSession.doneItems / today.openSession.totalItems) * 100 : 0}%`,
                       }}
@@ -210,7 +211,7 @@ export default function LearnPage() {
                   <button
                     type="button"
                     onClick={handleResume}
-                    className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500"
+                    className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
                   >
                     Học tiếp tại từ số {today.openSession.currentPosition + 1}
                   </button>
@@ -245,7 +246,7 @@ export default function LearnPage() {
                         type="button"
                         onClick={handleStart}
                         disabled={loading}
-                        className="min-h-[44px] w-full rounded-xl border border-violet-500/30 bg-violet-600/15 px-5 py-2.5 text-sm font-semibold text-violet-100 transition-colors hover:bg-violet-600/25 disabled:opacity-50"
+                        className="min-h-[44px] w-full rounded-xl border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] bg-[var(--accent-soft)] px-5 py-2.5 text-sm font-semibold text-[var(--text)] transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] disabled:opacity-50"
                       >
                         {loading ? 'Đang chuẩn bị phiên…' : 'Học thêm phiên phụ'}
                       </button>
@@ -255,7 +256,7 @@ export default function LearnPage() {
                       type="button"
                       onClick={handleStart}
                       disabled={loading}
-                      className="min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50"
+                      className={`min-h-[44px] w-full rounded-xl px-5 py-2.5 text-sm font-semibold disabled:opacity-50 ${primaryButtonClassName}`}
                     >
                       {loading ? 'Đang chuẩn bị phiên…' : 'Bắt đầu phiên học'}
                     </button>
@@ -266,9 +267,9 @@ export default function LearnPage() {
 
             <section
               aria-label="Cài đặt nhanh"
-              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
             >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Cài đặt nhanh
               </h2>
               <div className="mt-4 space-y-4">
@@ -313,7 +314,7 @@ export default function LearnPage() {
                         aria-pressed={settings?.reviewRatio === ratio}
                         className={`min-h-[44px] px-4 py-2 text-sm font-semibold transition-colors ${
                           settings?.reviewRatio === ratio
-                            ? 'bg-violet-500/30 text-violet-100'
+                            ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                             : 'text-white/55 hover:bg-white/5 hover:text-white/85'
                         }`}
                       >
@@ -334,9 +335,9 @@ export default function LearnPage() {
           <div className="space-y-6">
             <section
               aria-label="Nguồn từ cho phiên mới"
-              className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+              className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
             >
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Nguồn từ cho phiên mới
               </h2>
 
@@ -353,7 +354,7 @@ export default function LearnPage() {
                         aria-pressed={active}
                         className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                           active
-                            ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                            ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                             : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/80'
                         }`}
                       >
@@ -446,15 +447,15 @@ export default function LearnPage() {
           {/* ── Các sổ từ ─────────────────────────────── */}
           <section
             aria-label="Các sổ từ"
-            className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
           >
             <div className="flex items-center justify-between gap-3">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Sổ từ của bạn
               </h2>
               <Link
                 to="/learn/words"
-                className="text-sm font-medium text-violet-300 transition-colors hover:text-violet-200"
+                className="text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
               >
                 Mở sổ từ →
               </Link>
@@ -481,9 +482,9 @@ export default function LearnPage() {
           {/* ── Thói quen học ──────────────────────────── */}
           <section
             aria-label="Thói quen học"
-            className="rounded-2xl border border-white/10 bg-[#111122] p-6"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
           >
-            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Thói quen học
             </h2>
             {!stats ? (
@@ -521,7 +522,7 @@ export default function LearnPage() {
                     <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
                       <div className="flex h-20 w-full items-end">
                         <div
-                          className={`w-full rounded-t-md ${day.ms > 0 ? 'bg-violet-500/70' : 'bg-white/5'}`}
+                          className={`w-full rounded-t-md ${day.ms > 0 ? 'bg-[var(--accent)]/70' : 'bg-white/5'}`}
                           style={{ height: `${Math.max(day.ms > 0 ? 8 : 3, (day.ms / maxWeekMs) * 100)}%` }}
                           title={`${day.date}: ${formatStudyMs(day.ms)}`}
                         />
@@ -537,9 +538,9 @@ export default function LearnPage() {
           {/* ── Bản đồ tiến độ theo cấp (đợt 4) ─────────── */}
           <section
             aria-label="Bản đồ tiến độ"
-            className="rounded-2xl border border-white/10 bg-[#111122] p-6 lg:col-span-2"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-2"
           >
-            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Bản đồ tiến độ
             </h2>
             {!progress ? (
@@ -589,7 +590,7 @@ export default function LearnPage() {
                           aria-label={`Cấp ${lvl.level}: đã gặp ${lvl.seen} trên ${lvl.total} từ, đã thuộc ${lvl.mastered}`}
                         >
                           <div
-                            className="h-full rounded-full bg-violet-500/60"
+                            className="h-full rounded-full bg-[var(--accent)]/60"
                             style={{ width: `${seenPct}%` }}
                           />
                           <div
@@ -615,7 +616,7 @@ export default function LearnPage() {
                       <div key={day.date} className="flex flex-1 flex-col items-center gap-2">
                         <div className="flex h-16 w-full items-end">
                           <div
-                            className={`w-full rounded-t-md ${day.itemsDone > 0 ? 'bg-indigo-400/80' : 'bg-white/5'}`}
+                            className={`w-full rounded-t-md ${day.itemsDone > 0 ? 'bg-[var(--accent)]/80' : 'bg-white/5'}`}
                             style={{
                               height: `${Math.max(day.itemsDone > 0 ? 10 : 4, (day.itemsDone / maxActivityItems) * 100)}%`,
                             }}

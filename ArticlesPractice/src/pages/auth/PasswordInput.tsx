@@ -55,7 +55,7 @@ export default function PasswordInput({
           aria-describedby={error ? errorId : undefined}
           className={`w-full px-4 py-2.5 pr-12 rounded-xl bg-white/5 border ${
             error ? 'border-red-500/50' : 'border-white/10'
-          } text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all`}
+          } text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all`}
           placeholder={placeholder}
         />
         <button
@@ -63,7 +63,7 @@ export default function PasswordInput({
           onClick={() => setVisible((v) => !v)}
           aria-label={visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
           aria-pressed={visible}
-          className="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-white/60 hover:text-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 transition-colors"
+          className="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-xl text-white/60 hover:text-white/80 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] transition-colors"
         >
           {visible ? (
             <svg

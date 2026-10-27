@@ -165,7 +165,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
         role="dialog"
         aria-modal="true"
         aria-label={`Tra từ: ${nav.currentWord ?? word}`}
-        className="animate-in z-popup max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-white/10 bg-[#1a1a2e] shadow-2xl shadow-black/50"
+        className="animate-in z-popup max-w-[calc(100vw-16px)] overflow-hidden rounded-xl border border-white/10 bg-[var(--surface-raised)] shadow-2xl shadow-black/50"
       >
         {/* Header */}
         <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">

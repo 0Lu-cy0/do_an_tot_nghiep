@@ -1,6 +1,7 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import { primaryButtonClassName } from '../components/ui/Button';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
@@ -443,8 +444,8 @@ function TitleField({
         title={value ? value : undefined}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className={`w-full px-4 py-3 rounded-xl bg-[#1a1a2e] border text-white placeholder-gray-500
-          focus:outline-none focus:ring-2 focus:ring-violet-500/50 transition-all
+        className={`w-full px-4 py-3 rounded-xl bg-[var(--surface-raised)] border text-white placeholder-gray-500
+          focus:outline-none focus:ring-2 focus:ring-[var(--ring)] transition-all
           ${error ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
       />
       {error ? (
@@ -1187,12 +1188,12 @@ export default function CreatePage() {
       : [];
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       {/* Gradient background */}
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/8 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/8 rounded-full blur-[128px]" />
-        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-emerald-600/5 rounded-full blur-[200px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
+        <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[600px] h-[600px] bg-white/[0.03] rounded-full blur-[200px]" />
       </div>
 
       <AppHeader title="Tạo bài mới" showBackButton />
@@ -1215,7 +1216,7 @@ export default function CreatePage() {
               không có account và session khách báo hasArticle). */}
           {pageState === 'form' && guestUsedFreeArticle && (
             <div className="animate-fadeIn text-center">
-              <div className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-violet-500/10 text-2xl" aria-hidden="true">
+              <div className="mx-auto mb-6 flex h-12 w-12 items-center justify-center rounded-full bg-[var(--accent-soft)] text-2xl" aria-hidden="true">
                 🎧
               </div>
               <h2 className="text-xl font-semibold text-white mb-2">Bạn đã dùng bài miễn phí</h2>
@@ -1233,7 +1234,7 @@ export default function CreatePage() {
                 {guestSession?.articleId && (
                   <Link
                     to={`/practice/${guestSession.articleId}`}
-                    className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                    className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                   >
                     Đi tới bài miễn phí của bạn
                   </Link>
@@ -1241,7 +1242,7 @@ export default function CreatePage() {
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('free-article-limit')}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   Tạo thêm bài
                 </button>
@@ -1274,9 +1275,9 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('file')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'file'
-                      ? 'bg-violet-600 text-white'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -1285,9 +1286,9 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('url')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'url'
-                      ? 'bg-violet-600 text-white'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -1296,9 +1297,9 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('document')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'document'
-                      ? 'bg-violet-600 text-white'
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
                   }`}
                 >
@@ -1338,22 +1339,22 @@ export default function CreatePage() {
                           onKeyDown={handleDropzoneKeyDown}
                           className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
                             cursor-pointer transition-all duration-200
-                            focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-violet-500
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
                             ${isDragOver
-                              ? 'border-violet-500 bg-violet-500/10'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                               : errors.file
-                                ? 'border-red-500/50 bg-[#1a1a2e]'
-                                : 'border-white/10 bg-[#1a1a2e] hover:border-white/20 hover:bg-[#1a1a2e]/80'
+                                ? 'border-red-500/50 bg-[var(--surface-raised)]'
+                                : 'border-white/10 bg-[var(--surface-raised)] hover:border-white/20 hover:bg-[var(--surface-raised)]/80'
                             }`}
                         >
-                          <div className="w-12 h-12 rounded-full bg-violet-500/10 flex items-center justify-center mb-3">
-                            <svg className="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <div className="w-12 h-12 rounded-full bg-[var(--accent-soft)] flex items-center justify-center mb-3">
+                            <svg className="w-6 h-6 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M7 16a4 4 0 01-.88-7.903A5 5 0 1115.9 6L16 6a5 5 0 011 9.9M15 13l-3-3m0 0l-3 3m3-3v12" />
                             </svg>
                           </div>
                           <p className="text-sm text-gray-300 mb-1">
-                            Thả tệp vào đây hoặc <span className="text-violet-400 underline">bấm để chọn tệp</span>
+                            Thả tệp vào đây hoặc <span className="text-[var(--accent)] underline">bấm để chọn tệp</span>
                           </p>
                           <p className="text-xs text-gray-500">
                             Định dạng được chấp nhận: {ACCEPTED_EXTENSIONS.join(', ')}
@@ -1363,9 +1364,9 @@ export default function CreatePage() {
                           </p>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#1a1a2e] border border-white/10">
-                          <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
-                            <svg className="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--surface-raised)] border border-white/10">
+                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center flex-shrink-0">
+                            <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
                             </svg>
@@ -1432,9 +1433,9 @@ export default function CreatePage() {
                           }}
                           onKeyDown={e => e.key === 'Enter' && handleFetchInfo()}
                           placeholder="Dán liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp"
-                          className="flex-1 bg-[#1a1a2e] border border-white/10 rounded-xl px-4 py-3
+                          className="flex-1 bg-[var(--surface-raised)] border border-white/10 rounded-xl px-4 py-3
                                      text-white placeholder-gray-500 text-sm
-                                     focus:outline-none focus:border-violet-500 focus:ring-1 focus:ring-violet-500
+                                     focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--ring)]
                                      hover:border-white/20 transition-all"
                         />
                         <button
@@ -1443,11 +1444,11 @@ export default function CreatePage() {
                           className="px-4 py-3 bg-white/10 hover:bg-white/15 border border-white/10
                                      rounded-xl text-white text-sm font-medium transition-all duration-200
                                      disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap
-                                     focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                                     focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                         >
                           {isFetchingInfo ? (
                             <span className="flex items-center gap-2">
-                              <span className="w-3.5 h-3.5 border-2 border-white/15 border-t-violet-400 rounded-full animate-spin" />
+                              <span className="w-3.5 h-3.5 border-2 border-white/15 border-t-[var(--accent)] rounded-full animate-spin" />
                               Đang lấy thông tin...
                             </span>
                           ) : 'Lấy thông tin'}
@@ -1533,22 +1534,22 @@ export default function CreatePage() {
                           onKeyDown={handleDocDropzoneKeyDown}
                           className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
                             cursor-pointer transition-all duration-200
-                            focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 focus-visible:border-violet-500
+                            focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
                             ${isDocDragOver
-                              ? 'border-violet-500 bg-violet-500/10'
+                              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                               : errors.file
-                                ? 'border-red-500/50 bg-[#1a1a2e]'
-                                : 'border-white/10 bg-[#1a1a2e] hover:border-white/20 hover:bg-[#1a1a2e]/80'
+                                ? 'border-red-500/50 bg-[var(--surface-raised)]'
+                                : 'border-white/10 bg-[var(--surface-raised)] hover:border-white/20 hover:bg-[var(--surface-raised)]/80'
                             }`}
                         >
-                          <div className="w-12 h-12 rounded-full bg-violet-500/10 flex items-center justify-center mb-3">
-                            <svg className="w-6 h-6 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                          <div className="w-12 h-12 rounded-full bg-[var(--accent-soft)] flex items-center justify-center mb-3">
+                            <svg className="w-6 h-6 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M9 12h6m-6 4h6M9 8h1m4-5H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
                             </svg>
                           </div>
                           <p className="text-sm text-gray-300 mb-1">
-                            Thả tệp vào đây hoặc <span className="text-violet-400 underline">bấm để chọn tệp</span>
+                            Thả tệp vào đây hoặc <span className="text-[var(--accent)] underline">bấm để chọn tệp</span>
                           </p>
                           <p className="text-xs text-gray-500">
                             Định dạng được chấp nhận: {DOC_ACCEPTED_EXTENSIONS.join(', ')}
@@ -1558,9 +1559,9 @@ export default function CreatePage() {
                           </p>
                         </div>
                       ) : (
-                        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[#1a1a2e] border border-white/10">
-                          <div className="w-10 h-10 rounded-lg bg-violet-500/10 flex items-center justify-center flex-shrink-0">
-                            <svg className="w-5 h-5 text-violet-400" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
+                        <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--surface-raised)] border border-white/10">
+                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center flex-shrink-0">
+                            <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M9 12h6m-6 4h6M9 8h1m4-5H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
                             </svg>
@@ -1618,13 +1619,10 @@ export default function CreatePage() {
                 {(inputMode === 'file' || inputMode === 'document' || urlMetadata) && (
                   <button
                     onClick={handleSubmit}
-                    className="w-full py-3 px-6 rounded-xl font-semibold text-white
-                      bg-gradient-to-r from-violet-600 to-indigo-600
-                      hover:from-violet-500 hover:to-indigo-500
-                      transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed
-                      shadow-lg shadow-violet-500/20 hover:shadow-violet-500/30
-                      focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300
-                      focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a]"
+                    className={`w-full py-3 px-6 rounded-xl font-semibold
+                      disabled:opacity-50 disabled:cursor-not-allowed
+                      focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
+                      focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${primaryButtonClassName}`}
                   >
                     Tạo bài luyện tập
                   </button>
@@ -1639,7 +1637,7 @@ export default function CreatePage() {
                   không thêm dữ liệu hay tính năng mới. */}
               <aside className="mt-10 min-w-0 lg:mt-0" aria-label="Thông tin hỗ trợ tạo bài">
                 <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                     Các bước xử lý
                   </h2>
                   <ol className="mt-3 space-y-2">
@@ -1658,7 +1656,7 @@ export default function CreatePage() {
                 </div>
 
                 <div className="mt-4 rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                     Định dạng &amp; giới hạn
                   </h2>
                   {inputMode === 'document' ? (
@@ -1684,7 +1682,7 @@ export default function CreatePage() {
           {/* ─── Uploading State ─── */}
           {pageState === 'uploading' && (
             <div className="animate-fadeIn text-center">
-              <div className="w-12 h-12 border-2 border-violet-500 border-t-transparent rounded-full animate-spin mx-auto mb-6" />
+              <div className="w-12 h-12 border-2 border-[var(--accent)] border-t-transparent rounded-full animate-spin mx-auto mb-6" />
               <h2 className="text-xl font-semibold text-white mb-2">{uploadLabel}</h2>
               {inputMode === 'file' && file && (
                 <p className="text-gray-400 text-sm">{file.name}</p>
@@ -1719,7 +1717,7 @@ export default function CreatePage() {
                     aria-label="Tiến độ tải tệp lên"
                   >
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-200"
+                      className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-200"
                       style={{ width: `${uploadPercent}%` }}
                     />
                   </div>
@@ -1748,10 +1746,10 @@ export default function CreatePage() {
             <div className="animate-fadeIn text-center">
               {/* Animated spinner */}
               <div className="relative w-16 h-16 mx-auto mb-6">
-                <div className="absolute inset-0 rounded-full border-2 border-violet-500/20" />
-                <div className="absolute inset-0 rounded-full border-2 border-violet-500 border-t-transparent animate-spin" />
-                <div className="absolute inset-2 rounded-full border-2 border-indigo-500/20" />
-                <div className="absolute inset-2 rounded-full border-2 border-indigo-500 border-t-transparent animate-spin"
+                <div className="absolute inset-0 rounded-full border-2 border-[var(--accent)]/20" />
+                <div className="absolute inset-0 rounded-full border-2 border-[var(--accent)] border-t-transparent animate-spin" />
+                <div className="absolute inset-2 rounded-full border-2 border-white/15" />
+                <div className="absolute inset-2 rounded-full border-2 border-white/50 border-t-transparent animate-spin"
                   style={{ animationDirection: 'reverse', animationDuration: '1.5s' }} />
               </div>
 
@@ -1798,7 +1796,7 @@ export default function CreatePage() {
                     aria-label="Tiến độ tạo bài"
                   >
                     <div
-                      className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500 transition-[width] duration-500"
+                      className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500"
                       style={{ width: `${percent}%` }}
                     />
                   </div>
@@ -1827,7 +1825,7 @@ export default function CreatePage() {
                               state === 'done'
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : state === 'current'
-                                  ? 'bg-violet-500/25 text-violet-200'
+                                  ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                                   : 'bg-white/5 text-gray-500'
                             }`}
                           >
@@ -1836,7 +1834,7 @@ export default function CreatePage() {
                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M5 13l4 4L19 7" />
                               </svg>
                             ) : state === 'current' ? (
-                              <span className="w-2 h-2 rounded-full bg-violet-300 animate-pulse" />
+                              <span className="w-2 h-2 rounded-full bg-[var(--accent)] animate-pulse" />
                             ) : (
                               idx
                             )}
@@ -1879,9 +1877,9 @@ export default function CreatePage() {
                 /* Chưa nhận được response tiến độ đầu tiên — giữ trạng thái
                    chờ trung thực như cũ, không bịa số liệu. */
                 <div className="flex items-center justify-center gap-1.5 mt-6">
-                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '0ms' }} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '300ms' }} />
-                  <div className="w-1.5 h-1.5 rounded-full bg-violet-400 animate-pulse" style={{ animationDelay: '600ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" style={{ animationDelay: '0ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" style={{ animationDelay: '300ms' }} />
+                  <div className="w-1.5 h-1.5 rounded-full bg-[var(--accent)] animate-pulse" style={{ animationDelay: '600ms' }} />
                 </div>
               )}
 
@@ -1908,10 +1906,7 @@ export default function CreatePage() {
                 {errorCanCheckLibrary && (
                   <button
                     onClick={() => navigate('/')}
-                    className="px-6 py-2.5 rounded-xl font-semibold text-white
-                      bg-gradient-to-r from-violet-600 to-indigo-600
-                      hover:from-violet-500 hover:to-indigo-500
-                      transition-all duration-200"
+                    className={`px-6 py-2.5 rounded-xl font-semibold ${primaryButtonClassName}`}
                   >
                     Đi tới thư viện
                   </button>
@@ -1923,10 +1918,7 @@ export default function CreatePage() {
                       ? `px-6 py-2.5 rounded-xl font-medium text-gray-300
                          bg-white/5 hover:bg-white/10 border border-white/10
                          transition-all duration-200`
-                      : `px-6 py-2.5 rounded-xl font-semibold text-white
-                         bg-gradient-to-r from-violet-600 to-indigo-600
-                         hover:from-violet-500 hover:to-indigo-500
-                         transition-all duration-200`
+                      : `px-6 py-2.5 rounded-xl font-semibold ${primaryButtonClassName}`
                   }
                 >
                   Quay lại chỉnh sửa

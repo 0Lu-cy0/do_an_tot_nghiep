@@ -163,10 +163,10 @@ export default function WordBookPage() {
   const hasMore = items.length < total;
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="pointer-events-none fixed inset-0">
-        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-violet-600/5 blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-indigo-600/5 blur-[128px]" />
+        <div className="absolute left-1/4 top-0 h-96 w-96 rounded-full bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 h-96 w-96 rounded-full bg-white/[0.04] blur-[128px]" />
       </div>
 
       <AppHeader title="Sổ từ" showBackButton />
@@ -193,7 +193,7 @@ export default function WordBookPage() {
                   onClick={() => switchBook(tab.book)}
                   className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                     active
-                      ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                      ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
                   }`}
                 >
@@ -212,7 +212,7 @@ export default function WordBookPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm từ đã tải…"
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-violet-500"
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
             />
           </div>
         </div>
@@ -235,7 +235,7 @@ export default function WordBookPage() {
             ))}
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-[#111122] px-6 py-10 text-center">
+          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] px-6 py-10 text-center">
             <p className="text-sm text-white/60">
               {query.trim()
                 ? 'Không thấy từ nào khớp trong các từ đã tải của sổ này.'
@@ -258,7 +258,7 @@ export default function WordBookPage() {
                 return (
                   <li
                     key={item.word}
-                    className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/[0.06] bg-[#111122] px-4 py-3"
+                    className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-white/[0.06] bg-[var(--surface)] px-4 py-3"
                   >
                     <button
                       type="button"
@@ -321,7 +321,7 @@ export default function WordBookPage() {
                         aria-pressed={isMastered}
                         className={`min-h-[44px] rounded-lg border px-3 py-2 text-sm font-medium transition-colors disabled:opacity-50 ${
                           isMastered
-                            ? 'border-violet-400/50 bg-violet-500/20 text-violet-100 hover:bg-violet-500/30'
+                            ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)]'
                             : 'border-white/10 bg-white/5 text-white/70 hover:bg-white/10'
                         }`}
                       >

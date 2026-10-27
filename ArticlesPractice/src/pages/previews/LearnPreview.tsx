@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import AppHeader from '../../components/AppHeader';
 import { useAuthPrompt } from '../../components/authprompt/AuthPrompt';
+import { primaryButtonClassName } from '../../components/ui/Button';
 
 /**
  * LearnPreview — bản xem trước trang Học từ cho khách (đợt TRẢI
@@ -47,7 +48,7 @@ export default function LearnPreview() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <AppHeader title="Học từ" showBackButton />
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -72,13 +73,13 @@ export default function LearnPreview() {
                   ? `Nghĩa của từ ${card.word}: ${card.meaning}. Bấm để quay lại mặt trước.`
                   : `Thẻ từ ${card.word}. Bấm để lật xem nghĩa.`
               }
-              className="block w-full rounded-2xl border border-white/10 bg-[#1a1a2e] p-8 text-left transition-colors hover:border-violet-500/40 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+              className="block w-full rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-8 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {!flipped ? (
                 <span className="block">
                   <span className="flex flex-wrap items-center gap-3">
                     <span className="font-mono text-3xl font-bold text-white">{card.word}</span>
-                    <span className="rounded-md bg-violet-600/20 px-2 py-1 text-xs font-bold text-violet-200">
+                    <span className="rounded-md bg-white/10 px-2 py-1 text-xs font-bold text-white/80">
                       {card.cefr}
                     </span>
                   </span>
@@ -100,14 +101,14 @@ export default function LearnPreview() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 Thẻ mẫu tiếp theo
               </button>
               <button
                 type="button"
                 onClick={() => openAuthPrompt('learn')}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 Bắt đầu học
               </button>
@@ -115,7 +116,7 @@ export default function LearnPreview() {
           </div>
 
           <aside aria-label="Thống kê học từ mẫu" className="rounded-2xl border border-white/10 bg-white/[0.03] p-5">
-            <h2 className="text-xs font-bold uppercase tracking-wider text-violet-300">
+            <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Tiến độ mẫu
             </h2>
             <ul className="mt-3 space-y-2">

@@ -6,7 +6,7 @@
  * chỉ còn một nguồn duy nhất tại đây: nền trang + một dấu hiệu thương
  * hiệu duy nhất (ô thương hiệu --accent có icon tai nghe — cùng
  * nhận diện với trang chủ) + tiêu đề/phụ đề theo trang + thẻ form dùng chung một
- * nền thẻ `bg-[#111122]` như các panel trong app (AudioPlayer,
+ * nền thẻ `bg-[var(--surface)]` như các panel trong app (AudioPlayer,
  * SettingsPanel, StatsPage…).
  *
  * P2-16 cũng xử lý tại đây: người đã có phiên đăng nhập hợp lệ mở lại
@@ -51,7 +51,7 @@ export function getAuthRedirectTarget(state: unknown): string {
 function AuthSessionCheckingScreen() {
   return (
     <div
-      className="flex min-h-screen items-center justify-center bg-[#0a0a1a] px-4 text-white"
+      className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-white"
       role="status"
       aria-label="Đang kiểm tra phiên đăng nhập"
     >
@@ -86,7 +86,7 @@ export default function AuthLayout({ title, subtitle, children }: AuthLayoutProp
   }
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center px-4">
+    <div className="min-h-screen bg-[var(--bg)] flex items-center justify-center px-4">
       {/* Quầng nền chép tay theo PageBackground — BẢN SẮC C (Da-2)
           đổi cùng công thức mới của PageBackground (4.8): một quầng
           --accent mờ + một quầng trắng trung tính, bỏ tím. */}
@@ -135,7 +135,7 @@ export default function AuthLayout({ title, subtitle, children }: AuthLayoutProp
           <p className="text-sm text-white/65 mt-1">{subtitle}</p>
         </div>
 
-        <div className="rounded-2xl border border-white/10 bg-[#111122] p-6">
+        <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6">
           {children}
         </div>
       </div>

@@ -101,8 +101,8 @@ export default function ArticleExportButtons({
 
   const isSmall = size === 'sm';
   const buttonClassName = isSmall
-    ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400'
-    : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+    ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+    : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
   const renderButton = (format: ExportFormat, fullLabel: string, shortLabel: string) => {
     const isLoading = loadingFormat === format;
@@ -117,7 +117,7 @@ export default function ArticleExportButtons({
       >
         {isLoading ? (
           <span
-            className="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-violet-300"
+            className="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-[var(--accent)]"
             aria-hidden="true"
           />
         ) : (

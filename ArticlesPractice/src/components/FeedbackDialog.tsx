@@ -129,7 +129,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
         role="dialog"
         aria-modal="true"
         aria-labelledby="feedback-dialog-title"
-        className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 shadow-2xl shadow-black/50"
+        className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl shadow-black/50"
       >
         <button
           ref={closeButtonRef}

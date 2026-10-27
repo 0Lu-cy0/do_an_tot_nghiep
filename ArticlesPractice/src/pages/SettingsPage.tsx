@@ -4,6 +4,7 @@ import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import AppHeader from '../components/AppHeader';
+import { primaryButtonClassName } from '../components/ui/Button';
 import SettingsSections, { SettingsSection, VocabSettingsSection } from '../components/SettingsSections';
 
 const NAV_POSITION_OPTIONS: { value: NavPosition; label: string; description: string }[] = [
@@ -28,10 +29,10 @@ export default function SettingsPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/5 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[128px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
       </div>
 
       <AppHeader title="Cài đặt" />
@@ -92,9 +93,9 @@ export default function SettingsPage() {
                       type="button"
                       onClick={() => setNavPosition(option.value)}
                       aria-pressed={selected}
-                      className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                      className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                         selected
-                          ? 'bg-violet-500/30 border-violet-400 text-white'
+                          ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
                           : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10 hover:border-white/25'
                       }`}
                     >
@@ -270,7 +271,7 @@ function ProfileSection() {
             className={`w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:border-transparent transition-all ${
               nameError
                 ? 'border-red-400/60 focus:ring-red-400'
-                : 'border-white/10 focus:ring-violet-500'
+                : 'border-white/10 focus:ring-[var(--ring)]'
             }`}
           />
           {nameError ? (
@@ -306,9 +307,9 @@ function ProfileSection() {
                   }}
                   aria-pressed={selected}
                   aria-label={`Chọn avatar ${option}`}
-                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-2xl flex items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-2xl flex items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     selected
-                      ? 'bg-violet-500/30 border-2 border-violet-400 ring-2 ring-violet-400/50'
+                      ? 'bg-[var(--accent-soft)] border-2 border-[var(--accent)] ring-2 ring-[color-mix(in_srgb,var(--accent)_50%,transparent)]'
                       : 'bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/25'
                   }`}
                 >
@@ -323,7 +324,7 @@ function ProfileSection() {
           <button
             type="submit"
             disabled={saveState === 'saving'}
-            className="px-5 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`}
           >
             {saveState === 'saving' ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
@@ -384,7 +385,7 @@ function ChangePasswordForm() {
   };
 
   const inputClassName =
-    'w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all';
+    'w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
@@ -454,7 +455,7 @@ function ChangePasswordForm() {
       <button
         type="submit"
         disabled={loading}
-        className="px-5 py-2.5 min-h-[44px] rounded-xl bg-violet-600/15 hover:bg-violet-600/25 border border-violet-500/30 text-violet-200 hover:text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-[#FFB59F] hover:text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {loading ? 'Đang xử lý...' : 'Đổi mật khẩu'}
       </button>

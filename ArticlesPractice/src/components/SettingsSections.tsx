@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { primaryButtonClassName } from './ui/Button';
 import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId } from '../types';
 import { keyGainScale } from '../utils/audioLevels';
 import { previewKeySkin } from '../utils/keySound';
@@ -116,7 +117,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
             type="button"
             onClick={() => setPunctHelpOpen((open) => !open)}
             aria-expanded={punctHelpOpen}
-            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-violet-300/90 transition-colors hover:text-violet-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
           >
             <span>Tìm hiểu thêm</span>
             <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -222,7 +223,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
           type="button"
           onClick={() => setAudioDetailsOpen((open) => !open)}
           aria-expanded={audioDetailsOpen}
-          className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+          className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           <span>Chi tiết theo kênh</span>
           <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${audioDetailsOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -340,11 +341,11 @@ export function SettingsSection({
     <section
       className={
         variant === 'card'
-          ? 'rounded-2xl border border-white/10 bg-[#111122] p-5 space-y-4'
+          ? 'rounded-2xl border border-white/10 bg-[var(--surface)] p-5 space-y-4'
           : 'space-y-4'
       }
     >
-      <h3 className="text-xs font-bold uppercase tracking-wider text-violet-400">{title}</h3>
+      <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">{title}</h3>
       <div className="space-y-4">{children}</div>
     </section>
   );
@@ -374,8 +375,8 @@ export function SettingsToggleRow({
       <button
         type="button"
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
-          ${checked ? 'bg-violet-500' : 'bg-white/10'}`}
+        className={`relative inline-flex shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
+          ${checked ? 'bg-[var(--accent)]' : 'bg-white/10'}`}
         aria-pressed={checked}
         aria-label={label}
       >
@@ -406,7 +407,7 @@ export function SettingsSegmented<T extends string | number>({
           onClick={() => onChange(option.value)}
           className={`flex-1 px-3 py-2 min-h-[44px] text-xs font-semibold transition-colors ${
             value === option.value
-              ? 'bg-violet-500/30 text-violet-200'
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
               : 'text-white/60 hover:text-white/80 hover:bg-white/5'
           }`}
         >
@@ -448,7 +449,7 @@ export function SettingsSliderRow({
         value={value}
         onChange={(e) => onChange(Number(e.target.value))}
         aria-label={label}
-        className="w-full h-1 accent-violet-500 bg-white/10 rounded-full appearance-none cursor-pointer"
+        className="w-full h-1 accent-[var(--accent)] bg-white/10 rounded-full appearance-none cursor-pointer"
       />
     </SettingsField>
   );
@@ -497,7 +498,7 @@ function KeySkinPicker({
             <div
               key={option.value}
               className={`flex items-center justify-between gap-3 rounded-xl border px-3 py-1.5 transition-colors ${
-                isSelected ? 'border-violet-400/50 bg-violet-500/15' : 'border-white/10 bg-white/[0.03]'
+                isSelected ? 'border-[color-mix(in_srgb,var(--accent)_50%,transparent)] bg-[var(--accent-soft)]' : 'border-white/10 bg-white/[0.03]'
               }`}
             >
               <button
@@ -505,17 +506,17 @@ function KeySkinPicker({
                 role="radio"
                 aria-checked={isSelected}
                 onClick={() => handleSelect(option.value)}
-                className="flex flex-1 items-center gap-3 min-h-[44px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-lg"
+                className="flex flex-1 items-center gap-3 min-h-[44px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
               >
                 <span
                   aria-hidden="true"
                   className={`inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full border ${
-                    isSelected ? 'border-violet-300' : 'border-white/30'
+                    isSelected ? 'border-[var(--accent)]' : 'border-white/30'
                   }`}
                 >
-                  {isSelected && <span className="h-2 w-2 rounded-full bg-violet-300" />}
+                  {isSelected && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
                 </span>
-                <span className={`text-sm ${isSelected ? 'text-violet-100 font-medium' : 'text-white/65'}`}>
+                <span className={`text-sm ${isSelected ? 'text-[var(--accent)] font-medium' : 'text-white/65'}`}>
                   {option.label}
                 </span>
               </button>
@@ -524,7 +525,7 @@ function KeySkinPicker({
                   type="button"
                   onClick={() => previewKeySkin(option.value as KeySoundSkin, keyGainScale(settings))}
                   aria-label={`Nghe thử tiếng ${option.label}`}
-                  className="shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                  className="shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                 >
                   🔊 Nghe thử
                 </button>
@@ -614,7 +615,7 @@ function ShortcutBindings({
                   }}
                   aria-label={`Đổi phím tắt cho ${action.label}`}
                   aria-pressed={capturing}
-                  className={`min-h-[44px] min-w-[104px] rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer ${
+                  className={`min-h-[44px] min-w-[104px] rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
                     capturing
                       ? 'border-amber-400/60 bg-amber-500/10 font-medium text-amber-200'
                       : chord
@@ -629,7 +630,7 @@ function ShortcutBindings({
                     type="button"
                     onClick={() => setCapturingId(null)}
                     aria-label="Huỷ đổi phím tắt"
-                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                   >
                     ✕
                   </button>
@@ -640,7 +641,7 @@ function ShortcutBindings({
                       onUpdate({ shortcuts: { ...settings.shortcuts, [action.id]: null } })
                     }
                     aria-label={`Bỏ gán phím tắt ${action.label}`}
-                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                   >
                     ✕
                   </button>
@@ -669,7 +670,7 @@ function ShortcutBindings({
             setCaptureError(null);
             setCapturingId(null);
           }}
-          className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+          className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           Khôi phục mặc định
         </button>
@@ -789,7 +790,7 @@ export function VocabSettingsSection() {
   };
 
   const numberInputClass =
-    'w-24 px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent';
+    'w-24 px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent';
 
   return (
     <SettingsSection title="Học từ vựng" variant="card">
@@ -903,7 +904,7 @@ export function VocabSettingsSection() {
                     onClick={() => patch({ currentLevel: level })}
                     className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                       active
-                        ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                        ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
                     }`}
                   >
@@ -917,7 +918,7 @@ export function VocabSettingsSection() {
                 onClick={() => patch({ currentLevel: null })}
                 className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                   !draft.currentLevel
-                    ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                    ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
                 }`}
               >
@@ -955,7 +956,7 @@ export function VocabSettingsSection() {
                     }
                     className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
                       active
-                        ? 'border-violet-400/60 bg-violet-500/25 text-violet-100'
+                        ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
                         : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
                     }`}
                   >
@@ -977,7 +978,7 @@ export function VocabSettingsSection() {
               type="button"
               onClick={() => void handleSave()}
               disabled={saveState === 'saving'}
-              className="px-5 py-2.5 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white text-sm font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+              className={`px-5 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`}
             >
               {saveState === 'saving' ? 'Đang lưu...' : 'Lưu cấu hình học'}
             </button>

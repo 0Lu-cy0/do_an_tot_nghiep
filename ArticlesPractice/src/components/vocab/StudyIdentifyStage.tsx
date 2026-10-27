@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { primaryButtonClassName } from '../ui/Button';
 import type { SelfRating, VocabSessionItem } from '../../services/vocab';
 import { tuneWordAudio } from '../../utils/wordAudio';
 
@@ -110,7 +111,7 @@ export default function StudyIdentifyStage({
             {card?.definitions.slice(0, 3).map((def, i) => (
               <div key={i} className="border-l-2 border-white/10 pl-3">
                 {def.pos && (
-                  <span className="text-xs font-semibold uppercase tracking-wider text-violet-400">
+                  <span className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">
                     {def.pos}{' '}
                   </span>
                 )}
@@ -134,7 +135,7 @@ export default function StudyIdentifyStage({
                 type="button"
                 disabled={submitting}
                 onClick={() => onSubmit('know')}
-                className="min-h-[44px] flex-1 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 px-5 py-3 text-sm font-semibold text-white transition-all hover:from-emerald-500 hover:to-teal-500 disabled:opacity-50"
+                className="min-h-[44px] flex-1 rounded-xl bg-emerald-600 px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-emerald-500 disabled:opacity-50"
               >
                 Đúng nghĩa tôi nhớ
               </button>
@@ -154,7 +155,7 @@ export default function StudyIdentifyStage({
               type="button"
               disabled={submitting}
               onClick={() => onSubmit('dontknow')}
-              className="mt-4 min-h-[44px] w-full rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white transition-all hover:from-violet-500 hover:to-indigo-500 disabled:opacity-50"
+              className={`mt-4 min-h-[44px] w-full rounded-xl px-5 py-3 text-sm font-semibold disabled:opacity-50 ${primaryButtonClassName}`}
             >
               Đã xem nghĩa — ôn lại từ này sớm
             </button>

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
+import { primaryButtonClassName } from '../components/ui/Button';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
 
@@ -92,10 +93,10 @@ export default function StatsPage() {
         : 'text-red-400';
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/5 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[128px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
       </div>
 
       <AppHeader title="Thống kê" />
@@ -124,7 +125,7 @@ export default function StatsPage() {
         )}
 
         {loadState === 'error' && (
-          <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center">
+          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center">
             <div className="text-5xl mb-4 opacity-60">⚠️</div>
             <h2 className="text-xl font-semibold text-white mb-2">Không tải được thống kê</h2>
             <p className="text-white/45 text-sm max-w-sm mx-auto mb-6">
@@ -132,7 +133,7 @@ export default function StatsPage() {
             </p>
             <button
               onClick={handleRetry}
-              className="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className={`px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
             >
               Thử lại
             </button>
@@ -140,7 +141,7 @@ export default function StatsPage() {
         )}
 
         {loadState === 'success' && summary && isEmpty && (
-          <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center">
+          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center">
             <div className="text-5xl mb-4 opacity-60">📊</div>
             <h2 className="text-xl font-semibold text-white mb-2">Chưa có buổi luyện nào</h2>
             <p className="text-white/45 text-sm max-w-sm mx-auto mb-6">
@@ -149,7 +150,7 @@ export default function StatsPage() {
             </p>
             <button
               onClick={() => navigate('/')}
-              className="px-6 py-3 min-h-[44px] rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className={`px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
             >
               Tới danh sách bài
             </button>
@@ -170,7 +171,7 @@ export default function StatsPage() {
                 <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">
                   Độ chính xác trung bình
                 </div>
-                <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
+                <div className={`text-5xl font-bold ${accuracyColor} font-display`}>
                   {formatPercent(summary.averageAccuracy)}
                 </div>
                 {lastPracticed && (
@@ -238,7 +239,7 @@ function BannerStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-white/[0.03] px-4 py-3 text-center sm:text-left">
       <dt className="text-xs text-white/50">{label}</dt>
-      <dd className="mt-1 font-mono text-xl font-bold text-white">{value}</dd>
+      <dd className="mt-1 font-display text-xl font-bold text-white">{value}</dd>
     </div>
   );
 }
@@ -261,7 +262,7 @@ function StatCard({
   return (
     <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center hover:bg-white/8 transition-colors">
       <div className="text-xl mb-1">{icon}</div>
-      <div className={`${smallValue ? 'text-lg' : 'text-2xl'} font-bold font-mono ${valueClass}`}>
+      <div className={`${smallValue ? 'text-lg' : 'text-2xl'} font-bold font-display ${valueClass}`}>
         {value}
         {unit && <span className="text-sm text-white/40 font-sans"> {unit}</span>}
       </div>

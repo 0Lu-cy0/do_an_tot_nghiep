@@ -146,7 +146,7 @@ export default function ExerciseStatsBlock() {
                 aria-valuenow={Math.round(pct)}
               >
                 <div
-                  className="h-full rounded-full bg-gradient-to-r from-violet-500 to-indigo-500"
+                  className="h-full rounded-full bg-[var(--accent)]"
                   style={{ width: `${Math.round(pct)}%` }}
                 />
               </div>

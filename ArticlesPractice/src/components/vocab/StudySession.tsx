@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
+import { primaryButtonClassName } from '../ui/Button';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
 import WordTagChips from './WordTagChips';
 import WordCefrBadge from './WordCefrBadge';
@@ -53,7 +54,7 @@ function WordListRows({
               aria-current={isCurrent ? 'true' : undefined}
               className={`flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left transition-colors ${
                 isCurrent
-                  ? 'border border-violet-400/40 bg-violet-500/15'
+                  ? 'border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)]'
                   : 'border border-transparent hover:bg-white/5'
               }`}
             >
@@ -65,7 +66,7 @@ function WordListRows({
                     : item.status === 'skipped'
                       ? 'text-white/35'
                       : isCurrent
-                        ? 'text-violet-300'
+                        ? 'text-[var(--accent)]'
                         : 'text-white/30'
                 }`}
               >
@@ -151,7 +152,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
   // ── Các trạng thái khung ────────────────────────────────
   if (!session && loading) {
     return (
-      <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10" aria-busy="true">
           <div className="h-6 w-1/3 animate-pulse rounded bg-white/5" />
@@ -163,7 +164,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
   if (!session) {
     return (
-      <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10 text-center">
           <p role="alert" className="text-sm text-red-300">
@@ -182,10 +183,10 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
   if (session.status === 'completed') {
     return (
-      <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-          <div className="rounded-2xl border border-white/10 bg-[#111122] p-6 text-center sm:p-8">
+          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 text-center sm:p-8">
             <div className="text-4xl" aria-hidden="true">🎉</div>
             <h1 className="mt-3 text-2xl font-bold">Hoàn thành phiên học</h1>
             <p className="mt-1 text-sm text-white/60">
@@ -238,7 +239,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
               <Link
                 to="/learn"
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/20 transition-all hover:from-violet-500 hover:to-indigo-500"
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
               >
                 Về trang Học từ
               </Link>
@@ -257,7 +258,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
   if (session.status === 'abandoned') {
     return (
-      <div className="min-h-screen bg-[#0a0a1a] text-white">
+      <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10 text-center">
           <p className="text-sm text-white/70">
@@ -278,7 +279,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
   const stageIdx = current ? current.stages.indexOf(current.stage) : -1;
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <AppHeader title="Phiên học" showBackButton />
 
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-6 sm:px-6">
@@ -337,7 +338,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 aria-label="Tiến độ phiên học"
               >
                 <div
-                  className="h-full rounded-full bg-violet-500 transition-all"
+                  className="h-full rounded-full bg-[var(--accent)] transition-all"
                   style={{ width: `${sortedItems.length ? (doneCount / sortedItems.length) * 100 : 0}%` }}
                 />
               </div>
@@ -352,7 +353,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                         i < stageIdx
                           ? 'bg-emerald-400'
                           : i === stageIdx
-                            ? 'bg-violet-400 ring-2 ring-violet-400/40'
+                            ? 'bg-[var(--accent)] ring-2 ring-[color-mix(in_srgb,var(--accent)_40%,transparent)]'
                             : 'bg-white/15'
                       }`}
                     />
@@ -450,15 +451,15 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 onIdentifySubmit={(rating) => void submitStage({ selfRating: rating })}
               />
             ) : (
-              <div className="rounded-2xl border border-white/10 bg-[#111122] p-8 text-center text-sm text-white/60">
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center text-sm text-white/60">
                 Đang chốt phiên học…
               </div>
             )}
           </div>
 
           {/* Cột danh sách từ (desktop) */}
-          <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[#111122] p-4 lg:block" aria-label="Danh sách từ trong phiên">
-            <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-violet-400">
+          <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface)] p-4 lg:block" aria-label="Danh sách từ trong phiên">
+            <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Từ trong phiên ({sortedItems.length})
             </h2>
             <WordListRows items={sortedItems} currentId={current?.id ?? null} onView={setViewing} />
@@ -473,9 +474,9 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
       {listOpen && (
         <div className="fixed inset-0 z-popup lg:hidden" role="dialog" aria-label="Danh sách từ trong phiên">
           <div className="absolute inset-0 bg-black/60" onClick={() => setListOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-[#111122] p-4">
+          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-[var(--surface)] p-4">
             <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-violet-400">
+              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Từ trong phiên ({sortedItems.length})
               </h2>
               <button
@@ -503,7 +504,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
       {viewing && (
         <div className="fixed inset-0 z-popup" role="dialog" aria-label={`Xem nhanh từ ${viewing.word}`}>
           <div className="absolute inset-0 bg-black/60" onClick={() => setViewing(null)} />
-          <div className="absolute left-1/2 top-1/2 max-h-[85vh] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[#1a1a2e] p-6 shadow-2xl">
+          <div className="absolute left-1/2 top-1/2 max-h-[85vh] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -532,7 +533,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
               {viewing.card?.definitions.slice(0, 3).map((def, i) => (
                 <div key={i} className="border-l-2 border-white/10 pl-3">
                   {def.pos && (
-                    <div className="text-xs font-semibold uppercase tracking-wider text-violet-400">{def.pos}</div>
+                    <div className="text-xs font-semibold uppercase tracking-wider text-[var(--accent)]">{def.pos}</div>
                   )}
                   {def.meaning_vi && <p className="text-sm text-emerald-300/90">{def.meaning_vi}</p>}
                   {def.meaning_en && <p className="text-sm text-white/75">{def.meaning_en}</p>}

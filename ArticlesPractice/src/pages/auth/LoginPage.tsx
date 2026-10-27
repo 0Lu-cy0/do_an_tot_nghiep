@@ -4,6 +4,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
+import { primaryButtonClassName } from '../../components/ui/Button';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
 import PasswordInput from './PasswordInput';
@@ -46,7 +47,7 @@ export default function LoginPage() {
     <AuthLayout title="Đăng nhập" subtitle="Articles Practice">
       <form onSubmit={handleSubmit} className="space-y-5">
         {loginNoticeFrom ? (
-          <div role="status" className="px-4 py-3 rounded-xl bg-violet-500/10 border border-violet-500/20 text-violet-200 text-sm">
+          <div role="status" className="px-4 py-3 rounded-xl bg-[var(--accent-soft)] border border-[color-mix(in_srgb,var(--accent)_25%,transparent)] text-[#FFB59F] text-sm">
             Bạn cần đăng nhập để tiếp tục — đăng nhập xong bạn sẽ quay lại trang vừa mở.
           </div>
         ) : null}
@@ -65,7 +66,7 @@ export default function LoginPage() {
             onChange={(e) => setEmail(e.target.value)}
             required
             autoComplete="email"
-            className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+            className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
             placeholder="ban@vidu.com"
           />
         </div>
@@ -85,7 +86,7 @@ export default function LoginPage() {
         <button
           type="submit"
           disabled={loading}
-          className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+          className={`w-full py-3 rounded-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`}
         >
           {loading ? 'Đang đăng nhập...' : 'Đăng nhập'}
         </button>
@@ -93,12 +94,12 @@ export default function LoginPage() {
         {/* A11y (P1-21): chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1);
             link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm. */}
         <div className="text-center space-y-2 text-sm">
-          <Link to="/forgot-password" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors flex min-h-[40px] items-center justify-center">
+          <Link to="/forgot-password" state={location.state} className="text-[var(--accent)] hover:text-[#FFB59F] transition-colors flex min-h-[40px] items-center justify-center">
             Quên mật khẩu?
           </Link>
           <p className="text-white/65">
             Chưa có tài khoản?{' '}
-            <Link to="/register" state={location.state} className="text-violet-400 hover:text-violet-300 transition-colors inline-flex min-h-[40px] items-center px-1">
+            <Link to="/register" state={location.state} className="text-[var(--accent)] hover:text-[#FFB59F] transition-colors inline-flex min-h-[40px] items-center px-1">
               Đăng ký
             </Link>
           </p>

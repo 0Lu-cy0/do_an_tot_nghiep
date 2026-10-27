@@ -1,4 +1,5 @@
 import AppHeader from '../../components/AppHeader';
+import { primaryButtonClassName } from '../../components/ui/Button';
 import { useAuthPrompt } from '../../components/authprompt/AuthPrompt';
 
 /**
@@ -38,7 +39,7 @@ export default function WordChainPreview() {
   const { openAuthPrompt } = useAuthPrompt();
 
   return (
-    <div className="min-h-screen bg-[#0a0a1a] text-white">
+    <div className="min-h-screen bg-[var(--bg)] text-white">
       <AppHeader title="Nối Từ" showBackButton />
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center gap-3">
@@ -56,9 +57,9 @@ export default function WordChainPreview() {
           {MODES.map((mode) => (
             <article
               key={mode.title}
-              className="flex flex-col rounded-2xl border border-white/10 bg-[#1a1a2e] p-6"
+              className="flex flex-col rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6"
             >
-              <span className="mb-4 inline-flex w-fit rounded-full bg-violet-600/20 px-2.5 py-1 text-xs font-bold text-violet-200">
+              <span className="mb-4 inline-flex w-fit rounded-full bg-[var(--accent-soft)] px-2.5 py-1 text-xs font-bold text-[var(--accent)]">
                 {mode.badge}
               </span>
               <h2 className="text-lg font-semibold text-white">{mode.title}</h2>
@@ -66,7 +67,7 @@ export default function WordChainPreview() {
               <button
                 type="button"
                 onClick={() => openAuthPrompt('wordchain')}
-                className="mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-2.5 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 Chơi Nối Từ
               </button>
@@ -82,7 +83,7 @@ export default function WordChainPreview() {
           <ul className="mt-3 divide-y divide-white/5">
             {SAMPLE_LEADERBOARD.map((row) => (
               <li key={row.rank} className="flex items-center gap-3 py-2.5 text-sm">
-                <span className="w-8 font-bold text-violet-300">#{row.rank}</span>
+                <span className="w-8 font-bold text-[var(--accent)]">#{row.rank}</span>
                 <span className="flex-1 text-white/75">{row.name}</span>
                 <span className="font-semibold text-white">{row.rp} RP</span>
               </li>

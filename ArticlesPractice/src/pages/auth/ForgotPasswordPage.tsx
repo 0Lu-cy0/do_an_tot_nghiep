@@ -9,6 +9,7 @@
  */
 
 import { useState, type FormEvent } from 'react';
+import { primaryButtonClassName } from '../../components/ui/Button';
 import { Link } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
 import AuthLayout from './AuthLayout';
@@ -64,7 +65,7 @@ export default function ForgotPasswordPage() {
           <p className="text-white/70 text-sm">{message}</p>
           <Link
             to="/login"
-            className="inline-block px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20"
+            className={`inline-block px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}
           >
             Đăng nhập ngay
           </Link>
@@ -89,7 +90,7 @@ export default function ForgotPasswordPage() {
               onChange={(e) => setEmail(e.target.value)}
               required
               autoComplete="email"
-              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-violet-500 focus:border-transparent transition-all"
+              className="w-full px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/50 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
               placeholder="ban@vidu.com"
             />
           </div>
@@ -97,7 +98,7 @@ export default function ForgotPasswordPage() {
           <button
             type="submit"
             disabled={loading}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`w-full py-3 rounded-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`}
           >
             {loading ? 'Đang gửi...' : 'Gửi liên kết đặt lại mật khẩu'}
           </button>

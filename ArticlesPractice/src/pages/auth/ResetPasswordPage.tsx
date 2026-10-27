@@ -10,6 +10,7 @@
  */
 
 import { useEffect, useState, type FormEvent } from 'react';
+import { primaryButtonClassName } from '../../components/ui/Button';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
 import PasswordInput from './PasswordInput';
@@ -110,7 +111,7 @@ export default function ResetPasswordPage() {
           <p className="text-white/70 text-sm">Mật khẩu đã được đặt lại thành công!</p>
           <Link
             to="/login"
-            className="inline-block px-6 py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20"
+            className={`inline-block px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}
           >
             Đăng nhập ngay
           </Link>
@@ -164,7 +165,7 @@ export default function ResetPasswordPage() {
           <button
             type="submit"
             disabled={loading || !token}
-            className="w-full py-3 rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 hover:from-violet-500 hover:to-indigo-500 text-white font-semibold transition-all duration-200 shadow-lg shadow-violet-600/20 disabled:opacity-50 disabled:cursor-not-allowed"
+            className={`w-full py-3 rounded-xl font-semibold disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`}
           >
             {loading ? 'Đang xử lý...' : 'Đặt lại mật khẩu'}
           </button>
