@@ -15,6 +15,8 @@
  * - T-5: 'match:state' khi resync mang hintsUsed của chính người chơi.
  * - T-6: socket cũ nhận 'session:replaced'; client tôn trọng sự kiện
  *   đó (ngắt hẳn) thì socket mới giữ phiên ổn định, không bị đá ngược.
+ * - B15: 'match:state' khi resync mang pausedTurn của lượt đang pause
+ *   ở vocab_practice (null khi không pause).
  */
 import { describe, it, expect, vi, beforeAll, afterAll, afterEach } from 'vitest';
 import http from 'http';
@@ -195,6 +197,64 @@ describe('T-5 — match:state khi resync mang hintsUsed của chính người ch
     const state = await statePromise;
     expect(state.matchId).toBe(start.matchId);
     expect(state.hintsUsed).toBe(1);
+  }, 20_000);
+});
+
+// ─── B15: resync đúng lúc pause ────────────────────────────
+// Snapshot 'match:state' phải mang trạng thái pause của lượt hiện tại
+// (trước đây không mang → sau F5, FE nhận deadline cũ đã qua trong khi
+// server vẫn đóng băng lượt). Trường cộng thêm: pausedTurn =
+// { playerId, turnId, remainingMs } khi đang pause, null khi không.
+
+describe('B15 — match:state khi resync mang pausedTurn của lượt đang pause', () => {
+  it('pause một lượt vocab_practice rồi register lại → snapshot chứa pausedTurn đúng', async () => {
+    const profile = addAccount('acc-b15-paused', 100);
+    const s1 = await connectClient('acc-b15-paused');
+    register(s1, 'Người B15 Pause');
+
+    const startPromise = waitEvent<any>(s1, 'match:start');
+    s1.emit('queue:join', { userId: profile.profileId, mode: 'vocab_practice' });
+    const start = await startPromise;
+    expect(start.mode).toBe('vocab_practice');
+
+    // Pause lượt hiện tại (lượt đầu thuộc về người chơi) và chờ xác
+    // nhận 'turn:paused' — remainingMs/turnId trong sự kiện này chính
+    // là giá trị đã đóng băng phía server.
+    const pausedPromise = waitEvent<any>(s1, 'turn:paused');
+    s1.emit('turn:pause', { matchId: start.matchId });
+    const paused = await pausedPromise;
+    expect(typeof paused.turnId).toBe('number');
+    expect(typeof paused.remainingMs).toBe('number');
+
+    // Socket mới cùng tài khoản → register → resync snapshot.
+    const s2 = await connectClient('acc-b15-paused');
+    const statePromise = waitEvent<any>(s2, 'match:state');
+    register(s2, 'Người B15 Pause');
+    const state = await statePromise;
+    expect(state.matchId).toBe(start.matchId);
+    expect(state.turnId).toBe(paused.turnId);
+    expect(state.pausedTurn).toEqual({
+      playerId: profile.profileId,
+      turnId: paused.turnId,
+      remainingMs: paused.remainingMs,
+    });
+  }, 20_000);
+
+  it('không pause → snapshot mang pausedTurn = null', async () => {
+    const profile = addAccount('acc-b15-unpaused', 100);
+    const s1 = await connectClient('acc-b15-unpaused');
+    register(s1, 'Người B15 Thường');
+
+    const startPromise = waitEvent<any>(s1, 'match:start');
+    s1.emit('queue:join', { userId: profile.profileId, mode: 'vocab_practice' });
+    const start = await startPromise;
+
+    const s2 = await connectClient('acc-b15-unpaused');
+    const statePromise = waitEvent<any>(s2, 'match:state');
+    register(s2, 'Người B15 Thường');
+    const state = await statePromise;
+    expect(state.matchId).toBe(start.matchId);
+    expect(state.pausedTurn).toBeNull();
   }, 20_000);
 });
 

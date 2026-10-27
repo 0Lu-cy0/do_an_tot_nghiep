@@ -594,6 +594,18 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // Đợt A (trường CỘNG THÊM): turnId của lượt hiện tại để FE
           // resync gửi kèm đúng turnId khi nộp từ sau reconnect.
           turnId: activeGame.currentTurnId,
+          // B15 (trường CỘNG THÊM): trạng thái pause của lượt hiện tại
+          // — snapshot trước đây không mang trường này nên sau F5 giữa
+          // lúc pause, FE nhận deadline cũ đã qua trong khi server vẫn
+          // đóng băng lượt. Chỉ phơi { playerId, turnId, remainingMs }
+          // đã đóng băng (không phơi timer nội bộ); không pause → null.
+          pausedTurn: activeGame.pausedTurn
+            ? {
+                playerId: activeGame.pausedTurn.playerId,
+                turnId: activeGame.pausedTurn.turnId,
+                remainingMs: activeGame.pausedTurn.remainingMs,
+              }
+            : null,
           // T-5: số gợi ý CHÍNH NGƯỜI CHƠI NÀY đã dùng trong trận —
           // snapshot chỉ phát cho socket vừa register nên mang số liệu
           // cá nhân là đúng chỗ; thiếu trường này FE đặt lại hintsUsed
