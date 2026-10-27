@@ -55,19 +55,34 @@ function wpmLabel(wpm: number): string {
 
 export default function DifficultyBadges({
   difficulty,
+  compact = false,
 }: {
   difficulty: ArticleDifficultyInfo | null | undefined;
+  /**
+   * compact: biến thể nén cho thẻ thư viện gần vuông (user yêu cầu
+   * 2026-10-27) — CHỈ thu nhỏ cỡ chữ/đệm/khoảng cách để cả cụm nằm
+   * gọn một hàng; nhãn, thứ tự và logic hiển thị giữ nguyên tuyệt
+   * đối. Các nơi dùng khác (dải gợi ý, đầu trang luyện) không truyền
+   * prop này nên giữ nguyên kích thước cũ.
+   */
+  compact?: boolean;
 }) {
   if (!difficulty) return null;
   const { level, lowConfidence, speechWpm, verdict } = difficulty;
   const verdictDisplay = verdict !== 'unknown' ? VERDICT_DISPLAY[verdict] : null;
   if (!level && speechWpm === null && !verdictDisplay) return null;
 
+  const chipPadding = compact ? 'px-1.5 py-0' : 'px-2 py-0.5';
+  const chipText = compact ? 'text-[11px]' : 'text-xs';
+
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label="Độ khó của bài">
+    <div
+      className={`flex flex-wrap items-center ${compact ? 'gap-1.5' : 'gap-2'}`}
+      aria-label="Độ khó của bài"
+    >
       {level && (
         <span
-          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold ${LEVEL_CLASSES[level] ?? 'bg-white/10 text-white/70 border-white/20'}`}
+          className={`inline-flex items-center whitespace-nowrap rounded-md border ${chipPadding} ${chipText} font-bold ${LEVEL_CLASSES[level] ?? 'bg-white/10 text-white/70 border-white/20'}`}
           title={lowConfidence ? LOW_CONFIDENCE_NOTE : `Cấp độ của bài: ${level}`}
         >
           {level}
@@ -75,19 +90,19 @@ export default function DifficultyBadges({
         </span>
       )}
       {level && lowConfidence && (
-        <span className="text-[11px] text-white/40">
+        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} text-white/40`}>
           ước lượng
           <span className="sr-only"> — {LOW_CONFIDENCE_NOTE}</span>
         </span>
       )}
       {speechWpm !== null && (
-        <span className="text-xs text-white/45">
+        <span className={`${chipText} whitespace-nowrap text-white/45`}>
           {speechWpm} từ/phút{wpmLabel(speechWpm)}
         </span>
       )}
       {verdictDisplay && (
         <span
-          className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-semibold ${verdictDisplay.classes}`}
+          className={`inline-flex items-center whitespace-nowrap rounded-md border ${chipPadding} ${chipText} font-semibold ${verdictDisplay.classes}`}
         >
           {verdictDisplay.label}
         </span>

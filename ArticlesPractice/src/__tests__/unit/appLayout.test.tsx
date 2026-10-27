@@ -225,7 +225,10 @@ describe('APP-LAYOUT — ListPage lưới + thẻ đều nhau', () => {
       expect(card.className).toContain('h-full');
       expect(card.className).toContain('flex-col');
       // Vùng trạng thái dự trữ chiều cao tối thiểu có ở mọi thẻ.
-      expect(card.querySelector('[class*="min-h-[2.75rem]"]')).not.toBeNull();
+      // Thẻ gần vuông (2026-10-27): chiều dự trữ giảm 2.75rem →
+      // 2rem vì trạng thái nay là nhãn một hàng + thanh h-1 (ý đồ
+      // "mọi thẻ đều có vùng dự trữ" giữ nguyên, chỉ đổi giá trị).
+      expect(card.querySelector('[class*="min-h-[2rem]"]')).not.toBeNull();
       // Nút Luyện tập nằm trong khối mt-auto (ghim đáy thẻ).
       const btn = [...card.querySelectorAll('button')].find(
         (b) => b.textContent?.trim() === 'Luyện tập',

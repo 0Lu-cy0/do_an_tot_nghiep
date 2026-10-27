@@ -21,7 +21,13 @@ type ExportFormat = 'pdf' | 'docx';
 interface ArticleExportButtonsProps {
   articleId: string;
   title?: string;
-  size?: 'md' | 'sm';
+  /**
+   * md/sm: nút có nhãn đầy đủ như cũ. xs: nút icon gọn cao 40px +
+   * nhãn ngắn (PDF/Word) để đứng CÙNG HÀNG với nút chính trên thẻ
+   * thư viện gần vuông (2026-10-27); aria-label/title vẫn là nhãn
+   * đầy đủ "Xuất PDF"/"Xuất Word".
+   */
+  size?: 'md' | 'sm' | 'xs';
 }
 
 /** Slug tên tệp từ tiêu đề: bỏ dấu tiếng Việt, chỉ giữ a-z0-9 và '-'. */
@@ -100,9 +106,12 @@ export default function ArticleExportButtons({
   };
 
   const isSmall = size === 'sm';
-  const buttonClassName = isSmall
-    ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
-    : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
+  const isXs = size === 'xs';
+  const buttonClassName = isXs
+    ? 'inline-flex h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+    : isSmall
+      ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+      : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
   const renderButton = (format: ExportFormat, fullLabel: string, shortLabel: string) => {
     const isLoading = loadingFormat === format;
@@ -137,7 +146,16 @@ export default function ArticleExportButtons({
           </svg>
         )}
         {isLoading ? (
-          <span>Đang xuất...</span>
+          isXs ? (
+            // xs: chỉ spinner (nút không phình ngang trong hàng
+            // hành động của thẻ); trạng thái vẫn đọc được qua
+            // aria-label của nút + spinner.
+            <span className="sr-only">Đang xuất...</span>
+          ) : (
+            <span>Đang xuất...</span>
+          )
+        ) : isXs ? (
+          <span>{shortLabel}</span>
         ) : isSmall ? (
           <>
             {/* Màn hẹp: chỉ còn nhãn ngắn (PDF/Word); màn vừa trở lên

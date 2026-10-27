@@ -569,7 +569,11 @@ export default function ListPage() {
                         fadingId === article.id ? 'opacity-0 scale-[0.98]' : 'opacity-100 scale-100'
                       }`}
                     >
-                      <div className="mb-3 min-h-[3.25rem]">
+                      {/* Thẻ gần vuông (user 2026-10-27): các tầng
+                          của thẻ nén theo thang 8px (khoảng 8px giữa
+                          các tầng) — tiêu đề dự trữ đúng 2 dòng
+                          (3.5rem = 2 × 28px của text-lg). */}
+                      <div className="mb-2 min-h-[3.5rem]">
                         {/* C-04 (Đợt C): tiêu đề dài bị line-clamp cắt —
                             title đầy đủ để di chuột xem được toàn bộ. */}
                         <h2 className="font-serif line-clamp-2 text-lg font-semibold text-white" title={article.title}>
@@ -577,17 +581,24 @@ export default function ListPage() {
                         </h2>
                       </div>
 
-                      <div className="space-y-2 text-sm text-white/50 mb-4">
-                        <MetaRow icon="⏱" text={formatDuration(article.duration_seconds)} />
-                        <MetaRow icon="▦" text={`${article.segment_count} câu`} />
-                        <MetaRow icon="◷" text={formatDate(article.created_at)} />
+                      {/* Meta gộp MỘT hàng nhỏ: thời lượng · số câu ·
+                          ngày tạo (bỏ cột icon của MetaRow cũ để
+                          hàng luôn vừa một dòng ở khổ thẻ 240px+). */}
+                      <div className="mb-2 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-white/50">
+                        <span>{formatDuration(article.duration_seconds)}</span>
+                        <span aria-hidden="true" className="text-white/25">·</span>
+                        <span>{article.segment_count} câu</span>
+                        <span aria-hidden="true" className="text-white/25">·</span>
+                        <span className="truncate">{formatDate(article.created_at)}</span>
                       </div>
 
                       {/* TT-04 (mục 7.1): hàng huy hiệu độ khó ngay
-                          dưới hàng meta của thẻ bài. */}
+                          dưới hàng meta của thẻ bài — biến thể
+                          compact (cỡ chữ/đệm nhỏ, nhãn giữ nguyên)
+                          để cả cụm nằm gọn một hàng. */}
                       {article.difficulty && (
-                        <div className="mb-4">
-                          <DifficultyBadges difficulty={article.difficulty} />
+                        <div className="mb-2">
+                          <DifficultyBadges difficulty={article.difficulty} compact />
                         </div>
                       )}
 
@@ -599,12 +610,20 @@ export default function ListPage() {
                           học" (không có khối trạng thái nào) không còn
                           hụt chiều cao so với thẻ đang học/đã xong;
                           kèm flex-col + mt-auto ở nút dưới, các thẻ
-                          trong cùng hàng đều nhau, hết đáy trống lệch. */}
-                      <div className="mb-5 min-h-[2.75rem]">
+                          trong cùng hàng đều nhau, hết đáy trống lệch.
+                          Thẻ gần vuông 2026-10-27: chiều dự trữ giảm
+                          2.75rem → 2rem vì trạng thái nay là nhãn một
+                          hàng + thanh tiến độ MỎNG (h-1) ngay dưới
+                          nhãn; dấu tiến độ vẫn luôn hiện trên bề mặt
+                          thẻ (không giấu vào hover). */}
+                      <div className="mb-2 min-h-[2rem]">
                       {status.kind === 'in_progress' && (
                         <div>
+                          <div className="mb-1 w-fit max-w-full truncate rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
+                            Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
+                          </div>
                           <div
-                            className="h-1.5 rounded-full bg-white/10 overflow-hidden mb-1.5"
+                            className="h-1 overflow-hidden rounded-full bg-white/10"
                             role="progressbar"
                             aria-valuenow={status.percent}
                             aria-valuemin={0}
@@ -616,39 +635,37 @@ export default function ListPage() {
                               style={{ width: `${status.percent}%` }}
                             />
                           </div>
-                          <div className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
-                            Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
-                          </div>
                         </div>
                       )}
                       {status.kind === 'opened' && (
-                        <div className="flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-sm text-[var(--text-muted)]">
+                        <div className="flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs text-[var(--text-muted)]">
                           <span aria-hidden="true">📖</span>
                           <span>Đã mở · chưa gõ câu nào</span>
                         </div>
                       )}
                       {status.kind === 'completed' && (
-                        <div className="flex items-center gap-1.5 text-sm font-medium text-emerald-300">
+                        <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-300">
                           <span aria-hidden="true">✅</span>
                           <span>Đã hoàn thành</span>
                         </div>
                       )}
                       </div>
 
-                      <div className="mt-auto">
+                      {/* Hàng hành động DUY NHẤT (thẻ gần vuông
+                          2026-10-27): Luyện tập (primary có mép,
+                          flex-1, cao 40px) + hai nút xuất PDF/Word
+                          dạng xs (icon + nhãn ngắn, aria-label đầy
+                          đủ) cùng hàng — thay cho hai hàng xếp chồng
+                          trước đây. Hàng xoá bên dưới giữ nguyên,
+                          tách khỏi hàng này như cũ. */}
+                      <div className="mt-auto flex items-center gap-2">
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
-                          className={`w-full px-4 py-2.5 min-h-[44px] rounded-xl text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                          className={`h-10 min-h-[40px] flex-1 rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                         >
                           Luyện tập
                         </button>
-                        {/* Xuất PDF/Word (đợt TTS): hàng phụ ngay dưới
-                            nút Luyện tập trong cùng khối thao tác của
-                            thẻ — tách khỏi hàng xoá/xác nhận xoá bên
-                            dưới; nút tự stopPropagation khi bấm. */}
-                        <div className="mt-2 flex justify-center">
-                          <ArticleExportButtons articleId={article.id} title={article.title} size="sm" />
-                        </div>
+                        <ArticleExportButtons articleId={article.id} title={article.title} size="xs" />
                       </div>
 
                       {/* C-05 (Đợt C): xoá bài là hành động phụ phá huỷ —
@@ -723,26 +740,27 @@ export default function ListPage() {
   );
 }
 
-function MetaRow({ icon, text }: { icon: string; text: string }) {
-  return (
-    <div className="flex items-center gap-2">
-      <span className="w-5 text-center text-white/30">{icon}</span>
-      <span>{text}</span>
-    </div>
-  );
-}
-
 function SkeletonCard() {
+  // Khung chờ khớp cấu trúc thẻ gần vuông: tiêu đề 2 dòng, meta
+  // một hàng, huy hiệu một hàng, trạng thái nhãn + thanh mỏng,
+  // hàng hành động duy nhất, hàng xoá.
   return (
     <div className="rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 overflow-hidden">
-      <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-3 w-4/5" />
-      <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-6 w-2/3" />
-      <div className="space-y-2 mb-5">
-        <div className="skeleton-shimmer h-4 rounded bg-white/10 w-28" />
-        <div className="skeleton-shimmer h-4 rounded bg-white/10 w-20" />
-        <div className="skeleton-shimmer h-4 rounded bg-white/10 w-24" />
+      <div className="mb-2 min-h-[3.5rem]">
+        <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-2 w-4/5" />
+        <div className="skeleton-shimmer h-5 rounded bg-white/10 w-2/3" />
       </div>
-      <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 w-full" />
+      <div className="skeleton-shimmer h-3.5 rounded bg-white/10 mb-2 w-44" />
+      <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-2 w-52" />
+      <div className="mb-2 min-h-[2rem]">
+        <div className="skeleton-shimmer h-4 rounded-full bg-white/10 mb-1 w-40" />
+        <div className="skeleton-shimmer h-1 rounded-full bg-white/10 w-full" />
+      </div>
+      <div className="flex items-center gap-2">
+        <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 flex-1" />
+        <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
+        <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
+      </div>
       <div className="mt-2 flex justify-end border-t border-white/5 pt-2">
         <div className="skeleton-shimmer h-9 w-24 rounded-xl bg-white/10" />
       </div>
