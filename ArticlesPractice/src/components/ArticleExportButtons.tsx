@@ -25,7 +25,9 @@ interface ArticleExportButtonsProps {
    * md/sm: nút có nhãn đầy đủ như cũ. xs: nút icon gọn cao 40px +
    * nhãn ngắn (PDF/Word) để đứng CÙNG HÀNG với nút chính trên thẻ
    * thư viện gần vuông (2026-10-27); aria-label/title vẫn là nhãn
-   * đầy đủ "Xuất PDF"/"Xuất Word".
+   * đầy đủ "Xuất PDF"/"Xuất Word". Vòng 2: đệm ngang xs thu còn
+   * px-2 và khoảng cách giữa hai nút xs còn 1.5 — chừa bề ngang
+   * cho nút chính không bị ép ngắt dòng nhãn ở cột thẻ hẹp nhất.
    */
   size?: 'md' | 'sm' | 'xs';
 }
@@ -108,7 +110,7 @@ export default function ArticleExportButtons({
   const isSmall = size === 'sm';
   const isXs = size === 'xs';
   const buttonClassName = isXs
-    ? 'inline-flex h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+    ? 'inline-flex h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
     : isSmall
       ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
       : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
@@ -172,7 +174,7 @@ export default function ArticleExportButtons({
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <div className="flex items-center gap-2">
+      <div className={`flex items-center ${isXs ? 'gap-1.5' : 'gap-2'}`}>
         {renderButton('pdf', 'Xuất PDF', 'PDF')}
         {renderButton('docx', 'Xuất Word', 'Word')}
       </div>

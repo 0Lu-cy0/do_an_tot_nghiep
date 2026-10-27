@@ -6,7 +6,8 @@
  *     lưới hai cột APP-LAYOUT): mọi khối là con trực tiếp của
  *     lưới; hàng hero "Hôm nay" span 7 + "Đến hạn ôn" span 5.
  *  2. ListPage: lưới thẻ — bậc 2xl 4 cột của APP-LAYOUT đã được
- *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(240px,1fr)
+ *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(280px,1fr)
+ *     (vòng 2 thẻ gần vuông 2026-10-27 nâng từ 240px lên 280px)
  *     để số cột theo bề rộng cột chính thật khi có ContextRail;
  *     mỗi thẻ là flex-col h-full, nút "Luyện tập" được ghim đáy
  *     bằng mt-auto và mọi thẻ (kể cả "chưa học") đều có vùng
@@ -213,10 +214,14 @@ describe('APP-LAYOUT — ListPage lưới + thẻ đều nhau', () => {
     const grid = cards[0].parentElement;
     // Da-4 chặng 1 (7.3b): bỏ bậc viewport cố định xl:3/2xl:4 —
     // ContextRail 320px thu hẹp cột chính ở ≥xl, giữ bậc cũ sẽ
-    // cho thẻ ~200px (nav trái + rail). Auto-fill minmax 240px
-    // cho số cột đúng ở mọi tổ hợp rail/nav; gap vẫn 16px (H1).
+    // cho thẻ ~200px (nav trái + rail). Auto-fill minmax cho số
+    // cột đúng ở mọi tổ hợp rail/nav; gap vẫn 16px (H1).
+    // Vòng 2 thẻ gần vuông (2026-10-27): cột tối thiểu 240px →
+    // 280px để thẻ ngang hơn (tỉ lệ cao/ngang ≤1,10) và hàng nút
+    // đủ chỗ cho nhãn "Luyện tập" một dòng — ý đồ "auto-fill
+    // theo bề rộng cột chính" giữ nguyên, chỉ đổi giá trị.
     expect(grid?.className).toContain(
-      'grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))]',
+      'grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))]',
     );
     expect(grid?.className).toContain('gap-4');
 

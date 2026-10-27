@@ -380,7 +380,7 @@ export default function ListPage() {
         )}
 
         {loading ? (
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
             {Array.from({ length: 4 }).map((_, index) => (
               <SkeletonCard key={index} />
             ))}
@@ -534,11 +534,16 @@ export default function ListPage() {
                 TRÊN lưới (thứ tự flex). Khoảng từ vùng đầu trang
                 (lọc/gợi ý) xuống vùng nội dung là --space-section
                 theo thang 7.2. Lưới thẻ: bỏ bậc cột theo viewport
-                (1/2/3/4 cũ) sang auto-fill minmax(240px,1fr) — số
+                (1/2/3/4 cũ) sang auto-fill minmax(280px,1fr) — số
                 cột tự theo bề rộng cột chính THẬT (rail hiện thì
                 cột chính hẹp lại, hết cảnh 4 cột ~200px ở nav trái
                 + rail); thẻ giữ nguyên nội dung/hành vi, gap lưới
-                16px theo H1. */}
+                16px theo H1. Cột tối thiểu 240px → 280px ở vòng 2
+                thẻ gần vuông (2026-10-27): khung nội dung tối đa
+                1232px, có rail cột chính còn 880px vẫn đủ 3 cột
+                ~282px (3×280+2×16=872 ≤ 880) nên không tràn,
+                không phải lùi xuống 260px; thẻ ngang hơn đưa tỉ
+                lệ cao/ngang về ≤1,10. */}
             <div className="mt-[var(--space-section)] flex flex-col gap-6 xl:flex-row xl:gap-8">
               <ContextRail continueItem={continueItem} />
               <div className="order-2 min-w-0 flex-1 xl:order-1">
@@ -559,7 +564,7 @@ export default function ListPage() {
                 </button>
               </div>
             ) : (
-              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,240px),1fr))] gap-4">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
                 {visibleArticles.map((article) => {
                   const status = statusById.get(article.id) ?? { kind: 'not_started' as const };
                   return (
@@ -571,9 +576,14 @@ export default function ListPage() {
                     >
                       {/* Thẻ gần vuông (user 2026-10-27): các tầng
                           của thẻ nén theo thang 8px (khoảng 8px giữa
-                          các tầng) — tiêu đề dự trữ đúng 2 dòng
-                          (3.5rem = 2 × 28px của text-lg). */}
-                      <div className="mb-2 min-h-[3.5rem]">
+                          các tầng). Vòng 2 BỎ khối dự trữ 2 dòng của
+                          tiêu đề (min-h 3.5rem ở vòng 1): thẻ có tiêu
+                          đề 1 dòng tự ngắn đi 28px — hàng thẻ vẫn đều
+                          nhau vì lưới grid kéo thẻ h-full theo thẻ
+                          cao nhất hàng và hàng nút có mt-auto ghim
+                          xuống đáy, phần chênh chỉ dồn thành khoảng
+                          trống trên hàng nút của thẻ ngắn. */}
+                      <div className="mb-2">
                         {/* C-04 (Đợt C): tiêu đề dài bị line-clamp cắt —
                             title đầy đủ để di chuột xem được toàn bộ. */}
                         <h2 className="font-serif line-clamp-2 text-lg font-semibold text-white" title={article.title}>
@@ -583,7 +593,7 @@ export default function ListPage() {
 
                       {/* Meta gộp MỘT hàng nhỏ: thời lượng · số câu ·
                           ngày tạo (bỏ cột icon của MetaRow cũ để
-                          hàng luôn vừa một dòng ở khổ thẻ 240px+). */}
+                          hàng luôn vừa một dòng ở khổ thẻ 280px+). */}
                       <div className="mb-2 flex items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-white/50">
                         <span>{formatDuration(article.duration_seconds)}</span>
                         <span aria-hidden="true" className="text-white/25">·</span>
@@ -619,7 +629,14 @@ export default function ListPage() {
                       <div className="mb-2 min-h-[2rem]">
                       {status.kind === 'in_progress' && (
                         <div>
-                          <div className="mb-1 w-fit max-w-full truncate rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]">
+                          {/* Vòng 2 thẻ gần vuông: nhãn trạng thái
+                              khoá MỘT dòng tuyệt đối — truncate cắt
+                              phần chữ khi chật, chuỗi đầy đủ giữ ở
+                              title (di chuột đọc được toàn bộ). */}
+                          <div
+                            className="mb-1 w-fit max-w-full truncate rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-xs font-medium text-[var(--accent)]"
+                            title={`Đang học · Đã học ${status.segmentIndex}/${article.segment_count} câu (${status.percent}%)`}
+                          >
                             Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
                           </div>
                           <div
@@ -638,15 +655,15 @@ export default function ListPage() {
                         </div>
                       )}
                       {status.kind === 'opened' && (
-                        <div className="flex w-fit items-center gap-1.5 rounded-full bg-white/10 px-2.5 py-1 text-xs text-[var(--text-muted)]">
+                        <div className="flex w-fit max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-xs text-[var(--text-muted)]">
                           <span aria-hidden="true">📖</span>
-                          <span>Đã mở · chưa gõ câu nào</span>
+                          <span className="truncate" title="Đã mở · chưa gõ câu nào">Đã mở · chưa gõ câu nào</span>
                         </div>
                       )}
                       {status.kind === 'completed' && (
-                        <div className="flex items-center gap-1.5 text-xs font-medium text-emerald-300">
+                        <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-emerald-300">
                           <span aria-hidden="true">✅</span>
-                          <span>Đã hoàn thành</span>
+                          <span className="truncate" title="Đã hoàn thành">Đã hoàn thành</span>
                         </div>
                       )}
                       </div>
@@ -657,11 +674,18 @@ export default function ListPage() {
                           dạng xs (icon + nhãn ngắn, aria-label đầy
                           đủ) cùng hàng — thay cho hai hàng xếp chồng
                           trước đây. Hàng xoá bên dưới giữ nguyên,
-                          tách khỏi hàng này như cũ. */}
-                      <div className="mt-auto flex items-center gap-2">
+                          tách khỏi hàng này như cũ. Vòng 2: nhãn
+                          "Luyện tập" khoá whitespace-nowrap + sàn
+                          min-w 6rem và gap hàng thu còn 1.5 — ở cột
+                          hẹp nhất 280px (ruột 240px) hai nút xuất
+                          xs chiếm ~127px, nút chính còn ~101px,
+                          đủ một dòng cho nhãn (~90px gồm đệm px-3),
+                          hết cảnh nhãn ngắt "Luyện/tập" như vòng 1
+                          ở cột 240px (nút chính chỉ còn ~47px). */}
+                      <div className="mt-auto flex items-center gap-1.5">
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
-                          className={`h-10 min-h-[40px] flex-1 rounded-xl px-4 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                          className={`h-10 min-h-[40px] min-w-[6rem] flex-1 whitespace-nowrap rounded-xl px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                         >
                           Luyện tập
                         </button>
@@ -743,10 +767,12 @@ export default function ListPage() {
 function SkeletonCard() {
   // Khung chờ khớp cấu trúc thẻ gần vuông: tiêu đề 2 dòng, meta
   // một hàng, huy hiệu một hàng, trạng thái nhãn + thanh mỏng,
-  // hàng hành động duy nhất, hàng xoá.
+  // hàng hành động duy nhất, hàng xoá. (Khung chờ vẫn vẽ sẵn 2
+  // thanh tiêu đề như thẻ có tiêu đề dài — chỉ là hình chờ, không
+  // cần khối dự trữ min-h như thẻ thật vòng 1.)
   return (
     <div className="rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 overflow-hidden">
-      <div className="mb-2 min-h-[3.5rem]">
+      <div className="mb-2">
         <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-2 w-4/5" />
         <div className="skeleton-shimmer h-5 rounded bg-white/10 w-2/3" />
       </div>
@@ -756,7 +782,7 @@ function SkeletonCard() {
         <div className="skeleton-shimmer h-4 rounded-full bg-white/10 mb-1 w-40" />
         <div className="skeleton-shimmer h-1 rounded-full bg-white/10 w-full" />
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex items-center gap-1.5">
         <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 flex-1" />
         <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
         <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
