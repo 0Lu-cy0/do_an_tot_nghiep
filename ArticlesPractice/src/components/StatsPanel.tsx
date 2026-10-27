@@ -45,7 +45,11 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
 
   return (
     <div className="stats-panel animate-in">
-      <div className="max-w-lg mx-auto">
+      {/* Nới bề ngang vòng 2 (2026-10-27): panel kết quả từng ghim
+          max-w-lg (512px) ở mọi bề ngang, lệch hẳn với container <main>
+          đã nới (1280px ở ≥lg). Nay ở ≥lg panel theo trọn container cho
+          thẳng mép với vùng gõ; dưới lg giữ cột 512px căn giữa như cũ. */}
+      <div className="max-w-lg mx-auto lg:max-w-none">
         {/* Celebration header */}
         <div className="text-center mb-8">
           <div className="text-5xl mb-3">🎉</div>

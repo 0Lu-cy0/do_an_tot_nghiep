@@ -129,7 +129,13 @@ export default function TypingArea({
   const visibleSegments = segments.slice(windowStart, windowEnd + 1);
 
   return (
-    <div ref={containerRef} className={`typing-area max-w-3xl mx-auto ${allowHoverTip ? 'allow-hover-tip' : ''}`}>
+    // Nới bề ngang vòng 2 (2026-10-27): div gốc từng tự ghim max-w-3xl
+    // (768px) mx-auto nên vùng câu/gõ luôn hẹp ở giữa dù container <main>
+    // đã nới lên --container-content (1280px ở ≥lg) ở vòng 1. Nay bỏ ghim,
+    // vùng gõ theo trọn bề ngang container cha (≥lg 1280px, <lg 896px
+    // như main vốn có). Câu là các span inline-block tự xuống dòng nên
+    // bề ngang trung gian không vỡ hàng từ; cỡ chữ/khoảng đệm giữ nguyên.
+    <div ref={containerRef} className={`typing-area ${allowHoverTip ? 'allow-hover-tip' : ''}`}>
       {/* C-06 (Đợt C): điểm vào tra từ phải NHÌN THẤY được — cơ chế
           bấm-từ → WordLookup (tra + tự vào hàng ôn + nút Lưu vào sổ)
           đã có sẵn nhưng trang không hề nói, nên người dùng không
