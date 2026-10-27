@@ -445,12 +445,16 @@ describe('Leaderboard B4b: lọc hiển thị khách chưa claim + tài khoản/
     expect(LEADERBOARD_EXCLUDED_EMAILS.every((e) => e.endsWith('@example.com'))).toBe(true);
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('browser-demo-2310@example.com');
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('dot2-p2-2710@example.com');
-    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toHaveLength(8);
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toHaveLength(25);
     expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
       '60c564b8-6ba4-4a07-81cb-c45b55fd9690'
     );
     expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
       '8d232d6b-f99a-4005-a9e5-8806a987a32c'
+    );
+    // Lượt 2: fixture kiểm chứng nổi lên sau khi lượt 1 live.
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
+      'bda8f317-3d4e-415e-867e-9997fc320526'
     );
   });
 });
