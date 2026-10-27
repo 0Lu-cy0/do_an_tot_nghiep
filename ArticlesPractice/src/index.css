@@ -1,7 +1,7 @@
 /* =====================
    Google Fonts — must be FIRST (CSS spec: @import before all other rules)
    ===================== */
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Lora:ital,wght@0,500;0,600;1,500;1,600&family=Space+Grotesk:wght@500;700&display=swap');
 
 @tailwind base;
 @tailwind components;
@@ -33,13 +33,39 @@
   --sidebar-w-collapsed: 60px;
   --header-h: 69px;
 
-  /* Chữ & điểm nhấn */
-  --text-primary: #e2e8f0;
+  /* Chữ & điểm nhấn — tên theo VAI TRÒ, không theo hue (BAN-SAC-C mục 4.2/5, Da-1) */
+  --text: #e2e8f0;
   /* Sàn tương phản cho chữ phụ trên nền tối: không dùng dưới mức này cho nội dung chính (UI-06) */
   --text-muted: rgba(255, 255, 255, 0.65);
-  --accent-violet: #8b5cf6;
-  --accent-emerald: #34d399;
-  --accent-red: #f87171;
+  --accent: #FF6B4A; /* persimmon — màu nhấn sở hữu duy nhất (rationing mục 4.1) */
+  --on-accent: #160B06; /* chữ trên nền nhấn — CẤM chữ trắng (chỉ đạt 2.82:1) */
+  --accent-lip: #A64630; /* mép nút chính (mục 4.6) — vai trò vật lý, không mang chữ */
+  --accent-soft: rgb(255 107 74 / 0.12); /* dạng mờ của nhấn: hover-glow/chip đang chọn */
+  --caret: var(--accent); /* con trỏ gõ (mục 4.4) */
+  --ring: var(--accent); /* focus ring hợp nhất */
+  --state-correct: #34d399; /* trạng thái đúng — GIỮ NGUYÊN giá trị (mục 4.7), chỉ đổi tên vai trò */
+  --state-error: #f87171; /* trạng thái sai — GIỮ NGUYÊN giá trị (mục 4.7), chỉ đổi tên vai trò */
+
+  /* Phông theo vai trò (mục 4.3) */
+  --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --font-display: 'Space Grotesk', 'Inter', sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  --font-serif: 'Lora', Georgia, 'Times New Roman', serif;
+
+  /* Bo góc chuẩn cho nút chính/thẻ chính (mục 4.2) — khớp rounded-xl */
+  --radius: 0.75rem;
+
+  /* Khoảng cách (mục 7.2) — khai ở Da-1, áp theo màn ở Da-4.
+     --space-section ở mobile là 2rem (32px): áp bằng media query tại chặng Da-4 của từng màn. */
+  --space-section: 2.5rem; /* 40px desktop */
+  --space-block: 1.5rem; /* 24px */
+
+  /* Alias chuyển tiếp Da-1→Da-3: các điểm chưa quét vẫn chạy đúng hình.
+     Gỡ ở Da-5 sau khi grep xác nhận 0 điểm dùng. */
+  --text-primary: var(--text);
+  --accent-violet: var(--accent);
+  --accent-emerald: var(--state-correct);
+  --accent-red: var(--state-error);
 
   /* Alias tương thích ngược cho các khai báo cũ trong chính file này */
   --bg-primary: var(--bg);
@@ -56,7 +82,7 @@
 }
 
 html {
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: var(--font-ui);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
@@ -74,7 +100,20 @@ body {
 
 /* Font for code/mono elements */
 .font-mono {
-  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', monospace;
+  font-family: var(--font-mono);
+}
+
+/* Họa tiết con trỏ gõ (mục 4.4): khối caret đứng, màu --caret, nhịp blink sẵn có.
+   Trong văn bản: rộng 2px, cao 1.1em; ở trạng thái trưng bày tỉ lệ theo cỡ chữ
+   của phần tử chứa (font-size lớn → caret lớn theo em). */
+.caret-mark {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  margin-left: 0.08em;
+  background-color: var(--caret);
+  vertical-align: -0.12em;
+  animation: blink 1s ease-in-out infinite;
 }
 
 /* =====================
@@ -97,8 +136,9 @@ body {
 }
 
 @keyframes pulse-glow {
-  0%, 100% { box-shadow: 0 0 8px rgba(139, 92, 246, 0.3); }
-  50% { box-shadow: 0 0 20px rgba(139, 92, 246, 0.6); }
+  /* Màu của --accent (#FF6B4A) ở hai mức alpha cũ — keyframes không pha được từ token */
+  0%, 100% { box-shadow: 0 0 8px rgba(255, 107, 74, 0.3); }
+  50% { box-shadow: 0 0 20px rgba(255, 107, 74, 0.6); }
 }
 
 @keyframes shake {
@@ -161,7 +201,7 @@ body {
 }
 
 .active-word .word-wrapper {
-  background: rgba(52, 211, 153, 0.05);
+  background: color-mix(in srgb, var(--state-correct) 5%, transparent);
   border-radius: 3px;
   padding: 0 1px;
   margin: 0 -1px;
@@ -208,7 +248,7 @@ input[type="range"]::-webkit-slider-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #8b5cf6;
+  background: var(--accent);
   cursor: pointer;
   border: 2px solid rgba(255, 255, 255, 0.2);
   transition: all 0.15s ease;
@@ -216,14 +256,14 @@ input[type="range"]::-webkit-slider-thumb {
 
 input[type="range"]::-webkit-slider-thumb:hover {
   transform: scale(1.2);
-  background: #a78bfa;
+  background: color-mix(in srgb, var(--accent) 82%, #fff);
 }
 
 input[type="range"]::-moz-range-thumb {
   width: 14px;
   height: 14px;
   border-radius: 50%;
-  background: #8b5cf6;
+  background: var(--accent);
   cursor: pointer;
   border: 2px solid rgba(255, 255, 255, 0.2);
 }
@@ -280,7 +320,7 @@ kbd {
    Selection
    ===================== */
 ::selection {
-  background: rgba(139, 92, 246, 0.3);
+  background: rgb(255 107 74 / 0.3); /* --accent ở mức alpha cũ */
   color: white;
 }
 
@@ -289,7 +329,7 @@ kbd {
    ===================== */
 /* UI-15: focus visible cho mọi phần tử tương tác, không chỉ <button> */
 :focus-visible {
-  outline: 2px solid rgba(139, 92, 246, 0.7);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
   border-radius: 4px;
 }
@@ -299,11 +339,11 @@ input[type="range"]:focus-visible {
 }
 
 input[type="range"]:focus-visible::-webkit-slider-thumb {
-  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.45);
+  box-shadow: 0 0 0 4px rgb(255 107 74 / 0.45); /* --ring ở mức alpha cũ */
 }
 
 input[type="range"]:focus-visible::-moz-range-thumb {
-  box-shadow: 0 0 0 4px rgba(139, 92, 246, 0.45);
+  box-shadow: 0 0 0 4px rgb(255 107 74 / 0.45); /* --ring ở mức alpha cũ */
 }
 
 /* =====================
@@ -334,14 +374,14 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 /* Hover reveal effect */
 .allow-hover-tip .word-wrapper.is-pending:hover {
-  background-color: rgba(52, 211, 153, 0.12) !important;
+  background-color: color-mix(in srgb, var(--state-correct) 12%, transparent) !important;
   border-radius: 4px;
-  box-shadow: 0 0 10px rgba(52, 211, 153, 0.15);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--state-correct) 15%, transparent);
   cursor: pointer;
 }
 
 .allow-hover-tip .word-wrapper.is-pending:hover .dictation-char-hidden {
-  color: #34d399 !important; /* var(--accent-emerald) */
+  color: var(--state-correct) !important;
   border-bottom-color: transparent !important;
 }
 

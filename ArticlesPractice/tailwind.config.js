@@ -9,7 +9,10 @@ export default {
       fontFamily: {
         sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'Segoe UI', 'Roboto', 'sans-serif'],
         mono: ['JetBrains Mono', 'Fira Code', 'Cascadia Code', 'monospace'],
-        serif: ['Georgia', 'Times New Roman', 'serif'],
+        // Giọng trưng bày (BAN-SAC-C mục 4.3, Da-1) — class font-display
+        display: ['Space Grotesk', 'Inter', 'sans-serif'],
+        // Giọng serif cho bề mặt đọc (mục 4.3): Georgia → Lora
+        serif: ['Lora', 'Georgia', 'Times New Roman', 'serif'],
       },
       colors: {
         // Màu bề mặt KHÔNG khai tại đây (P2-1): bảng design token chính
