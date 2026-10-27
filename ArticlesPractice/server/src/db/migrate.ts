@@ -282,5 +282,14 @@ export async function runMigrations(): Promise<void> {
   const ttsUsageSql = readMigration('038_tts_usage.sql');
   await pool.query(ttsUsageSql);
 
+  // Migration 039: B2 (Sửa cả cụm trước 7/11) — article_progress
+  // keyed theo (profile_id, article_id, punctuation_mode): hai
+  // tiến trình song song theo chế độ dấu câu, đổi công tắc không
+  // chạm bản của mode kia; chỉ đổi ràng buộc khoá, không viết
+  // lại dữ liệu; idempotent: khối DO chỉ DROP/ADD khi khoá hiện
+  // tại chưa đúng bộ ba cột đích
+  const articleProgressPerModeSql = readMigration('039_article_progress_per_mode.sql');
+  await pool.query(articleProgressPerModeSql);
+
   console.log('[DB] Migrations applied');
 }

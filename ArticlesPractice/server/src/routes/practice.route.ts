@@ -1311,6 +1311,12 @@ router.delete('/:articleId', authenticateProfile, async (req: Request, res: Resp
  * Own-only như attempts (resolveArticleAccess — bài của người
  * khác/không tồn tại đều 404). Quy tắc đơn điệu + completed dính
  * nằm ở services/articleProgress.ts.
+ * B2 (migration 039): tiến trình SONG SONG theo chế độ dấu câu —
+ * GET nhận query punctuationMode ('true' → mode Bật; vắng/mọi
+ * giá trị khác → mode Tắt, giữ tương thích client cũ), DELETE
+ * nhận cùng query tuỳ chọn (có mặt → chỉ xoá mode đó; vắng →
+ * xoá cả hai mode như hành vi cũ). PUT giữ nguyên body (đã có
+ * sẵn trường punctuationMode).
  */
 router.get('/:articleId/progress', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
   try {
@@ -1320,7 +1326,9 @@ router.get('/:articleId/progress', resolvePracticeIdentity, async (req: Request,
       res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
       return;
     }
-    const progress = await getArticleProgress(req.profileId!, articleId);
+    // Khớp khuôn body của PUT: chỉ đúng chuỗi 'true' mới là Bật.
+    const punctuationMode = req.query.punctuationMode === 'true';
+    const progress = await getArticleProgress(req.profileId!, articleId, punctuationMode);
     res.json({ progress });
   } catch (err: unknown) {
     console.error('[Practice Route] Get progress error:', err);
@@ -1402,7 +1410,13 @@ router.delete('/:articleId/progress', resolvePracticeIdentity, async (req: Reque
       res.status(404).json({ error: { code: 'ARTICLE_NOT_FOUND', message: 'Không tìm thấy bài viết' } });
       return;
     }
-    await deleteArticleProgress(req.profileId!, articleId);
+    // B2: query punctuationMode CÓ MẶT → xoá scoped đúng mode
+    // đó ('true' → Bật, còn lại → Tắt); VẮNG → xoá cả hai mode.
+    if (req.query.punctuationMode !== undefined) {
+      await deleteArticleProgress(req.profileId!, articleId, req.query.punctuationMode === 'true');
+    } else {
+      await deleteArticleProgress(req.profileId!, articleId);
+    }
     res.json({ progress: null });
   } catch (err: unknown) {
     console.error('[Practice Route] Delete progress error:', err);

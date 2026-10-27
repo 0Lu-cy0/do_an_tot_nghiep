@@ -19,6 +19,17 @@
  *  7. DELETE xoá tiến trình; GET sau DELETE trả progress: null.
  *  8. GET / (danh sách) cộng trường progress cho mỗi bài của chủ.
  *
+ * B2 (migration 039, 2026-10-27): hai tiến trình SONG SONG theo
+ * chế độ dấu câu — khối test riêng ở cuối file khoá:
+ *  9. Hai mode độc lập hoàn toàn: PUT mode này không chạm/không
+ *     bị nuốt bởi bản mode kia ở bất kỳ vị trí nào.
+ * 10. GET trả đúng mode được hỏi; mode chưa học → null.
+ * 11. Summaries gộp hai mode: vị trí xa nhất (segment rồi word)
+ *     + wordIndex + completed khi một mode đã hoàn thành.
+ * 12. DELETE scoped chỉ xoá một mode; DELETE không mode xoá cả hai.
+ * 13. Luật cũ (đơn điệu/completed dính/reset) nguyên vẹn TRONG
+ *     từng mode và reset của mode này không gỡ completed mode kia.
+ *
  * Mẫu harness theo practice-difficulty.test.ts / auth-routes.test.ts:
  * pool bị mock bằng "DB giả" có trạng thái định tuyến theo nội dung
  * SQL; handler trích từ router stack, middleware auth THẬT chạy trước.
@@ -62,8 +73,13 @@ interface ProgressRow {
 
 interface FakeState {
   owners: Map<string, string>; // articleId -> profileId
-  progress: Map<string, ProgressRow>; // `${profileId}|${articleId}` -> row
+  // B2 (migration 039): khoá gồm cả mode — `${profileId}|${articleId}|${punctuationMode}`
+  progress: Map<string, ProgressRow>;
   clock: number; // mốc thời gian giả tăng dần cho updated_at/completed_at
+}
+
+function pkey(profileId: string, articleId: string, punctuationMode: boolean): string {
+  return `${profileId}|${articleId}|${punctuationMode}`;
 }
 
 function freshState(): FakeState {
@@ -121,19 +137,23 @@ function createFakeQuery(state: FakeState) {
         completed_at: completedAt,
         updated_at: nextTs(state),
       };
-      state.progress.set(`${profileId}|${articleId}`, row);
+      state.progress.set(pkey(profileId, articleId, punct), row);
       return { rows: [row] };
     }
 
     if (/UPDATE article_progress/i.test(sql)) {
-      const key = `${params[0]}|${params[1]}`;
-      const row = state.progress.get(key);
-      if (!row) return { rows: [] };
       if (/SET completed_at/i.test(sql)) {
+        // Nhánh chỉ chốt completed: params [profile, article, mốc, mode]
+        const row = state.progress.get(pkey(params[0] as string, params[1] as string, params[3] as boolean));
+        if (!row) return { rows: [] };
         row.completed_at = params[2] as string | null;
         row.updated_at = nextTs(state);
         return { rows: [row] };
       }
+      // Nhánh ghi toàn bộ: params [profile, article, seg, word, mode, ...]
+      const key = pkey(params[0] as string, params[1] as string, params[4] as boolean);
+      const row = state.progress.get(key);
+      if (!row) return { rows: [] };
       const [, , seg, word, punct, correct, wrong, wrongWords, timeSpent, completedAt] =
         params as [string, string, number, number, boolean, number, number, string, number, string | null];
       row.segment_index = seg;
@@ -149,21 +169,33 @@ function createFakeQuery(state: FakeState) {
     }
 
     if (/DELETE FROM article_progress/i.test(sql)) {
-      state.progress.delete(`${params[0]}|${params[1]}`);
+      if (params.length >= 3) {
+        // DELETE scoped theo mode: params [profile, article, mode]
+        state.progress.delete(pkey(params[0] as string, params[1] as string, params[2] as boolean));
+      } else {
+        state.progress.delete(pkey(params[0] as string, params[1] as string, false));
+        state.progress.delete(pkey(params[0] as string, params[1] as string, true));
+      }
       return { rows: [] };
     }
 
     if (/FROM article_progress/i.test(sql)) {
       if (/= ANY/i.test(sql)) {
+        // Summaries: trả MỌI dòng khớp (cả hai mode) — service tự gộp.
         const profileId = params[0] as string;
         const ids = params[1] as string[];
-        const rows = ids
-          .map((id) => state.progress.get(`${profileId}|${id}`))
-          .filter(Boolean)
-          .map((r) => ({ article_id: r!.article_id, segment_index: r!.segment_index, completed_at: r!.completed_at }));
+        const rows = [...state.progress.values()]
+          .filter((r) => r.profile_id === profileId && ids.includes(r.article_id))
+          .map((r) => ({
+            article_id: r.article_id,
+            segment_index: r.segment_index,
+            word_index: r.word_index,
+            completed_at: r.completed_at,
+          }));
         return { rows };
       }
-      const row = state.progress.get(`${params[0]}|${params[1]}`);
+      // Đọc một dòng mode: params [profile, article, mode]
+      const row = state.progress.get(pkey(params[0] as string, params[1] as string, params[2] as boolean));
       return { rows: row ? [row] : [] };
     }
 
@@ -266,9 +298,15 @@ async function putProgress(account: string, body: Record<string, unknown>, artic
   return res;
 }
 
-async function getProgress(account: string, articleId = ARTICLE) {
+async function getProgress(account: string, articleId = ARTICLE, query: Record<string, unknown> = {}) {
   const res = makeRes();
-  await invokeRoute(practiceRouter, 'get', '/:articleId/progress', authReq(account, { params: { articleId } }), res);
+  await invokeRoute(practiceRouter, 'get', '/:articleId/progress', authReq(account, { params: { articleId }, query }), res);
+  return res;
+}
+
+async function deleteProgress(account: string, query: Record<string, unknown> = {}, articleId = ARTICLE) {
+  const res = makeRes();
+  await invokeRoute(practiceRouter, 'delete', '/:articleId/progress', authReq(account, { params: { articleId }, query }), res);
   return res;
 }
 
@@ -287,7 +325,8 @@ describe('Tiến trình theo tài khoản — PUT/GET /:articleId/progress', () 
     });
     expect(statusOf(putRes)).toBe(200);
 
-    const getRes = await getProgress(ACC);
+    // B2: bản này thuộc mode Bật — phải hỏi đúng mode mới thấy.
+    const getRes = await getProgress(ACC, ARTICLE, { punctuationMode: 'true' });
     expect(statusOf(getRes)).toBe(200);
     const progress = bodyOf(getRes).progress;
     expect(progress).toMatchObject({
@@ -415,5 +454,118 @@ describe('Tiến trình theo tài khoản — GET / danh sách cộng trường 
     const rows = bodyOf(res) as Array<any>;
     const mine = rows.find((r) => r.id === ARTICLE);
     expect(mine.progress).toMatchObject({ segmentIndex: 37, completed: true });
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// B2 — hai tiến trình song song theo chế độ dấu câu (039)
+// ═══════════════════════════════════════════════════════════════
+
+const MODE_OFF = {}; // vắng query → mode Tắt (tương thích client cũ)
+const MODE_ON = { punctuationMode: 'true' };
+
+describe('B2 — tiến trình song song theo chế độ dấu câu', () => {
+  it('(a) PUT mode Bật ở câu 3 KHÔNG chạm bản mode Tắt ở câu 10', async () => {
+    await putProgress(ACC, { segmentIndex: 10, wordIndex: 4, punctuationMode: false, correct: 80, timeSpentSeconds: 200 });
+    await putProgress(ACC, { segmentIndex: 3, wordIndex: 1, punctuationMode: true, correct: 20, timeSpentSeconds: 50 });
+
+    const off = bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress;
+    expect(off).toMatchObject({ segmentIndex: 10, wordIndex: 4, punctuationMode: false, correct: 80 });
+
+    const on = bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress;
+    expect(on).toMatchObject({ segmentIndex: 3, wordIndex: 1, punctuationMode: true, correct: 20 });
+  });
+
+  it('(a) ngược lại: PUT mode Tắt thấp hơn KHÔNG nuốt bản mode Bật cao hơn', async () => {
+    await putProgress(ACC, { segmentIndex: 12, wordIndex: 0, punctuationMode: true, correct: 90 });
+    // Bản Tắt ở câu 5: trước B2 nó thua bản chung câu 12 và bị phớt;
+    // nay nó là bản ĐẦU TIÊN của mode Tắt nên phải được ghi độc lập.
+    await putProgress(ACC, { segmentIndex: 5, wordIndex: 2, punctuationMode: false, correct: 30 });
+
+    const on = bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress;
+    expect(on).toMatchObject({ segmentIndex: 12, correct: 90 });
+
+    const off = bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress;
+    expect(off).toMatchObject({ segmentIndex: 5, wordIndex: 2, correct: 30 });
+  });
+
+  it('(b) GET trả đúng mode được hỏi; mode chưa học → null dù mode kia có bản', async () => {
+    await putProgress(ACC, { segmentIndex: 8, wordIndex: 0, punctuationMode: false });
+
+    const on = bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress;
+    expect(on).toBeNull();
+
+    const off = bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress;
+    expect(off).toMatchObject({ segmentIndex: 8, punctuationMode: false });
+
+    // Query rác (không phải 'true') hiểu là mode Tắt như mặc định.
+    const garbage = bodyOf(await getProgress(ACC, ARTICLE, { punctuationMode: 'yes' })).progress;
+    expect(garbage).toMatchObject({ segmentIndex: 8, punctuationMode: false });
+  });
+
+  it('(c) summaries gộp: vị trí xa nhất theo (segment, word) + completed của bất kỳ mode nào', async () => {
+    // Hai mode cùng segment 10: mode Bật xa hơn ở word (5 > 2);
+    // mode Bật cũng là mode đã hoàn thành.
+    await putProgress(ACC, { segmentIndex: 10, wordIndex: 2, punctuationMode: false, timeSpentSeconds: 100 });
+    await putProgress(ACC, { segmentIndex: 10, wordIndex: 5, punctuationMode: true, completed: true, timeSpentSeconds: 100 });
+
+    const res = makeRes();
+    await invokeRoute(practiceRouter, 'get', '/', authReq(ACC, { params: {} }), res);
+    const rows = bodyOf(res) as Array<any>;
+    const mine = rows.find((r) => r.id === ARTICLE);
+    expect(mine.progress).toMatchObject({ segmentIndex: 10, wordIndex: 5, completed: true });
+  });
+
+  it('(c) summaries gộp: mode Tắt xa hơn → vị trí lấy từ mode Tắt, chưa mode nào completed', async () => {
+    await putProgress(ACC, { segmentIndex: 9, wordIndex: 1, punctuationMode: false });
+    await putProgress(ACC, { segmentIndex: 3, wordIndex: 7, punctuationMode: true });
+
+    const res = makeRes();
+    await invokeRoute(practiceRouter, 'get', '/', authReq(ACC, { params: {} }), res);
+    const rows = bodyOf(res) as Array<any>;
+    const mine = rows.find((r) => r.id === ARTICLE);
+    expect(mine.progress).toMatchObject({ segmentIndex: 9, wordIndex: 1, completed: false });
+  });
+
+  it('(d) DELETE scoped chỉ xoá đúng mode được chỉ định', async () => {
+    await putProgress(ACC, { segmentIndex: 10, wordIndex: 0, punctuationMode: false });
+    await putProgress(ACC, { segmentIndex: 3, wordIndex: 0, punctuationMode: true });
+
+    const delRes = await deleteProgress(ACC, MODE_ON);
+    expect(statusOf(delRes)).toBe(200);
+
+    expect(bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress).toBeNull();
+    const off = bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress;
+    expect(off).toMatchObject({ segmentIndex: 10 });
+  });
+
+  it('(d) DELETE không kèm mode xoá CẢ HAI mode', async () => {
+    await putProgress(ACC, { segmentIndex: 10, wordIndex: 0, punctuationMode: false });
+    await putProgress(ACC, { segmentIndex: 3, wordIndex: 0, punctuationMode: true });
+
+    const delRes = await deleteProgress(ACC);
+    expect(statusOf(delRes)).toBe(200);
+
+    expect(bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress).toBeNull();
+    expect(bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress).toBeNull();
+  });
+
+  it('(e) luật cũ còn nguyên TRONG từng mode: đơn điệu + completed dính + reset chỉ gói trong mode', async () => {
+    // Mode Tắt: hoàn thành ở câu 37.
+    await putProgress(ACC, { segmentIndex: 37, wordIndex: 0, punctuationMode: false, completed: true, correct: 200 });
+    // Mode Bật: đang dở câu 6, PUT lùi câu 2 bị phớt trong chính mode Bật.
+    await putProgress(ACC, { segmentIndex: 6, wordIndex: 1, punctuationMode: true, correct: 40 });
+    await putProgress(ACC, { segmentIndex: 2, wordIndex: 0, punctuationMode: true, correct: 5 });
+    let on = bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress;
+    expect(on).toMatchObject({ segmentIndex: 6, wordIndex: 1, correct: 40, completedAt: null });
+
+    // Reset ở mode Bật: chỉ mode Bật về 0 — completed của mode Tắt DÍNH nguyên.
+    await putProgress(ACC, { segmentIndex: 0, wordIndex: 0, punctuationMode: true, reset: true, correct: 0 });
+    on = bodyOf(await getProgress(ACC, ARTICLE, MODE_ON)).progress;
+    expect(on).toMatchObject({ segmentIndex: 0, correct: 0 });
+
+    const off = bodyOf(await getProgress(ACC, ARTICLE, MODE_OFF)).progress;
+    expect(off.segmentIndex).toBe(37);
+    expect(off.completedAt).toBeTruthy();
   });
 });

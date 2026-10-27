@@ -9,6 +9,14 @@
  * liệu của mình (route chốt own-only bằng resolveArticleAccess
  * trước khi gọi vào đây).
  *
+ * B2 (2026-10-27, migration 039): khoá mở rộng thành
+ * (profile_id, article_id, punctuation_mode) — HAI TIẾN TRÌNH
+ * SONG SONG, mỗi chế độ dấu câu (Tắt/Bật) một bản riêng. Mọi
+ * đọc/ghi/so sánh thắng-thua trong file này chỉ diễn ra TRONG
+ * một dòng mode; cấm so vị trí xuyên mode ở bất cứ tầng nào
+ * (đổi công tắc từng sinh vòng lặp tiến trình vì bản hai mode
+ * đạp lên nhau trên cùng một dòng).
+ *
  * Quy tắc ghi (chốt theo đúng triết lý "tiến độ không bao giờ
  * lùi" mà engine phía client đã giữ bằng progressFloorRef):
  *  - Vị trí (segment_index, word_index) là ĐƠN ĐIỆU: một bản PUT
@@ -86,14 +94,19 @@ function rowToApi(row: ProgressRow): ArticleProgressApi {
   };
 }
 
-/** Đọc tiến trình của (profile, bài); null khi chưa từng học. */
+/**
+ * Đọc tiến trình của (profile, bài) Ở ĐÚNG MỘT MODE dấu câu;
+ * null khi mode đó chưa từng học (mode kia có bản riêng, không
+ * liên quan).
+ */
 export async function getArticleProgress(
   profileId: string,
-  articleId: string
+  articleId: string,
+  punctuationMode: boolean
 ): Promise<ArticleProgressApi | null> {
   const result = await pool.query(
-    `SELECT ${PROGRESS_COLUMNS} FROM article_progress WHERE profile_id = $1 AND article_id = $2`,
-    [profileId, articleId]
+    `SELECT ${PROGRESS_COLUMNS} FROM article_progress WHERE profile_id = $1 AND article_id = $2 AND punctuation_mode = $3`,
+    [profileId, articleId, punctuationMode]
   );
   if (result.rows.length === 0) return null;
   return rowToApi(result.rows[0] as ProgressRow);
@@ -111,9 +124,12 @@ export async function upsertArticleProgress(
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
+    // B2: chỉ khoá/đọc dòng của CHÍNH mode trong input — bản
+    // của mode kia vô hình với lượt ghi này, kể cả khi nó ở vị
+    // trí cao hơn (không có so sánh xuyên mode).
     const existingRes = await client.query(
-      `SELECT ${PROGRESS_COLUMNS} FROM article_progress WHERE profile_id = $1 AND article_id = $2 FOR UPDATE`,
-      [profileId, articleId]
+      `SELECT ${PROGRESS_COLUMNS} FROM article_progress WHERE profile_id = $1 AND article_id = $2 AND punctuation_mode = $3 FOR UPDATE`,
+      [profileId, articleId, input.punctuationMode]
     );
     const existing = (existingRes.rows[0] as ProgressRow | undefined) ?? null;
 
@@ -162,7 +178,7 @@ export async function upsertArticleProgress(
            SET segment_index = $3, word_index = $4, punctuation_mode = $5,
                correct_count = $6, wrong_count = $7, wrong_words = $8::jsonb,
                time_spent_seconds = $9, completed_at = $10, updated_at = now()
-           WHERE profile_id = $1 AND article_id = $2
+           WHERE profile_id = $1 AND article_id = $2 AND punctuation_mode = $5
            RETURNING ${PROGRESS_COLUMNS}`,
           [
             profileId,
@@ -185,9 +201,9 @@ export async function upsertArticleProgress(
         const updated = await client.query(
           `UPDATE article_progress
            SET completed_at = $3, updated_at = now()
-           WHERE profile_id = $1 AND article_id = $2
+           WHERE profile_id = $1 AND article_id = $2 AND punctuation_mode = $4
            RETURNING ${PROGRESS_COLUMNS}`,
-          [profileId, articleId, new Date().toISOString()]
+          [profileId, articleId, new Date().toISOString(), input.punctuationMode]
         );
         row = updated.rows[0] as ProgressRow;
       } else {
@@ -207,33 +223,75 @@ export async function upsertArticleProgress(
   }
 }
 
-/** Xoá tiến trình (luồng Học lại từ đầu chủ động của người dùng). */
-export async function deleteArticleProgress(profileId: string, articleId: string): Promise<void> {
+/**
+ * Xoá tiến trình (luồng Học lại từ đầu chủ động của người dùng).
+ * B2: truyền punctuationMode → chỉ xoá dòng của mode đó; KHÔNG
+ * truyền → xoá CẢ HAI mode (giữ ngữ nghĩa "học lại từ đầu toàn
+ * bộ" cho nơi gọi cũ).
+ */
+export async function deleteArticleProgress(
+  profileId: string,
+  articleId: string,
+  punctuationMode?: boolean
+): Promise<void> {
+  if (punctuationMode !== undefined) {
+    await pool.query(
+      'DELETE FROM article_progress WHERE profile_id = $1 AND article_id = $2 AND punctuation_mode = $3',
+      [profileId, articleId, punctuationMode]
+    );
+    return;
+  }
   await pool.query('DELETE FROM article_progress WHERE profile_id = $1 AND article_id = $2', [
     profileId,
     articleId,
   ]);
 }
 
+export interface ArticleProgressSummary {
+  segmentIndex: number;
+  wordIndex: number;
+  completed: boolean;
+}
+
 /**
- * Tiến trình rút gọn cho danh sách bài (thẻ thư viện chỉ cần
- * segment_index + đã xong hay chưa). Trả Map articleId → tóm tắt;
+ * Tiến trình rút gọn cho danh sách bài (thẻ thư viện cần vị trí
+ * xa nhất + đã xong hay chưa). B2: một bài có TỐI ĐA HAI dòng
+ * (hai mode) — gộp về một tóm tắt: vị trí lấy từ dòng XA NHẤT
+ * (so segment_index trước, word_index sau), completed = có
+ * BẤT KỲ mode nào đã hoàn thành. Trả Map articleId → tóm tắt;
  * bài chưa học vắng mặt trong Map.
  */
 export async function getProgressSummaries(
   profileId: string,
   articleIds: string[]
-): Promise<Map<string, { segmentIndex: number; completed: boolean }>> {
-  const map = new Map<string, { segmentIndex: number; completed: boolean }>();
+): Promise<Map<string, ArticleProgressSummary>> {
+  const map = new Map<string, ArticleProgressSummary>();
   if (articleIds.length === 0) return map;
   const result = await pool.query(
-    'SELECT article_id, segment_index, completed_at FROM article_progress WHERE profile_id = $1 AND article_id = ANY($2)',
+    'SELECT article_id, segment_index, word_index, completed_at FROM article_progress WHERE profile_id = $1 AND article_id = ANY($2)',
     [profileId, articleIds]
   );
-  for (const row of result.rows as Array<{ article_id: string; segment_index: number; completed_at: unknown }>) {
+  for (const row of result.rows as Array<{
+    article_id: string;
+    segment_index: number;
+    word_index: number;
+    completed_at: unknown;
+  }>) {
+    const segmentIndex = Number(row.segment_index) || 0;
+    const wordIndex = Number(row.word_index) || 0;
+    const completed = row.completed_at !== null && row.completed_at !== undefined;
+    const prev = map.get(row.article_id);
+    if (!prev) {
+      map.set(row.article_id, { segmentIndex, wordIndex, completed });
+      continue;
+    }
+    const farther =
+      segmentIndex > prev.segmentIndex ||
+      (segmentIndex === prev.segmentIndex && wordIndex > prev.wordIndex);
     map.set(row.article_id, {
-      segmentIndex: Number(row.segment_index) || 0,
-      completed: row.completed_at !== null && row.completed_at !== undefined,
+      segmentIndex: farther ? segmentIndex : prev.segmentIndex,
+      wordIndex: farther ? wordIndex : prev.wordIndex,
+      completed: prev.completed || completed,
     });
   }
   return map;
