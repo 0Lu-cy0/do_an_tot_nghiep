@@ -34,6 +34,11 @@ export const LEADERBOARD_EXCLUDED_EMAILS: readonly string[] = [
   // `me` cho người gọi KHÔNG bị lọc (hạng khớp tập hiển thị), kiểm chứng
   // xong đưa vào danh sách như mọi tài khoản kiểm thử khác.
   'dot2-me-2710@example.com',
+  // Bổ sung Đợt 4 (27/10): tài khoản kiểm chứng của Đợt 3 sót ngoài danh
+  // sách (đang hiển thị công khai trên BXH) và tài khoản reality-check
+  // của chính Đợt 4 — quan sát trên bảng live, ghi ở checkpoint Đợt 4.
+  'dot3-verify-2710@example.com',
+  'dot4-check-2710@example.com',
 ];
 
 /**
