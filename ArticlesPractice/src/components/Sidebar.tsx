@@ -9,6 +9,19 @@ interface SidebarProps {
   onToggleCollapsed?: () => void;
   mobileOpen?: boolean;
   onMobileClose?: () => void;
+  /**
+   * Phía neo của thanh dọc (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): 'left'
+   * (mặc định, hành vi cũ) hoặc 'right' — bản gương: neo right-0,
+   * border-l, trượt ẩn về phía phải, chỉ báo active và chevron
+   * thu/mở lật phía theo.
+   */
+  side?: 'left' | 'right';
+  /**
+   * Chỉ làm drawer (dùng ở chế độ vị trí 'top'): luôn ẩn khi không
+   * mở ở MỌI breakpoint (bỏ md:translate-x-0) — trên desktop nội
+   * dung đã có AppTopBar, sidebar chỉ trượt ra khi được mở.
+   */
+  drawerOnly?: boolean;
 }
 
 interface NavItemData {
@@ -33,7 +46,7 @@ function isNavItemActive(itemRoute: string, pathname: string): boolean {
 // khách (2026-10-26) — bấm mục Từ điển khi chưa đăng nhập vào thẳng.
 const GUEST_BLOCKED_ROUTES = new Set(['/create', '/stats', '/settings', '/word-chain', '/learn']);
 
-export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOpen = false, onMobileClose }: SidebarProps) {
+export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOpen = false, onMobileClose, side = 'left', drawerOnly = false }: SidebarProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const account = useAuthStore((s) => s.account);
@@ -141,6 +154,35 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
     handleNavigate('/');
   };
 
+  // Bố cục theo phía neo (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): phía phải là
+  // bản GƯƠNG của phía trái — neo + border + hướng trượt ẩn đổi phía;
+  // drawerOnly thì mất md:translate-x-0 nên ẩn ở mọi breakpoint khi
+  // không mở. Mặc định (left, không drawerOnly) giữ đúng chuỗi class cũ.
+  const sidePositionClass = side === 'right' ? 'right-0 border-l' : 'left-0 border-r';
+  const hiddenTranslateClass = side === 'right' ? 'translate-x-full' : '-translate-x-full';
+  const visibilityClass = mobileOpen
+    ? 'translate-x-0'
+    : drawerOnly
+      ? hiddenTranslateClass
+      : `${hiddenTranslateClass} md:translate-x-0`;
+  // Chỉ báo active nằm ở mép NGOÀI của thanh (phía mép màn hình),
+  // gương theo phía neo: trái → border-l + đệm trái; phải → border-r
+  // + đệm phải. Bản trái giữ đúng vị trí chỉ báo của thiết kế gốc.
+  const activeItemClass =
+    side === 'right'
+      ? 'bg-violet-600/20 text-violet-300 border-r-2 border-violet-500 pr-[10px]'
+      : 'bg-violet-600/20 text-violet-300 border-l-2 border-violet-500 pl-[10px]';
+  const inactiveItemClass =
+    side === 'right'
+      ? 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-r-2 border-transparent'
+      : 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-l-2 border-transparent';
+  // Chevron thu/mở chỉ VỀ PHÍA MÉP của thanh: trái giữ nguyên (thu
+  // «, mở »); phải thì ngược lại (thu », mở «).
+  const DOUBLE_RIGHT_PATH = 'M13 5l7 7-7 7M5 5l7 7-7 7';
+  const DOUBLE_LEFT_PATH = 'M11 19l-7-7 7-7m8 14l-7-7 7-7';
+  const collapsedChevronPath = side === 'right' ? DOUBLE_LEFT_PATH : DOUBLE_RIGHT_PATH;
+  const expandedChevronPath = side === 'right' ? DOUBLE_RIGHT_PATH : DOUBLE_LEFT_PATH;
+
   return (
     <>
       {/* Mobile backdrop */}
@@ -153,9 +195,9 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
 
       {/* Sidebar container */}
       <aside
-        className={`fixed left-0 top-0 h-screen flex flex-col bg-[var(--bg-sidebar)] border-r border-white/5 z-sidebar transition-all duration-300
+        className={`fixed ${sidePositionClass} top-0 h-screen flex flex-col bg-[var(--bg-sidebar)] border-white/5 z-sidebar transition-all duration-300
           ${collapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)]'}
-          ${mobileOpen ? 'translate-x-0' : '-translate-x-full md:translate-x-0'}
+          ${visibilityClass}
         `}
       >
         {/* Logo/Branding — chiều cao theo biến khung dùng chung với AppHeader (P2-15) */}
@@ -182,10 +224,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
                 className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
-                  ${isActive
-                    ? 'bg-violet-600/20 text-violet-300 border-l-2 border-violet-500 pl-[10px]'
-                    : 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-l-2 border-transparent'
-                  }
+                  ${isActive ? activeItemClass : inactiveItemClass}
                 `}
                 title={collapsed ? item.label : undefined}
               >
@@ -313,11 +352,11 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
               <span className="flex-shrink-0" aria-hidden="true">
                 {collapsed ? (
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d={collapsedChevronPath} />
                   </svg>
                 ) : (
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M11 19l-7-7 7-7m8 14l-7-7 7-7" />
+                    <path strokeLinecap="round" strokeLinejoin="round" d={expandedChevronPath} />
                   </svg>
                 )}
               </span>

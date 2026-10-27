@@ -6,6 +6,7 @@
 
 import type { ComponentType } from 'react';
 import { useWordChainStore, type Screen } from '../../stores/wordChainStore';
+import { useNavPositionStore } from '../../hooks/useNavPosition';
 import { IconHome, IconUser, IconUsers } from './icons';
 
 type NavIcon = ComponentType<{ className?: string }>;
@@ -24,6 +25,10 @@ const NAV_ITEMS: { label: string; screen: Screen; icon: NavIcon }[] = [
 export default function NavBar() {
   const screen = useWordChainStore((s) => s.screen);
   const setScreen = useWordChainStore((s) => s.setScreen);
+  // Đợt VỊ TRÍ THANH ĐIỀU HƯỚNG: ở chế độ 'top', AppTopBar sticky
+  // chiếm đỉnh — thanh này (md:sticky) offset xuống dưới nó, cùng
+  // quy tắc với PracticePage; 'left'/'right' giữ md:top-0.
+  const navPosition = useNavPositionStore((s) => s.position);
 
   // FR-16: hide nav during game, queue, results, and login.
   // P1-14: ẩn thêm ở phòng chờ riêng (custom-lobby) như các màn hình
@@ -36,7 +41,7 @@ export default function NavBar() {
     // Sticky chỉ từ md trở lên: ở mobile thanh menu rút gọn của
     // WordChainPage (P1-20) là thanh dính trên cùng duy nhất, tránh hai
     // thanh sticky chồng nhau ở top-0.
-    <div className="border-b border-white/5 bg-[#0d0d1a]/80 backdrop-blur-xl md:sticky md:top-0 z-30">
+    <div className={`border-b border-white/5 bg-[#0d0d1a]/80 backdrop-blur-xl md:sticky ${navPosition === 'top' ? 'md:top-[var(--header-h)]' : 'md:top-0'} z-30`}>
       <div className="max-w-[var(--wc-container-wide)] mx-auto px-4">
         <nav className="flex gap-1 overflow-x-auto py-1">
           {NAV_ITEMS.map((item) => {

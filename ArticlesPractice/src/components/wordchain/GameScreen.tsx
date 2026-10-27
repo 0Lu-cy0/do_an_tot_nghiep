@@ -6,6 +6,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN } from '../../stores/wordChainStore';
+import { useNavPositionStore } from '../../hooks/useNavPosition';
 import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
 import ChatPanel from './ChatPanel';
@@ -24,6 +25,9 @@ import {
 } from './icons';
 
 export default function GameScreen() {
+  // Đợt VỊ TRÍ THANH ĐIỀU HƯỚNG: cột chat sticky lg:top-4 — ở chế
+  // độ 'top' phải cộng chiều cao AppTopBar kẻo dính dưới nó.
+  const navPosition = useNavPositionStore((s) => s.position);
   const user = useWordChainStore((s) => s.user);
   const players = useWordChainStore((s) => s.players);
   const wordChain = useWordChainStore((s) => s.wordChain);
@@ -747,7 +751,7 @@ export default function GameScreen() {
           dưới phần chơi với chiều cao cố định 180px như trước.
           Chat dùng được cho cả người đang chơi lẫn khán giả đã bị
           loại (banner bị loại + nút về sảnh nằm ở cột chơi). */}
-      <aside className="w-full shrink-0 lg:w-[340px] lg:sticky lg:top-4 lg:self-start" aria-label="Trò chuyện trong trận">
+      <aside className={`w-full shrink-0 lg:w-[340px] lg:sticky ${navPosition === 'top' ? 'lg:top-[calc(var(--header-h)+1rem)]' : 'lg:top-4'} lg:self-start`} aria-label="Trò chuyện trong trận">
         <ChatPanel channel="room" roomCode={roomCode || undefined} matchId={matchId || undefined} className="h-[180px] lg:h-[66vh]" />
       </aside>
       </div>

@@ -1,0 +1,146 @@
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuthStore } from '../stores/useAuthStore';
+
+/**
+ * AppTopBar — thanh điều hướng NGANG cho layout đã đăng nhập ở chế
+ * độ vị trí 'top' (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG, 2026-10-27).
+ *
+ * Ngôn ngữ thị giác theo GuestTopBar: sticky top-0, nền
+ * #0a0a1a/95 + backdrop-blur, inner max-w --container-wide, chiều
+ * cao min-h --header-h. Hai khác biệt có chủ đích so với
+ * GuestTopBar:
+ *  - z-sidebar (40) thay vì z-sticky (30): đây là khung điều hướng
+ *    CHÍNH của app, phải nằm trên khối sticky của trang luyện (30)
+ *    và dưới modal (50).
+ *  - KHÔNG flex-wrap: vùng nav cuộn ngang (overflow-x-auto) khi
+ *    chật để chiều cao thanh KHÔNG BAO GIỜ đổi — PracticePage dựa
+ *    vào hợp đồng này khi offset wrapper sticky của nó xuống đúng
+ *    var(--header-h) ở chế độ 'top'.
+ *
+ * Bên trái: logo 🎧 + Articles Practice → '/'. Giữa: 6 mục nav
+ * cùng thứ tự/nhãn/route với Sidebar, active theo TIỀN TỐ route
+ * nhất quán Sidebar ('/' khớp '/' và '/practice/'). Bên phải: khối
+ * tài khoản (avatar + tên → /settings) và nút Đăng xuất. Layout
+ * này chỉ dùng khi đã đăng nhập, nhưng App vẫn render khung trong
+ * lúc isLoading nên khối tài khoản hiện khung chờ pulse như
+ * Sidebar thay vì chớp trạng thái sai.
+ */
+
+interface TopBarItem {
+  label: string;
+  route: string;
+}
+
+const NAV_ITEMS: TopBarItem[] = [
+  { label: 'Danh sách bài', route: '/' },
+  { label: 'Tạo bài mới', route: '/create' },
+  { label: 'Học từ', route: '/learn' },
+  { label: 'Từ điển', route: '/dictionary' },
+  { label: 'Thống kê', route: '/stats' },
+  { label: 'Nối Từ', route: '/word-chain' },
+];
+
+/** Khớp isNavItemActive của Sidebar: '/' khớp '/' + '/practice/'. */
+function isNavItemActive(itemRoute: string, pathname: string): boolean {
+  if (itemRoute === '/') {
+    return pathname === '/' || pathname.startsWith('/practice/');
+  }
+  return pathname === itemRoute || pathname.startsWith(`${itemRoute}/`);
+}
+
+const linkBaseClass =
+  'inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+
+export default function AppTopBar() {
+  const { pathname } = useLocation();
+  const navigate = useNavigate();
+  const account = useAuthStore((s) => s.account);
+  const isAuthLoading = useAuthStore((s) => s.isLoading);
+  const logout = useAuthStore((s) => s.logout);
+
+  // Avatar của tài khoản là emoji do user chọn; rỗng/null thì dùng
+  // avatar mặc định như Sidebar.
+  const avatarEmoji = account?.avatar?.trim() ? account.avatar : '👤';
+
+  const handleLogout = async () => {
+    await logout();
+    navigate('/');
+  };
+
+  return (
+    <header
+      data-testid="app-topbar"
+      className="sticky top-0 z-sidebar border-b border-white/10 bg-[#0a0a1a]/95 backdrop-blur-md"
+    >
+      <div className="mx-auto flex min-h-[var(--header-h)] w-full max-w-[var(--container-wide)] items-center gap-x-2 px-4 sm:px-6">
+        <Link
+          to="/"
+          aria-label="Articles Practice — về trang danh sách bài"
+          className="mr-2 inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg font-bold text-violet-400 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+        >
+          <span className="text-xl" aria-hidden="true">🎧</span>
+          <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-sm text-transparent sm:text-base">
+            Articles Practice
+          </span>
+        </Link>
+
+        <nav aria-label="Điều hướng chính" className="flex flex-nowrap items-center gap-1 overflow-x-auto">
+          {NAV_ITEMS.map((item) => {
+            const active = isNavItemActive(item.route, pathname);
+            return (
+              // Link thường + tự tính active thay cho NavLink:
+              // NavLink tự ghi đè aria-current theo phép khớp riêng
+              // của nó (link '/' chỉ sáng ở đúng '/'), làm mất quy
+              // tắc tiền tố '/practice/' của Sidebar.
+              <Link
+                key={item.route}
+                to={item.route}
+                aria-current={active ? 'page' : undefined}
+                className={`${linkBaseClass} ${
+                  active ? 'bg-violet-600/20 text-violet-200' : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                }`}
+              >
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          {isAuthLoading ? (
+            // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout
+            // / chớp sai trạng thái — như khối tài khoản của Sidebar.
+            <div className="h-11 w-36 rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
+          ) : account ? (
+            <>
+              <button
+                type="button"
+                onClick={() => navigate('/settings')}
+                aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
+                className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
+              >
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600/20" aria-hidden="true">
+                  <span className="text-xl leading-none">{avatarEmoji}</span>
+                </span>
+                <span className="min-w-0">
+                  <span className="block max-w-[10rem] truncate text-sm font-medium text-gray-100">{account.displayName}</span>
+                  <span className="hidden max-w-[12rem] truncate text-xs text-gray-400 lg:block">{account.email}</span>
+                </span>
+              </button>
+              <button
+                type="button"
+                onClick={() => { void handleLogout(); }}
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
+              >
+                <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
+                </svg>
+                <span className="hidden sm:inline">Đăng xuất</span>
+              </button>
+            </>
+          ) : null}
+        </div>
+      </div>
+    </header>
+  );
+}

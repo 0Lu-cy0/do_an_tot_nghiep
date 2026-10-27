@@ -17,6 +17,7 @@ import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
 import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import Sidebar from './components/Sidebar';
 import GuestTopBar from './components/GuestTopBar';
+import AppTopBar from './components/AppTopBar';
 import GuestLibraryPage from './pages/GuestLibraryPage';
 import LearnPreview from './pages/previews/LearnPreview';
 import StatsPreview from './pages/previews/StatsPreview';
@@ -27,6 +28,7 @@ import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
+import { useNavPosition } from './hooks/useNavPosition';
 import { useAuthStore } from './stores/useAuthStore';
 
 const GUEST_CLEANUP_FLAG = 'app:guestCleanupV1';
@@ -91,6 +93,10 @@ function AppLayout() {
   // của user ở mọi trang; chưa từng bấm thì giữ hành vi cũ (trang
   // luyện tự thu rail). Xem hooks/useSidebarPreference.ts.
   const { collapsed: sidebarCollapsed, toggleCollapsed } = useSidebarPreference(isPracticePage);
+  // Vị trí thanh điều hướng (Cài đặt → Giao diện, khóa riêng
+  // app:navPosition): chỉ đổi KHUNG của nhánh đã đăng nhập bên
+  // dưới — nhánh auth/khách giữ nguyên.
+  const { position: navPosition } = useNavPosition();
   const checkSession = useAuthStore((s) => s.checkSession);
 
   // Kiểm tra phiên tài khoản khi app khởi động.
@@ -210,6 +216,32 @@ function AppLayout() {
     );
   }
 
+  // Biến thể 'top' (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): thanh ngang
+  // AppTopBar sticky ở đỉnh + main full-width không lề; Sidebar chỉ
+  // còn là drawer (drawerOnly) mở từ hamburger của AppHeader như
+  // trên mobile — không nút thu/mở, không lề nội dung.
+  if (navPosition === 'top') {
+    return (
+      <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
+        <AuthPromptProvider>
+          <ScrollToTop />
+          <div className="min-h-screen bg-[var(--bg)]">
+            <AppTopBar />
+            <Sidebar
+              drawerOnly
+              mobileOpen={mobileOpen}
+              onMobileClose={() => setMobileOpen(false)}
+            />
+            <main>{routes}</main>
+          </div>
+        </AuthPromptProvider>
+      </SidebarContext.Provider>
+    );
+  }
+
+  // Biến thể dọc 'left' (nguyên trạng) / 'right' (bản gương): cùng
+  // cấu trúc flex, chỉ khác phía neo của Sidebar và phía lề của main.
+  const isRight = navPosition === 'right';
   return (
     <SidebarContext.Provider value={{ mobileOpen, setMobileOpen }}>
       <AuthPromptProvider>
@@ -217,6 +249,7 @@ function AppLayout() {
       <div className="flex min-h-screen bg-[var(--bg)]">
         {/* Sidebar Navigation */}
         <Sidebar
+          side={isRight ? 'right' : 'left'}
           collapsed={sidebarCollapsed}
           onToggleCollapsed={toggleCollapsed}
           mobileOpen={mobileOpen}
@@ -230,7 +263,9 @@ function AppLayout() {
             triệt tiêu transition toàn cục). */}
         <main
           className={`flex-1 min-h-screen transition-all duration-300
-            ${sidebarCollapsed ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]'}
+            ${isRight
+              ? (sidebarCollapsed ? 'mr-0 md:mr-[var(--sidebar-w-collapsed)]' : 'mr-0 md:mr-[var(--sidebar-w)]')
+              : (sidebarCollapsed ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]')}
           `}
         >
           {routes}

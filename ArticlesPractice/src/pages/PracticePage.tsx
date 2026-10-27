@@ -15,6 +15,7 @@ import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { SHORTCUT_ACTION_IDS, chordFromEvent, formatChord } from '../utils/shortcuts';
 import { useSettings } from '../hooks/useSettings';
+import { useNavPositionStore } from '../hooks/useNavPosition';
 import AppHeader from '../components/AppHeader';
 import ArticleExportButtons from '../components/ArticleExportButtons';
 import DifficultyBadges from '../components/DifficultyBadges';
@@ -369,6 +370,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const isGuest = !account && !isAuthLoading;
   const { openAuthPrompt } = useAuthPrompt();
   const { settings, updateSettings, resetSettings } = useSettings();
+  // Vị trí thanh điều hướng: chỉ subscribe đúng giá trị position
+  // để quyết offset của wrapper sticky bên dưới (xem hợp đồng ở đó).
+  const navPosition = useNavPositionStore((s) => s.position);
   const [mode, setMode] = useState<PracticeMode>(settings.defaultMode);
   const [allowHoverTip, setAllowHoverTip] = useState(settings.allowHoverTipDefault);
   const [showTranslation, setShowTranslation] = useState(settings.showTranslationDefault);
@@ -870,13 +874,20 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           diện không thay đổi. KHÔNG cho AppHeader tự sticky: component
           dùng chung cho mọi trang (Danh sách/Học từ/Tạo bài/Cài đặt…)
           mà chỉ trang luyện cần hành vi này.
+          HỢP ĐỒNG với AppTopBar (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): ở
+          chế độ vị trí 'top', AppTopBar là sticky z-sidebar (40) —
+          trên wrapper này (z-sticky 30) — và có chiều cao cố định
+          đúng var(--header-h) (không flex-wrap, nav cuộn ngang).
+          Wrapper vì thế offset xuống top-[var(--header-h)] để dính
+          ngay DƯỚI top bar thay vì bị nó che; ở 'left'/'right'
+          không có thanh ngang nên giữ top-0 như cũ.
           Từ 2026-10-26 (user duyệt): cụm huy hiệu độ khó TT-04 và
           thanh tiến độ buổi học cũng nằm TRONG wrapper này. Huy hiệu
           được đưa vào cùng tiến độ để giữ nguyên thứ tự hiển thị
           (huy hiệu trên, tiến độ dưới) như khi cả hai còn ở ngoài —
           nếu chỉ đưa tiến độ vào, thứ tự sẽ đảo khi cả hai cùng hiện
           ở đầu buổi. Điều kiện hiển thị của từng khối không đổi. */}
-      <div className="sticky top-0 z-sticky bg-[var(--overlay)] backdrop-blur-sm">
+      <div className={`sticky ${navPosition === 'top' ? 'top-[var(--header-h)]' : 'top-0'} z-sticky bg-[var(--overlay)] backdrop-blur-sm`}>
       {/* Header */}
       <AppHeader
         title={data.title}

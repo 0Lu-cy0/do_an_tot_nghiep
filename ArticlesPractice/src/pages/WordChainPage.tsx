@@ -11,6 +11,7 @@ import { useNavigate } from 'react-router-dom';
 import { useWordChainStore, type Screen } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSidebar } from '../hooks/useSidebarContext';
+import { useNavPositionStore } from '../hooks/useNavPosition';
 import Spinner from '../components/ui/Spinner';
 import NavBar from '../components/wordchain/NavBar';
 import ConnectionStatusBar from '../components/wordchain/ConnectionStatusBar';
@@ -190,6 +191,11 @@ export default function WordChainPage() {
   };
 
   const { mobileOpen, setMobileOpen } = useSidebar();
+  // Đợt VỊ TRÍ THANH ĐIỀU HƯỚNG: ở chế độ 'top', AppTopBar (sticky,
+  // z-sidebar 40) chiếm đỉnh — thanh rút gọn mobile này (z-40) phải
+  // offset xuống dưới nó, cùng quy tắc với wrapper sticky của
+  // PracticePage; 'left'/'right' giữ top-0.
+  const navPosition = useNavPositionStore((s) => s.position);
 
   return (
     <div className="min-h-screen" style={WC_TOKENS}>
@@ -199,7 +205,7 @@ export default function WordChainPage() {
           (md:hidden), dính trên cùng, và hiện ở MỌI màn hình game — kể
           cả trong trận khi NavBar của module đang ẩn. Trên desktop
           sidebar luôn hiện nên không cần. */}
-      <div className="md:hidden sticky top-0 z-40 border-b border-white/5 bg-[#0d0d1a]/90 backdrop-blur-xl">
+      <div className={`md:hidden sticky ${navPosition === 'top' ? 'top-[var(--header-h)]' : 'top-0'} z-40 border-b border-white/5 bg-[#0d0d1a]/90 backdrop-blur-xl`}>
         <div className="px-4 py-2 flex items-center gap-2">
           <button
             type="button"

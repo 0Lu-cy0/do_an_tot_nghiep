@@ -1,12 +1,23 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSettings } from '../hooks/useSettings';
+import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import AppHeader from '../components/AppHeader';
 import SettingsSections, { SettingsSection, VocabSettingsSection } from '../components/SettingsSections';
 
+const NAV_POSITION_OPTIONS: { value: NavPosition; label: string; description: string }[] = [
+  { value: 'top', label: 'Trên', description: 'Thanh ngang trên cùng, thêm không gian ngang cho nội dung' },
+  { value: 'left', label: 'Trái', description: 'Thanh dọc bên trái như bố cục quen thuộc' },
+  { value: 'right', label: 'Phải', description: 'Thanh dọc bên phải, gương của bố cục trái' },
+];
+
 export default function SettingsPage() {
   const { settings, updateSettings, resetSettings } = useSettings();
+  // Vị trí thanh điều hướng sống ở store riêng (useNavPosition,
+  // khóa app:navPosition) — KHÔNG thuộc app_settings nên nút
+  // "Khôi phục mặc định" (resetSettings) không đụng vào nó.
+  const { position: navPosition, setPosition: setNavPosition } = useNavPosition();
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] text-white">
@@ -63,6 +74,42 @@ export default function SettingsPage() {
             />
           }
         />
+
+        {/* Thẻ Giao diện (đợt VỊ TRÍ THANH ĐIỀU HƯỚNG): nằm TRƯỚC
+            hàng Hồ sơ | Đổi mật khẩu. Đổi vị trí là layout sau lưng
+            đổi ngay (store useNavPosition) — xem trước trực tiếp,
+            không cần nút Lưu. */}
+        <div className="mt-5">
+          <SettingsSection title="Giao diện" variant="card">
+            <div>
+              <div className="text-sm text-white/70 mb-2">Vị trí thanh điều hướng</div>
+              <p className="text-sm text-white/50 mb-3">
+                Chọn nơi đặt thanh điều hướng chính. Thay đổi áp dụng ngay cho mọi trang.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-3" role="group" aria-label="Vị trí thanh điều hướng">
+                {NAV_POSITION_OPTIONS.map((option) => {
+                  const selected = navPosition === option.value;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      onClick={() => setNavPosition(option.value)}
+                      aria-pressed={selected}
+                      className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                        selected
+                          ? 'bg-violet-500/30 border-violet-400 text-white'
+                          : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10 hover:border-white/25'
+                      }`}
+                    >
+                      <span className="block text-sm font-semibold">{option.label}</span>
+                      <span className="mt-1 block text-xs leading-relaxed text-white/50">{option.description}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </SettingsSection>
+        </div>
 
         <div className="mt-5 grid items-start gap-5 lg:grid-cols-2">
           <SettingsSection title="Hồ sơ" variant="card">
