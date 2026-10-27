@@ -11,6 +11,15 @@
  * Hợp đồng sau sửa: MỘT thứ tự toàn cục rp DESC, wins DESC,
  * created_at ASC, id ASC; top lẫn me.rank đều là ROW_NUMBER trên thứ tự đó.
  *
+ * B4b (lọc hiển thị): bộ lọc chạy TRƯỚC ROW_NUMBER — hồ sơ khách chưa claim
+ * ((is_guest AND claimed_at IS NULL) HOẶC account_id IS NULL), tài khoản
+ * kiểm thử theo email (không phân biệt hoa thường) và hồ sơ kiểm thử theo
+ * id (danh sách ở leaderboardExclusions.ts) đều bị loại khỏi tập xếp hạng;
+ * người gọi bị lọc → me = null. Harness giả lập bộ lọc bằng cách ĐỌC chính
+ * SQL + params của route (có mệnh đề is_guest/claimed_at/account_id IS NULL
+ * không, placeholder $n của ANY/ALL nào) chứ không thuộc lòng đáp án: route
+ * gỡ/sửa một nhánh lọc là giả lập mất nhánh đó và test đỏ.
+ *
  * Harness theo mẫu gating.test.ts (mock pool + invokeRoute chạy toàn bộ
  * chuỗi middleware thật). Khác biệt cốt lõi: DB giả PARSE các khoá ORDER BY
  * từ chính mệnh đề OVER(...) trong SQL của route rồi mới sắp xếp — nếu
@@ -42,11 +51,15 @@ interface LbProfile {
   best_streak: number;
   total_words: number;
   account_id: string | null;
+  is_guest: boolean;
+  claimed_at: string | null;
   created_at: string;
 }
 
 interface FakeState {
   accounts: Map<string, number>;
+  /** account_id → email tài khoản (cho bộ lọc theo email của B4b). */
+  accountEmails: Map<string, string>;
   profiles: LbProfile[];
 }
 
@@ -55,7 +68,12 @@ function mk(
   rp: number,
   wins: number,
   createdAt: string,
-  accountId: string | null = null
+  // Mặc định là một tài khoản thường: hồ sơ KHÔNG gắn tài khoản
+  // (account_id NULL) thuộc nhóm khách chưa claim và bị B4b lọc, nên
+  // fixture "người dùng thật" phải có account_id. Fixture khách truyền
+  // null tường minh.
+  accountId: string | null = `acc-${id}`,
+  opts: { is_guest?: boolean; claimed_at?: string | null } = {}
 ): LbProfile {
   return {
     id,
@@ -66,6 +84,8 @@ function mk(
     best_streak: 0,
     total_words: 0,
     account_id: accountId,
+    is_guest: opts.is_guest ?? false,
+    claimed_at: opts.claimed_at ?? null,
     created_at: createdAt,
   };
 }
@@ -111,7 +131,37 @@ function installFakeDb(state: FakeState): void {
 
     if (/ROW_NUMBER\(\) OVER/i.test(sql)) {
       const keys = parseWindowOrder(sql);
-      const sorted = [...state.profiles].sort((a, b) => compareByKeys(a, b, keys));
+      // ── Giả lập bộ lọc B4b từ CHÍNH SQL + params của route ──
+      // (1) Khách chưa claim: chỉ áp khi SQL còn đủ cả hai nhánh
+      // is_guest/claimed_at và account_id IS NULL.
+      const guestFilter =
+        /is_guest/i.test(sql) && /claimed_at/i.test(sql) && /account_id IS NULL/i.test(sql);
+      // (2) Email: placeholder $n trong `LOWER(...email...) = ANY($n...)`.
+      const emailParam = sql.match(/LOWER\([^)]*email[^)]*\)\s*=\s*ANY\(\$(\d+)/i);
+      const excludedEmails: string[] | null =
+        emailParam && Array.isArray(params[Number(emailParam[1]) - 1])
+          ? (params[Number(emailParam[1]) - 1] as string[]).map((e) => e.toLowerCase())
+          : null;
+      // (3) Profile id: placeholder $n trong `id <> ALL($n...)`.
+      const idParam = sql.match(/<>\s*ALL\(\$(\d+)/i);
+      const excludedIds: string[] | null =
+        idParam && Array.isArray(params[Number(idParam[1]) - 1])
+          ? (params[Number(idParam[1]) - 1] as string[])
+          : null;
+
+      const eligible = state.profiles.filter((p) => {
+        if (guestFilter && ((p.is_guest && p.claimed_at === null) || p.account_id === null)) {
+          return false;
+        }
+        if (excludedEmails && p.account_id !== null) {
+          const email = state.accountEmails.get(p.account_id);
+          if (email !== undefined && excludedEmails.includes(email.toLowerCase())) return false;
+        }
+        if (excludedIds && excludedIds.includes(p.id)) return false;
+        return true;
+      });
+
+      const sorted = [...eligible].sort((a, b) => compareByKeys(a, b, keys));
       return {
         rows: sorted
           .map((p, i) => ({ ...p, rn: String(i + 1) }))
@@ -182,8 +232,11 @@ async function callLeaderboard(router: any): Promise<any> {
   return bodyOf(res);
 }
 
-function stateWith(profiles: LbProfile[]): FakeState {
-  return { accounts: new Map([[ACC_ME, 0]]), profiles };
+function stateWith(
+  profiles: LbProfile[],
+  accountEmails: Map<string, string> = new Map()
+): FakeState {
+  return { accounts: new Map([[ACC_ME, 0]]), accountEmails, profiles };
 }
 
 let leaderboardRouter: any;
@@ -210,7 +263,7 @@ describe('Leaderboard rank (L1+L2): một thứ tự toàn cục cho bảng và 
     const profiles: LbProfile[] = [];
     for (let k = 25; k >= 1; k--) {
       const created = k === 8 ? day(7) : day(k);
-      profiles.push(mk(idForDay(k), 100, 5, created, k === 22 ? ACC_ME : null));
+      profiles.push(mk(idForDay(k), 100, 5, created, k === 22 ? ACC_ME : `acc-tie-${k}`));
     }
     installFakeDb(stateWith(profiles));
 
@@ -310,5 +363,94 @@ describe('Leaderboard rank (L1+L2): một thứ tự toàn cục cho bảng và 
 
     expect(body.top.map((t: any) => t.id)).toEqual(['e-y', 'e-z', 'e-x', 'e-mine']);
     expect(body.me.rank).toBe(4);
+  });
+});
+
+describe('Leaderboard B4b: lọc hiển thị khách chưa claim + tài khoản/hồ sơ kiểm thử', () => {
+  it('(f) khách chưa claim — cả is_guest=true lẫn khách lịch sử account_id NULL — không lên bảng và không tính vào hạng của người gọi', async () => {
+    const profiles: LbProfile[] = [
+      // RP cao nhất nhưng là khách đợt trải nghiệm khách, chưa claim.
+      mk('f-guest-new', 999, 99, day(1), null, { is_guest: true, claimed_at: null }),
+      // Khách LỊCH SỬ trước migration 035: is_guest=false, account_id NULL.
+      mk('f-guest-hist', 900, 90, day(1), null, { is_guest: false, claimed_at: null }),
+      mk('f-real-1', 100, 5, day(2), 'acc-f-real-1'),
+      // Khách ĐÃ claim: claimed_at đã set và hồ sơ gắn tài khoản → ở lại bảng.
+      mk('f-claimed', 75, 4, day(3), 'acc-f-claimed', {
+        is_guest: true,
+        claimed_at: '2026-02-01T00:00:00.000Z',
+      }),
+      mk('f-mine', 50, 3, day(4), ACC_ME),
+    ];
+    installFakeDb(stateWith(profiles));
+
+    const body = await callLeaderboard(leaderboardRouter);
+
+    expect(body.top.map((t: any) => t.id)).toEqual(['f-real-1', 'f-claimed', 'f-mine']);
+    expect(body.top.map((t: any) => t.rank)).toEqual([1, 2, 3]);
+    // Không có hai khách chưa claim ở phía trước, hạng của tôi là 3 — không phải 5.
+    expect(body.me).not.toBeNull();
+    expect(body.me.rank).toBe(3);
+  });
+
+  it('(g) tài khoản kiểm thử theo email (không phân biệt hoa thường) và hồ sơ kiểm thử theo id bị loại', async () => {
+    const profiles: LbProfile[] = [
+      // Email trong danh sách loại trừ, viết hoa/thường lẫn lộn.
+      mk('g-by-email', 999, 99, day(1), 'acc-g-test'),
+      // Profile id nằm trong LEADERBOARD_EXCLUDED_PROFILE_IDS dù email bình thường.
+      mk('60c564b8-6ba4-4a07-81cb-c45b55fd9690', 950, 95, day(1), 'acc-g-normal'),
+      mk('g-real-1', 100, 5, day(2), 'acc-g-real-1'),
+      mk('g-mine', 50, 3, day(3), ACC_ME),
+    ];
+    installFakeDb(
+      stateWith(
+        profiles,
+        new Map([
+          ['acc-g-test', 'Browser-Demo-2310@Example.COM'],
+          ['acc-g-normal', 'nguoi-that@example.com'],
+          ['acc-g-real-1', 'real-one@example.com'],
+        ])
+      )
+    );
+
+    const body = await callLeaderboard(leaderboardRouter);
+
+    expect(body.top.map((t: any) => t.id)).toEqual(['g-real-1', 'g-mine']);
+    expect(body.me).not.toBeNull();
+    expect(body.me.rank).toBe(2);
+  });
+
+  it('(h) chính người gọi thuộc tập bị lọc (email kiểm thử) → me = null và không chiếm chỗ trên bảng', async () => {
+    const profiles: LbProfile[] = [
+      mk('h-mine', 999, 99, day(1), ACC_ME),
+      mk('h-real-1', 10, 1, day(2), 'acc-h-real-1'),
+    ];
+    installFakeDb(
+      stateWith(profiles, new Map([[ACC_ME, 'tw2-2610@example.com']]))
+    );
+
+    const body = await callLeaderboard(leaderboardRouter);
+
+    expect(body.top.map((t: any) => t.id)).toEqual(['h-real-1']);
+    expect(body.top[0].rank).toBe(1);
+    expect(body.me).toBeNull();
+  });
+
+  it('(i) danh sách loại trừ khoá đúng nội dung đã chốt trong checkpoint', async () => {
+    const {
+      LEADERBOARD_EXCLUDED_EMAILS,
+      LEADERBOARD_EXCLUDED_PROFILE_IDS,
+    } = await import('../../routes/wordchain/leaderboardExclusions');
+
+    expect(LEADERBOARD_EXCLUDED_EMAILS).toHaveLength(11);
+    expect(LEADERBOARD_EXCLUDED_EMAILS.every((e) => e.endsWith('@example.com'))).toBe(true);
+    expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('browser-demo-2310@example.com');
+    expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('dot2-p2-2710@example.com');
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toHaveLength(8);
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
+      '60c564b8-6ba4-4a07-81cb-c45b55fd9690'
+    );
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
+      '8d232d6b-f99a-4005-a9e5-8806a987a32c'
+    );
   });
 });

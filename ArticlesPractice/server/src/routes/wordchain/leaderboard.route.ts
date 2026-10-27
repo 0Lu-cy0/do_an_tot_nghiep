@@ -3,13 +3,32 @@
  * GET /api/wordchain/leaderboard   — top 20 + personal rank (FR-14)
  * Yêu cầu tài khoản (authenticateProfile); hạng cá nhân lấy từ hồ sơ do
  * server resolve (req.profileId), không còn nhận ?userId= tự khai.
- * Bảng top 20 KHÔNG lọc hồ sơ khách lịch sử — dữ liệu cũ giữ nguyên.
+ *
+ * Chính sách lọc hiển thị (B4b, user duyệt — thay cho chính sách cũ "không
+ * lọc"): bảng xếp hạng công khai LOẠI các hồ sơ sau khỏi tập xếp hạng —
+ * chỉ ở tầng truy vấn/hiển thị, dữ liệu gốc trong DB giữ nguyên không
+ * sửa/xoá:
+ *   (1) Hồ sơ khách chưa claim: (is_guest = true AND claimed_at IS NULL)
+ *       HOẶC account_id IS NULL (nhánh bắt buộc cho hồ sơ khách LỊCH SỬ
+ *       trước migration 035: is_guest=false nhưng account_id NULL và chưa
+ *       bao giờ được claim — cả hai nhánh cùng mang nghĩa "khách chưa
+ *       claim").
+ *   (2) Tài khoản kiểm thử do agent tạo, khớp theo EMAIL tài khoản
+ *       (profiles.account_id → accounts.email, không phân biệt hoa thường).
+ *   (3) Hồ sơ kiểm thử khớp theo PROFILE ID cụ thể.
+ * Danh sách (2)+(3) nằm ở leaderboardExclusions.ts (nguồn lập danh sách:
+ * SUA-CA-CUM-CHECKPOINT.md). Bộ lọc áp TRƯỚC ROW_NUMBER nên "hạng của tôi"
+ * cũng tính trên đúng tập đã lọc; người gọi thuộc tập bị lọc → me = null.
  */
 
 import { Router, Request, Response } from 'express';
 import { pool } from '../../db';
 import { getRankInfo } from './rank-system';
 import { authenticateProfile } from '../../middleware/auth';
+import {
+  LEADERBOARD_EXCLUDED_EMAILS,
+  LEADERBOARD_EXCLUDED_PROFILE_IDS,
+} from './leaderboardExclusions';
 
 const router = Router();
 
@@ -32,19 +51,46 @@ router.get('/', authenticateProfile, async (req: Request, res: Response) => {
     // CÙNG một truy vấn với Top 20 — hai phần của response không thể bất
     // đồng được nữa, và chỉ còn 1 truy vấn thay cho 2 (top + COUNT hạng).
     // Hàng của người gọi được lấy kèm (id = $1) kể cả khi ngoài Top 20.
+    //
+    // B4b: CTE `eligible` áp bộ lọc hiển thị (xem comment đầu file) TRƯỚC
+    // khi xếp hạng — ROW_NUMBER chạy trên tập đã lọc nên cả top lẫn
+    // me.rank đều nhất quán trên cùng một tập; người gọi bị lọc thì không
+    // có hàng nào khớp id = $1 → me = null ở phía dưới.
     const result = await pool.query(
-      `WITH ranked AS (
+      `WITH eligible AS (
+         SELECT p.id, p.display_name, p.avatar, p.rp, p.wins,
+                p.best_streak, p.total_words, p.created_at
+         FROM profiles p
+         LEFT JOIN accounts a ON a.id = p.account_id
+         WHERE
+           -- (1) Khách chưa claim — giữ CẢ HAI nhánh: nhánh is_guest là
+           -- công thức đã chốt cho khách đợt trải nghiệm khách (035);
+           -- nhánh account_id IS NULL bắt hồ sơ khách LỊCH SỬ trước 035
+           -- (is_guest=false nhưng không gắn tài khoản, chưa từng claim).
+           NOT (
+             (p.is_guest = true AND p.claimed_at IS NULL)
+             OR p.account_id IS NULL
+           )
+           -- (2) Tài khoản kiểm thử theo email (không phân biệt hoa thường)
+           AND NOT (
+             a.email IS NOT NULL
+             AND LOWER(a.email::text) = ANY($2::text[])
+           )
+           -- (3) Hồ sơ kiểm thử theo profile id cụ thể
+           AND p.id <> ALL($3::text[])
+       ),
+       ranked AS (
          SELECT id, display_name, avatar, rp, wins, best_streak, total_words,
                 ROW_NUMBER() OVER (
                   ORDER BY rp DESC, wins DESC, created_at ASC, id ASC
                 ) AS rn
-         FROM profiles
+         FROM eligible
        )
        SELECT id, display_name, avatar, rp, wins, best_streak, total_words, rn
        FROM ranked
        WHERE rn <= 20 OR id = $1
        ORDER BY rn ASC`,
-      [userId ?? '']
+      [userId ?? '', [...LEADERBOARD_EXCLUDED_EMAILS], [...LEADERBOARD_EXCLUDED_PROFILE_IDS]]
     );
 
     const top = result.rows
