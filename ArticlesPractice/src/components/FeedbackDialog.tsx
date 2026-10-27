@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { submitFeedback } from '../services/feedback';
+import Button from './ui/Button';
 
 /**
  * Kênh góp ý TỐI THIỂU (mục 3.6 — chương trình "Sửa cả cụm trước
@@ -47,7 +48,7 @@ export default function FeedbackButton({ collapsed = false }: { collapsed?: bool
           onClick={() => setOpen(true)}
           title="Góp ý"
           aria-label="Góp ý"
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           {chatIcon}
         </button>
@@ -56,7 +57,7 @@ export default function FeedbackButton({ collapsed = false }: { collapsed?: bool
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Góp ý"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           {chatIcon}
           <span>Góp ý</span>
@@ -115,7 +116,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
   };
 
   const inputClass =
-    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-violet-500';
+    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]';
 
   return (
     <div
@@ -135,7 +136,7 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
           type="button"
           onClick={onClose}
           aria-label="Đóng"
-          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 cursor-pointer"
+          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
             <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -154,13 +155,11 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             >
               Đã gửi góp ý. Cảm ơn bạn — ý kiến của bạn giúp app tốt hơn cho đợt dùng thử sắp tới.
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="mt-5 inline-flex min-h-[44px] w-full items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 cursor-pointer"
-            >
+            {/* Nút chính dùng Button dùng chung (BẢN SẮC C Da-2:
+                mép --accent-lip, một nguồn duy nhất ở ui/Button). */}
+            <Button type="button" onClick={onClose} className="mt-5 w-full">
               Đóng
-            </button>
+            </Button>
           </div>
         ) : (
           <>
@@ -211,18 +210,18 @@ function FeedbackDialog({ onClose }: { onClose: () => void }) {
             )}
 
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-              <button
+              <Button
                 type="button"
                 onClick={() => void handleSubmit()}
                 disabled={!message.trim() || sendState === 'sending'}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer"
+                className="flex-1"
               >
                 {sendState === 'sending' ? 'Đang gửi...' : 'Gửi góp ý'}
-              </button>
+              </Button>
               <button
                 type="button"
                 onClick={onClose}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
               >
                 Huỷ
               </button>

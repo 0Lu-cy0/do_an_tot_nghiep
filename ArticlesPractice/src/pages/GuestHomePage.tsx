@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { primaryButtonClassName as sharedPrimaryButtonClassName } from '../components/ui/Button';
 
 function FeatureCard({
   icon,
@@ -73,7 +74,7 @@ function PracticeMockup() {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
         <p className="text-sm font-semibold text-white">Podcast: Học tiếng Anh mỗi ngày</p>
         <div className="flex gap-2 text-xs font-medium" aria-hidden="true">
-          <span className="rounded-lg border border-violet-500/30 bg-violet-600/25 px-2.5 py-1.5 text-violet-200">
+          <span className="rounded-lg border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] px-2.5 py-1.5 text-[var(--accent)]">
             👁 Gõ theo
           </span>
           <span className="rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-white/55">
@@ -91,7 +92,7 @@ function PracticeMockup() {
           </span>
         </div>
         <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-white/10">
-          <div className="h-full w-1/4 rounded-full bg-gradient-to-r from-violet-500 to-indigo-500" />
+          <div className="h-full w-1/4 rounded-full bg-[var(--accent)]" />
         </div>
       </div>
 
@@ -104,7 +105,7 @@ function PracticeMockup() {
         </span>
         <div className="min-w-0 flex-1">
           <div className="relative h-2 rounded-full bg-white/10">
-            <div className="absolute inset-y-0 left-0 w-[31%] rounded-full bg-gradient-to-r from-violet-500 to-indigo-500" />
+            <div className="absolute inset-y-0 left-0 w-[31%] rounded-full bg-[var(--accent)]" />
             <div className="absolute left-[31%] top-1/2 h-3.5 w-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow" />
           </div>
           <div className="mt-1.5 flex justify-between text-[11px] text-white/45">
@@ -134,7 +135,7 @@ function PracticeMockup() {
         </p>
 
         <div className="mt-3 flex items-center gap-2">
-          <span className="rounded border border-violet-500/30 bg-violet-500/20 px-1.5 py-0.5 font-mono text-[10px] font-bold text-violet-400">
+          <span className="rounded border border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[var(--accent)]">
             3/8
           </span>
         </div>
@@ -151,13 +152,13 @@ function PracticeMockup() {
           </span>{' '}
           <span className="relative inline-block">
             <span className="text-emerald-400">d</span>
-            <span className="animate-blink relative top-[0.12em] mx-[1px] inline-block h-[1.1em] w-[2px] bg-emerald-400 align-text-bottom" />
+            <span className="animate-blink relative top-[0.12em] mx-[1px] inline-block h-[1.1em] w-[2px] bg-[var(--caret)] align-text-bottom" />
             <span className="text-white/40">ay</span>
             <span className="absolute -bottom-0.5 left-0 h-[2px] w-full rounded-full bg-emerald-500/40" />
           </span>{' '}
           <span className="text-white/40">helps you speak with confidence.</span>
         </p>
-        <p className="mt-1.5 text-[13px] leading-relaxed text-violet-300/60">
+        <p className="mt-1.5 text-[13px] leading-relaxed text-[color-mix(in_srgb,var(--accent)_55%,transparent)]">
           Học tiếng Anh mỗi ngày giúp bạn nói chuyện tự tin hơn.
         </p>
       </div>
@@ -181,8 +182,12 @@ function PracticeMockup() {
   );
 }
 
+/* BẢN SẮC C (Da-2, mục 4.6): bề mặt nút chính (nền --accent + mép
+   --accent-lip) lấy từ NGUỒN DUY NHẤT ở components/ui/Button; hằng
+   số này chỉ còn giữ phần bố cục/kích thước riêng của trang chủ
+   khách, không còn định nghĩa màu/mép riêng. */
 const primaryButtonClassName =
-  'inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300 focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a]';
+  `inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[#0a0a1a] ${sharedPrimaryButtonClassName}`;
 
 export default function GuestHomePage() {
   return (

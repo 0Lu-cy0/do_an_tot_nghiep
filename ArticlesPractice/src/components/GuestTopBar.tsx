@@ -1,4 +1,5 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
+import { primaryButtonClassName } from './ui/Button';
 
 /**
  * GuestTopBar — thanh trên cố định cho khách (đợt TRẢI NGHIỆM
@@ -33,7 +34,7 @@ const ITEMS: TopBarItem[] = [
 ];
 
 const linkBaseClass =
-  'inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+  'inline-flex min-h-[44px] items-center rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
 export default function GuestTopBar() {
   const { pathname } = useLocation();
@@ -46,11 +47,13 @@ export default function GuestTopBar() {
         <Link
           to="/"
           aria-label="Articles Practice — về trang chủ"
-          className="mr-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg font-bold text-violet-400 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          className="mr-2 inline-flex min-h-[44px] items-center gap-2 rounded-lg font-bold transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
-          <span className="text-xl" aria-hidden="true">🎧</span>
-          <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-sm text-transparent sm:text-base">
-            Articles Practice
+          {/* Khóa thương hiệu (BẢN SẮC C, 4.4 vị trí 1): wordmark
+              Space Grotesk + caret nhấp nháy, bỏ gradient + emoji. */}
+          <span className="font-display text-sm font-bold tracking-wide text-[var(--text)] sm:text-base">
+            ArticlesPractice
+            <span className="caret-mark" aria-hidden="true" />
           </span>
         </Link>
 
@@ -66,7 +69,7 @@ export default function GuestTopBar() {
                   (p) => pathname === p || pathname.startsWith(`${p}/`),
                 );
                 return `${linkBaseClass} ${
-                  active ? 'bg-violet-600/20 text-violet-200' : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                  active ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-gray-300 hover:bg-white/5 hover:text-white'
                 }`;
               }}
             >
@@ -78,13 +81,13 @@ export default function GuestTopBar() {
         <div className="ml-auto flex items-center gap-2">
           <Link
             to="/login"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Đăng nhập
           </Link>
           <Link
             to="/register"
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+            className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
           >
             Đăng ký
           </Link>

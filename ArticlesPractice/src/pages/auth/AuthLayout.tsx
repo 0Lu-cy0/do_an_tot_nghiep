@@ -4,8 +4,8 @@
  * Trước đây mỗi trang tự chép lại khung (nền, quầng sáng, thẻ form) và
  * mỗi trang một emoji thương hiệu khác nhau (🎧/🔒/🔑/📧). Nay khung
  * chỉ còn một nguồn duy nhất tại đây: nền trang + một dấu hiệu thương
- * hiệu duy nhất (ô gradient có icon tai nghe — cùng nhận diện với
- * trang chủ) + tiêu đề/phụ đề theo trang + thẻ form dùng chung một
+ * hiệu duy nhất (ô thương hiệu --accent có icon tai nghe — cùng
+ * nhận diện với trang chủ) + tiêu đề/phụ đề theo trang + thẻ form dùng chung một
  * nền thẻ `bg-[#111122]` như các panel trong app (AudioPlayer,
  * SettingsPanel, StatsPage…).
  *
@@ -23,6 +23,7 @@
 import type { ReactNode } from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
 import { useAuthStore } from '../../stores/useAuthStore';
+import Spinner from '../../components/ui/Spinner';
 
 /**
  * Đích điều hướng cho người đã đăng nhập: trang người dùng đang dở do
@@ -55,10 +56,9 @@ function AuthSessionCheckingScreen() {
       aria-label="Đang kiểm tra phiên đăng nhập"
     >
       <div className="flex flex-col items-center gap-4 text-center">
-        <div
-          className="h-11 w-11 animate-spin rounded-full border-2 border-white/15 border-t-violet-400"
-          aria-hidden="true"
-        />
+        {/* Spinner dùng chung (BẢN SẮC C Da-2: vòng tô --accent)
+            thay bản chép tay viền tím trước đây. */}
+        <Spinner size="lg" />
         <p className="text-sm text-white/60">Đang kiểm tra phiên đăng nhập…</p>
       </div>
     </div>
@@ -87,17 +87,22 @@ export default function AuthLayout({ title, subtitle, children }: AuthLayoutProp
 
   return (
     <div className="min-h-screen bg-[#0a0a1a] flex items-center justify-center px-4">
+      {/* Quầng nền chép tay theo PageBackground — BẢN SẮC C (Da-2)
+          đổi cùng công thức mới của PageBackground (4.8): một quầng
+          --accent mờ + một quầng trắng trung tính, bỏ tím. */}
       <div className="fixed inset-0 pointer-events-none">
-        <div className="absolute top-0 left-1/4 w-96 h-96 bg-violet-600/5 rounded-full blur-[128px]" />
-        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-indigo-600/5 rounded-full blur-[128px]" />
+        <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
+        <div className="absolute bottom-0 right-1/4 w-96 h-96 bg-white/[0.04] rounded-full blur-[128px]" />
       </div>
 
       <div className="relative z-10 w-full max-w-md">
         <div className="text-center mb-8">
           {/* Dấu hiệu thương hiệu duy nhất cho mọi trang auth (P1-18):
-              ô gradient + icon tai nghe, thay cho emoji riêng từng trang. */}
+              ô thương hiệu + icon tai nghe, thay cho emoji riêng từng
+              trang. BẢN SẮC C (Da-2): ô bỏ gradient, về nền --accent
+              đặc + icon màu --on-accent. */}
           <div
-            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-gradient-to-br from-violet-600 to-indigo-600 text-white shadow-lg shadow-violet-600/25"
+            className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-[var(--on-accent)] shadow-lg shadow-black/25"
             aria-hidden="true"
           >
             <svg
@@ -120,7 +125,9 @@ export default function AuthLayout({ title, subtitle, children }: AuthLayoutProp
               />
             </svg>
           </div>
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent">
+          {/* BẢN SẮC C (Da-2): tiêu đề trang auth dùng giọng trưng
+              bày Space Grotesk, chữ đặc — bỏ gradient tím. */}
+          <h1 className="font-display text-2xl font-bold text-white">
             {title}
           </h1>
           {/* Chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1) — giữ

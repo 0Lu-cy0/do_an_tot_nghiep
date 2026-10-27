@@ -52,11 +52,22 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
             {/* C-04 (Đợt C): tiêu đề dài bị truncate — gắn title đầy đủ
                 để di chuột là xem được toàn bộ (trang luyện tập truyền
                 tiêu đề bài qua prop này). */}
+            {/* BẢN SẮC C (Da-2): tiêu đề trang dùng giọng trưng bày
+                Space Grotesk, màu chữ đặc (bỏ gradient tím); khi
+                không có tiêu đề riêng, đây là wordmark — chữ
+                ArticlesPractice + caret nhấp nháy (4.4 vị trí 1). */}
             <div
-              className="text-lg sm:text-xl font-bold bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent truncate"
+              className="truncate font-display text-lg font-bold text-[var(--text)] sm:text-xl"
               title={title || undefined}
             >
-              {title || 'Articles Practice'}
+              {title ? (
+                title
+              ) : (
+                <>
+                  ArticlesPractice
+                  <span className="caret-mark" aria-hidden="true" />
+                </>
+              )}
             </div>
           </div>
         </div>

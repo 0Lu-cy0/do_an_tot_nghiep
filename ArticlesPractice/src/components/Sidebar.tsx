@@ -169,10 +169,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
   // Chỉ báo active nằm ở mép NGOÀI của thanh (phía mép màn hình),
   // gương theo phía neo: trái → border-l + đệm trái; phải → border-r
   // + đệm phải. Bản trái giữ đúng vị trí chỉ báo của thiết kế gốc.
+  // Đợt BẢN SẮC C (Da-2, luật mềm SELECTED ở 4.1(3)): mục đang chọn
+  // dùng nền --accent-soft + chữ/viền --accent thay cho tím.
   const activeItemClass =
     side === 'right'
-      ? 'bg-violet-600/20 text-violet-300 border-r-2 border-violet-500 pr-[10px]'
-      : 'bg-violet-600/20 text-violet-300 border-l-2 border-violet-500 pl-[10px]';
+      ? 'bg-[var(--accent-soft)] text-[var(--accent)] border-r-2 border-[var(--accent)] pr-[10px]'
+      : 'bg-[var(--accent-soft)] text-[var(--accent)] border-l-2 border-[var(--accent)] pl-[10px]';
   const inactiveItemClass =
     side === 'right'
       ? 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-r-2 border-transparent'
@@ -207,10 +209,25 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
             type="button"
             onClick={() => handleNavigate('/')}
             aria-label="Về trang danh sách bài"
-            className="flex items-center gap-2.5 min-h-[44px] cursor-pointer text-violet-400 font-bold hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 rounded-lg"
+            className="flex items-center gap-2.5 min-h-[44px] cursor-pointer font-bold hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
           >
-            <span className="text-xl" aria-hidden="true">🎧</span>
-            {!collapsed && <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-transparent text-sm">Articles Practice</span>}
+            {/* Khóa thương hiệu (BẢN SẮC C, 4.4 vị trí 1): wordmark
+                Space Grotesk + caret nhấp nháy cuối từ, bỏ chữ
+                gradient và emoji 🎧; bản thu gọn chỉ còn ký hiệu
+                caret trong ô vuông --surface-raised. */}
+            {collapsed ? (
+              <span
+                className="flex h-9 w-9 items-center justify-center rounded-lg bg-[var(--surface-raised)] text-base"
+                aria-hidden="true"
+              >
+                <span className="caret-mark" />
+              </span>
+            ) : (
+              <span className="font-display text-sm font-bold tracking-wide text-[var(--text)]">
+                ArticlesPractice
+                <span className="caret-mark" aria-hidden="true" />
+              </span>
+            )}
           </button>
         </div>
 
@@ -224,12 +241,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate(item.route)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
-                className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500
+                className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
                   ${isActive ? activeItemClass : inactiveItemClass}
                 `}
                 title={collapsed ? item.label : undefined}
               >
-                <span className={`flex-shrink-0 transition-colors ${isActive ? 'text-violet-400' : 'text-gray-400 group-hover:text-gray-300'}`}>
+                <span className={`flex-shrink-0 transition-colors ${isActive ? 'text-[var(--accent)]' : 'text-gray-400 group-hover:text-gray-300'}`}>
                   {item.icon}
                 </span>
                 {!collapsed && <span>{item.label}</span>}
@@ -253,7 +270,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   onClick={() => handleNavigate('/settings')}
                   title={account.displayName}
                   aria-label={`Hồ sơ của ${account.displayName} — đi tới Cài đặt để xem và chỉnh sửa hồ sơ`}
-                  className="w-11 h-11 flex items-center justify-center rounded-full bg-violet-600/20 hover:bg-violet-600/30 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  className="w-11 h-11 flex items-center justify-center rounded-full bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="text-xl leading-none" aria-hidden="true">{avatarEmoji}</span>
                 </button>
@@ -262,7 +279,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   onClick={() => { void handleLogout(); }}
                   title="Đăng xuất"
                   aria-label="Đăng xuất"
-                  className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   {logoutIcon}
                 </button>
@@ -273,9 +290,9 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   type="button"
                   onClick={() => handleNavigate('/settings')}
                   aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
-                  className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] rounded-lg text-left hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] rounded-lg text-left hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
-                  <span className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full bg-violet-600/20" aria-hidden="true">
+                  <span className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full bg-[var(--accent-soft)]" aria-hidden="true">
                     <span className="text-xl leading-none">{avatarEmoji}</span>
                   </span>
                   <span className="min-w-0 flex-1">
@@ -295,7 +312,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 <button
                   type="button"
                   onClick={() => { void handleLogout(); }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="flex-shrink-0">{logoutIcon}</span>
                   <span>Đăng xuất</span>
@@ -309,7 +326,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate('/login')}
                 title="Đăng nhập"
                 aria-label="Đăng nhập"
-                className="w-11 h-11 flex items-center justify-center rounded-lg bg-violet-600 text-white hover:bg-violet-500 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className="w-11 h-11 flex items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[color-mix(in_srgb,var(--accent)_85%,white)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {loginIcon}
               </button>
@@ -318,7 +335,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate('/register')}
                 title="Đăng ký"
                 aria-label="Đăng ký"
-                className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+                className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {registerIcon}
               </button>
@@ -352,7 +369,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
               title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              className={`flex items-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500 ${
+              className={`flex items-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                 collapsed
                   ? 'w-11 h-11 mx-auto justify-center'
                   : 'w-full gap-3 px-3 py-2.5 min-h-[44px] text-sm font-medium overflow-hidden whitespace-nowrap'

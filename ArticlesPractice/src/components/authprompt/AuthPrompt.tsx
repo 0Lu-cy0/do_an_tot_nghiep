@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { primaryButtonClassName } from '../ui/Button';
 
 /**
  * Hộp thoại mời đăng nhập DÙNG CHUNG (đợt TRẢI NGHIỆM KHÁCH,
@@ -159,14 +160,14 @@ export function AuthPromptProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={closeAuthPrompt}
               aria-label="Đóng"
-              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-500"
+              className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
               </svg>
             </button>
 
-            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-violet-600/15 text-2xl" aria-hidden="true">
+            <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-2xl" aria-hidden="true">
               🔐
             </div>
             <h2 id="auth-prompt-title" className="pr-10 text-xl font-bold text-white">
@@ -183,14 +184,14 @@ export function AuthPromptProvider({ children }: { children: ReactNode }) {
               <button
                 type="button"
                 onClick={() => goAuth('/register')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl bg-gradient-to-r from-violet-600 to-indigo-600 px-5 py-3 text-sm font-semibold text-white shadow-lg shadow-violet-600/25 transition-all hover:from-violet-500 hover:to-indigo-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className={`inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl px-5 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 Đăng ký
               </button>
               <button
                 type="button"
                 onClick={() => goAuth('/login')}
-                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+                className="inline-flex min-h-[44px] flex-1 items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 Đăng nhập
               </button>

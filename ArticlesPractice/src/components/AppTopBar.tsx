@@ -50,7 +50,7 @@ function isNavItemActive(itemRoute: string, pathname: string): boolean {
 }
 
 const linkBaseClass =
-  'inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400';
+  'inline-flex min-h-[44px] shrink-0 items-center whitespace-nowrap rounded-lg px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
 export default function AppTopBar() {
   const { pathname } = useLocation();
@@ -77,11 +77,13 @@ export default function AppTopBar() {
         <Link
           to="/"
           aria-label="Articles Practice — về trang danh sách bài"
-          className="mr-2 inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg font-bold text-violet-400 transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400"
+          className="mr-2 inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg font-bold transition-opacity hover:opacity-85 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
-          <span className="text-xl" aria-hidden="true">🎧</span>
-          <span className="bg-gradient-to-r from-violet-400 to-indigo-400 bg-clip-text text-sm text-transparent sm:text-base">
-            Articles Practice
+          {/* Khóa thương hiệu (BẢN SẮC C, 4.4 vị trí 1): wordmark
+              Space Grotesk + caret nhấp nháy, bỏ gradient + emoji. */}
+          <span className="font-display text-sm font-bold tracking-wide text-[var(--text)] sm:text-base">
+            ArticlesPractice
+            <span className="caret-mark" aria-hidden="true" />
           </span>
         </Link>
 
@@ -98,7 +100,7 @@ export default function AppTopBar() {
                 to={item.route}
                 aria-current={active ? 'page' : undefined}
                 className={`${linkBaseClass} ${
-                  active ? 'bg-violet-600/20 text-violet-200' : 'text-gray-300 hover:bg-white/5 hover:text-white'
+                  active ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-gray-300 hover:bg-white/5 hover:text-white'
                 }`}
               >
                 {item.label}
@@ -121,9 +123,9 @@ export default function AppTopBar() {
                 type="button"
                 onClick={() => navigate('/settings')}
                 aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
-                className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
+                className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
               >
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-violet-600/20" aria-hidden="true">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)]" aria-hidden="true">
                   <span className="text-xl leading-none">{avatarEmoji}</span>
                 </span>
                 <span className="min-w-0">
@@ -134,7 +136,7 @@ export default function AppTopBar() {
               <button
                 type="button"
                 onClick={() => { void handleLogout(); }}
-                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 cursor-pointer"
+                className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
               >
                 <svg className="h-5 w-5 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />

@@ -19,7 +19,7 @@ export default function Spinner({ size = 'md', className = '' }: SpinnerProps) {
   return (
     <div
       aria-hidden="true"
-      className={`animate-spin rounded-full border-2 border-white/15 border-t-violet-400 ${SIZE_CLASSES[size]} ${className}`}
+      className={`animate-spin rounded-full border-2 border-white/15 border-t-[var(--accent)] ${SIZE_CLASSES[size]} ${className}`}
     />
   );
 }
