@@ -445,7 +445,7 @@ describe('Leaderboard B4b: lọc hiển thị khách chưa claim + tài khoản/
     expect(LEADERBOARD_EXCLUDED_EMAILS.every((e) => e.endsWith('@example.com'))).toBe(true);
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('browser-demo-2310@example.com');
     expect(LEADERBOARD_EXCLUDED_EMAILS).toContain('dot2-p2-2710@example.com');
-    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toHaveLength(42);
+    expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toHaveLength(48);
     expect(LEADERBOARD_EXCLUDED_PROFILE_IDS).toContain(
       '60c564b8-6ba4-4a07-81cb-c45b55fd9690'
     );

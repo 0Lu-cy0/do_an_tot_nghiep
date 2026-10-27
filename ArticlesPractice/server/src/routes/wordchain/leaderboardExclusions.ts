@@ -88,4 +88,14 @@ export const LEADERBOARD_EXCLUDED_PROFILE_IDS: readonly string[] = [
   'aec9c30b-c367-44a6-bf26-e6a7f253c584',
   'f17507f1-f1f2-4bf3-aa94-c34430aaf43c',
   '85d30c51-de0d-4f82-adb5-6bf579226f81',
+  // Lượt 4 (27/10): phần fixture còn lại của toàn bộ tập hiển thị sau
+  // lượt 3 (PrivateWinJ2 + các hồ sơ Exp*/Visual của các đợt trải
+  // nghiệm) — sau lượt này tập hiển thị chỉ còn hồ sơ người dùng thật
+  // và hai hồ sơ không có bằng chứng là kiểm thử (giữ hiển thị).
+  '7c23ccbd-bd02-476c-9dd9-e5bd67f36527',
+  'e8dca4e8-6bfb-4701-b83f-88cefd0fb7cc',
+  'd7764fb5-d960-4ea1-b78f-f86d8a4fd823',
+  '6653f6bc-c284-4533-a4a7-ddd7431e76b5',
+  '6c66aa69-14ef-4c80-9791-2b1585fd2137',
+  '61bab5be-ab09-4bee-a6a5-16ba9bd9fbf6',
 ];
