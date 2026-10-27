@@ -8,13 +8,14 @@ import {
   deleteServerProgress,
   reconcileProgress,
   localProgressToServer,
+  hasTypedFrontier,
 } from '../services/practiceProgress';
 import { extractWordErrors } from '../utils/extractWordErrors';
 import { effectiveArticleSpeed, effectiveArticleVolume } from '../utils/audioLevels';
 import { useAudio } from '../hooks/useAudio';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { SHORTCUT_ACTION_IDS, chordFromEvent, formatChord } from '../utils/shortcuts';
-import { useSettings } from '../hooks/useSettings';
+import { useSettings, useSettingsStore } from '../hooks/useSettings';
 import { useNavPositionStore } from '../hooks/useNavPosition';
 import AppHeader from '../components/AppHeader';
 import ArticleExportButtons from '../components/ArticleExportButtons';
@@ -139,14 +140,23 @@ export default function PracticePage() {
         local = null;
       }
 
+      // B2: mode đang mở của bài — lấy từ CÙNG NGUỒN mà PracticeUI
+      // chốt cho engine: store settings (useSettingsStore; hook
+      // useSettings của PracticeUI cũng đọc store này). PracticeUI
+      // snapshot settings.punctuationMode tại lần render đầu cho
+      // đúng data.id này; trong lúc trang còn ở màn hình tải, không
+      // bề mặt nào đổi được công tắc nên giá trị đọc ở đây và giá
+      // trị snapshot của engine không thể lệch nhau.
+      const currentMode = useSettingsStore.getState().settings.punctuationMode;
+
       let server;
       try {
-        server = await fetchServerProgress(id);
+        server = await fetchServerProgress(id, currentMode);
       } catch {
         return; // Không biết trạng thái server → để nguyên local.
       }
 
-      const r = reconcileProgress(local, localCompleted, server);
+      const r = reconcileProgress(local, localCompleted, server, currentMode);
       try {
         if (r.effective) {
           localStorage.setItem(progressKey, JSON.stringify(r.effective));
@@ -163,16 +173,20 @@ export default function PracticePage() {
         // localStorage không khả dụng — engine tự xử như cũ.
       }
       if (r.pushToServer) {
+        // localProgressToServer đóng dấu punctuationMode TỪ BẢN
+        // GHI: bản thắng cùng mode mang mode đang mở; bản bảo toàn
+        // của mode kia mang mode của chính nó — đúng nhà của nó.
         void putServerProgress(
           id,
           localProgressToServer(r.pushToServer, { reset: r.pushReset || undefined })
         );
       }
       if (r.pushCompletedOnly) {
+        // B2: bản completed-only thuộc về mode đang mở.
         void putServerProgress(id, {
           segmentIndex: 0,
           wordIndex: 0,
-          punctuationMode: false,
+          punctuationMode: currentMode,
           correct: 0,
           wrong: 0,
           wrongWords: [],
@@ -196,14 +210,20 @@ export default function PracticePage() {
         try {
           const parsed = JSON.parse(raw);
           if (parsed && typeof parsed.segmentIndex === 'number' && parsed.segmentIndex < practiceData.segments.length) {
-            // P2-6 (Đợt 4): chỉ hiện modal khi có TIẾN ĐỘ THẬT — đã qua
-            // ít nhất 1 câu HOẶC đã học ≥30 giây. Tiến độ gần như 0 (mở
-            // bài rồi rời ngay) mà cũng chặn bằng modal là làm phiền vô
-            // ích (C13); trường hợp đó vào thẳng buổi học, engine tự
-            // khôi phục vị trí đã lưu như bình thường.
-            const hasMeaningfulProgress =
-              parsed.segmentIndex >= 1
-              || (typeof parsed.timeSpent === 'number' && parsed.timeSpent >= 30);
+            // P2-6 (Đợt 4) + B10 (2026-10-27): chỉ hiện modal khi có
+            // FRONTIER ĐÃ GÕ THẬT của mode đang mở — bản đã gieo ở
+            // localStorage lúc này luôn là bản hiệu lực của mode
+            // đang mở (hoà giải B2 đã tách mode), nên điều kiện chỉ
+            // còn là segmentIndex >= 1 || wordIndex >= 1 qua
+            // hasTypedFrontier (định nghĩa dùng chung với thẻ thư
+            // viện). BỎ nhánh timeSpent >= 30: buổi nghe-thuần (vd
+            // 126 giây, chưa gõ chữ nào, frontier (0,0)) không còn
+            // sinh modal; trường hợp đó vào thẳng buổi học, engine
+            // tự khôi phục vị trí đã lưu như bình thường.
+            const hasMeaningfulProgress = hasTypedFrontier({
+              segmentIndex: parsed.segmentIndex,
+              wordIndex: typeof parsed.wordIndex === 'number' ? parsed.wordIndex : 0,
+            });
             if (hasMeaningfulProgress) {
               setSavedProgress(parsed);
               setResumeState('show_modal');
@@ -231,6 +251,10 @@ export default function PracticePage() {
       localStorage.removeItem(`practice_completed_${practiceData.id}`);
       // Học lại từ đầu: xoá cả tiến trình phía server (nếu chỉ xoá
       // local, lần mở sau hoà giải sẽ gieo lại bản server cũ).
+      // B2 — quyết định phạm vi: KHÔNG truyền mode = xoá CẢ HAI
+      // mode. "Học lại từ đầu" ở đây là học lại toàn bài như người
+      // dùng hiểu khi bấm nút này ở modal Học tiếp, không phải
+      // chỉ học lại mode đang mở; giữ nguyên hành vi toàn bài.
       void deleteServerProgress(practiceData.id);
       setProgressResetPending(false);
     }
@@ -818,6 +842,8 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     engine.reset();
     // Học lại từ đầu: xoá tiến trình phía server như ở modal Học
     // tiếp — nếu không, hoà giải lần mở sau sẽ gieo lại bản cũ.
+    // B2: không truyền mode = xoá CẢ HAI mode, khớp quyết định
+    // phạm vi "học lại từ đầu toàn bài" ở modal Học tiếp.
     void deleteServerProgress(data.id);
     pendingResetRef.current = false;
     setDisplayTime(0);

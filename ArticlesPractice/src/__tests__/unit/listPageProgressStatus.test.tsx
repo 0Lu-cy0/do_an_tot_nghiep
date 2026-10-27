@@ -13,6 +13,14 @@
  *  3. Bài không có progress → không hiện dòng tiến độ nào.
  *  4. Dù localStorage có bản ghi lạc (của trình duyệt khác/người
  *     khác), trạng thái vẫn theo API — không đọc localStorage nữa.
+ *
+ * B10 (2026-10-27) — trạng thái theo frontier đã gõ:
+ *  5. progress ở frontier (0,0) → nhãn riêng "Đã mở · chưa gõ câu
+ *     nào" (kind 'opened'), KHÔNG phải "Đang học · 0%"; khi lọc
+ *     theo "Chưa học" (not_started) thì bài 'opened' vẫn thuộc
+ *     nhóm được hiện.
+ *  6. frontier (0, wordIndex > 0) → vẫn là in_progress "Đang học"
+ *     dù segmentIndex = 0 (% tính theo segmentIndex như cũ: 0%).
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -31,7 +39,7 @@ const ARTICLES = [
     segmentCount: 37,
     durationSeconds: 101,
     difficulty: null,
-    progress: { segmentIndex: 12, completed: false },
+    progress: { segmentIndex: 12, wordIndex: 0, completed: false },
   },
   {
     id: 'art-da-xong',
@@ -40,7 +48,25 @@ const ARTICLES = [
     segmentCount: 20,
     durationSeconds: 60,
     difficulty: null,
-    progress: { segmentIndex: 20, completed: true },
+    progress: { segmentIndex: 20, wordIndex: 0, completed: true },
+  },
+  {
+    id: 'art-da-mo',
+    title: 'Bài đã mở chưa gõ',
+    createdAt: '2026-10-20T00:00:00.000Z',
+    segmentCount: 15,
+    durationSeconds: 45,
+    difficulty: null,
+    progress: { segmentIndex: 0, wordIndex: 0, completed: false },
+  },
+  {
+    id: 'art-cau-dau',
+    title: 'Bài đang gõ câu đầu',
+    createdAt: '2026-10-19T00:00:00.000Z',
+    segmentCount: 12,
+    durationSeconds: 40,
+    difficulty: null,
+    progress: { segmentIndex: 0, wordIndex: 3, completed: false },
   },
   {
     id: 'art-chua-hoc',
@@ -108,9 +134,40 @@ describe('ListPage — trạng thái học từ API (không còn đọc localSto
 
   it('bài không có progress → không hiện dòng "Đã học"', async () => {
     await renderListPage();
-    // Chỉ đúng MỘT dòng tiến độ (của bài đang học) trong cả danh sách.
+    // Đúng HAI dòng tiến độ "Đã học a/b câu" trong cả danh sách:
+    // bài đang học dở (12/37) + bài đang gõ câu đầu (0/12). Bài
+    // chưa học, bài đã mở (0,0) và bài đã xong không sinh dòng này.
     const matches = container.textContent?.match(/Đã học \d+\/\d+ câu/g) ?? [];
-    expect(matches).toHaveLength(1);
+    expect(matches).toHaveLength(2);
+  });
+
+  it('B10: progress ở frontier (0,0) → nhãn "Đã mở · chưa gõ câu nào", không phải "Đang học · 0%"', async () => {
+    await renderListPage();
+    expect(container.textContent).toContain('Đã mở · chưa gõ câu nào');
+    expect(container.textContent).not.toContain('Đã học 0/15 câu');
+  });
+
+  it('B10: frontier (0, wordIndex > 0) → vẫn in_progress "Đang học · Đã học 0/12 câu (0%)"', async () => {
+    await renderListPage();
+    expect(container.textContent).toContain('Đã học 0/12 câu (0%)');
+  });
+
+  it('B10: lọc "Chưa học" (not_started) gồm cả bài opened lẫn bài chưa học, loại bài đang học/đã xong', async () => {
+    await renderListPage();
+    const select = container.querySelector<HTMLSelectElement>('#library-status');
+    expect(select).not.toBeNull();
+    await act(async () => {
+      const setter = Object.getOwnPropertyDescriptor(
+        window.HTMLSelectElement.prototype,
+        'value'
+      )?.set;
+      setter?.call(select, 'not_started');
+      select!.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(container.textContent).toContain('Bài đã mở chưa gõ');
+    expect(container.textContent).toContain('Bài chưa học');
+    expect(container.textContent).not.toContain('Bài đang học dở');
+    expect(container.textContent).not.toContain('Bài đã học xong');
   });
 
   it('bản ghi localStorage lạc không ảnh hưởng trạng thái theo API', async () => {

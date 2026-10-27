@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
+import { hasTypedFrontier } from '../services/practiceProgress';
 
 /**
  * GuestLibraryPage — Danh sách bài của khách (route /articles, đợt
@@ -27,7 +28,7 @@ interface GuestArticleRaw {
   segmentCount?: number;
   duration_seconds?: number | null;
   durationSeconds?: number | null;
-  progress?: { segmentIndex: number; completed: boolean } | null;
+  progress?: { segmentIndex: number; wordIndex?: number; completed: boolean } | null;
 }
 
 interface GuestArticle {
@@ -35,7 +36,7 @@ interface GuestArticle {
   title: string;
   segmentCount: number;
   durationSeconds: number | null;
-  progress: { segmentIndex: number; completed: boolean } | null;
+  progress: { segmentIndex: number; wordIndex: number; completed: boolean } | null;
 }
 
 function normalizeArticle(raw: GuestArticleRaw): GuestArticle {
@@ -44,7 +45,13 @@ function normalizeArticle(raw: GuestArticleRaw): GuestArticle {
     title: raw.title,
     segmentCount: raw.segmentCount ?? raw.segment_count ?? 0,
     durationSeconds: raw.durationSeconds ?? raw.duration_seconds ?? null,
-    progress: raw.progress ?? null,
+    progress: raw.progress
+      ? {
+          segmentIndex: raw.progress.segmentIndex,
+          wordIndex: raw.progress.wordIndex ?? 0,
+          completed: raw.progress.completed,
+        }
+      : null,
   };
 }
 
@@ -146,9 +153,13 @@ export default function GuestLibraryPage() {
                   <div className="mt-3 min-h-[1.25rem] text-xs text-white/45">
                     {article.progress?.completed
                       ? 'Đã hoàn thành'
-                      : article.progress
-                        ? `Đã học ${percent}%`
-                        : 'Chưa học'}
+                      : article.progress && !hasTypedFrontier(article.progress)
+                        ? // B10: khớp thẻ thư viện chính — mở bài mà
+                          // frontier vẫn (0,0) thì chưa phải "đang học".
+                          'Đã mở · chưa gõ câu nào'
+                        : article.progress
+                          ? `Đã học ${percent}%`
+                          : 'Chưa học'}
                   </div>
                   <div className="mt-auto pt-4">
                     <button

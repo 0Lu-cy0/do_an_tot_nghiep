@@ -4,6 +4,7 @@ import AppHeader from '../components/AppHeader';
 import ArticleExportButtons from '../components/ArticleExportButtons';
 import DifficultyBadges from '../components/DifficultyBadges';
 import { getNextSuggestion, type NextSuggestion } from '../services/practiceArticles';
+import { hasTypedFrontier } from '../services/practiceProgress';
 import { updateVocabSettings } from '../services/vocab';
 import type { ArticleDifficultyInfo } from '../types';
 
@@ -23,8 +24,11 @@ interface ArticleListItem {
    *  null khi bài chưa tính được hồ sơ ở lần đọc này. */
   difficulty: ArticleDifficultyInfo | null;
   /** Tiến trình theo tài khoản (migration 032) do backend cộng
-   *  vào: null khi bài chưa từng học trên BẤT KỲ thiết bị nào. */
-  progress: { segmentIndex: number; completed: boolean } | null;
+   *  vào: null khi bài chưa từng học trên BẤT KỲ thiết bị nào.
+   *  B2/B10: summary nay gộp hai mode dấu câu (vị trí xa nhất) và
+   *  mang thêm wordIndex để thẻ phân biệt "đã mở, chưa gõ" với
+   *  "đang học" theo frontier đã gõ. */
+  progress: { segmentIndex: number; wordIndex: number; completed: boolean } | null;
 }
 
 /**
@@ -44,7 +48,7 @@ interface ArticleListItemRaw {
   duration_seconds?: number | null;
   durationSeconds?: number | null;
   difficulty?: ArticleDifficultyInfo | null;
-  progress?: { segmentIndex: number; completed: boolean } | null;
+  progress?: { segmentIndex: number; wordIndex?: number; completed: boolean } | null;
 }
 
 function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
@@ -55,7 +59,16 @@ function normalizeArticle(raw: ArticleListItemRaw): ArticleListItem {
     segment_count: raw.segmentCount ?? raw.segment_count ?? 0,
     duration_seconds: raw.durationSeconds ?? raw.duration_seconds ?? null,
     difficulty: raw.difficulty ?? null,
-    progress: raw.progress ?? null,
+    // wordIndex vắng (server cũ) → 0: frontier (n,0) vẫn kết luận
+    // đúng cho mọi n ≥ 1; riêng (0, vắng) sẽ đọc là "đã mở" —
+    // chấp nhận được ở đường dự phòng, server hiện tại luôn gửi.
+    progress: raw.progress
+      ? {
+          segmentIndex: raw.progress.segmentIndex,
+          wordIndex: raw.progress.wordIndex ?? 0,
+          completed: raw.progress.completed,
+        }
+      : null,
   };
 }
 
@@ -85,6 +98,7 @@ function formatDate(isoString: string): string {
  */
 type LearningStatus =
   | { kind: 'in_progress'; segmentIndex: number; percent: number }
+  | { kind: 'opened' }
   | { kind: 'completed' }
   | { kind: 'not_started' };
 
@@ -94,6 +108,14 @@ function getLearningStatus(article: ArticleListItem): LearningStatus {
     return { kind: 'completed' };
   }
   if (progress) {
+    // B10: có tiến trình nhưng frontier vẫn (0,0) = mới mở bài,
+    // chưa gõ câu nào (kể cả buổi nghe-thuần) → 'opened', không
+    // phải "Đang học · 0%". in_progress chỉ khi frontier đã gõ
+    // vượt (0,0) — cùng định nghĩa hasTypedFrontier với modal
+    // Học tiếp ở PracticePage.
+    if (!hasTypedFrontier(progress)) {
+      return { kind: 'opened' };
+    }
     const segmentIndex = progress.segmentIndex;
     // segment_count can be 0 — guard against NaN% (FE-15)
     const percent =
@@ -266,8 +288,15 @@ export default function ListPage() {
       if (normalizedQuery && !normalizeText(article.title).includes(normalizedQuery)) {
         return false;
       }
-      if (statusFilter !== 'all' && statusById.get(article.id)?.kind !== statusFilter) {
-        return false;
+      if (statusFilter !== 'all') {
+        const kind = statusById.get(article.id)?.kind;
+        // B10: 'opened' (đã mở · chưa gõ) tính vào nhóm "Chưa học"
+        // khi lọc — nhãn trên thẻ vẫn riêng, chỉ nhóm lọc là gộp.
+        const matches =
+          statusFilter === 'not_started'
+            ? kind === 'not_started' || kind === 'opened'
+            : kind === statusFilter;
+        if (!matches) return false;
       }
       return true;
     });
@@ -545,6 +574,12 @@ export default function ListPage() {
                           <div className="text-xs text-white/50">
                             Đang học · Đã học {status.segmentIndex}/{article.segment_count} câu ({status.percent}%)
                           </div>
+                        </div>
+                      )}
+                      {status.kind === 'opened' && (
+                        <div className="flex items-center gap-1.5 text-sm text-white/50">
+                          <span aria-hidden="true">📖</span>
+                          <span>Đã mở · chưa gõ câu nào</span>
                         </div>
                       )}
                       {status.kind === 'completed' && (

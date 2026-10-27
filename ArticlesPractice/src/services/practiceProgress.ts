@@ -10,6 +10,10 @@
  *    server hay bản local là "sự thật hiệu lực" để gieo vào
  *    localStorage cho engine khôi phục, và có cần đẩy bản local
  *    lên server (di trú một lần) hay không.
+ *  - B2 (2026-10-27): tiến trình là HAI BẢN SONG SONG theo chế
+ *    độ dấu câu — mọi đọc/hoà giải đều theo đúng mode đang mở;
+ *    bản local của mode kia không bị gieo cũng không bị mất
+ *    (đẩy về server dưới mode của chính nó).
  */
 import type { Progress } from '../types';
 
@@ -72,15 +76,25 @@ export function localProgressToServer(
 }
 
 /**
- * Đọc tiến trình từ server. Trả null khi server khẳng định chưa
- * có tiến trình (200 progress: null). NÉM lỗi khi không hỏi được
- * server (mạng/5xx/404 bài) — nơi gọi phải phân biệt "chưa có"
- * với "không biết" để không gieo/đẩy mù.
+ * Đọc tiến trình từ server — B2 (2026-10-27): hỏi ĐÚNG dòng của
+ * mode đang mở (hai tiến trình song song theo chế độ dấu câu,
+ * server keyed theo (profile, article, punctuation_mode)). Vắng
+ * tham số phía server hiểu là false; phía client luôn gắn query
+ * tường minh cho khớp hợp đồng. Trả null khi server khẳng định
+ * chưa có tiến trình của mode đó (200 progress: null). NÉM lỗi
+ * khi không hỏi được server (mạng/5xx/404 bài) — nơi gọi phải
+ * phân biệt "chưa có" với "không biết" để không gieo/đẩy mù.
  */
-export async function fetchServerProgress(articleId: string): Promise<ServerProgress | null> {
-  const res = await fetch(`/api/practice/${encodeURIComponent(articleId)}/progress`, {
-    credentials: 'include',
-  });
+export async function fetchServerProgress(
+  articleId: string,
+  punctuationMode: boolean = false
+): Promise<ServerProgress | null> {
+  const res = await fetch(
+    `/api/practice/${encodeURIComponent(articleId)}/progress?punctuationMode=${punctuationMode ? 'true' : 'false'}`,
+    {
+      credentials: 'include',
+    }
+  );
   if (!res.ok) {
     throw new Error(`Không đọc được tiến trình từ máy chủ (${res.status})`);
   }
@@ -108,10 +122,21 @@ export async function putServerProgress(
   }
 }
 
-/** Xoá tiến trình phía server (Học lại từ đầu) — nuốt lỗi. */
-export async function deleteServerProgress(articleId: string): Promise<void> {
+/**
+ * Xoá tiến trình phía server — nuốt lỗi. Có mode → chỉ xoá dòng
+ * của mode đó; KHÔNG truyền mode → xoá CẢ HAI mode (ngữ nghĩa
+ * "Học lại từ đầu" toàn bài, giữ cho các nơi gọi hiện tại).
+ */
+export async function deleteServerProgress(
+  articleId: string,
+  punctuationMode?: boolean
+): Promise<void> {
   try {
-    await fetch(`/api/practice/${encodeURIComponent(articleId)}/progress`, {
+    const query =
+      punctuationMode === undefined
+        ? ''
+        : `?punctuationMode=${punctuationMode ? 'true' : 'false'}`;
+    await fetch(`/api/practice/${encodeURIComponent(articleId)}/progress${query}`, {
       method: 'DELETE',
       credentials: 'include',
     });
@@ -150,10 +175,45 @@ function comparePosition(
   return a.wordIndex - b.wordIndex;
 }
 
+/**
+ * B10 (2026-10-27): "frontier đã gõ thật" — vị trí gõ đã vượt
+ * khỏi điểm mở bài (0,0). Đây là định nghĩa DÙNG CHUNG cho cả ba
+ * bề mặt phải khớp nhau: modal Học tiếp (PracticePage), nhãn thẻ
+ * thư viện (ListPage/GuestLibraryPage) và tiến trình khôi phục.
+ * Thời gian đã học (timeSpent) KHÔNG nằm trong định nghĩa này:
+ * một buổi nghe-thuần 126 giây chưa gõ chữ nào vẫn là frontier
+ * (0,0) — không sinh modal, không hiện "Đang học".
+ */
+export function hasTypedFrontier(p: {
+  segmentIndex: number;
+  wordIndex?: number | null;
+}): boolean {
+  return p.segmentIndex >= 1 || (p.wordIndex ?? 0) >= 1;
+}
+
+/**
+ * Hoà giải theo mode (B2, 2026-10-27) — `server` LÀ dòng của
+ * `currentMode` (nơi gọi đã fetch đúng mode), `local` là bản
+ * localStorage duy nhất của thiết bị, có thể thuộc mode kia:
+ *  - Bản local KHÁC mode: không bao giờ được gieo cho buổi này
+ *    (engine sẽ vứt nó vì khác mode → vòng lặp cũ). Nó được trả
+ *    về qua pushToServer để nơi gọi đẩy lên server DƯỚI MODE
+ *    CỦA CHÍNH NÓ (localProgressToServer lấy punctuationMode
+ *    từ bản ghi) — dữ liệu mode kia không mất khi localStorage
+ *    bị gieo đè/xoá theo kết quả hoà giải của mode đang mở.
+ *  - Bản local CÙNG mode: giữ nguyên toàn bộ luật cũ (so vị trí
+ *    + thời gian với bản server của mode đang mở).
+ *  - completed / pendingReset / pushCompletedOnly CHỈ xét trên
+ *    dòng server của mode đang mở và bản local cùng mode; bản
+ *    đẩy completed-only (khi pushCompletedOnly = true) mang
+ *    punctuationMode = currentMode — nơi gọi đóng dấu đó khi
+ *    dựng body PUT.
+ */
 export function reconcileProgress(
   local: Progress | null,
   localCompleted: boolean,
-  server: ServerProgress | null
+  server: ServerProgress | null,
+  currentMode: boolean = false
 ): ReconcileResult {
   const base: ReconcileResult = {
     effective: null,
@@ -164,47 +224,72 @@ export function reconcileProgress(
     pushCompletedOnly: false,
   };
 
-  // Nhánh server đã hoàn thành: mốc completed là sự thật mạnh
-  // nhất — trừ khi có bằng chứng phiên học lại MỚI hơn đang dở.
+  const localMode = local ? (local.punctuationMode ?? false) : null;
+  const sameModeLocal = local && localMode === currentMode ? local : null;
+  const foreignLocal = local && localMode !== currentMode ? local : null;
+  // Kênh bảo toàn bản mode kia: mọi kết quả dưới đây, hễ chưa có
+  // lượt đẩy nào khác chiếm pushToServer, đều kèm bản foreign để
+  // nơi gọi đẩy nó về đúng nhà (mode của chính nó) trên server.
+  const preserveForeign: Pick<ReconcileResult, 'pushToServer'> = {
+    pushToServer: foreignLocal,
+  };
+
+  // Nhánh server (của mode đang mở) đã hoàn thành: mốc completed
+  // là sự thật mạnh nhất — trừ khi có bằng chứng phiên học lại
+  // MỚI hơn đang dở CỦA CÙNG MODE. Bản mode kia mới hơn mốc này
+  // không nói lên điều gì về mode đang mở.
   if (server?.completedAt) {
     const completedAtMs = Date.parse(server.completedAt);
     const localIsNewerRestudy =
-      !!local && !localCompleted && Date.parse(local.savedAt) > completedAtMs;
-    if (localIsNewerRestudy && local) {
+      !!sameModeLocal &&
+      !localCompleted &&
+      Date.parse(sameModeLocal.savedAt) > completedAtMs;
+    if (localIsNewerRestudy && sameModeLocal) {
       return {
         ...base,
-        effective: local,
-        pushToServer: local,
+        effective: sameModeLocal,
+        pushToServer: sameModeLocal,
         pushReset: true,
       };
     }
-    return { ...base, completed: true, pendingReset: true };
+    return { ...base, ...preserveForeign, completed: true, pendingReset: true };
   }
 
-  // Server chưa hoàn thành (hoặc không có bản ghi server).
-  if (server && local) {
-    const posCmp = comparePosition(local, server);
+  // Server chưa hoàn thành (hoặc không có bản ghi server của
+  // mode đang mở).
+  if (server && sameModeLocal) {
+    const posCmp = comparePosition(sameModeLocal, server);
     const localWins =
       posCmp > 0 ||
-      (posCmp === 0 && Date.parse(local.savedAt) > Date.parse(server.updatedAt));
+      (posCmp === 0 && Date.parse(sameModeLocal.savedAt) > Date.parse(server.updatedAt));
     if (localWins) {
-      return { ...base, effective: local, pushToServer: local };
+      return { ...base, effective: sameModeLocal, pushToServer: sameModeLocal };
     }
     return { ...base, effective: serverProgressToLocal(server) };
   }
 
   if (server) {
-    return { ...base, effective: serverProgressToLocal(server) };
+    // Chỉ có server của mode đang mở (+ có thể bản local mode
+    // kia cần bảo toàn): gieo từ server, đẩy bảo toàn nếu có.
+    return { ...base, ...preserveForeign, effective: serverProgressToLocal(server) };
   }
 
-  if (local) {
-    return { ...base, effective: local, pushToServer: local };
+  if (sameModeLocal) {
+    return { ...base, effective: sameModeLocal, pushToServer: sameModeLocal };
+  }
+
+  if (foreignLocal) {
+    // Chỉ có bản của mode kia: buổi này bắt đầu sạch (không
+    // gieo), bản kia được đẩy về server dưới mode của nó.
+    return { ...base, pushToServer: foreignLocal };
   }
 
   if (localCompleted) {
     // Bài học xong trên thiết bị này trước khi tiến trình lên
     // server tồn tại — báo completed và nhờ nơi gọi đẩy một bản
     // ghi completed lên để thiết bị khác cũng thấy "Đã xong".
+    // Bản completed-only đó mang punctuationMode = currentMode
+    // (nơi gọi đóng dấu khi dựng body).
     return { ...base, completed: true, pushCompletedOnly: true };
   }
 
