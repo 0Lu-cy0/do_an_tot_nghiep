@@ -45,6 +45,7 @@ Endpoint mới (cùng cơ chế Bearer `TOOL_TOKEN`, chạy async — theo dõi 
 - `POST /jobs/evidence-mark-suggested` → `apply_evidence.py --mark-suggested`
 - `POST /jobs/evidence-apply` → `apply_evidence.py --apply`
 - `POST /jobs/tags-apply` → `load_word_tags.py --apply`
+- `POST /jobs/ngsl-tags-apply` → `load_ngsl_nawl_tags.py --apply` (đợt băng tần suất NGSL/NAWL 2026-10-28: thẻ `ngsl`/`ngsl-1..5`/`nawl`; loader tự tạo backup `dict_backup_20261028_wordtags_ngsl` trước khi ghi; dữ liệu đầu vào `extracted/ngsl-1.2.jsonl` + `extracted/nawl-1.2.jsonl`)
 
 Lưu ý vận hành: `load_word_tags.py` nạp loader qua đường dẫn tuyệt đối
 `~/workspace/do_an_tot_nghiep_local/.../load-dictionary.py`; service dựng

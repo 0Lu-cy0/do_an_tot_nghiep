@@ -2183,7 +2183,8 @@ class Handler(BaseHTTPRequestHandler):
                     return self._send(404, result)
                 return self._send(200, result)
             if self.path in ("/jobs/evidence-mark-suggested",
-                             "/jobs/evidence-apply", "/jobs/tags-apply"):
+                             "/jobs/evidence-apply", "/jobs/tags-apply",
+                             "/jobs/ngsl-tags-apply"):
                 # Đọc body trước khi trả response (bài học 501 — như
                 # /jobs/family-clear).
                 self._body_json()
@@ -2195,6 +2196,12 @@ class Handler(BaseHTTPRequestHandler):
                         ("evidence-apply", "apply_evidence.py", ["--apply"]),
                     "/jobs/tags-apply":
                         ("tags-apply", "load_word_tags.py", ["--apply"]),
+                    # Đợt băng tần suất NGSL/NAWL (2026-10-28): loader
+                    # tự backup word_tags trước khi ghi (xem docstring
+                    # của load_ngsl_nawl_tags.py).
+                    "/jobs/ngsl-tags-apply":
+                        ("ngsl-tags-apply", "load_ngsl_nawl_tags.py",
+                         ["--apply"]),
                 }
                 key, script, args = jobs[self.path]
                 if not _start_script_job(key, script, args):
