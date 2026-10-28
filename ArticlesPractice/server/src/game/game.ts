@@ -6,7 +6,7 @@
 
 import { createId } from '@paralleldrive/cuid2';
 import { isValidWord, findWordsStartingWith } from './words';
-import { botSelectWord, botSelectGradedWord, getBotDelay, getGradedBotDelay, shouldBotFail, type BotPlayer } from './bot';
+import { botSelectWord, botSelectGradedWord, getBotDelay, getGradedBotDelay, shouldBotFail, type BotPlayer, type BotProfile } from './bot';
 import {
   lookupSystemWord,
   poolEntriesFor,
@@ -35,6 +35,7 @@ export interface Player {
   bestStreak: number;
   lifelinesUsed: number;    // Pha 1 game theo cấp: số lần dùng phao đổi chữ trong ván (chỉ tính ở ván có cấp)
   rareConnections: number;  // Pha 1 game theo cấp: số lần tự nối chữ hiếm trong ván (huy hiệu; Pha 3: là đầu vào RP thưởng ở ván ranked ≥2 người thật — xem rank-system.calculateRankRp)
+  botProfile: BotProfile | null; // Đợt áp khuyến nghị (mục 4): hồ sơ bot CÔNG KHAI; null = người thật. Bot thêm qua addPlayer mà không khai hồ sơ mặc định 'balanced' (hành vi cũ) — xem addPlayer.
 }
 
 export type GameMode = 'solo_rank' | 'custom_room' | 'vocab_practice';
@@ -75,6 +76,22 @@ export interface GameState {
   // Pha 2: snapshot từ đã gặp THEO TỪNG người thật của phòng riêng có cấp,
   // chụp lúc room:start (vocab_practice dùng knownWordsSnapshot đơn lẻ).
   knownWordsByPlayer: Map<string, Set<string>> | null;
+  // ── Đợt áp khuyến nghị nghiên cứu (mục 2 + 4) ──
+  // Nhịp lượt của PHÒNG RIÊNG do chủ phòng chọn lúc tạo phòng; null ở
+  // các mode không cho chọn nhịp (solo_rank / vocab_practice — nhịp của
+  // chúng cố định theo mode, xem turnTimeMs).
+  turnPace: TurnPace | null;
+  // Thời lượng lượt (ms) CHỐT lúc createGame — nguồn sự thật DUY NHẤT
+  // cho deadline lượt và 'turnDurationMs' phía socket (thay cho việc
+  // suy lại từ mode bằng getTurnTime ở từng điểm phát).
+  turnTimeMs: number;
+  // Phòng riêng: chủ phòng bật "Bot săn chữ khó" hay không (mục 4) —
+  // quyết định hồ sơ của bot lấp chỗ khi startRoom. Mặc định false.
+  botHunterEnabled: boolean;
+  // Thống kê chữ mỏng (mục 4, CHỈ ván có cấp): số lần BOT nộp một từ mà
+  // sau khi ghi từ, chữ kết thúc của nó còn ≤ 10 từ nối tiếp chưa dùng
+  // trong pool — phơi qua gradedStats ở payload kết ván.
+  botThinEndings: number;
 }
 
 /**
@@ -118,8 +135,34 @@ export interface GradedHint {
 
 const INITIAL_LIVES = 3;
 const MAX_HINTS_PER_GAME = 3;
-const SOLO_TURN_TIME = 10_000;    // 10s for Solo/Custom
+const SOLO_TURN_TIME = 10_000;    // 10s for Solo Rank (giữ nguyên — ranked không đổi nhịp)
 const VOCAB_TURN_TIME = 15_000;   // 15s for Vocab Practice
+
+// ─── Nhịp lượt phòng riêng (đợt áp khuyến nghị, mục 2) ──────
+// Chỉ phòng riêng (custom_room) được chọn nhịp. Server là nguồn sự
+// thật: nhịp chốt vào GameState.turnPace/turnTimeMs lúc createGame.
+export type TurnPace = 'relaxed' | 'standard' | 'fast';
+
+export const TURN_PACE_MS: Record<TurnPace, number> = {
+  relaxed: 30_000,
+  standard: 15_000,
+  fast: 10_000,
+};
+
+/** Nhịp MẶC ĐỊNH của phòng riêng khi chủ phòng không chọn / chọn sai. */
+export const DEFAULT_CUSTOM_TURN_PACE: TurnPace = 'standard';
+
+export function isTurnPace(value: unknown): value is TurnPace {
+  return value === 'relaxed' || value === 'standard' || value === 'fast';
+}
+
+/**
+ * Chuẩn hoá nhịp client gửi (socket 'room:create'): thuộc đúng 3 giá
+ * trị thì giữ, sai/không có → 'standard' (mặc định mới của phòng riêng).
+ */
+export function normalizeTurnPace(raw: unknown): TurnPace {
+  return isTurnPace(raw) ? raw : DEFAULT_CUSTOM_TURN_PACE;
+}
 const MAX_PLAYERS = 5;
 const MAX_WORD_CHAIN_LENGTH = 500;
 const TURN_GRACE_MS = 250; // WC-13: ân hạn trễ mạng khi kiểm tra deadline lúc nộp từ
@@ -146,6 +189,11 @@ const MAX_BLOCKED_ATTEMPTS_PER_TURN = 3;
 // = "chữ hiếm/nguy hiểm" — gợi ý ở chữ này là gợi ý học; tự nối được (không
 // dùng gợi ý, không dùng phao) thì ghi nhận nối chữ hiếm.
 const RARE_CONTINUATION_THRESHOLD = 5;
+// Đợt áp khuyến nghị (mục 4): ngưỡng "chữ mỏng" cho thống kê bot — từ
+// bot nộp mà chữ kết thúc còn ≤ 10 nối tiếp chưa dùng (sau khi ghi từ)
+// thì botThinEndings tăng 1. Khác ngưỡng 50 của luật CẤM chữ mỏng đầu
+// đoạn trong bot.ts (đó là luật chọn từ, đây chỉ là thống kê kết ván).
+const BOT_THIN_ENDING_MAX_CONTINUATIONS = 10;
 // Pha 3 game theo cấp (§4.5 + chốt §6 câu 5): phao đổi chữ ở đấu hạng
 // (solo_rank) đúng 1 lần/người/ván; chế độ học (vocab_practice) không
 // giới hạn, phòng riêng theo cấp cũng không giới hạn (Pha 2 đã chốt diễn
@@ -268,7 +316,30 @@ export interface MatchResult {
  * người chơi đã chọn ở hàng đợi. Ván không có cấp giữ luật cũ words.txt
  * nguyên vẹn (tương thích ngược tuyệt đối).
  */
-export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLevel | null): GameState {
+export function createGame(
+  mode: GameMode,
+  roomCode?: string,
+  levelCap?: CefrLevel | null,
+  opts?: { turnPace?: TurnPace; botHunterEnabled?: boolean }
+): GameState {
+  // Mục 2 — chốt nhịp lượt tại đây, một lần duy nhất:
+  // - custom_room: theo opts.turnPace, mặc định 'standard' (15s).
+  //   ĐÂY LÀ THAY ĐỔI MẶC ĐỊNH CÓ CHỦ ĐÍCH: phòng riêng trước đây chạy
+  //   10s như ranked; nay mặc định "Chuẩn" là 15s và nhịp cũ 10s vẫn
+  //   còn nguyên ở lựa chọn 'fast'. turnPace của mode khác bị bỏ qua.
+  // - solo_rank → 10_000 nguyên vẹn (ranked không đổi nhịp, không cho chọn).
+  // - vocab_practice → 15_000 nguyên vẹn.
+  let turnPace: TurnPace | null = null;
+  let turnTimeMs: number;
+  if (mode === 'custom_room') {
+    turnPace = opts?.turnPace ?? DEFAULT_CUSTOM_TURN_PACE;
+    turnTimeMs = TURN_PACE_MS[turnPace];
+  } else if (mode === 'vocab_practice') {
+    turnTimeMs = VOCAB_TURN_TIME;
+  } else {
+    turnTimeMs = SOLO_TURN_TIME;
+  }
+
   return {
     matchId: createId(),
     mode,
@@ -296,13 +367,25 @@ export function createGame(mode: GameMode, roomCode?: string, levelCap?: CefrLev
     pausedTurn: null,
     knownWordsSnapshot: null,
     knownWordsByPlayer: null,
+    turnPace,
+    turnTimeMs,
+    botHunterEnabled: opts?.botHunterEnabled ?? false,
+    botThinEndings: 0,
   };
 }
 
 /**
  * Add a player to the game
  */
-export function addPlayer(game: GameState, id: string, displayName: string, avatar: string, isBot: boolean, socketId?: string): Player {
+export function addPlayer(
+  game: GameState,
+  id: string,
+  displayName: string,
+  avatar: string,
+  isBot: boolean,
+  socketId?: string,
+  botProfile?: BotProfile | null
+): Player {
   const player: Player = {
     id,
     displayName,
@@ -319,6 +402,10 @@ export function addPlayer(game: GameState, id: string, displayName: string, avat
     bestStreak: 0,
     lifelinesUsed: 0,
     rareConnections: 0,
+    // Mục 4: người thật LUÔN null; bot không khai hồ sơ (đường addPlayer
+    // trực tiếp trong test/harness cũ) mặc định 'balanced' = hành vi
+    // chọn từ hiện tại — bot qua fillWithBots luôn mang hồ sơ tường minh.
+    botProfile: isBot ? (botProfile ?? 'balanced') : null,
   };
   game.players.push(player);
   return player;
@@ -326,21 +413,29 @@ export function addPlayer(game: GameState, id: string, displayName: string, avat
 
 /**
  * Fill remaining slots with bots
+ * Mục 4: hồ sơ của từng bot (bot.profile, gán tại điểm tạo bot theo
+ * botProfileForContext) được chép sang Player.botProfile để tầng socket
+ * phơi công khai và handleBotTurn chọn từ theo đúng hồ sơ đó.
  */
 export function fillWithBots(game: GameState, bots: BotPlayer[]): void {
   while (game.players.length < MAX_PLAYERS && bots.length > 0) {
     const bot = bots.shift()!;
-    addPlayer(game, bot.id, bot.displayName, bot.avatar, true);
+    addPlayer(game, bot.id, bot.displayName, bot.avatar, true, undefined, bot.profile);
   }
 }
 
 /**
- * Get turn time based on game mode
- * Export để tầng socket gửi kèm 'turnDurationMs' trong sự kiện lượt —
- * FE dùng làm mẫu số/kẹp trên cho đồng hồ thay vì tự map theo mode.
+ * Thời lượng lượt theo mode (+ nhịp phòng riêng khi có).
+ * LƯU Ý (mục 2): đây chỉ còn là hàm suy giá trị mặc định cho caller ngoài
+ * engine — deadline thật của một ván cụ thể lấy từ game.turnTimeMs đã
+ * chốt lúc createGame, KHÔNG suy lại từ mode. Phòng riêng không truyền
+ * nhịp → mặc định MỚI 'standard' 15s (thay đổi có chủ đích, xem
+ * createGame) — không còn 10s như trước đợt này.
  */
-export function getTurnTime(mode: GameMode): number {
-  return mode === 'vocab_practice' ? VOCAB_TURN_TIME : SOLO_TURN_TIME;
+export function getTurnTime(mode: GameMode, turnPace?: TurnPace | null): number {
+  if (mode === 'vocab_practice') return VOCAB_TURN_TIME;
+  if (mode === 'custom_room') return TURN_PACE_MS[turnPace ?? DEFAULT_CUSTOM_TURN_PACE];
+  return SOLO_TURN_TIME;
 }
 
 /**
@@ -556,7 +651,9 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   game.currentTurnId++;
   const turnId = game.currentTurnId;
 
-  const turnTime = getTurnTime(game.mode);
+  // Mục 2: deadline lấy từ turnTimeMs ĐÃ CHỐT của chính ván này
+  // (phòng riêng theo nhịp chủ phòng chọn) — không suy lại từ mode.
+  const turnTime = game.turnTimeMs;
   game.turnDeadline = Date.now() + turnTime;
 
   // Notify turn start
@@ -770,6 +867,18 @@ function acceptWord(
   }
 
   pushChainWord(game, word, { playerId: player.id, viaLifeline: opts.viaLifeline, rareConnection });
+
+  // Thống kê chữ mỏng (mục 4 — CHỈ ván có cấp, CHỈ khi người nộp là
+  // bot): chữ kết thúc của từ vừa ghi còn ≤ 10 từ nối tiếp CHƯA DÙNG
+  // trong pool (usedWords tại đây ĐÃ gồm chính từ vừa ghi — đếm sau
+  // khi ghi như thiết kế chốt) thì bot đã "để lại một chữ mỏng".
+  if (player.isBot && game.levelCap) {
+    const endLetter = word.charAt(word.length - 1);
+    if (countContinuations(game.levelCap, endLetter, game.usedWords) <= BOT_THIN_ENDING_MAX_CONTINUATIONS) {
+      game.botThinEndings++;
+    }
+  }
+
   player.wordsCount++;
   player.streak++;
   player.bestStreak = Math.max(player.bestStreak, player.streak);
@@ -1207,10 +1316,12 @@ function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): 
   const lastLetter = getLastLetter(game);
   if (!lastLetter) return;
 
-  // Ván có cấp: bot chỉ được chơi từ trong pool của cấp phòng (bot.ts)
+  // Ván có cấp: bot chỉ được chơi từ trong pool của cấp phòng (bot.ts).
+  // Mục 4: truyền hồ sơ của CHÍNH bot này (bot.botProfile) — hồ sơ chỉ
+  // đổi tầng ưu tiên chọn từ, tầng hợp lệ giữ nguyên trong bot.ts.
   const word = game.levelCap
-    ? botSelectGradedWord(game.levelCap, lastLetter, game.usedWords, getCurrentSegmentLength(game))
-    : botSelectWord(lastLetter, game.usedWords);
+    ? botSelectGradedWord(game.levelCap, lastLetter, game.usedWords, getCurrentSegmentLength(game), bot.botProfile ?? undefined)
+    : botSelectWord(lastLetter, game.usedWords, bot.botProfile ?? undefined);
 
   if (!word) {
     // No valid word found — bot loses a life
@@ -1293,7 +1404,7 @@ export interface PlayedWordEndEntry {
 export interface GradedEndPayload {
   levelCap: CefrLevel;
   playedWords: PlayedWordEndEntry[];
-  gradedStats: { chainBreaks: number; lifelinesUsed: number; rareConnections: number };
+  gradedStats: { chainBreaks: number; lifelinesUsed: number; rareConnections: number; botThinEndings: number };
 }
 
 /**
@@ -1349,16 +1460,20 @@ export function buildGradedEndPayload(game: GameState): GradedEndPayload | null 
     };
   });
 
+  // botThinEndings (mục 4) là số TOÀN VÁN ở cả hai ngữ nghĩa (như
+  // chainBreaks) — không gắn sở hữu cá nhân, không phụ thuộc chế độ gộp.
   const gradedStats = aggregateHumans
     ? {
         chainBreaks: game.chainBreaks,
         lifelinesUsed: humans.reduce((sum, p) => sum + p.lifelinesUsed, 0),
         rareConnections: humans.reduce((sum, p) => sum + p.rareConnections, 0),
+        botThinEndings: game.botThinEndings,
       }
     : {
         chainBreaks: game.chainBreaks,
         lifelinesUsed: humans[0]?.lifelinesUsed ?? 0,
         rareConnections: humans[0]?.rareConnections ?? 0,
+        botThinEndings: game.botThinEndings,
       };
 
   return { levelCap: game.levelCap, playedWords, gradedStats };

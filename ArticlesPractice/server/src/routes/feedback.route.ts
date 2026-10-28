@@ -1,12 +1,15 @@
 /**
  * Feedback Routes — /api/feedback (mục 3.6, chương trình "Sửa cả
- * cụm trước 7/11").
+ * cụm trước 7/11"; mở cho khách ở Bong bóng trợ giúp GĐ0,
+ * HELP-BUBBLE-DESIGN mục 4).
  *
- * POST / — gửi một góp ý. CHỈ tài khoản đã đăng nhập (requireAuth
- *   — khách ẩn danh bị 401 ở middleware, đúng mô hình đã chốt:
- *   vòng bạn bè là người có tài khoản, không mở bề mặt ghi ẩn
- *   danh rước spam không định danh). Rate-limit theo IP như các
- *   endpoint ghi khác + trần độ dài ở tầng service.
+ * POST / — gửi một góp ý. MỞ CHO CẢ KHÁCH (optionalAuth — gắn
+ *   req.accountId nếu JWT cookie hợp lệ, không chặn khách):
+ *   tài khoản đã đăng nhập thì góp ý gắn đúng profile như cũ;
+ *   khách chưa đăng nhập thì ghi với profile_id = NULL (không
+ *   gắn tài khoản, không gắn hồ sơ khách). Lớp chống spam chính
+ *   là rate-limit theo IP (feedbackLimiter 10 lần/giờ/IP như
+ *   các đường khách khác) + trần độ dài ở tầng service.
  *
  * Logic nằm ở services/feedback.ts (trả { status, body } như tiền
  * lệ vocab); route chỉ chuyển tiếp. Không có endpoint đọc trong
@@ -15,13 +18,13 @@
 
 import { Router, Request, Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { requireAuth } from '../middleware/authMiddleware';
+import { optionalAuth } from '../middleware/authMiddleware';
 import { createFeedback } from '../services/feedback';
 
 const router = Router();
 
-// Góp ý là thao tác ghi rẻ nhưng là bề mặt ghi mới duy nhất của
-// đợt: trần 10 lần/giờ/IP, cùng khuôn rate-limit của guest.route.
+// Góp ý là thao tác ghi rẻ nhưng là bề mặt ghi mở cho khách:
+// trần 10 lần/giờ/IP, cùng khuôn rate-limit của guest.route.
 const feedbackLimiter = rateLimit({
   windowMs: 60 * 60 * 1000, // 1 hour
   max: 10,
@@ -35,8 +38,8 @@ const feedbackLimiter = rateLimit({
   },
 });
 
-router.post('/', feedbackLimiter, requireAuth, async (req: Request, res: Response): Promise<void> => {
-  const result = await createFeedback(req.accountId!, req.body);
+router.post('/', feedbackLimiter, optionalAuth, async (req: Request, res: Response): Promise<void> => {
+  const result = await createFeedback(req.accountId ?? null, req.body);
   res.status(result.status).json(result.body);
 });
 

@@ -22,6 +22,7 @@
 import { describe, it, expect, afterEach, beforeEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 import ResultsScreen from '../../components/wordchain/ResultsScreen';
 import { useWordChainStore, type MatchResult } from '../../stores/wordChainStore';
 
@@ -62,7 +63,11 @@ function renderResults(myResult: MatchResult) {
   document.body.appendChild(container);
   root = createRoot(container);
   act(() => {
-    root.render(createElement(ResultsScreen));
+    // LÝ DO SỬA TEST CŨ (đợt cầu nối FSRS mục 3): ResultsScreen
+    // nay dùng useNavigate cho nút "Ôn N từ từ ván này" nên phải
+    // render trong Router — bọc MemoryRouter, hành vi được kiểm
+    // tra (chữ RP) không đổi.
+    root.render(createElement(MemoryRouter, null, createElement(ResultsScreen)));
   });
   return container;
 }

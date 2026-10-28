@@ -56,9 +56,15 @@ describe('dữ kiện lượt chơi cho sự kiện socket (turnDurationMs / req
     vi.useRealTimers();
   });
 
-  it('getTurnTime: solo/custom 10s, vocab 15s', () => {
+  it('getTurnTime: solo 10s, vocab 15s, custom mặc định 15s', () => {
     expect(getTurnTime('solo_rank')).toBe(10_000);
-    expect(getTurnTime('custom_room')).toBe(10_000);
+    // LÝ DO SỬA TEST (đợt áp khuyến nghị, mục 2): mặc định phòng riêng
+    // đổi CÓ CHỦ ĐÍCH từ 10s lên 15s ('standard'); nhịp cũ 10s thành
+    // lựa chọn 'fast'. getTurnTime('custom_room') vì thế trả 15_000
+    // thay cho 10_000 như trước đợt này.
+    expect(getTurnTime('custom_room')).toBe(15_000);
+    expect(getTurnTime('custom_room', 'fast')).toBe(10_000);
+    expect(getTurnTime('custom_room', 'relaxed')).toBe(30_000);
     expect(getTurnTime('vocab_practice')).toBe(15_000);
   });
 

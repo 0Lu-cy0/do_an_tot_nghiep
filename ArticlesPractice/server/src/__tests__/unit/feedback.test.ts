@@ -1,20 +1,24 @@
 /**
- * Test kênh GÓP Ý tối thiểu (migration 040 + POST /api/feedback —
- * mục 3.6, chương trình "Sửa cả cụm trước 7/11", 2026-10-27).
+ * Test kênh GÓP Ý (migration 040 + 042 + POST /api/feedback —
+ * mục 3.6, chương trình "Sửa cả cụm trước 7/11", 2026-10-27;
+ * mở cho khách ở Bong bóng trợ giúp GĐ0, 2026-10-28).
  *
  * Khoá hành vi:
- *  1. Chưa đăng nhập → 401, KHÔNG ghi gì (mô hình đã chốt: chỉ
- *     tài khoản mới gửi được; token khách isGuest cũng bị 401).
+ *  1. Chưa đăng nhập / khách → 201 và dòng lưu profile_id = NULL
+ *     (không gắn tài khoản, không gắn hồ sơ khách; token khách
+ *     isGuest cũng đi đường này vì optionalAuth không gắn
+ *     accountId cho nó).
  *  2. Đã đăng nhập → 201 và dòng lưu ĐÚNG profile (resolve phía
  *     server từ accountId của phiên), page, message, contact_email.
+ *     Tài khoản có phiên mà không có hồ sơ → 401 như cũ, không ghi.
  *  3. contact_email vắng → lưu NULL (trường tuỳ chọn).
  *  4. Message quá trần 2000 ký tự → 422, không ghi; message rỗng
- *     → 422; email liên hệ sai dạng → 422.
+ *     → 422; email liên hệ sai dạng → 422 (cả với khách).
  *  5. Validate thuần validateFeedbackInput: cắt/trim đúng, page
  *     vắng → '/', page quá 300 → lỗi.
  *
  * Harness theo article-progress.test.ts: pool bị mock bằng DB giả
- * có trạng thái; middleware requireAuth THẬT chạy trước handler.
+ * có trạng thái; middleware optionalAuth THẬT chạy trước handler.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 import { Request, Response } from 'express';
@@ -41,7 +45,7 @@ const PROFILE = 'profile-feedback-1';
 
 interface FeedbackRow {
   id: string;
-  profile_id: string;
+  profile_id: string | null;
   page: string;
   contact_email: string | null;
   message: string;
@@ -53,10 +57,6 @@ function createFakeQuery() {
   return async (sqlRaw: string, params: unknown[] = []): Promise<{ rows: any[] }> => {
     const sql = String(sqlRaw);
 
-    // requireAuth: đối chiếu token_version
-    if (/token_version/i.test(sql)) {
-      return { rows: params[0] === ACC ? [{ token_version: 0 }] : [] };
-    }
     // Service: resolve profile từ accountId của phiên
     if (/SELECT id FROM profiles WHERE account_id/i.test(sql)) {
       return { rows: params[0] === ACC ? [{ id: PROFILE }] : [] };
@@ -64,7 +64,7 @@ function createFakeQuery() {
     if (/INSERT INTO feedback/i.test(sql)) {
       const [id, profileId, page, contactEmail, message] = params as [
         string,
-        string,
+        string | null,
         string,
         string | null,
         string,
@@ -167,21 +167,51 @@ async function postFeedback(req: Request) {
 // ═══════════════════════════════════════════════════════════════
 
 describe('POST /api/feedback', () => {
-  it('chưa đăng nhập → 401 và không ghi gì', async () => {
+  it('chưa đăng nhập (không cookie) → 201 và ghi profile_id NULL', async () => {
     const res = await postFeedback(makeReq({ body: { message: 'Trang chậm quá', page: '/stats' } }));
-    expect(statusOf(res)).toBe(401);
-    expect(bodyOf(res)?.error?.code).toBe('UNAUTHENTICATED');
-    expect(inserted).toHaveLength(0);
+    expect(statusOf(res)).toBe(201);
+    expect(bodyOf(res)?.id).toBeTruthy();
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0]).toMatchObject({
+      profile_id: null,
+      page: '/stats',
+      message: 'Trang chậm quá',
+      contact_email: null,
+    });
   });
 
-  it('token khách (isGuest) → 401 và không ghi gì', async () => {
+  it('token khách (isGuest) → 201 như khách ẩn danh, profile_id NULL (không gắn hồ sơ khách)', async () => {
     const res = await postFeedback(
       makeReq({
         cookies: { auth_token: signToken({ profileId: 'guest-profile-1', isGuest: true }) },
         body: { message: 'Góp ý từ khách', page: '/' },
       }),
     );
+    expect(statusOf(res)).toBe(201);
+    expect(inserted).toHaveLength(1);
+    expect(inserted[0].profile_id).toBeNull();
+  });
+
+  it('khách gửi message rỗng → 422, không ghi', async () => {
+    const res = await postFeedback(makeReq({ body: { message: '   ', page: '/' } }));
+    expect(statusOf(res)).toBe(422);
+    expect(bodyOf(res)?.error?.code).toBe('VALIDATION_ERROR');
+    expect(inserted).toHaveLength(0);
+  });
+
+  it('tài khoản có phiên nhưng không có hồ sơ → 401 như cũ, không ghi', async () => {
+    ipCounter += 1;
+    const res = await postFeedback(
+      makeReq({
+        cookies: {
+          auth_token: signToken({ accountId: 'acc-feedback-unknown', email: 'unknown@example.com', tv: 0 }),
+        },
+        ip: `198.51.100.${ipCounter}`,
+        body: { message: 'Góp ý không có hồ sơ', page: '/' },
+      }),
+    );
     expect(statusOf(res)).toBe(401);
+    expect(bodyOf(res)?.error?.code).toBe('UNAUTHENTICATED');
     expect(inserted).toHaveLength(0);
   });
 

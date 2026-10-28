@@ -4,7 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
-import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
+import { useWordChainStore, CEFR_LEVEL_CAPS, TURN_PACE_OPTIONS } from '../../stores/wordChainStore';
 import { IconUsers } from './icons';
 
 /**
@@ -38,6 +38,12 @@ export default function CustomRoomScreen() {
   // pool theo cấp từ pool-info để hiển thị cạnh chip như ở sảnh.
   const selectedRoomLevel = useWordChainStore((s) => s.selectedRoomLevel);
   const setRoomLevel = useWordChainStore((s) => s.setRoomLevel);
+  // Mục 2: chọn NHỊP lượt cho phòng riêng (nhớ theo tài khoản).
+  const selectedRoomPace = useWordChainStore((s) => s.selectedRoomPace);
+  const setRoomPace = useWordChainStore((s) => s.setRoomPace);
+  // Mục 4: công tắc bot săn chữ khó (mặc định tắt, không nhớ).
+  const roomBotHunter = useWordChainStore((s) => s.roomBotHunter);
+  const setRoomBotHunter = useWordChainStore((s) => s.setRoomBotHunter);
   const poolInfo = useWordChainStore((s) => s.poolInfo);
   const loadPoolInfo = useWordChainStore((s) => s.loadPoolInfo);
 
@@ -155,6 +161,65 @@ export default function CustomRoomScreen() {
                 ? `Phòng cấp ${selectedRoomLevel}: chỉ dùng từ cấp ${selectedRoomLevel} trở xuống — luật chung công bằng khi bạn bè lệch trình độ.`
                 : 'Không giới hạn = dùng toàn bộ kho từ, không chặn cấp — mọi từ trong từ điển đều nối được như luật phòng riêng trước đây.'}
             </p>
+          </div>
+
+          {/* Mục 2: chọn nhịp lượt — cùng mẫu chip với chọn cấp.
+              Mặc định 'standard' 15s; nhịp phòng riêng cũ 10s nay là
+              chip "Nhanh". Chỉ áp cho phòng riêng. */}
+          <div className="text-left">
+            <p id="room-pace-label" className="text-xs font-semibold text-violet-200/90 mb-1.5">
+              Nhịp lượt của phòng
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="room-pace-label">
+              {TURN_PACE_OPTIONS.map((opt) => {
+                const selected = selectedRoomPace === opt.pace;
+                return (
+                  <button
+                    key={opt.pace}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => setRoomPace(opt.pace)}
+                    className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                      selected
+                        ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                        : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
+                    }`}
+                  >
+                    {opt.label} {opt.seconds}s
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Nhịp này chỉ áp cho phòng riêng; Đấu hạng luôn 10 giây.
+            </p>
+          </div>
+
+          {/* Mục 4: bot săn chữ khó — công tắc, mặc định tắt, không
+              nhớ theo tài khoản (store giữ trong phiên). */}
+          <div className="text-left flex items-start gap-3">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={roomBotHunter}
+              aria-label="Bot săn chữ khó"
+              onClick={() => setRoomBotHunter(!roomBotHunter)}
+              className={`mt-0.5 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
+                roomBotHunter ? 'bg-violet-500/60' : 'bg-white/10'
+              }`}
+            >
+              <span
+                className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
+                  roomBotHunter ? 'translate-x-5' : 'translate-x-0.5'
+                }`}
+              />
+            </button>
+            <div>
+              <p className="text-sm font-medium text-gray-200">Bot săn chữ khó</p>
+              <p className="mt-0.5 text-xs text-gray-400">
+                Khi bật, bot sẽ cố để lại chữ ít đường nối tiếp cho người chơi sau.
+              </p>
+            </div>
           </div>
 
           <button

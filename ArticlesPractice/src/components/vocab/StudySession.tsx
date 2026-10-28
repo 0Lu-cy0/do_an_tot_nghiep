@@ -237,6 +237,18 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
             )}
 
             <div className="mt-7 flex flex-col justify-center gap-3 sm:flex-row">
+              {/* Cầu nối FSRS (mục 3): phiên ôn sinh từ ván Nối Từ
+                  thì đường về chính là game — chỉ hiện cho đúng
+                  loại phiên này (sourceConfig.kind do server ghi),
+                  các loại phiên khác giữ nguyên hai nút như cũ. */}
+              {session.sourceConfig?.kind === 'wordchain_review' && (
+                <Link
+                  to="/word-chain"
+                  className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
+                >
+                  Quay lại Nối Từ
+                </Link>
+              )}
               <Link
                 to="/learn"
                 className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}

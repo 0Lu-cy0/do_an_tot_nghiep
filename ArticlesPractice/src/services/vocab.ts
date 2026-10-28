@@ -221,6 +221,14 @@ export interface SessionSources {
    * client không gửi từ thô.
    */
   diagnosisPattern?: { diagnosisId: string; patternIndex: number };
+  /**
+   * Nguồn ôn từ ván Nối Từ (cầu nối FSRS): client gửi từ thô đã
+   * chọn ở màn tổng kết ván (từ bị chặn trước, NOT_LEMMA đã thay
+   * bằng lemma gợi ý, rồi từ mới gặp) — server làm sạch, ánh xạ về
+   * headword và trả phiên có sourceConfig.kind 'wordchain_review'
+   * (phiên mở khác trả về khi chặn mềm thì kind khác hẳn).
+   */
+  wordchainReview?: { words: string[] };
 }
 
 export type SelfRating = 'know' | 'dontknow' | 'mastered';

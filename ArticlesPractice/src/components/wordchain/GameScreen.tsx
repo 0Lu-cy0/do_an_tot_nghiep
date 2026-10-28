@@ -5,7 +5,8 @@
  */
 
 import { useState, useRef, useEffect } from 'react';
-import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN } from '../../stores/wordChainStore';
+import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
+import { getRejectionReason } from './rejectionReasons';
 import { useNavPositionStore } from '../../hooks/useNavPosition';
 import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
@@ -49,6 +50,8 @@ export default function GameScreen() {
   const pauseTurnAction = useWordChainStore((s) => s.pauseTurn);
   const resumeTurnAction = useWordChainStore((s) => s.resumeTurn);
   const roomCode = useWordChainStore((s) => s.roomCode);
+  // Mục 2: nhịp của phòng riêng (từ room:state) — nhãn nhỏ cạnh đồng hồ.
+  const roomTurnPace = useWordChainStore((s) => s.roomTurnPace);
   const matchId = useWordChainStore((s) => s.matchId);
   const pendingWord = useWordChainStore((s) => s.pendingWord);
   const rejectedWord = useWordChainStore((s) => s.rejectedWord);
@@ -226,6 +229,11 @@ export default function GameScreen() {
   // dạng gốc cần nộp lại).
   const gradedBlocked =
     graded && (rejectedCode === 'OUT_OF_LEVEL' || rejectedCode === 'NOT_IN_SYSTEM' || rejectedCode === 'NOT_LEMMA');
+  // Mục 1: dòng giải thích 💡 phụ từ rejectionReasons.ts — NGOẠI TRỪ
+  // OUT_OF_LEVEL (đã có khối bài học cấp thật + nghĩa riêng ở dưới,
+  // tránh trùng). Mã lạ / chưa có code (fallback suy luận) → không hiện.
+  const rejectionExplanation =
+    rejectedCode && rejectedCode !== 'OUT_OF_LEVEL' ? getRejectionReason(rejectedCode) : null;
   const blockedAttemptsLeft = Math.max(
     0,
     MAX_BLOCKED_ATTEMPTS_PER_TURN - blockedAttemptsThisTurn,
@@ -343,6 +351,15 @@ export default function GameScreen() {
                       Bot
                     </span>
                   )}
+                  {/* Mục 4: chip hồ sơ bot cạnh tên bot */}
+                  {p.isBot && botProfileInfo(p.botProfile) && (
+                    <span
+                      title={botProfileInfo(p.botProfile)!.description}
+                      className="ml-1 inline-flex items-center align-middle text-[10px] font-semibold text-violet-200 bg-violet-500/15 border border-violet-500/25 rounded px-1 py-px"
+                    >
+                      {botProfileInfo(p.botProfile)!.label}
+                    </span>
+                  )}
                 </p>
                 <div className="flex gap-0.5" role="img" aria-label={`Còn ${p.lives} mạng`}>
                   {Array.from({ length: 3 }).map((_, i) => (
@@ -385,6 +402,12 @@ export default function GameScreen() {
           clockOffsetMs={serverClockOffsetMs}
           pausedRemainingMs={turnPaused ? pausedRemainingMs : null}
         />
+        {/* Mục 2: nhãn nhịp nhỏ cạnh đồng hồ — chỉ phòng riêng (nhãn
+            từ roomTurnPace do server chốt); ranked/vocab giữ hiển thị
+            theo mode như hiện tại, không thêm nhãn ở đây. */}
+        {gameMode === 'custom_room' && (
+          <p className="text-[11px] text-gray-500">Nhịp: {turnPaceLabel(roomTurnPace)}/lượt</p>
+        )}
         {currentPlayer && (
           <p className="text-sm text-gray-400">
             {isMyTurn ? (
@@ -533,14 +556,26 @@ export default function GameScreen() {
             Bị chặn không trừ mạng. Bạn còn {blockedAttemptsLeft} lần nộp trong lượt này
             (quá {MAX_BLOCKED_ATTEMPTS_PER_TURN} lần bị chặn sẽ tính như bỏ lượt).
           </p>
+          {rejectionExplanation && (
+            <p className="mt-1 text-xs text-amber-200/90">
+              💡 {rejectionExplanation.explanation} {rejectionExplanation.example}
+            </p>
+          )}
         </div>
       ) : rejectedWord && !iAmEliminated && rejectionReason ? (
-        <p role="alert" className="text-sm text-red-400">
-          Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
-          {rejectionCostLife
-            ? ' Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.'
-            : ' Từ vẫn được giữ trong ô để bạn dùng lại.'}
-        </p>
+        <>
+          <p role="alert" className="text-sm text-red-400">
+            Từ “{rejectedWord}” bị từ chối: {rejectionReason}.
+            {rejectionCostLife
+              ? ' Bạn mất 1 mạng — từ vẫn được giữ trong ô để sửa cho lượt sau.'
+              : ' Từ vẫn được giữ trong ô để bạn dùng lại.'}
+          </p>
+          {rejectionExplanation && (
+            <p className="text-xs text-gray-400">
+              💡 {rejectionExplanation.explanation} {rejectionExplanation.example}
+            </p>
+          )}
+        </>
       ) : null}
 
       {/* Hints — P2-13 (E10): nút gợi ý KHOÁ khi không phải lượt mình

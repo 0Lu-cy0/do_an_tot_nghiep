@@ -17,6 +17,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
+import { MemoryRouter } from 'react-router-dom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -400,7 +401,11 @@ describe('ResultsScreen — tổng kết theo bracket (Pha 3)', () => {
     document.body.appendChild(container);
     root = createRoot(container);
     act(() => {
-      root.render(createElement(ResultsScreen));
+      // LÝ DO SỬA TEST CŨ (đợt cầu nối FSRS mục 3): ResultsScreen
+      // nay dùng useNavigate cho nút ôn FSRS nên phải render
+      // trong Router — bọc MemoryRouter, nội dung kiểm tra
+      // (chữ bracket/phòng cấp) không đổi.
+      root.render(createElement(MemoryRouter, null, createElement(ResultsScreen)));
     });
   }
 

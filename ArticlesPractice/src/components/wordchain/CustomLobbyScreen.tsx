@@ -5,7 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
-import { useWordChainStore } from '../../stores/wordChainStore';
+import { useWordChainStore, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
 import { IconCheck, IconLink, IconPlay, IconUser, IconUsers, IconX } from './icons';
 
 export default function CustomLobbyScreen() {
@@ -18,6 +18,8 @@ export default function CustomLobbyScreen() {
   // Pha 2: trần cấp của phòng (từ room:created / room:state) + số từ
   // pool nếu sảnh đã nạp pool-info.
   const roomLevelCap = useWordChainStore((s) => s.roomLevelCap);
+  // Mục 2: nhịp của phòng (từ room:state) — hiện cạnh nhãn cấp.
+  const roomTurnPace = useWordChainStore((s) => s.roomTurnPace);
   const poolInfo = useWordChainStore((s) => s.poolInfo);
   // Đợt B (B-12): thông báo chuyển chủ phòng cho người còn lại.
   const roomHostTransferNotice = useWordChainStore((s) => s.roomHostTransferNotice);
@@ -145,6 +147,10 @@ export default function CustomLobbyScreen() {
               Không giới hạn cấp — dùng toàn bộ kho từ, không chặn cấp
             </p>
           )}
+          {/* Mục 2: nhãn nhịp cạnh nhãn cấp phòng */}
+          <p className="mt-2 ml-2 inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-medium text-gray-300">
+            Nhịp: {turnPaceLabel(roomTurnPace)}/lượt
+          </p>
         </div>
 
         {/* Players List */}
@@ -163,7 +169,18 @@ export default function CustomLobbyScreen() {
             {roomPlayers.map((p) => (
               <div key={p.id} className="flex items-center gap-3 px-3 py-2 bg-white/[0.02] rounded-lg">
                 <span className="w-8 shrink-0 text-center text-lg">{p.avatar}</span>
-                <span className="text-sm text-gray-300 flex-1 min-w-0 truncate text-left">{p.displayName}</span>
+                <span className="flex-1 min-w-0 truncate flex items-center gap-2 text-left">
+                  <span className="text-sm text-gray-300 truncate">{p.displayName}</span>
+                  {/* Mục 4: chip hồ sơ bot cạnh tên bot */}
+                  {p.isBot && botProfileInfo(p.botProfile) && (
+                    <span
+                      title={botProfileInfo(p.botProfile)!.description}
+                      className="shrink-0 text-[10px] font-semibold text-violet-200 bg-violet-500/15 border border-violet-500/25 rounded px-1.5 py-0.5"
+                    >
+                      {botProfileInfo(p.botProfile)!.label}
+                    </span>
+                  )}
+                </span>
                 <span className="w-24 shrink-0 flex justify-end">
                   {/* P1-14: huy hiệu theo hostId THẬT từ server — trước đây
                       gán cho người đầu danh sách nên sai khi chủ phòng rời

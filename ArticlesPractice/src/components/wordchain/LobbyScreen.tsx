@@ -14,12 +14,16 @@ import {
   IconHeart,
   IconKey,
   IconLink,
+  IconList,
   IconMedal,
+  IconPenLine,
   IconSparkles,
   IconSwords,
   IconTrophy,
+  IconUser,
   IconUsers,
 } from './icons';
+import { REJECTION_REASONS, WORD_REJECTION_CODES } from './rejectionReasons';
 
 export default function LobbyScreen() {
   const user = useWordChainStore((s) => s.user);
@@ -380,7 +384,7 @@ export default function LobbyScreen() {
           <li className="flex gap-2">
             <IconClock className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
             <span><strong className="text-gray-200 font-medium">Mỗi lượt có hạn giờ:</strong>{' '}
-            10 giây ở Đấu hạng và Phòng riêng, 15 giây ở Học từ mới. Hết giờ: mất 1 mạng và chuyển lượt ngay cho người chơi tiếp theo — chữ cái yêu cầu giữ nguyên, không được thử lại. Nộp từ sai: mất 1 mạng, được thử lại cùng chữ cái với đồng hồ mới.</span>
+            10 giây ở Đấu hạng; ở Phòng riêng theo nhịp chủ phòng chọn khi tạo phòng (Nhanh 10 giây, Chuẩn 15 giây, Thư giãn 30 giây); 15 giây ở Học từ mới. Hết giờ: mất 1 mạng và chuyển lượt ngay cho người chơi tiếp theo — chữ cái yêu cầu giữ nguyên, không được thử lại. Nộp từ sai: mất 1 mạng, được thử lại cùng chữ cái với đồng hồ mới.</span>
           </li>
           <li className="flex gap-2">
             <IconHeart className="w-4 h-4 mt-0.5 shrink-0 text-red-400" />
@@ -392,7 +396,51 @@ export default function LobbyScreen() {
             <span><strong className="text-gray-200 font-medium">Xếp hạng trong ván:</strong>{' '}
             bị loại là chốt hạng ngay lúc bị loại. Người còn trụ lại xếp theo mạng còn lại, rồi số từ đúng, rồi chuỗi dài nhất — nên giữ mạng quan trọng không kém nối nhiều từ.</span>
           </li>
+          {/* Mục 1 (đợt áp nghiên cứu): kho từ theo cấp — số từ lấy từ
+              poolInfo đã nạp ở trên (cùng nguồn CustomRoomScreen). */}
+          <li className="flex gap-2">
+            <IconBookOpen className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
+            <span><strong className="text-gray-200 font-medium">Kho từ theo cấp:</strong>{' '}
+            phòng có cấp dùng mọi từ từ A1 tới cấp phòng (luỹ tiến) — phòng cấp B1 dùng được từ A1, A2 và B1. Phòng không giới hạn cấp dùng kho từ điển đầy đủ.
+            {poolInfo && poolInfo.levels.length > 0 && (
+              <span className="mt-1 block text-xs text-gray-500">
+                Số từ chơi được theo từng trần cấp:{' '}
+                {poolInfo.levels.map((l) => `${l.level}: ${l.playable.toLocaleString('vi-VN')} từ`).join(' · ')}
+              </span>
+            )}
+            </span>
+          </li>
+          <li className="flex gap-2">
+            <IconPenLine className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
+            <span><strong className="text-gray-200 font-medium">Chỉ dạng gốc:</strong>{' '}
+            chỉ nộp dạng gốc của từ — số nhiều, các thì, dạng -ing… bị chặn và hệ thống sẽ gợi ý dạng gốc cần nộp lại.</span>
+          </li>
+          <li className="flex gap-2">
+            <IconUser className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
+            <span><strong className="text-gray-200 font-medium">Tên riêng &amp; viết tắt:</strong>{' '}
+            Chỉ tính từ có trong kho từ của phòng; phòng có cấp dùng kho từ vựng theo cấp nên tên riêng, địa danh, viết tắt không có trong kho sẽ bị chặn.</span>
+          </li>
         </ul>
+
+        {/* Mục 1: bảng gọn mã lý do — render từ rejectionReasons.ts,
+            nguồn chữ duy nhất dùng chung với dòng giải thích trong ván. */}
+        <div className="mt-4 border-t border-white/5 pt-3">
+          <h4 className="text-xs font-semibold text-gray-300 mb-2 flex items-center gap-2">
+            <IconList className="w-4 h-4 text-[var(--wc-accent-text)]" /> Vì sao từ bị từ chối?
+          </h4>
+          <dl className="space-y-2">
+            {WORD_REJECTION_CODES.map((code) => {
+              const info = REJECTION_REASONS[code];
+              if (!info) return null;
+              return (
+                <div key={code} className="text-sm">
+                  <dt className="text-gray-200 font-medium">{info.title} <span className="text-[11px] font-mono text-gray-500">{code}</span></dt>
+                  <dd className="text-gray-400">{info.explanation} <span className="text-gray-500">{info.example}</span></dd>
+                </div>
+              );
+            })}
+          </dl>
+        </div>
       </div>
 
       {/* Bottom section */}

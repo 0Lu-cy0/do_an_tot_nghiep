@@ -26,6 +26,7 @@ import { AuthPromptProvider } from './components/authprompt/AuthPrompt';
 import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
+import HelpBubble from './components/help/HelpBubble';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
 import { useNavPosition } from './hooks/useNavPosition';
@@ -210,6 +211,10 @@ function AppLayout() {
           <div className="min-h-screen bg-[var(--bg)]">
             <GuestTopBar />
             <main>{routes}</main>
+            {/* Bong bóng trợ giúp GĐ0: gắn ở nhánh khách + đã đăng
+                nhập, KHÔNG gắn ở nhánh auth routes phía trên. Đặt
+                ngoài <main> để không ảnh hưởng layout. */}
+            <HelpBubble />
           </div>
         </AuthPromptProvider>
       </SidebarContext.Provider>
@@ -233,6 +238,7 @@ function AppLayout() {
               onMobileClose={() => setMobileOpen(false)}
             />
             <main>{routes}</main>
+            <HelpBubble />
           </div>
         </AuthPromptProvider>
       </SidebarContext.Provider>
@@ -270,6 +276,7 @@ function AppLayout() {
         >
           {routes}
         </main>
+        <HelpBubble />
       </div>
       </AuthPromptProvider>
     </SidebarContext.Provider>

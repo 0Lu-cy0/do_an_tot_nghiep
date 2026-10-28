@@ -6,8 +6,8 @@
 
 import { createId } from '@paralleldrive/cuid2';
 import { randomInt } from 'node:crypto';
-import { createBot } from './bot';
-import { createGame, addPlayer, fillWithBots, type GameState, type GameMode } from './game';
+import { createBot, botProfileForContext } from './bot';
+import { createGame, addPlayer, fillWithBots, type GameState, type GameMode, type TurnPace } from './game';
 import type { CefrLevel } from './gradedPool';
 
 // ─── Room Code Generation ───────────────────────────────────
@@ -42,13 +42,28 @@ const gamesByMatchId = new Map<string, GameState>(); // matchId → GameState (f
  * Trần cấp được ghi vào GameState ngay từ đầu để phòng chờ (room:state)
  * hiển thị được cấp và startRoom dùng nguyên game đó mở ván có cấp.
  */
-export function createRoom(hostId: string, hostName: string, hostAvatar: string, hostSocketId: string, levelCap?: CefrLevel | null): RoomInfo {
+export function createRoom(
+  hostId: string,
+  hostName: string,
+  hostAvatar: string,
+  hostSocketId: string,
+  levelCap?: CefrLevel | null,
+  turnPace?: TurnPace | null,
+  botHunterEnabled?: boolean
+): RoomInfo {
   let code: string;
   do {
     code = generateRoomCode();
   } while (rooms.has(code));
 
-  const game = createGame('custom_room', code, levelCap ?? null);
+  // Mục 2 + 4: nhịp phòng (turnPace — tầng socket đã chuẩn hoá, vắng
+  // mặt → createGame tự về mặc định 'standard' 15s) và cờ bot hunter
+  // được chốt thẳng vào GameState ngay từ lúc tạo phòng, để phòng chờ
+  // (room:state) phơi đúng nhịp và startRoom gán hồ sơ bot theo cờ này.
+  const game = createGame('custom_room', code, levelCap ?? null, {
+    turnPace: turnPace ?? undefined,
+    botHunterEnabled: botHunterEnabled ?? false,
+  });
   addPlayer(game, hostId, hostName, hostAvatar, false, hostSocketId);
 
   const room: RoomInfo = {
@@ -98,9 +113,11 @@ export function startRoom(code: string, hostId: string): { game?: GameState; err
   if (room.hostId !== hostId) return { error: 'NOT_HOST' };
   if (room.game.started) return { error: 'ALREADY_STARTED' };
 
-  // Fill with bots if needed
+  // Fill with bots if needed — mục 4: hồ sơ theo ngữ cảnh phòng riêng:
+  // 'hunter' khi chủ phòng đã bật botHunterEnabled, ngoài ra 'balanced'.
   const botsNeeded = 5 - room.game.players.length;
-  const bots = Array.from({ length: botsNeeded }, () => createBot());
+  const botProfile = botProfileForContext(room.game.mode, { hunterEnabled: room.game.botHunterEnabled });
+  const bots = Array.from({ length: botsNeeded }, () => createBot(botProfile));
   fillWithBots(room.game, bots);
 
   // Register game by matchId

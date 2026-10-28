@@ -4,7 +4,7 @@
  * Spec: FR-03, FR-08
  */
 
-import { createBot } from './bot';
+import { createBot, botProfileForContext } from './bot';
 import { createGame, addPlayer, fillWithBots, startGame, type GameState, type GameCallbacks } from './game';
 import type { CefrLevel } from './gradedPool';
 import { registerGame } from './room';
@@ -141,9 +141,11 @@ export function tryCreateMatch(makeCallbacks: CallbacksFactory, onMatchCreated: 
       socketIds.push(entry.socketId);
     }
 
-    // Fill remaining with bots
+    // Fill remaining with bots — mục 4: bot lấp chỗ ở ván RANKED mang
+    // hồ sơ 'hunter' đồng đều (botProfileForContext của solo_rank);
+    // ngoài hồ sơ này, ranked không đổi gì (nhịp 10s/RP nguyên vẹn).
     const botsNeeded = MATCH_SIZE - matchPlayers.length;
-    const bots = Array.from({ length: botsNeeded }, () => createBot());
+    const bots = Array.from({ length: botsNeeded }, () => createBot(botProfileForContext('solo_rank')));
     fillWithBots(game, bots);
 
     // Register game
@@ -180,8 +182,9 @@ export function createVocabPractice(
 
   addPlayer(game, userId, displayName, avatar, false, socketId);
 
-  // 4 bots
-  const bots = Array.from({ length: 4 }, () => createBot());
+  // 4 bots — mục 4: Học từ mới là môi trường học nên bot mang hồ sơ
+  // 'opener' (mở đường) qua botProfileForContext của vocab_practice.
+  const bots = Array.from({ length: 4 }, () => createBot(botProfileForContext('vocab_practice')));
   fillWithBots(game, bots);
 
   registerGame(game);

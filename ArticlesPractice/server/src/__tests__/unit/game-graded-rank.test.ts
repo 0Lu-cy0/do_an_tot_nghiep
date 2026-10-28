@@ -368,7 +368,10 @@ describe('buildGradedEndPayload cho solo_rank (Pha 3)', () => {
     expect(byWord.get('ab')).toBe(false);
     expect(byWord.get('ba')).toBe(false);
     expect(byWord.get('bc')).toBe(true);
-    expect(payload.gradedStats).toEqual({ chainBreaks: 1, lifelinesUsed: 1, rareConnections: 2 });
+    // LÝ DO SỬA TEST (đợt áp khuyến nghị, mục 4): gradedStats cộng thêm
+    // trường botThinEndings (thống kê chữ mỏng của bot, toàn ván) — ván
+    // này không có bot nộp từ nên giá trị đúng là 0.
+    expect(payload.gradedStats).toEqual({ chainBreaks: 1, lifelinesUsed: 1, rareConnections: 2, botThinEndings: 0 });
   });
 
   it('chưa có snapshot → mọi từ coi là mới, stats vẫn là tổng (fallback)', () => {

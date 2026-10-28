@@ -11,7 +11,7 @@
 import type { Server as HttpServer } from 'http';
 import { Server } from 'socket.io';
 import { preloadWords } from './words';
-import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, getTurnTime, getRequiredLetter, leaveMatch, abortGame, destroyGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
+import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, normalizeTurnPace, getRequiredLetter, leaveMatch, abortGame, destroyGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
@@ -191,7 +191,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // đồng hồ đúng bất kể đồng hồ máy khách lệch, và không phải tự
           // suy chữ cái từ wordChain (rỗng ở lượt đầu vì 'match:start'
           // phát trước khi từ mở đầu được chèn).
-          turnDurationMs: getTurnTime(game.mode),
+          // Mục 2: thời lượng lượt lấy từ turnTimeMs ĐÃ CHỐT của ván
+          // (phòng riêng = nhịp chủ phòng chọn) — server là nguồn sự thật.
+          turnDurationMs: game.turnTimeMs,
           serverNow: Date.now(),
           requiredLetter,
           // Pha 1 (chỉ ván có cấp): số từ nối tiếp CHƯA DÙNG của chữ yêu
@@ -482,11 +484,17 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       hostId: result.room.hostId,
       // Pha 2: trần cấp của phòng (null = luật cũ) — phòng chờ hiện cấp.
       levelCap: result.room.game.levelCap,
+      // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter để cả
+      // phòng thấy cấu hình phòng như nhau.
+      turnPace: result.room.game.turnPace,
+      botHunterEnabled: result.room.game.botHunterEnabled,
       players: result.room.game.players.map(p => ({
         id: p.id,
         displayName: p.displayName,
         avatar: p.avatar,
         isBot: p.isBot,
+        // Mục 4: hồ sơ bot công khai (null = người thật).
+        botProfile: p.botProfile ?? null,
       })),
     });
     // Đợt B (B-12, sự kiện CỘNG THÊM — client cũ bỏ qua): báo riêng
@@ -630,6 +638,9 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           mode: activeGame.mode,
           // Pha 1: cấp phòng của ván (null ở ván luật cũ)
           levelCap: activeGame.levelCap,
+          // Mục 2 (trường cộng thêm): nhịp của ván resync — FE hiện
+          // nhãn nhịp trong GameScreen từ chính snapshot này.
+          turnPace: activeGame.turnPace,
           roomCode: activeGame.roomCode ?? null,
           wordChain: activeGame.wordChain,
           players: activeGame.players.map(p => ({
@@ -637,6 +648,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             displayName: p.displayName,
             avatar: p.avatar,
             isBot: p.isBot,
+            // Mục 4: hồ sơ bot công khai (null = người thật).
+            botProfile: p.botProfile ?? null,
             lives: p.lives,
             eliminated: p.eliminated,
             hasLeft: p.hasLeft,
@@ -667,7 +680,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // Trường CỘNG THÊM như ở 'turn:start': resync cũng phải cho FE
           // đủ dữ kiện để kẹp đồng hồ + biết chữ cái bắt buộc ngay, không
           // phải chờ sự kiện lượt tiếp theo.
-          turnDurationMs: getTurnTime(activeGame.mode),
+          turnDurationMs: activeGame.turnTimeMs,
           serverNow: Date.now(),
           requiredLetter: getRequiredLetter(activeGame),
           // Pha 1: resync khôi phục đúng đoạn chuỗi hiện tại + tổng số
@@ -721,11 +734,15 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             hostId: waitingRoom.hostId,
             // Pha 2: trần cấp của phòng (null = luật cũ).
             levelCap: waitingRoom.game.levelCap,
+            // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter.
+            turnPace: waitingRoom.game.turnPace,
+            botHunterEnabled: waitingRoom.game.botHunterEnabled,
             players: waitingRoom.game.players.map(p => ({
               id: p.id,
               displayName: p.displayName,
               avatar: p.avatar,
               isBot: p.isBot,
+              botProfile: p.botProfile ?? null,
             })),
           });
         }
@@ -798,11 +815,15 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             displayName: p.displayName,
             avatar: p.avatar,
             isBot: p.isBot,
+            // Mục 4: hồ sơ bot công khai (vocab = 'opener'; null = người thật).
+            botProfile: p.botProfile ?? null,
             lives: p.lives,
           })),
           wordChain: game.wordChain,
           mode: game.mode,
           levelCap: game.levelCap,
+          // Mục 2: nhịp của ván (chỉ custom_room mới khác null).
+          turnPace: game.turnPace,
         });
 
         startGame(game, callbacks);
@@ -862,7 +883,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     // queue:join vắng mặt thì về A2 vì Học từ mới luôn là chế độ có cấp,
     // còn phòng riêng không cấp là một lựa chọn tường minh ("Không giới
     // hạn") của chủ phòng.
-    socket.on('room:create', (data: { userId: string; levelCap?: string }) => {
+    socket.on('room:create', (data: { userId: string; levelCap?: string; turnPace?: string; botHunter?: boolean }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) {
         socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
@@ -872,6 +893,13 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       const levelCap = data?.levelCap === undefined || data?.levelCap === null
         ? null
         : normalizeLevelCap(data.levelCap);
+
+      // Mục 2: nhịp phòng riêng do chủ phòng chọn — validate thuộc 3
+      // giá trị ('relaxed'|'standard'|'fast'), sai/không có → 'standard'
+      // (normalizeTurnPace trong game.ts; server là nguồn sự thật).
+      const turnPace = normalizeTurnPace(data?.turnPace);
+      // Mục 4: chỉ boolean true tường minh mới bật "Bot săn chữ khó".
+      const botHunterEnabled = data?.botHunter === true;
 
       // Xin cấp mà pool theo cấp chưa sẵn sàng → từ chối tạo phòng sạch
       // bằng đúng mã POOL_NOT_READY như queue:join (không tạo phòng
@@ -885,18 +913,22 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         return;
       }
 
-      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap);
+      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap, turnPace, botHunterEnabled);
       socket.join(`room:${room.code}`);
       socket.emit('room:created', {
         roomCode: room.code,
         hostId: room.hostId,
         // Pha 2: trần cấp của phòng vừa tạo (null = luật cũ).
         levelCap: room.game.levelCap,
+        // Mục 2 + 4 (trường cộng thêm): nhịp đã chốt + cờ bot hunter.
+        turnPace: room.game.turnPace,
+        botHunterEnabled: room.game.botHunterEnabled,
         players: room.game.players.map(p => ({
           id: p.id,
           displayName: p.displayName,
           avatar: p.avatar,
           isBot: p.isBot,
+          botProfile: p.botProfile ?? null,
         })),
       });
     });
@@ -925,11 +957,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         // Pha 2: trần cấp của phòng (null = luật cũ) — người vừa vào
         // thấy ngay trần cấp ở phòng chờ trước khi ván bắt đầu.
         levelCap: room.game.levelCap,
+        // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter —
+        // người vừa vào thấy cấu hình phòng ngay ở phòng chờ.
+        turnPace: room.game.turnPace,
+        botHunterEnabled: room.game.botHunterEnabled,
         players: room.game.players.map(p => ({
           id: p.id,
           displayName: p.displayName,
           avatar: p.avatar,
           isBot: p.isBot,
+          botProfile: p.botProfile ?? null,
         })),
       });
     });
@@ -976,11 +1013,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           displayName: p.displayName,
           avatar: p.avatar,
           isBot: p.isBot,
+          // Mục 4: hồ sơ bot công khai — bot phòng riêng là 'hunter'
+          // khi chủ phòng bật botHunterEnabled, ngoài ra 'balanced'.
+          botProfile: p.botProfile ?? null,
           lives: p.lives,
         })),
         wordChain: game.wordChain,
         mode: game.mode,
         levelCap: game.levelCap,
+        // Mục 2: nhịp đã chốt của phòng — GameScreen hiện nhãn nhịp từ đây.
+        turnPace: game.turnPace,
       });
 
       startGame(game, callbacks);
@@ -1346,11 +1388,15 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         displayName: p.displayName,
         avatar: p.avatar,
         isBot: p.isBot,
+        // Mục 4: hồ sơ bot công khai (ranked = 'hunter'; null = người thật).
+        botProfile: p.botProfile ?? null,
         lives: p.lives,
       })),
       wordChain: game.wordChain,
       mode: game.mode,
       levelCap: game.levelCap,
+      // Mục 2: ranked không có nhịp tuỳ chọn → luôn null (nhịp 10s cố định).
+      turnPace: game.turnPace,
     });
   }
 

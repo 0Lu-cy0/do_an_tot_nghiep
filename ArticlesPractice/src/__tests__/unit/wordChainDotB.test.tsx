@@ -238,7 +238,11 @@ describe('ResultsScreen — Đợt B: người thắng + số hạng (B-04)', ()
       gradedStats: null,
       players,
     } as any);
-    return mount(createElement(ResultsScreen));
+    // LÝ DO SỬA TEST CŨ (đợt cầu nối FSRS mục 3): ResultsScreen
+    // nay dùng useNavigate cho nút ôn FSRS nên phải render trong
+    // Router — bọc MemoryRouter như ca ProfileScreen trong chính
+    // file này; nội dung kiểm tra (banner/hạng) không đổi.
+    return mount(createElement(MemoryRouter, null, createElement(ResultsScreen)));
   }
 
   it('banner nêu tên người thắng (placement 1) và mọi hàng có #1..#5', () => {

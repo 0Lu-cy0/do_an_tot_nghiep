@@ -81,6 +81,11 @@ describe('wordChainStore — phòng riêng theo cấp (Pha 2)', () => {
       roomHostId: null,
       selectedRoomLevel: null,
       roomLevelCap: null,
+      // Mục 2/4 (đợt áp nghiên cứu): reset lựa chọn nhịp + bot hunter
+      // về mặc định để test không rò trạng thái giữa các ca.
+      selectedRoomPace: 'standard',
+      roomTurnPace: 'standard',
+      roomBotHunter: false,
       socketError: null,
       poolInfo: null,
     });
@@ -88,11 +93,14 @@ describe('wordChainStore — phòng riêng theo cấp (Pha 2)', () => {
   });
 
   it('createCustomRoom CÓ chọn cấp → gửi kèm levelCap; KHÔNG giới hạn → không gửi trường levelCap', () => {
+    // LÝ DO SỬA TEST (Mục 2, đợt áp nghiên cứu): createCustomRoom nay
+    // LUÔN gửi thêm turnPace (mặc định 'standard') theo hợp đồng mới
+    // của 'room:create' — payload kỳ vọng phải cộng trường này.
     useWordChainStore.setState({ selectedRoomLevel: 'B1' });
     useWordChainStore.getState().createCustomRoom();
     expect(emits).toContainEqual({
       event: 'room:create',
-      data: { userId: 'u1', levelCap: 'B1' },
+      data: { userId: 'u1', levelCap: 'B1', turnPace: 'standard' },
     });
 
     emits.length = 0;
@@ -100,7 +108,7 @@ describe('wordChainStore — phòng riêng theo cấp (Pha 2)', () => {
     useWordChainStore.getState().createCustomRoom();
     expect(emits).toHaveLength(1);
     expect(emits[0].event).toBe('room:create');
-    expect(emits[0].data).toEqual({ userId: 'u1' });
+    expect(emits[0].data).toEqual({ userId: 'u1', turnPace: 'standard' });
     expect(emits[0].data).not.toHaveProperty('levelCap');
   });
 
@@ -161,6 +169,8 @@ describe('CustomRoomScreen — chọn trần cấp khi tạo phòng (Pha 2)', ()
       user: { id: 'u1', displayName: 'Người Chơi', avatar: '😀' } as any,
       screen: 'custom-room',
       selectedRoomLevel: null,
+      selectedRoomPace: 'standard',
+      roomBotHunter: false,
       poolInfo: POOL_INFO,
       socketError: null,
     });
@@ -208,9 +218,11 @@ describe('CustomRoomScreen — chọn trần cấp khi tạo phòng (Pha 2)', ()
     act(() => {
       createBtn?.click();
     });
+    // LÝ DO SỬA TEST (Mục 2, đợt áp nghiên cứu): payload 'room:create'
+    // nay luôn kèm turnPace mặc định 'standard' — xem ca store ở trên.
     expect(emits).toContainEqual({
       event: 'room:create',
-      data: { userId: 'u1', levelCap: 'B1' },
+      data: { userId: 'u1', levelCap: 'B1', turnPace: 'standard' },
     });
   });
 
@@ -241,6 +253,7 @@ describe('CustomLobbyScreen — dòng trần cấp ở phòng chờ (Pha 2)', ()
       roomHostId: 'u1',
       isHost: true,
       roomLevelCap,
+      roomTurnPace: 'standard',
       poolInfo: POOL_INFO,
     });
     container = document.createElement('div');

@@ -1,0 +1,23 @@
+-- =====================================================
+-- Migration 042: Mở góp ý cho khách — feedback.profile_id
+-- cho phép NULL (Bong bóng trợ giúp GĐ0, HELP-BUBBLE-DESIGN
+-- mục 4, 2026-10-28)
+-- =====================================================
+-- Bối cảnh:
+--   * Đợt Bong bóng trợ giúp GĐ0 mở POST /api/feedback cho
+--     cả khách chưa đăng nhập: góp ý của khách ghi nhận với
+--     profile_id = NULL — không gắn tài khoản, KHÔNG gắn hồ
+--     sơ khách (guest profile); NULL là tín hiệu rõ ràng cho
+--     việc đọc lại sau này rằng dòng này không có danh tính
+--     nào đứng sau.
+--   * Góp ý của tài khoản đã đăng nhập không đổi: profile_id
+--     vẫn là hồ sơ resolve phía server từ phiên như cũ;
+--     migration chỉ NỚI ràng buộc, không sửa dữ liệu nào.
+--
+-- Nguyên tắc an toàn (như 013–041):
+--   * IDEMPOTENT: ALTER ... DROP NOT NULL chạy lại vô hại khi
+--     cột đã nullable — runner chạy toàn bộ migration mỗi lần
+--     boot vẫn an toàn, không cần khối DO dò trạng thái.
+--   * CHỈ NỚI RÀNG BUỘC: không thêm/xoá cột, không backfill.
+
+ALTER TABLE feedback ALTER COLUMN profile_id DROP NOT NULL;

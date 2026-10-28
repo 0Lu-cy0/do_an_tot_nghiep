@@ -166,7 +166,8 @@ function sessionPayload(session: any) {
     // TT-02 đợt 4: FE cần đối chiếu phiên vừa tạo/trả về có phải
     // phiên drill vừa yêu cầu không (kind/diagnosisId/patternIndex)
     // để phân biệt "vào thẳng lượt luyện" với "bị chặn mềm bởi một
-    // phiên mở khác". Cộng thuần, không đổi trường cũ.
+    // phiên mở khác". Cộng thuần, không đổi trường cũ. Cầu nối
+    // Nối Từ (mục 3) dùng đúng kênh này với kind 'wordchain_review'.
     sourceConfig: session.source_config ?? null,
   };
 }
@@ -231,11 +232,13 @@ export async function getToday(profileId: string): Promise<VocabServiceResult> {
     // Phiên drill của TT-02 KHÔNG tính là "phiên hôm nay" ở đây:
     // nó là lượt luyện thêm theo mẫu lỗi, không phải phiên chính —
     // tính vào sẽ báo sai "đã hoàn thành phiên hôm nay" ở trang
-    // Học từ trong khi người học chưa hề học phiên chính.
+    // Học từ trong khi người học chưa hề học phiên chính. Phiên ôn
+    // từ ván Nối Từ (kind 'wordchain_review') cùng bản chất lượt
+    // thêm nên cũng bị loại khỏi bộ đếm này.
     const todayRes = await pool.query(
       `SELECT id, status FROM vocab_study_sessions
         WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
-          AND COALESCE(source_config ->> 'kind', '') <> 'error_drill'
+          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review')
         ORDER BY completed_at DESC
         LIMIT 1`,
       [profileId, today]
@@ -525,6 +528,15 @@ interface SessionSources {
    * typing_error_diagnoses, client không gửi danh sách từ.
    */
   diagnosisPattern?: { diagnosisId: string; patternIndex: number };
+  /**
+   * Nguồn ôn từ ván Nối Từ (cầu nối FSRS — WORDCHAIN-APPLY-DESIGN
+   * mục 3): client GỬI danh sách từ thô (từ bị chặn + từ mới gặp
+   * trong ván, NOT_LEMMA đã thay bằng lemma gợi ý phía client);
+   * server làm sạch + ánh xạ về headword như đường drill. Danh
+   * sách ở đây đã qua bước làm sạch của validateSessionBody (chỉ
+   * chuỗi hợp lệ, trim, thường hoá, khử trùng giữ thứ tự, trần 10).
+   */
+  wordchainReview?: { words: string[] };
 }
 
 function validateSessionBody(
@@ -612,6 +624,30 @@ function validateSessionBody(
       diagnosisId: d.diagnosisId as string,
       patternIndex: d.patternIndex as number,
     };
+  }
+  if (s.wordchainReview !== undefined && s.wordchainReview !== null) {
+    // Chỉ validate HÌNH THỨC ở tầng này (đối tượng + words là mảng);
+    // làm sạch nội dung ngay tại đây như kỷ luật của đường drill:
+    // chỉ giữ chuỗi hợp lệ, trim, thường hoá, khử trùng giữ thứ tự,
+    // trần 10 từ. Từ không ánh xạ được về headword / danh sách rỗng
+    // sau ánh xạ → 422 ở createSession (cần DB mới biết).
+    const wr = s.wordchainReview;
+    if (typeof wr !== 'object' || Array.isArray(wr)) {
+      return { valid: false, error: 'wordchainReview phải là một đối tượng { words }' };
+    }
+    const rawWords = (wr as Record<string, unknown>).words;
+    if (!Array.isArray(rawWords)) {
+      return { valid: false, error: 'wordchainReview.words phải là mảng các từ cần ôn' };
+    }
+    const cleaned: string[] = [];
+    for (const w of rawWords) {
+      if (typeof w !== 'string') continue;
+      const norm = w.trim().toLowerCase();
+      if (norm === '' || cleaned.includes(norm)) continue;
+      cleaned.push(norm);
+      if (cleaned.length >= 10) break;
+    }
+    sources.wordchainReview = { words: cleaned };
   }
   return { valid: true, sources };
 }
@@ -983,15 +1019,84 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       return { status: 201, body: await buildSessionPayload(pool, drillRow) };
     }
 
+    // ── Đường ôn từ ván Nối Từ (cầu nối FSRS, thiết kế mục 3) ──
+    // Client gửi danh sách từ thô đã chọn ở màn tổng kết ván (từ bị
+    // chặn trước — NOT_LEMMA đã thay bằng lemma gợi ý — rồi từ mới
+    // gặp); validateSessionBody đã làm sạch (chuỗi hợp lệ, trim,
+    // thường hoá, khử trùng giữ thứ tự, trần 10). Tại đây ÁNH XẠ VỀ
+    // HEADWORD qua mapWordsToHeadwords như đường drill: từ ngoài
+    // dataset / dạng bề mặt không có lemma trong dataset bị loại;
+    // còn < 1 từ hợp lệ → 422 VALIDATION_ERROR. Phiên không trừ
+    // liều mới/ôn (quota = 0 cả hai), không qua trộn gói, tạo được
+    // kể cả khi phiên chính hôm nay đã hoàn thành; bất biến
+    // một-phiên-mở đã xử lý ở trên (có phiên mở thì trả phiên đó).
+    //
+    // KIND ĐÃ CHỐT (kiểm chứng ràng buộc DB 2026-10-28):
+    // - PHIÊN: vocab_study_sessions không có cột kind — danh tính
+    //   phiên sống ở source_config (JSONB, không CHECK) nên dùng
+    //   kind riêng 'wordchain_review'; buildSessionPayload trả
+    //   nguyên sourceConfig nên FE phân biệt được phiên này với
+    //   phiên mở khác (chặn mềm) qua session.sourceConfig.kind.
+    // - ITEM: vocab_session_items.item_kind bị CHECK (022 tạo
+    //   ('new','review','lookup'); 025 nới thêm 'drill'; 027 nới
+    //   thêm 'quiz') — 'wordchain_review' KHÔNG được phép và đợt
+    //   này không đổi schema, nên item tái dùng khuôn drill:
+    //   item_kind = 'drill' (cùng chuỗi dạng bài từ-mới của
+    //   stageChainFor; FE VocabItemKind đã có 'drill').
+    if (sources.wordchainReview) {
+      const reviewWords = await mapWordsToHeadwords(client, sources.wordchainReview.words);
+      if (reviewWords.length < 1) {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Chưa có từ hợp lệ nào từ ván để ôn');
+      }
+
+      const reviewSessionId = uuidv4();
+      const reviewSourceConfig = {
+        cefrLevels: sources.cefrLevels ?? settings.cefrLevels,
+        articleIds: sources.articleIds ?? null,
+        includeLookup: sources.includeLookup,
+        includeFamilyOf: sources.includeFamilyOf ?? null,
+        tags: sources.tags ?? null,
+        supplementary: false,
+        kind: 'wordchain_review',
+      };
+      await client.query(
+        `INSERT INTO vocab_study_sessions
+           (id, profile_id, study_date, status, new_quota, review_quota, source_config, current_position, total_items)
+         VALUES ($1, $2, $3::date, 'in_progress', 0, 0, $4, 0, $5)`,
+        [reviewSessionId, profileId, today, JSON.stringify(reviewSourceConfig), reviewWords.length]
+      );
+      for (let idx = 0; idx < reviewWords.length; idx++) {
+        await client.query(
+          `INSERT INTO vocab_session_items
+             (id, session_id, profile_id, word, item_kind, position, stage, status, sentence, article_id)
+           VALUES ($1, $2, $3, $4, 'drill', $5, 'follow', $6, NULL, NULL)`,
+          [
+            uuidv4(),
+            reviewSessionId,
+            profileId,
+            reviewWords[idx],
+            idx,
+            idx === 0 ? 'in_progress' : 'pending',
+          ]
+        );
+      }
+      await client.query('COMMIT');
+
+      const reviewRow = await loadSessionRow(pool, reviewSessionId);
+      return { status: 201, body: await buildSessionPayload(pool, reviewRow) };
+    }
+
     // Đã hoàn thành một phiên hôm nay → phiên phụ: liều mới = 0,
     // chỉ nhận từ đến hạn mới + lookup mới (mục 4.1). Phiên DRILL
     // của TT-02 bị loại khỏi bộ đếm này: hoàn thành một lượt luyện
     // mẫu lỗi không được biến phiên chính kế tiếp thành phiên phụ
-    // (đó chính là "trừ liều ngày" mà thiết kế cấm).
+    // (đó chính là "trừ liều ngày" mà thiết kế cấm). Phiên ôn từ
+    // ván Nối Từ (kind 'wordchain_review') cùng lý do đó.
     const completedRes = await client.query(
       `SELECT COUNT(*)::int AS n FROM vocab_study_sessions
         WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
-          AND COALESCE(source_config ->> 'kind', '') <> 'error_drill'`,
+          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review')`,
       [profileId, today]
     );
     const isSupplementary = (completedRes.rows[0].n as number) > 0;

@@ -35,6 +35,39 @@ export interface GamePlayer {
   lives: number;
   eliminated?: boolean;
   wordsCount?: number;
+  /** Mục 4 (hồ sơ bot công khai): hồ sơ bot do server gửi kèm payload
+   *  người chơi; null / vắng = người thật hoặc server cũ chưa gửi. */
+  botProfile?: string | null;
+}
+
+/** Mục 2: nhịp lượt của phòng riêng — chỉ custom_room được chọn. */
+export type TurnPace = 'relaxed' | 'standard' | 'fast';
+
+export const TURN_PACE_OPTIONS: Array<{ pace: TurnPace; label: string; seconds: number }> = [
+  { pace: 'relaxed', label: 'Thư giãn', seconds: 30 },
+  { pace: 'standard', label: 'Chuẩn', seconds: 15 },
+  { pace: 'fast', label: 'Nhanh', seconds: 10 },
+];
+
+export function isTurnPace(value: unknown): value is TurnPace {
+  return value === 'relaxed' || value === 'standard' || value === 'fast';
+}
+
+export function turnPaceLabel(pace: TurnPace | null | undefined): string {
+  const opt = TURN_PACE_OPTIONS.find((o) => o.pace === pace);
+  return opt ? `${opt.label} ${opt.seconds}s` : 'Chuẩn 15s';
+}
+
+/** Mục 4: nhãn + giải thích hồ sơ bot (FE hiển thị cạnh tên bot). */
+export const BOT_PROFILE_INFO: Record<string, { label: string; description: string }> = {
+  opener: { label: 'Mở đường', description: 'Bot ưu tiên để lại chữ còn nhiều từ nối tiếp, giúp chuỗi dễ nối tiếp.' },
+  balanced: { label: 'Cân bằng', description: 'Bot chơi cân bằng, không ưu tiên mở đường hay gây khó.' },
+  hunter: { label: 'Săn chữ khó', description: 'Bot cố để lại chữ còn ít từ nối tiếp, gây khó cho người chơi tiếp theo.' },
+};
+
+export function botProfileInfo(profile: string | null | undefined): { label: string; description: string } | null {
+  if (!profile) return null;
+  return BOT_PROFILE_INFO[profile] ?? null;
 }
 
 /**
@@ -65,6 +98,9 @@ export interface MatchStateSnapshot {
   requiredLetter?: string | null;
   turnDurationMs?: number;
   serverNow?: number;
+  /** Mục 2: nhịp lượt của ván (chỉ phòng riêng có nghĩa; server cũ /
+   *  ván khác không gửi). */
+  turnPace?: string | null;
   /** Pha 1 (chỉ ván có cấp): cấp phòng + đoạn chuỗi hiện tại + số lần
    *  đứt chuỗi — server cũ / ván luật cũ không gửi (levelCap = null). */
   levelCap?: string | null;
@@ -208,6 +244,53 @@ export interface GradedMatchStats {
   chainBreaks: number;
   lifelinesUsed: number;
   rareConnections: number;
+  /**
+   * Mục 4: số lần bot để lại chữ mỏng (≤10 từ nối tiếp) trong ván
+   * có cấp — server cộng sẵn vào gradedStats. Payload cũ thiếu
+   * field này → nơi hiển thị (ResultsScreen) xử lý bằng ?? 0.
+   */
+  botThinEndings: number;
+}
+
+/**
+ * Một từ của CHÍNH người chơi bị chặn trong ván (cầu nối FSRS,
+ * mục 3): thu thập từ sự kiện 'word:rejected' — sự kiện này chỉ
+ * phát cho đúng người nộp nên đây luôn là dữ liệu của chính mình.
+ * lemma chỉ có ở mã NOT_LEMMA (gợi ý dạng gốc từ server).
+ */
+export interface BlockedWordEntry {
+  word: string;
+  code: string;
+  lemma?: string;
+}
+
+/**
+ * Tập ôn của màn tổng kết (mục 3): từ bị chặn TRƯỚC (NOT_LEMMA →
+ * lemma của nó; OUT_OF_LEVEL/NOT_IN_SYSTEM → chính từ đó) → rồi
+ * playedWords có isNewForPlayer; khử trùng (thường hoá) giữ thứ
+ * tự, trần 10. Hàm thuần để test độc lập với component.
+ */
+export function buildWordchainReviewWords(
+  blocked: BlockedWordEntry[],
+  played: PlayedWordEntry[]
+): string[] {
+  const out: string[] = [];
+  const seen = new Set<string>();
+  const push = (raw: string | undefined | null) => {
+    if (out.length >= 10) return;
+    if (typeof raw !== 'string') return;
+    const w = raw.trim().toLowerCase();
+    if (!w || seen.has(w)) return;
+    seen.add(w);
+    out.push(w);
+  };
+  for (const b of blocked) {
+    push(b.code === 'NOT_LEMMA' && b.lemma ? b.lemma : b.word);
+  }
+  for (const p of played) {
+    if (p.isNewForPlayer) push(p.word);
+  }
+  return out;
 }
 
 /** Một cấp trong GET /api/wordchain/pool-info (số luỹ tiến tới cấp đó). */
@@ -376,6 +459,14 @@ interface WordChainState {
   /** Kết ván có cấp: toàn bộ từ đã chơi kèm meta + thống kê học. */
   playedWords: PlayedWordEntry[];
   gradedStats: GradedMatchStats | null;
+  /**
+   * Từ bị chặn của CHÍNH người chơi trong ván hiện tại (mục 3):
+   * chỉ 3 mã luật từ (NOT_IN_SYSTEM / OUT_OF_LEVEL / NOT_LEMMA),
+   * khử trùng theo word, trần 20. Reset cùng vòng đời playedWords
+   * (match:start / về sảnh) nhưng KHÔNG reset ở 'match:end' — màn
+   * tổng kết dùng nó để dựng tập ôn FSRS.
+   */
+  myBlockedWords: BlockedWordEntry[];
 
   // Nộp từ: từ đang chờ server phán quyết và từ vừa bị từ chối.
   // Đợt 2: server phát 'word:rejected' { code, message } riêng cho người
@@ -427,6 +518,17 @@ interface WordChainState {
   // khoản); null = "Không giới hạn" — phòng luật cũ.
   selectedRoomLevel: CefrLevelCap | null;
   setRoomLevel: (level: CefrLevelCap | null) => void;
+  // Mục 2: nhịp chủ phòng CHỌN ở form tạo phòng riêng (nhớ theo tài
+  // khoản như selectedRoomLevel); mặc định 'standard' 15s.
+  selectedRoomPace: TurnPace;
+  setRoomPace: (pace: TurnPace) => void;
+  // Mục 2: nhịp CỦA PHÒNG đang ở (server gửi qua room:state /
+  // room:created, trường turnPace); payload thiếu/sai → 'standard'.
+  roomTurnPace: TurnPace;
+  // Mục 4: công tắc "Bot săn chữ khó" ở form tạo phòng — mặc định tắt,
+  // KHÔNG nhớ theo tài khoản (chỉ sống trong phiên giao diện).
+  roomBotHunter: boolean;
+  setRoomBotHunter: (enabled: boolean) => void;
   // Pha 2: trần cấp CỦA PHÒNG đang ở (server gửi qua room:created /
   // room:state); null = phòng luật cũ. Phòng chờ hiển thị theo đây.
   roomLevelCap: CefrLevelCap | null;
@@ -551,6 +653,33 @@ function readStoredRoomLevel(profileId: string | null | undefined): CefrLevelCap
 function writeStoredRoomLevel(profileId: string | null | undefined, level: CefrLevelCap | null): void {
   try {
     localStorage.setItem(roomLevelStorageKey(profileId), level ?? 'none');
+  } catch {
+    // Như trên: mất localStorage không chặn tạo phòng.
+  }
+}
+
+// ─── Mục 2: nhịp PHÒNG RIÊNG nhớ theo tài khoản ────────────
+// Cùng mẫu khoá với trần cấp phòng riêng. Chưa từng chọn / giá trị rác
+// → 'standard' (15s) — mặc định có chủ đích của đợt này (nhịp phòng
+// riêng cũ 10s nay là lựa chọn 'fast').
+const ROOM_PACE_STORAGE_PREFIX = 'wc:roomPace:';
+
+export function roomPaceStorageKey(profileId: string | null | undefined): string {
+  return `${ROOM_PACE_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredRoomPace(profileId: string | null | undefined): TurnPace {
+  try {
+    const raw = localStorage.getItem(roomPaceStorageKey(profileId));
+    return isTurnPace(raw) ? raw : 'standard';
+  } catch {
+    return 'standard';
+  }
+}
+
+function writeStoredRoomPace(profileId: string | null | undefined, pace: TurnPace): void {
+  try {
+    localStorage.setItem(roomPaceStorageKey(profileId), pace);
   } catch {
     // Như trên: mất localStorage không chặn tạo phòng.
   }
@@ -741,6 +870,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // Pha 2: trần cấp phòng riêng đã chọn của hồ sơ này (chưa từng
       // chọn → null = Không giới hạn).
       selectedRoomLevel: readStoredRoomLevel(user.id),
+      // Mục 2: nhịp phòng riêng đã chọn của hồ sơ này (chưa từng chọn
+      // → 'standard' 15s).
+      selectedRoomPace: readStoredRoomPace(user.id),
       // Pha 3: bracket đấu hạng đã chọn của hồ sơ này (lần đầu → A2).
       selectedRankLevel: readStoredRankLevel(user.id),
       ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
@@ -919,6 +1051,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   clearChainBrokenNotice: () => set({ chainBrokenNotice: null }),
   playedWords: [],
   gradedStats: null,
+  myBlockedWords: [],
   pendingWord: null,
   rejectedWord: null,
   rejectedCode: null,
@@ -967,6 +1100,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     set({ selectedRoomLevel: level });
     writeStoredRoomLevel(get().user?.id, level);
   },
+  selectedRoomPace: 'standard',
+  setRoomPace: (pace) => {
+    set({ selectedRoomPace: pace });
+    writeStoredRoomPace(get().user?.id, pace);
+  },
+  roomTurnPace: 'standard',
+  roomBotHunter: false,
+  setRoomBotHunter: (enabled) => set({ roomBotHunter: enabled }),
   roomLevelCap: null,
   roomHostTransferNotice: null,
   clearRoomHostTransferNotice: () => set({ roomHostTransferNotice: null }),
@@ -1035,10 +1176,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     set({ socketError: null });
     // Pha 2: chỉ gửi levelCap khi chủ phòng đã chọn cấp — vắng mặt
     // phía server nghĩa là phòng luật cũ (xem handler 'room:create').
+    // Mục 2: luôn gửi turnPace đã chọn (mặc định 'standard').
+    // Mục 4: chỉ gửi botHunter khi công tắc bật — cùng khuôn levelCap
+    // (vắng mặt phía server nghĩa là tắt).
     const level = get().selectedRoomLevel;
     socket.emit('room:create', {
       userId: user.id,
       ...(level ? { levelCap: level } : {}),
+      turnPace: get().selectedRoomPace,
+      ...(get().roomBotHunter ? { botHunter: true } : {}),
     });
   },
 
@@ -1064,6 +1210,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       isHost: false,
       roomHostId: null,
       roomLevelCap: null,
+      roomTurnPace: 'standard',
       roomHostTransferNotice: null,
       socketError: null,
     });
@@ -1156,6 +1303,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       isHost: false,
       roomHostId: null,
       roomLevelCap: null,
+      roomTurnPace: 'standard',
       roomHostTransferNotice: null,
       hintsUsed: 0,
       hintWords: [],
@@ -1183,6 +1331,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       chainBrokenNotice: null,
       playedWords: [],
       gradedStats: null,
+      myBlockedWords: [],
     });
     lastAutoHintTurnKey = null;
     // Refresh user profile
@@ -1246,6 +1395,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // Pha 1: cấp phòng từ payload (null ở ván luật cũ); mọi bộ đếm
         // học về mốc đầu ván — đoạn 1, chưa đứt chuỗi lần nào.
         levelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
+        // Mục 2: nhịp ván từ payload 'match:start' nếu server gửi —
+        // thiếu thì GIỮ roomTurnPace đã nhận ở phòng chờ (phòng riêng
+        // đi qua room:state trước khi vào ván).
+        ...(isTurnPace(data.turnPace) ? { roomTurnPace: data.turnPace } : {}),
         currentSegment: 1,
         chainBreaks: 0,
         chainMeta: [],
@@ -1260,6 +1413,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         chainBrokenNotice: null,
         playedWords: [],
         gradedStats: null,
+        myBlockedWords: [],
       });
     });
 
@@ -1360,6 +1514,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         ...(data.levelCap !== undefined
           ? { levelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null }
           : {}),
+        // Mục 2: khôi phục nhịp ván từ snapshot khi server gửi kèm.
+        ...(isTurnPace(data.turnPace) ? { roomTurnPace: data.turnPace } : {}),
         currentSegment: snapshotSegment,
         ...(typeof data.chainBreaks === 'number'
           ? { chainBreaks: data.chainBreaks }
@@ -1588,31 +1744,62 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         });
         return;
       }
-      set((state) => ({
-        rejectedWord:
-          typeof data?.word === 'string' && data.word ? data.word : state.pendingWord,
-        rejectedCode: typeof data?.code === 'string' ? data.code : null,
-        rejectionReason:
-          typeof data?.message === 'string' && data.message ? data.message : state.rejectionReason,
-        pendingWord: null,
-        pendingLifelineWord: null,
-        // Pha 1: bài học kèm theo (chỉ ván có cấp, chỉ OUT_OF_LEVEL mới
-        // có wordLevel/meaningVi; đường phao có viaLifeline: true).
-        rejectedMeta: {
-          wordLevel: typeof data?.wordLevel === 'string' ? data.wordLevel : null,
-          meaningVi: typeof data?.meaningVi === 'string' ? data.meaningVi : null,
-          viaLifeline: data?.viaLifeline === true,
-        },
-        // Pha 1: đếm lần nộp bị chặn trong lượt — các mã bị chặn theo
-        // luật phòng (server đếm đúng các mã này, trần 3/lượt): hai mã
-        // cũ + NOT_LEMMA của luật chỉ dạng gốc (27/10, ở ván có cấp nó
-        // qua bộ đếm chặn như hai mã kia; message server đã chứa gợi ý
-        // dạng gốc và được giữ nguyên ở rejectionReason ở trên);
-        // các mã trừ mạng thật (sai chữ đầu/đã dùng/độ dài) không tính.
-        ...(data?.code === 'NOT_IN_SYSTEM' || data?.code === 'OUT_OF_LEVEL' || data?.code === 'NOT_LEMMA'
-          ? { blockedAttemptsThisTurn: state.blockedAttemptsThisTurn + 1 }
-          : {}),
-      }));
+      set((state) => {
+        // Ba mã bị chặn theo luật phòng — dùng chung cho bộ đếm
+        // chặn của Pha 1 và danh sách từ bị chặn của cầu nối FSRS
+        // (mục 3) bên dưới.
+        const isBlockedCode =
+          data?.code === 'NOT_IN_SYSTEM' || data?.code === 'OUT_OF_LEVEL' || data?.code === 'NOT_LEMMA';
+        const rejectedWord =
+          typeof data?.word === 'string' && data.word ? data.word : state.pendingWord;
+        // Mục 3: thu thập từ bị chặn của CHÍNH người chơi (sự kiện
+        // này chỉ phát cho người nộp) cho màn tổng kết dựng tập ôn
+        // FSRS. Khử trùng theo word (lần đầu thắng), trần 20; lemma
+        // chỉ ghi khi server gửi kèm cho NOT_LEMMA.
+        let myBlockedWords = state.myBlockedWords;
+        if (
+          isBlockedCode &&
+          typeof rejectedWord === 'string' &&
+          rejectedWord !== '' &&
+          !state.myBlockedWords.some((e) => e.word === rejectedWord)
+        ) {
+          myBlockedWords = [
+            ...state.myBlockedWords,
+            {
+              word: rejectedWord,
+              code: data.code as string,
+              ...(data?.code === 'NOT_LEMMA' && typeof data?.lemma === 'string' && data.lemma
+                ? { lemma: data.lemma }
+                : {}),
+            },
+          ].slice(0, 20);
+        }
+        return {
+          rejectedWord,
+          rejectedCode: typeof data?.code === 'string' ? data.code : null,
+          rejectionReason:
+            typeof data?.message === 'string' && data.message ? data.message : state.rejectionReason,
+          pendingWord: null,
+          pendingLifelineWord: null,
+          // Pha 1: bài học kèm theo (chỉ ván có cấp, chỉ OUT_OF_LEVEL mới
+          // có wordLevel/meaningVi; đường phao có viaLifeline: true).
+          rejectedMeta: {
+            wordLevel: typeof data?.wordLevel === 'string' ? data.wordLevel : null,
+            meaningVi: typeof data?.meaningVi === 'string' ? data.meaningVi : null,
+            viaLifeline: data?.viaLifeline === true,
+          },
+          myBlockedWords,
+          // Pha 1: đếm lần nộp bị chặn trong lượt — các mã bị chặn theo
+          // luật phòng (server đếm đúng các mã này, trần 3/lượt): hai mã
+          // cũ + NOT_LEMMA của luật chỉ dạng gốc (27/10, ở ván có cấp nó
+          // qua bộ đếm chặn như hai mã kia; message server đã chứa gợi ý
+          // dạng gốc và được giữ nguyên ở rejectionReason ở trên);
+          // các mã trừ mạng thật (sai chữ đầu/đã dùng/độ dài) không tính.
+          ...(isBlockedCode
+            ? { blockedAttemptsThisTurn: state.blockedAttemptsThisTurn + 1 }
+            : {}),
+        };
+      });
     });
 
     // Pha 1: đứt chuỗi lớp 3 — chữ yêu cầu cạn từ nối tiếp trong pool,
@@ -1838,6 +2025,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // Pha 2: trần cấp của phòng vừa tạo (server cũ không gửi →
         // null = luật cũ).
         roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
+        // Mục 2: nhịp của phòng vừa tạo; payload thiếu/sai → 'standard'.
+        roomTurnPace: isTurnPace(data.turnPace) ? data.turnPace : 'standard',
         roomHostTransferNotice: null,
         socketError: null,
       });
@@ -1869,6 +2058,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // Pha 2: trần cấp của phòng (người vào sau thấy ngay ở phòng
         // chờ); server cũ không gửi → null = luật cũ.
         roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
+        // Mục 2: nhịp của phòng (cả phòng thấy ở phòng chờ + trong
+        // ván); payload thiếu/sai → 'standard' theo hợp đồng đợt này.
+        roomTurnPace: isTurnPace(data.turnPace) ? data.turnPace : 'standard',
         socketError: null,
       });
     });

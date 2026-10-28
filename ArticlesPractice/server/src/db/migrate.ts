@@ -305,5 +305,13 @@ export async function runMigrations(): Promise<void> {
   const accountsPasswordNullableSql = readMigration('041_accounts_password_nullable.sql');
   await pool.query(accountsPasswordNullableSql);
 
+  // Migration 042: Mở góp ý cho khách (Bong bóng trợ giúp GĐ0) —
+  // feedback.profile_id cho phép NULL để góp ý của khách chưa
+  // đăng nhập ghi nhận không gắn tài khoản/hồ sơ khách; chỉ nới
+  // ràng buộc NOT NULL, không sửa dữ liệu — idempotent:
+  // DROP NOT NULL chạy lại vô hại
+  const feedbackGuestSql = readMigration('042_feedback_guest.sql');
+  await pool.query(feedbackGuestSql);
+
   console.log('[DB] Migrations applied');
 }

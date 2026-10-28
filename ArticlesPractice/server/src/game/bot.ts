@@ -36,17 +36,29 @@ const BOT_AVATARS = ['🤖', '🐱', '🐶', '🐻', '🦊', '🐼', '🐨', '�
 
 let botCounter = 0;
 
+/**
+ * Hồ sơ bot CÔNG KHAI (đợt áp khuyến nghị nghiên cứu, mục 4): chỉ thay
+ * TẦNG ƯU TIÊN chọn từ của bot — không thay tầng hợp lệ (cùng pool,
+ * cùng luật chỉ dạng gốc, cùng chống lặp usedWords ở mọi hồ sơ).
+ * - 'opener' (Mở đường): ưu tiên để lại chữ có NHIỀU nối tiếp cho người sau.
+ * - 'balanced' (Cân bằng): hành vi chọn từ HIỆN TẠI nguyên văn.
+ * - 'hunter' (Săn chữ khó): ưu tiên để lại chữ có ÍT nối tiếp nhất.
+ */
+export type BotProfile = 'opener' | 'balanced' | 'hunter';
+
 export interface BotPlayer {
   id: string;
   displayName: string;
   avatar: string;
   isBot: true;
+  profile: BotProfile;
 }
 
 /**
  * Create a new bot player with a unique name
+ * `profile` mặc định 'balanced' — tương thích ngược với mọi điểm gọi cũ.
  */
-export function createBot(): BotPlayer {
+export function createBot(profile: BotProfile = 'balanced'): BotPlayer {
   const idx = botCounter % BOT_NAMES.length;
   botCounter++;
   return {
@@ -54,7 +66,28 @@ export function createBot(): BotPlayer {
     displayName: BOT_NAMES[idx],
     avatar: BOT_AVATARS[idx % BOT_AVATARS.length],
     isBot: true,
+    profile,
   };
+}
+
+/**
+ * Gán hồ sơ bot theo ngữ cảnh ván (mục 4 — hàm DUY NHẤT quyết định việc
+ * này, mọi điểm tạo bot đều đi qua đây):
+ * - vocab_practice → 'opener' (môi trường học: bot mở đường cho người học).
+ * - solo_rank → 'hunter' (đấu hạng: bot lấp chỗ được phép săn chữ khó,
+ *   áp đồng đều cho mọi bot trong ván ranked).
+ * - custom_room → 'hunter' khi chủ phòng bật tuỳ chọn "Bot săn chữ khó"
+ *   (game.botHunterEnabled), ngoài ra 'balanced'.
+ * Mode lạ → 'balanced' (hành vi hiện tại, an toàn nhất).
+ */
+export function botProfileForContext(
+  mode: string,
+  opts?: { hunterEnabled?: boolean }
+): BotProfile {
+  if (mode === 'vocab_practice') return 'opener';
+  if (mode === 'solo_rank') return 'hunter';
+  if (mode === 'custom_room') return opts?.hunterEnabled ? 'hunter' : 'balanced';
+  return 'balanced';
 }
 
 /**
@@ -64,7 +97,7 @@ export function createBot(): BotPlayer {
  * 
  * @returns chosen word, or null if no valid word found (bot loses a life)
  */
-export function botSelectWord(lastLetter: string, usedWords: Set<string>): string | null {
+export function botSelectWord(lastLetter: string, usedWords: Set<string>, profile?: BotProfile): string | null {
   const candidates = findWordsStartingWith(lastLetter, true); // use common words
 
   // Filter out already used words (+ form thuần theo luật chỉ dạng gốc)
@@ -75,14 +108,62 @@ export function botSelectWord(lastLetter: string, usedWords: Set<string>): strin
     const allCandidates = findWordsStartingWith(lastLetter, false);
     const allAvailable = allCandidates.filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15 && isLemmaFormOk(w));
     if (allAvailable.length === 0) return null;
+    // Hồ sơ opener/hunter chấm điểm trên CÙNG tập fallback này (mục 4).
+    if (profile === 'opener' || profile === 'hunter') {
+      return pickByContinuationProfile(allAvailable, usedWords, profile);
+    }
     return allAvailable[Math.floor(Math.random() * allAvailable.length)];
   }
 
+  // Hồ sơ opener/hunter (mục 4): chấm điểm nối tiếp trên CÙNG tập ứng
+  // viên hiện tại (phổ thông trước — chính `available` này), KHÔNG qua
+  // bộ lọc ưu tiên dài 4–8 của nhánh balanced ở dưới.
+  if (profile === 'opener' || profile === 'hunter') {
+    return pickByContinuationProfile(available, usedWords, profile);
+  }
+
+  // profile undefined/'balanced' = hành vi HIỆN TẠI NGUYÊN VĂN:
   // Prefer medium-length words (4-8 chars) for more natural play
   const preferred = available.filter(w => w.length >= 4 && w.length <= 8);
   const pool = preferred.length > 0 ? preferred : available;
 
   return pool[Math.floor(Math.random() * pool.length)];
+}
+
+/**
+ * Chấm điểm nối tiếp cho ván thường (mục 4): điểm của một ứng viên =
+ * số từ CHƯA DÙNG trong KHO ĐẦY ĐỦ bắt đầu bằng chữ kết thúc của ứng
+ * viên. Hiệu quả: chỉ đếm theo từng chữ kết thúc PHÂN BIỆT (≤ 26 chữ)
+ * — mỗi chữ quét bucket của nó đúng một lượt qua findWordsStartingWith
+ * (chỉ mục theo chữ đầu đã dựng sẵn trong words.ts), không quét kho
+ * theo từng ứng viên. Một lượt bot vì thế tốn tối đa ~26 lần quét
+ * bucket, không chậm thấy rõ so với một lần chọn ngẫu nhiên.
+ * - opener: ngẫu nhiên trong nhóm 25% điểm CAO nhất.
+ * - hunter: ngẫu nhiên trong nhóm 25% điểm THẤP nhất — 0 nối tiếp vẫn
+ *   được phép (từ hợp lệ làm đứt đường người sau là đúng bản chất hunter).
+ */
+function pickByContinuationProfile(
+  pool: string[],
+  usedWords: Set<string>,
+  profile: 'opener' | 'hunter'
+): string {
+  const countByEndLetter = new Map<string, number>();
+  const scoreOf = (word: string): number => {
+    const endLetter = word.charAt(word.length - 1);
+    let count = countByEndLetter.get(endLetter);
+    if (count === undefined) {
+      count = findWordsStartingWith(endLetter, false).filter(w => !usedWords.has(w)).length;
+      countByEndLetter.set(endLetter, count);
+    }
+    return count;
+  };
+
+  const scored = pool
+    .map(word => ({ word, score: scoreOf(word) }))
+    .sort((a, b) => (profile === 'opener' ? b.score - a.score : a.score - b.score));
+  const groupCount = Math.max(1, Math.ceil(scored.length * 0.25));
+  const pick = scored[Math.floor(Math.random() * Math.min(groupCount, scored.length))];
+  return pick.word;
 }
 
 /**
@@ -141,22 +222,36 @@ export function botSelectGradedWord(
   levelCap: CefrLevel,
   lastLetter: string,
   usedWords: Set<string>,
-  segmentLength: number
+  segmentLength: number,
+  profile?: BotProfile
 ): string | null {
   if (!getGradedPool()) return null;
 
   let candidates = poolEntriesFor(levelCap, lastLetter).filter(e => !usedWords.has(e.word));
   if (candidates.length === 0) return null;
 
-  // Tầng thân thuộc: từ cấp thấp hơn cấp phòng
-  const capIdx = levelIndex(levelCap);
-  const gentler = candidates.filter(e => levelIndex(e.level) < capIdx);
-  if (gentler.length > 0) candidates = gentler;
-
   // Điểm nối tiếp của chữ kết thúc từng ứng viên (quét pool một lượt)
   const remaining = continuationMapFor(levelCap, usedWords);
   const endScore = (word: string): number =>
     remaining.get(word.charAt(word.length - 1)) ?? 0;
+
+  // Hồ sơ 'hunter' (mục 4): BỎ tầng thân thuộc (từ cấp thấp hơn) và BỎ
+  // cấm chữ mỏng đầu đoạn — chọn ngẫu nhiên trong nhóm 25% điểm nối
+  // tiếp THẤP nhất. Tầng hợp lệ không đổi: ứng viên vẫn chỉ từ
+  // poolEntriesFor (lemma-only, đúng cấp phòng, chưa dùng).
+  if (profile === 'hunter') {
+    const scored = candidates
+      .map(e => ({ word: e.word, score: endScore(e.word) }))
+      .sort((a, b) => a.score - b.score);
+    const lowCount = Math.max(1, Math.ceil(scored.length * 0.25));
+    const pick = scored[Math.floor(Math.random() * Math.min(lowCount, scored.length))];
+    return pick.word;
+  }
+
+  // Tầng thân thuộc: từ cấp thấp hơn cấp phòng
+  const capIdx = levelIndex(levelCap);
+  const gentler = candidates.filter(e => levelIndex(e.level) < capIdx);
+  if (gentler.length > 0) candidates = gentler;
 
   // Cấm chữ mỏng ở đầu đoạn
   if (segmentLength <= BOT_EARLY_SEGMENT_MOVES) {
@@ -164,11 +259,14 @@ export function botSelectGradedWord(
     if (safe.length > 0) candidates = safe;
   }
 
-  // Ưu tiên điểm nối tiếp cao: ngẫu nhiên trong nhóm 25% cao nhất
+  // Ưu tiên điểm nối tiếp cao: ngẫu nhiên trong nhóm điểm cao nhất —
+  // 'balanced'/undefined giữ nguyên văn nhóm 25% như trước đây; 'opener'
+  // thu hẹp còn nhóm 10% cao nhất (cùng bộ lọc ở trên, mở đường mạnh hơn).
+  const topRatio = profile === 'opener' ? 0.10 : 0.25;
   const scored = candidates
     .map(e => ({ word: e.word, score: endScore(e.word) }))
     .sort((a, b) => b.score - a.score);
-  const topCount = Math.max(1, Math.ceil(scored.length * 0.25));
+  const topCount = Math.max(1, Math.ceil(scored.length * topRatio));
   const pick = scored[Math.floor(Math.random() * Math.min(topCount, scored.length))];
   return pick.word;
 }

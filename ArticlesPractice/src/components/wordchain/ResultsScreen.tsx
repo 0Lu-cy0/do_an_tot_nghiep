@@ -4,11 +4,18 @@
  * Spec: FR-17, Section 8.1, screen 5
  */
 
-import { useWordChainStore } from '../../stores/wordChainStore';
+import { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import {
+  buildWordchainReviewWords,
+  useWordChainStore,
+} from '../../stores/wordChainStore';
+import { createSession, VocabApiError } from '../../services/vocab';
 import WordChainDisplay from './WordChainDisplay';
 import { IconBookOpen, IconBot, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
 
 export default function ResultsScreen() {
+  const navigate = useNavigate();
   const user = useWordChainStore((s) => s.user);
   const results = useWordChainStore((s) => s.results);
   const resultWordChain = useWordChainStore((s) => s.resultWordChain);
@@ -19,6 +26,39 @@ export default function ResultsScreen() {
   const chainMeta = useWordChainStore((s) => s.chainMeta);
   const playedWords = useWordChainStore((s) => s.playedWords);
   const gradedStats = useWordChainStore((s) => s.gradedStats);
+  // Mục 3 (cầu nối FSRS): từ bị chặn của chính người chơi trong ván.
+  const myBlockedWords = useWordChainStore((s) => s.myBlockedWords);
+
+  // Tập ôn FSRS: từ bị chặn trước (NOT_LEMMA → lemma), rồi từ mới
+  // gặp trong ván; khử trùng, trần 10 (buildWordchainReviewWords).
+  const reviewWords = buildWordchainReviewWords(myBlockedWords, playedWords);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
+  // Chặn mềm một-phiên-mở: server trả phiên mở khác (không phải
+  // phiên wordchain_review vừa xin) → giữ người chơi ở màn này kèm
+  // ghi chú + nút mở phiên đang dở, không điều hướng câm.
+  const [blockedBySessionId, setBlockedBySessionId] = useState<string | null>(null);
+
+  const handleReview = async () => {
+    if (reviewWords.length === 0 || reviewBusy) return;
+    setReviewBusy(true);
+    setReviewError(null);
+    setBlockedBySessionId(null);
+    try {
+      const payload = await createSession({ wordchainReview: { words: reviewWords } });
+      if (payload.session.sourceConfig?.kind === 'wordchain_review') {
+        navigate(`/learn/session/${payload.session.id}`);
+      } else {
+        setBlockedBySessionId(payload.session.id);
+      }
+    } catch (err) {
+      setReviewError(
+        err instanceof VocabApiError ? err.message : 'Không tạo được phiên ôn. Hãy thử lại.'
+      );
+    } finally {
+      setReviewBusy(false);
+    }
+  };
   // P0-4: payload match:end chỉ có userId — tên/avatar đối thủ lấy từ danh
   // sách players của trận vừa kết thúc (store chưa dọn khi chuyển results).
   const players = useWordChainStore((s) => s.players);
@@ -231,6 +271,13 @@ export default function ResultsScreen() {
             </span>
           </div>
 
+          {/* Mục 4: chữ mỏng bot để lại (payload cũ thiếu field → ?? 0). */}
+          {(gradedStats.botThinEndings ?? 0) > 0 && (
+            <p className="text-sm text-gray-400">
+              Bot đã để lại {gradedStats.botThinEndings} chữ mỏng — chữ còn rất ít từ nối tiếp.
+            </p>
+          )}
+
           {playedWords.length > 0 && (
             <div>
               <h4 className="text-xs font-semibold text-gray-400 mb-2">
@@ -248,6 +295,11 @@ export default function ResultsScreen() {
                     {entry.isNewForPlayer && (
                       <span className="rounded bg-emerald-500/15 px-1.5 py-px text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/25">
                         Mới
+                      </span>
+                    )}
+                    {!entry.isNewForPlayer && (
+                      <span className="rounded bg-white/5 px-1.5 py-px text-[11px] font-bold text-gray-400 ring-1 ring-white/10">
+                        Đã có trong sổ
                       </span>
                     )}
                     {entry.viaLifeline && (
@@ -268,6 +320,63 @@ export default function ResultsScreen() {
                   </li>
                 ))}
               </ul>
+            </div>
+          )}
+
+          {/* Mục 3: từ của chính người chơi bị chặn trong ván —
+              nguyên liệu đầu của tập ôn FSRS bên dưới. */}
+          {myBlockedWords.length > 0 && (
+            <div>
+              <h4 className="text-xs font-semibold text-gray-400 mb-2">
+                Từ bị chặn trong ván ({myBlockedWords.length})
+              </h4>
+              <ul className="divide-y divide-white/5">
+                {myBlockedWords.map((entry, i) => (
+                  <li key={`${entry.word}-${i}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2">
+                    <span className="font-semibold text-gray-100">{entry.word}</span>
+                    {entry.code === 'NOT_LEMMA' && entry.lemma && (
+                      <span className="text-sm text-gray-400">→ dạng gốc: {entry.lemma}</span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          {/* Mục 3: cầu nối FSRS — tạo phiên ôn từ ván này. Chỉ
+              hiện khi còn ít nhất 1 từ ôn được (bị chặn hoặc mới). */}
+          {reviewWords.length >= 1 && (
+            <div className="space-y-2 border-t border-white/5 pt-3">
+              <button
+                type="button"
+                onClick={handleReview}
+                disabled={reviewBusy}
+                className="px-6 py-2.5 bg-[var(--wc-accent-strong)] hover:bg-[var(--wc-accent)] text-white text-sm font-semibold rounded-xl transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {reviewBusy ? 'Đang tạo phiên ôn…' : `Ôn ${reviewWords.length} từ từ ván này`}
+              </button>
+              {blockedBySessionId && (
+                <div
+                  role="status"
+                  className="rounded-xl border border-amber-500/25 bg-amber-500/10 px-4 py-3 text-sm text-amber-100"
+                >
+                  <p>
+                    Bạn đang có một phiên học chưa xong — hoàn thành phiên đó rồi quay lại ôn từ ván này.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/learn/session/${blockedBySessionId}`)}
+                    className="mt-2 px-4 py-2 rounded-lg border border-amber-400/30 bg-white/5 text-sm font-medium text-amber-100 transition-colors hover:bg-white/10"
+                  >
+                    Mở phiên đang học dở
+                  </button>
+                </div>
+              )}
+              {reviewError && (
+                <p role="alert" className="text-sm text-red-300">
+                  {reviewError}
+                </p>
+              )}
             </div>
           )}
         </div>

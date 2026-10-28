@@ -1,11 +1,14 @@
 /**
- * Service góp ý (mục 3.6 — chương trình "Sửa cả cụm trước 7/11").
+ * Service góp ý (mục 3.6 — chương trình "Sửa cả cụm trước 7/11";
+ * mở cho khách ở Bong bóng trợ giúp GĐ0, HELP-BUBBLE-DESIGN mục 4).
  *
- * Kênh góp ý TỐI THIỂU: POST /api/feedback (route qua requireAuth)
- * ghi một dòng vào bảng feedback (migration 040). Danh tính lấy
- * từ PHIÊN phía server: route truyền accountId đã xác thực, service
- * resolve sang profile_id — client không gửi/không chọn được danh
- * tính. Mỗi góp ý kèm trang FE đang mở (page do FE gửi lên từ
+ * Kênh góp ý TỐI THIỂU: POST /api/feedback (route qua optionalAuth)
+ * ghi một dòng vào bảng feedback (migration 040 + 042). Danh tính
+ * lấy từ PHIÊN phía server: route truyền accountId đã xác thực
+ * (hoặc null cho khách), service resolve sang profile_id — client
+ * không gửi/không chọn được danh tính. Khách chưa đăng nhập ghi
+ * với profile_id = NULL: không gắn tài khoản, KHÔNG gắn hồ sơ
+ * khách. Mỗi góp ý kèm trang FE đang mở (page do FE gửi lên từ
  * window.location.pathname) và thời điểm (created_at mặc định của
  * bảng); email liên hệ TUỲ CHỌN để chủ dự án phản hồi.
  *
@@ -104,12 +107,14 @@ export function validateFeedbackInput(body: unknown): FeedbackValidationResult {
 }
 
 /**
- * Ghi một góp ý cho tài khoản đã xác thực (accountId từ requireAuth).
- * Resolve profile phía server; tài khoản không có hồ sơ → 401
+ * Ghi một góp ý. Có accountId (từ optionalAuth) → giữ hành vi cũ:
+ * resolve profile phía server; tài khoản không có hồ sơ → 401
  * (phiên không gắn được danh tính thì không ghi danh tính giả).
+ * Không accountId (khách) → INSERT với profile_id = NULL
+ * (migration 042 đã nới NOT NULL cho đúng ca này).
  */
 export async function createFeedback(
-  accountId: string,
+  accountId: string | null,
   body: unknown,
 ): Promise<FeedbackServiceResult> {
   const validated = validateFeedbackInput(body);
@@ -118,11 +123,14 @@ export async function createFeedback(
   }
 
   try {
-    const profileRes = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountId]);
-    if (profileRes.rows.length === 0) {
-      return errorResult(401, 'UNAUTHENTICATED', 'Không tìm thấy hồ sơ cho tài khoản này');
+    let profileId: string | null = null;
+    if (accountId) {
+      const profileRes = await pool.query('SELECT id FROM profiles WHERE account_id = $1', [accountId]);
+      if (profileRes.rows.length === 0) {
+        return errorResult(401, 'UNAUTHENTICATED', 'Không tìm thấy hồ sơ cho tài khoản này');
+      }
+      profileId = profileRes.rows[0].id as string;
     }
-    const profileId = profileRes.rows[0].id as string;
 
     const id = uuidv4();
     const result = await pool.query(
