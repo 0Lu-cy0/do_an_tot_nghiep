@@ -2184,7 +2184,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self._send(200, result)
             if self.path in ("/jobs/evidence-mark-suggested",
                              "/jobs/evidence-apply", "/jobs/tags-apply",
-                             "/jobs/ngsl-tags-apply"):
+                             "/jobs/ngsl-tags-apply",
+                             "/jobs/topic-tags-apply"):
                 # Đọc body trước khi trả response (bài học 501 — như
                 # /jobs/family-clear).
                 self._body_json()
@@ -2201,6 +2202,12 @@ class Handler(BaseHTTPRequestHandler):
                     # của load_ngsl_nawl_tags.py).
                     "/jobs/ngsl-tags-apply":
                         ("ngsl-tags-apply", "load_ngsl_nawl_tags.py",
+                         ["--apply"]),
+                    # Đợt thẻ chủ đề Phòng Nối Từ (2026-10-28): loader
+                    # tự backup word_tags trước khi ghi (xem docstring
+                    # của load_topic_tags.py).
+                    "/jobs/topic-tags-apply":
+                        ("topic-tags-apply", "load_topic_tags.py",
                          ["--apply"]),
                 }
                 key, script, args = jobs[self.path]

@@ -333,6 +333,34 @@ def test_pool_playable_words():
                     "sandwiches"}, pool
 
 
+def test_topic_tags_loader_exact_match():
+    # Đợt thẻ chủ đề (2026-10-28): loader của /jobs/topic-tags-apply phải
+    # nằm đúng PIPELINE_SCRIPTS, file trích xuất phải đủ 20 thẻ topic:*,
+    # và khớp phải CHÍNH XÁC theo headword (không qua word_forms — 'dogs'
+    # không được nhận thẻ của 'dog').
+    import importlib.util as _ilu
+    import json as _json
+    script = os.path.join(svc.PIPELINE_SCRIPTS, "load_topic_tags.py")
+    assert os.path.exists(script), script
+    spec = _ilu.spec_from_file_location("load_topic_tags", script)
+    mod = _ilu.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    rows, rep = mod.build_rows(
+        [("dog", "topic:animals", "kaikki-categories"),
+         ("dogs", "topic:animals", "kaikki-topics")], {"dog"})
+    assert rows == [("dog", "topic:animals", "kaikki-categories")], rows
+    assert rep["unresolved_total"] == 1
+    extracted = os.path.join(os.path.dirname(svc.PIPELINE_SCRIPTS),
+                             "extracted", "kaikki-topics-core.jsonl")
+    tags = set()
+    with open(extracted, encoding="utf-8") as f:
+        for line in f:
+            r = _json.loads(line)
+            assert r["source"] in ("kaikki-categories", "kaikki-topics")
+            tags.add(r["tag"])
+    assert len(tags) == 20 and all(t.startswith("topic:") for t in tags)
+
+
 def test_neon_migration_files_match():
     import os as _os
     d = svc.NEON_MIGRATIONS_DIR
@@ -371,5 +399,6 @@ if __name__ == "__main__":
     test_validate_align_fixes_rejects()
     test_align_sample_deterministic()
     test_pool_playable_words()
+    test_topic_tags_loader_exact_match()
     test_neon_migration_files_match()
-    print("OK — 27 tests passed")
+    print("OK — 28 tests passed")
