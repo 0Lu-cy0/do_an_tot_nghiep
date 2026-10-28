@@ -323,5 +323,15 @@ export async function runMigrations(): Promise<void> {
   const wordchainDailySql = readMigration('043_wordchain_daily.sql');
   await pool.query(wordchainDailySql);
 
+  // Migration 044: Streak freeze cho Daily Chain (Đợt 3 áp
+  // khuyến nghị Nối Từ, WORDCHAIN-APPLY-DESIGN mục 9) —
+  // 2 bảng mới word_chain_daily_freeze_state (túi freeze +
+  // mốc cấp theo hồ sơ, CHECK freezes_available 0..2) /
+  // word_chain_daily_freeze_uses (ngày đã được freeze giữ,
+  // UNIQUE theo hồ sơ + ngày làm chốt idempotent của
+  // settle); idempotent: CREATE TABLE/INDEX IF NOT EXISTS
+  const wordchainFreezeSql = readMigration('044_wordchain_streak_freeze.sql');
+  await pool.query(wordchainFreezeSql);
+
   console.log('[DB] Migrations applied');
 }

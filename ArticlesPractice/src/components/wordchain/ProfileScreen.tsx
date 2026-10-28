@@ -19,6 +19,12 @@ import {
   type DailyDayResponse,
   type DailyMeResponse,
 } from '../../services/wordchainDaily';
+import {
+  formatLeagueRankDelta,
+  getWeeklyLeague,
+  type WeeklyLeagueResponse,
+  type WeeklyLeagueWhich,
+} from '../../services/wordchainLeague';
 import RankBadge from './RankBadge';
 import WordChainDisplay from './WordChainDisplay';
 import {
@@ -51,6 +57,37 @@ export default function ProfileScreen() {
   const [dailyDay, setDailyDay] = useState<DailyDayResponse | null>(null);
   const [dailyDayError, setDailyDayError] = useState<string | null>(null);
   const [dailyDayLoading, setDailyDayLoading] = useState(false);
+
+  // Đợt 3 (Mục 10): mục League tuần — nạp TRỰC TIẾP qua service
+  // theo tuần đang chọn (như mục Daily nạp qua REST riêng ở trên,
+  // không qua store game); chuyển đổi Tuần này / Tuần trước nạp lại.
+  const [leagueWhich, setLeagueWhich] = useState<WeeklyLeagueWhich>('current');
+  const [profileLeague, setProfileLeague] = useState<WeeklyLeagueResponse | null>(null);
+  const [profileLeagueError, setProfileLeagueError] = useState<string | null>(null);
+  const [profileLeagueLoading, setProfileLeagueLoading] = useState(false);
+  const [leagueRetryNonce, setLeagueRetryNonce] = useState(0);
+
+  useEffect(() => {
+    let cancelled = false;
+    setProfileLeagueLoading(true);
+    setProfileLeagueError(null);
+    getWeeklyLeague(leagueWhich)
+      .then((data) => {
+        if (!cancelled) {
+          setProfileLeague(data);
+          setProfileLeagueLoading(false);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setProfileLeagueError('Không tải được league tuần.');
+          setProfileLeagueLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [leagueWhich, leagueRetryNonce]);
 
   useEffect(() => {
     let cancelled = false;
@@ -178,6 +215,31 @@ export default function ProfileScreen() {
             <p className="text-xs text-gray-400 mt-1">
               Chuỗi ngày hiện tại: <strong className="text-orange-200">{dailyMe.streak.current} ngày</strong>
               {' '}· dài nhất: {dailyMe.streak.longest} ngày
+            </p>
+          )}
+          {/* Đợt 3 (Mục 9): thông tin freeze trong khối streak —
+              chỉ hiện khi payload có dữ liệu freeze. */}
+          {dailyMe?.streak.freeze && (
+            <p className="text-xs text-gray-400 mt-1">
+              Freeze đang có: <strong className="text-gray-200">❄ {dailyMe.streak.freeze.available}</strong>
+              {' '}· tổng đã dùng: {dailyMe.streak.freeze.totalUsed}
+              {' '}· tổng đã được cấp: {dailyMe.streak.freeze.totalGranted}
+              {dailyMe.streak.freeze.lastUsedDateKey && (
+                <>
+                  {' '}· lần dùng gần nhất:{' '}
+                  {new Date(`${dailyMe.streak.freeze.lastUsedDateKey}T00:00:00`).toLocaleDateString('vi-VN')}
+                </>
+              )}
+            </p>
+          )}
+          {dailyMe?.streak.status === 'frozen' && (
+            <p className="text-xs text-gray-300 mt-1">
+              ❄ Freeze đã giữ chuỗi cho bạn hôm bạn vắng.
+            </p>
+          )}
+          {dailyMe?.streak.status === 'broken' && (
+            <p className="text-xs text-gray-300 mt-1">
+              Chuỗi đã đứt — chơi Daily hôm nay để bắt đầu chuỗi mới.
             </p>
           )}
         </div>
@@ -309,6 +371,115 @@ export default function ProfileScreen() {
               <span className="text-sm">{user.avatar}</span>
               <span className="flex-1 text-sm text-[var(--wc-accent-text-soft)] font-semibold">{user.displayName} (bạn)</span>
               <span className="text-xs text-gray-400">{myRank.rp} RP</span>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Đợt 3 (Mục 10): League tuần — bảng ĐẦY ĐỦ entries của
+          tuần đang chọn, so với tuần trước ở từng dòng (hạng + RP).
+          League chỉ là hiển thị thi đua trên RP đấu hạng. */}
+      <div className="bg-white/[0.03] border border-white/5 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/5 flex flex-wrap items-center gap-3">
+          <div className="flex-1 min-w-[160px]">
+            <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+              <IconTrophy className="w-4 h-4 text-amber-400" /> League tuần
+            </h3>
+            <p className="text-xs text-gray-400 mt-1">
+              Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
+              {profileLeague && (
+                <>
+                  {' '}· {new Date(`${profileLeague.week.startKey}T00:00:00`).toLocaleDateString('vi-VN')}
+                  {' '}– {new Date(`${profileLeague.week.endKey}T00:00:00`).toLocaleDateString('vi-VN')}
+                </>
+              )}
+            </p>
+          </div>
+          <div className="flex gap-1.5" role="group" aria-label="Chọn tuần league">
+            {(
+              [
+                { which: 'current', label: 'Tuần này' },
+                { which: 'previous', label: 'Tuần trước' },
+              ] as { which: WeeklyLeagueWhich; label: string }[]
+            ).map((opt) => (
+              <button
+                key={opt.which}
+                type="button"
+                aria-pressed={leagueWhich === opt.which}
+                onClick={() => setLeagueWhich(opt.which)}
+                className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-xs transition-all ${
+                  leagueWhich === opt.which
+                    ? 'bg-[rgb(var(--wc-accent-rgb)/0.25)] border-[rgb(var(--wc-accent-rgb)/0.5)] text-white font-semibold'
+                    : 'bg-white/[0.03] border-white/10 text-gray-300 hover:text-white'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="divide-y divide-white/5 max-h-[400px] overflow-y-auto">
+          {profileLeague?.entries.map((entry) => {
+            const isMe = entry.id === user.id;
+            return (
+              <div key={entry.id} className={`flex items-center gap-3 px-4 py-2.5 ${isMe ? 'bg-[rgb(var(--wc-accent-rgb)/0.05)]' : ''}`}>
+                <span className="w-6 flex justify-center font-bold text-sm text-gray-400">
+                  {entry.rank <= 3 ? (
+                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
+                  ) : (
+                    `#${entry.rank}`
+                  )}
+                </span>
+                <span className="text-sm">{entry.avatar}</span>
+                <span className={`flex-1 text-sm truncate ${isMe ? 'text-[var(--wc-accent-text-soft)] font-semibold' : 'text-gray-300'}`}>
+                  {entry.displayName} {isMe && '(bạn)'}
+                </span>
+                <span className="text-xs text-gray-400 text-right">
+                  {entry.lastWeek
+                    ? `${formatLeagueRankDelta(entry.rank, entry.lastWeek)} · tuần trước #${entry.lastWeek.rank} · ${entry.lastWeek.weeklyRp} RP`
+                    : 'mới'}
+                </span>
+                <span className="text-xs text-gray-300">{entry.weeklyRp} RP</span>
+                <span className="text-xs text-gray-400">{entry.matchesPlayed} trận</span>
+              </div>
+            );
+          })}
+          {profileLeagueLoading && !profileLeague && (
+            <p role="status" className="text-center text-xs text-gray-400 py-6">Đang tải league tuần…</p>
+          )}
+          {profileLeagueError && (
+            <div className="text-center py-6">
+              <p role="alert" className="text-xs text-red-400">{profileLeagueError}</p>
+              <button
+                type="button"
+                onClick={() => setLeagueRetryNonce((n) => n + 1)}
+                className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
+              >
+                Thử lại
+              </button>
+            </div>
+          )}
+          {profileLeague && profileLeague.entries.length === 0 && !profileLeagueError && (
+            <p className="text-center text-xs text-gray-400 py-6">
+              {leagueWhich === 'current' ? 'Chưa có ai đấu hạng tuần này.' : 'Chưa có ai đấu hạng tuần trước.'}
+            </p>
+          )}
+        </div>
+        {/* Dòng của chính mình khi KHÔNG nằm trong entries đang xem
+            (cùng khuôn footer hạng cá nhân của BXH tổng ở trên). */}
+        {profileLeague?.me && !profileLeague.entries.some((entry) => entry.id === user.id) && (
+          <div className="px-4 py-2.5 border-t border-white/5 bg-[rgb(var(--wc-accent-rgb)/0.05)]">
+            <div className="flex items-center gap-3">
+              <span className="w-6 text-center font-bold text-sm text-[var(--wc-accent-text)]">#{profileLeague.me.rank}</span>
+              <span className="text-sm">{user.avatar}</span>
+              <span className="flex-1 text-sm text-[var(--wc-accent-text-soft)] font-semibold">{user.displayName} (bạn)</span>
+              <span className="text-xs text-gray-400 text-right">
+                {profileLeague.me.lastWeek
+                  ? `${formatLeagueRankDelta(profileLeague.me.rank, profileLeague.me.lastWeek)} · tuần trước #${profileLeague.me.lastWeek.rank} · ${profileLeague.me.lastWeek.weeklyRp} RP`
+                  : 'mới'}
+              </span>
+              <span className="text-xs text-gray-400">{profileLeague.me.weeklyRp} RP</span>
+              <span className="text-xs text-gray-400">{profileLeague.me.matchesPlayed} trận</span>
             </div>
           </div>
         )}

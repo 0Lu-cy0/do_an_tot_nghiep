@@ -125,6 +125,11 @@ interface FakeState {
   challengeAttempts: ChallengeAttemptRow[];
   sessions: Set<string>;
   wcSessionMetadata: Map<string, string | null>;
+  // Đợt 3 (mục 9): fetchStreak chuyển qua settleDailyFreezes —
+  // DB giả phải biết hai bảng freeze thì đường settle chính
+  // (không phải đường lui) mới chạy được trong test này.
+  freezeState: Map<string, { freezes_available: number; total_granted: number; total_used: number; run_start_key: string | null; last_grant_streak: number }>;
+  freezeUses: Array<{ profile_id: string; date_key: string }>;
 }
 
 let state: FakeState;
@@ -135,6 +140,32 @@ function makeFakeQuery(st: FakeState) {
     const sql = String(sqlRaw).replace(/\s+/g, ' ').trim();
 
     if (/^(BEGIN|COMMIT|ROLLBACK)/i.test(sql)) return { rows: [] };
+
+    // ── Đợt 3: settle freeze (wordchainFreeze) ──
+    if (/FROM word_chain_daily_freeze_state/i.test(sql)) {
+      const row = st.freezeState.get(params[0]);
+      return { rows: row ? [row] : [] };
+    }
+    if (/INSERT INTO word_chain_daily_freeze_state/i.test(sql)) {
+      st.freezeState.set(params[0], {
+        freezes_available: params[1],
+        total_granted: params[2],
+        total_used: params[3],
+        run_start_key: params[4],
+        last_grant_streak: params[5],
+      });
+      return { rows: [] };
+    }
+    if (/FROM word_chain_daily_freeze_uses/i.test(sql)) {
+      const dates = st.freezeUses.filter(u => u.profile_id === params[0]).map(u => u.date_key).sort();
+      return { rows: dates.map(d => ({ date_key: d })) };
+    }
+    if (/INSERT INTO word_chain_daily_freeze_uses/i.test(sql)) {
+      if (!st.freezeUses.some(u => u.profile_id === params[1] && u.date_key === params[2])) {
+        st.freezeUses.push({ profile_id: params[1], date_key: params[2] });
+      }
+      return { rows: [] };
+    }
 
     // ── saveMatchResult: kiểm tra người chơi tồn tại ──
     if (/SELECT id FROM profiles WHERE id = ANY/i.test(sql)) {
@@ -394,6 +425,8 @@ beforeEach(() => {
     challengeAttempts: [],
     sessions: new Set(),
     wcSessionMetadata: new Map(),
+    freezeState: new Map(),
+    freezeUses: [],
   };
   attemptSeq = 0;
   installFakeDb();
@@ -451,7 +484,16 @@ describe('getStreak / getDailyOverview / history / day detail', () => {
     // hôm nay (28) chưa chơi — streak kết thúc hôm qua vẫn sống
     const res = await getStreak('p1');
     expect(res.status).toBe(200);
-    expect(res.body).toEqual({ current: 2, longest: 2, playedToday: false });
+    // Đợt 3 (mục 9): payload streak CỘNG status + freeze cạnh 3
+    // field cũ (fetchStreak qua settle) — ca này không ngày
+    // vắng nào cần freeze nên status 'alive', túi rỗng.
+    expect(res.body).toEqual({
+      current: 2,
+      longest: 2,
+      playedToday: false,
+      status: 'alive',
+      freeze: { available: 0, totalGranted: 0, totalUsed: 0, lastUsedDateKey: null },
+    });
   });
 
   it('getDailyOverview: seed từng cấp từ server + myBest đúng cấp đã chơi hôm nay', async () => {
@@ -489,7 +531,14 @@ describe('getStreak / getDailyOverview / history / day detail', () => {
 
     const res = await getMyDailyHistory('p1');
     expect(res.status).toBe(200);
-    expect(res.body.streak).toEqual({ current: 2, longest: 2, playedToday: true });
+    // Đợt 3 (mục 9): streak cộng status + freeze như getStreak.
+    expect(res.body.streak).toEqual({
+      current: 2,
+      longest: 2,
+      playedToday: true,
+      status: 'active',
+      freeze: { available: 0, totalGranted: 0, totalUsed: 0, lastUsedDateKey: null },
+    });
     expect(res.body.days).toEqual([
       { dateKey: TODAY, level: 'B1', attempts: 1, bestChainLength: 6 },
       { dateKey: '2026-10-27', level: 'A1', attempts: 2, bestChainLength: 8 },

@@ -64,6 +64,9 @@ interface FakeState {
   profiles: Map<string, FakeProfile>;
   sessions: Set<string>;
   wcPlayers: WcPlayerRow[];
+  // Đợt 3: metadata ghi vào word_chain_sessions (theo session_id)
+  // để khoá khối ranked → { levelCap } của mục 10.5.
+  wcSessionMetadata: Map<string, string | null>;
 }
 
 const KNOWN_WORDS = new Set(['apple']);
@@ -88,7 +91,10 @@ function makeFakeQuery(st: FakeState) {
       return { rows: [{ id: params[0] }] };
     }
 
-    if (/INSERT INTO word_chain_sessions/i.test(sql)) return { rows: [] };
+    if (/INSERT INTO word_chain_sessions/i.test(sql)) {
+      st.wcSessionMetadata.set(params[0], params[4] ?? null);
+      return { rows: [] };
+    }
 
     if (/SELECT rp, wins, best_streak, total_words FROM profiles/i.test(sql)) {
       const p = st.profiles.get(params[0]);
@@ -195,7 +201,7 @@ function wcRowOf(sessionId: string, profileId: string): WcPlayerRow | undefined 
 beforeEach(() => {
   vi.mocked(pool.query).mockReset();
   vi.mocked(pool.connect).mockReset();
-  state = { profiles: new Map(), sessions: new Set(), wcPlayers: [] };
+  state = { profiles: new Map(), sessions: new Set(), wcPlayers: [], wcSessionMetadata: new Map() };
   installFakeDb();
 });
 
@@ -524,5 +530,58 @@ describe('saveMatchResult — tích hợp với DB giả có trạng thái', () 
       expect(preview.rpAfter).toBe(row.rp_after);
       expect(preview.rpDeltaNominal).toBe(expected[placement].delta);
     }
+  });
+
+  // ─── Đợt 3 (mục 10.5): khối ranked ghi dữ kiện bracket ────
+  // Chỉ GHI metadata { levelCap } cho solo_rank; validate nhẹ
+  // nên levelCap rác/thiếu → metadata NULL và trận VẪN lưu 201
+  // (không 422 cả trận vì dữ kiện phụ). RP không đổi một dòng.
+
+  it('(j) solo_rank có ranked.levelCap hợp lệ → metadata { levelCap }, RP ghi như cũ', async () => {
+    seedProfile('u10', { rp: 100 });
+
+    const payload: any = makePayload('m-j1', 'solo_rank', [
+      human('u10', 1, 7, 3),
+      bot(2), bot(3), bot(4), bot(5),
+    ]);
+    payload.ranked = { levelCap: 'B1' };
+    const res = await saveMatchResult(payload);
+    expect(res.status).toBe(201);
+    expect(JSON.parse(state.wcSessionMetadata.get('m-j1')!)).toEqual({ levelCap: 'B1' });
+    expect(state.profiles.get('u10')!.rp).toBe(130); // hạng 1 → +30 như cũ
+    expect(wcRowOf('m-j1', 'u10')!.rp_delta).toBe(30);
+  });
+
+  it('(j2) solo_rank ranked.levelCap RÁC (C2 / số / khối lạ) → metadata NULL, trận vẫn lưu 201', async () => {
+    seedProfile('u11', { rp: 0 });
+
+    for (const [matchId, ranked] of [
+      ['m-j2a', { levelCap: 'C2' }],
+      ['m-j2b', { levelCap: 42 }],
+      ['m-j2c', 'B1'],
+      ['m-j2d', {}],
+    ] as const) {
+      const payload: any = makePayload(matchId, 'solo_rank', [
+        human('u11', 2, 5, 2),
+        bot(1), bot(3), bot(4), bot(5),
+      ]);
+      payload.ranked = ranked;
+      const res = await saveMatchResult(payload);
+      expect(res.status).toBe(201);
+      expect(state.wcSessionMetadata.get(matchId)).toBeNull();
+    }
+  });
+
+  it('(j3) ranked mang sang mode khác (custom_room) → bị bỏ qua, metadata NULL', async () => {
+    seedProfile('u12', { rp: 10 });
+
+    const payload: any = makePayload('m-j3', 'custom_room', [
+      human('u12', 1, 5, 2),
+      bot(2), bot(3), bot(4), bot(5),
+    ]);
+    payload.ranked = { levelCap: 'A2' };
+    const res = await saveMatchResult(payload);
+    expect(res.status).toBe(201);
+    expect(state.wcSessionMetadata.get('m-j3')).toBeNull();
   });
 });

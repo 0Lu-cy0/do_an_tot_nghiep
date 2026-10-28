@@ -556,6 +556,18 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             },
           }
         : {}),
+      // Đợt 3 (mục 10.5): CHỈ solo_rank mang khối ranked — ghi dữ
+      // kiện bracket (levelCap đã chốt của ván) vào metadata của
+      // session để các đợt sau có dữ kiện tách league theo
+      // bracket. Đợt này chỉ GHI, không dùng để tính/xếp gì;
+      // service validate nhẹ (sai/thiếu → bỏ qua, không 422).
+      ...(game.mode === 'solo_rank'
+        ? {
+            ranked: {
+              levelCap: game.levelCap,
+            },
+          }
+        : {}),
     };
 
     for (let attempt = 1; attempt <= retries; attempt++) {

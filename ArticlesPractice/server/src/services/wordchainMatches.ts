@@ -80,6 +80,22 @@ function parseDailyPayload(raw: unknown): { daily: DailyPayload | null } | { err
 }
 
 /**
+ * Đợt 3 (WORDCHAIN-APPLY-DESIGN mục 10.5) — khối ranked tuỳ
+ * chọn của payload: `ranked?: { levelCap }`, CHỈ solo_rank
+ * mang (tầng socket game/index cộng vào saveMatchResults).
+ * Đây là dữ kiện PHỤ (bracket của phiên, ghi vào metadata để
+ * các đợt sau tách league theo bracket) nên validate NHẸ:
+ * levelCap thuộc A1..C1 thì lấy, sai/thiếu/khối rác → BỎ QUA
+ * (trả null) — TUYỆT ĐỐI không 422 cả trận vì metadata.
+ * Không một dòng tính RP nào đọc giá trị này.
+ */
+function parseRankedLevelCap(raw: unknown): string | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const levelCap = (raw as Record<string, unknown>).levelCap;
+  return typeof levelCap === 'string' && DAILY_LEVELS.has(levelCap) ? levelCap : null;
+}
+
+/**
  * Validate participants cho ván Daily: ĐÚNG 1 người thật, không
  * bot (createDailyGame không lấp bot). Các trường số giữ cùng
  * kỷ luật validateParticipants; lifelinesUsed là trường cộng
@@ -160,6 +176,11 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
     }
     const daily = parsedDaily.daily;
 
+    // Khối ranked (tuỳ chọn, chỉ solo_rank mang): validate nhẹ,
+    // sai → bỏ qua lặng lẽ (xem parseRankedLevelCap) — không
+    // bao giờ chặn lưu trận vì dữ kiện bracket phụ này.
+    const rankedLevelCap = mode === 'solo_rank' ? parseRankedLevelCap((body as any)?.ranked) : null;
+
     // Validate participants: ván Daily đúng 1 người thật nên có
     // khuôn riêng; mọi mode khác giữ validateParticipants nguyên văn.
     const partResult = mode === 'daily_chain' || daily
@@ -203,14 +224,18 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
     // 2. Create a word_chain_sessions row
     // Daily: metadata chốt { dailyDateKey, challengeId, startWord }
     // để truy vết lượt thuộc ngày/thử thách nào ngay từ dòng phiên;
-    // mode khác giữ NULL như trước.
+    // solo_rank có ranked.levelCap hợp lệ: metadata { levelCap }
+    // (Đợt 3 mục 10.5 — chỉ ghi dữ kiện bracket, league đợt này
+    // chưa dùng); mode khác / ranked rác giữ NULL như trước.
     const sessionMetadata = daily
       ? JSON.stringify({
           dailyDateKey: daily.dateKey,
           challengeId: daily.challengeId,
           startWord: daily.startWord,
         })
-      : null;
+      : rankedLevelCap
+        ? JSON.stringify({ levelCap: rankedLevelCap })
+        : null;
     await client.query(
       `INSERT INTO word_chain_sessions (session_id, room_code, mode, word_chain, metadata)
        VALUES ($1, $2, $3, $4, $5)`,

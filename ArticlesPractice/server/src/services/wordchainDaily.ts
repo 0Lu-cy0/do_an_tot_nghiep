@@ -11,11 +11,14 @@
  * - Seed (từ mở đầu theo ngày + cấp) CHỈ do server suy qua
  *   game/dailySeed (Worker A): cùng (ngày, cấp) luôn cùng từ
  *   trên mọi máy — client không tự khai seed khi tạo thử thách.
- * - Streak KHÔNG có bảng riêng: suy từ
- *   word_chain_daily_attempts — dãy ngày liên tiếp; streak
- *   hiện tại kết thúc hôm nay, hoặc kết thúc hôm qua nếu hôm
- *   nay chưa chơi (streak còn sống); streak dài nhất là dãy
- *   liên tiếp dài nhất trong toàn bộ lịch sử.
+ * - Streak suy từ word_chain_daily_attempts — dãy ngày liên
+ *   tiếp; streak hiện tại kết thúc hôm nay, hoặc kết thúc hôm
+ *   qua nếu hôm nay chưa chơi (streak còn sống); streak dài
+ *   nhất là dãy liên tiếp dài nhất trong toàn bộ lịch sử.
+ *   Từ Đợt 3 (mục 9): việc tính streak đi qua settle freeze
+ *   (services/wordchainFreeze — bảng trạng thái phụ
+ *   word_chain_daily_freeze_*), ngày được freeze giữ tính
+ *   như ngày đã chơi, payload cộng `status` + `freeze`.
  * - Quy tắc không-spoiler (mục 5d/7): chuỗi đầy đủ của CHÍNH
  *   người chơi luôn xem được; chuỗi của NGƯỜI KHÁC trong một
  *   thử thách chỉ kèm khi người xem đã có lượt trong thử
@@ -27,6 +30,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { pool } from '../db';
 import { CEFR_LEVELS, isCefrLevel, type CefrLevel } from '../game/gradedPool';
 import { getDailySeed, vnDateKey, dailyDayNumber } from '../game/dailySeed';
+import { settleDailyFreezes, type FreezeSettlement } from './wordchainFreeze';
 
 export interface DailyServiceResult {
   status: number;
@@ -146,15 +150,18 @@ export function computeStreak(dateKeys: string[], todayKey: string): StreakInfo 
   return { current, longest, playedToday };
 }
 
-async function fetchStreak(profileId: string, todayKey: string): Promise<StreakInfo> {
-  const res = await pool.query(
-    `SELECT DISTINCT date_key::text AS date_key
-       FROM word_chain_daily_attempts
-      WHERE profile_id = $1
-      ORDER BY date_key ASC`,
-    [profileId],
-  );
-  return computeStreak(res.rows.map((r: any) => String(r.date_key)), todayKey);
+/**
+ * Streak sau Đợt 3 (mục 9): MỌI đường đọc streak (overview /
+ * me / getStreak) đều qua settleDailyFreezes TRƯỚC — settle
+ * lười phía đọc chốt sổ freeze (bắc cầu ngày vắng bằng túi
+ * freeze, cấp freeze ở mốc bội 7) rồi mới tính streak trên
+ * tập ngày hiệu dụng (lượt ∪ ngày freeze). Payload CỘNG
+ * THÊM `status` + `freeze` cạnh 3 field cũ nguyên vẹn;
+ * computeStreak ở trên giữ vai trò thuật toán gốc cho các
+ * ngày không freeze và cho test thuần.
+ */
+async function fetchStreak(profileId: string, todayKey: string): Promise<FreezeSettlement> {
+  return settleDailyFreezes(profileId, todayKey);
 }
 
 /** GET streak của một hồ sơ: { current, longest, playedToday }. */

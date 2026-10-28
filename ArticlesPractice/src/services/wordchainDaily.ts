@@ -17,11 +17,35 @@
 
 // ─── Kiểu dữ liệu theo payload server (Mục 5d) ──────────────
 
+/**
+ * Trạng thái chuỗi Daily (Đợt 3, Mục 9): 'active' = hôm nay đã chơi;
+ * 'alive' = chuỗi còn sống, kết thúc hôm qua, không nhờ freeze;
+ * 'frozen' = chuỗi đang được freeze giữ; 'broken' = đã đứt (current
+ * = 0 nhưng từng có lịch sử); 'new' = chưa chơi bao giờ.
+ */
+export type DailyStreakStatus = 'active' | 'alive' | 'frozen' | 'broken' | 'new';
+
+/** Túi freeze của hồ sơ (Đợt 3, Mục 9): tối đa 2, +1 mỗi mốc 7 ngày chuỗi. */
+export interface DailyFreezeInfo {
+  available: number;
+  totalGranted: number;
+  totalUsed: number;
+  lastUsedDateKey: string | null;
+}
+
 export interface DailyStreak {
   current: number;
   longest: number;
   /** Chỉ bản /daily/today chắc chắn có; /daily/me có thể thiếu. */
   playedToday?: boolean;
+  /**
+   * Đợt 3 (Mục 9): optional để tương thích ngược với payload cũ khi
+   * FE/BE lệch phiên bản lúc deploy — vắng thì FE không hiện chip
+   * freeze / ghi chú trạng thái, giữ nguyên hiển thị Đợt 2.
+   */
+  status?: DailyStreakStatus;
+  /** Đợt 3 (Mục 9): thông tin túi freeze; optional như status. */
+  freeze?: DailyFreezeInfo;
 }
 
 /** Kỷ lục của chính người chơi ở một (ngày, cấp). */

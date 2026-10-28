@@ -14,6 +14,7 @@ import {
   type ChallengeDetail,
   type DailyTodayResponse,
 } from '../services/wordchainDaily';
+import type { WeeklyLeagueResponse } from '../services/wordchainLeague';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -596,6 +597,15 @@ interface WordChainState {
   leaderboardError: string | null;
   myRank: { rank: number; rp: number } | null;
   loadLeaderboard: () => Promise<void>;
+
+  // ── Đợt 3: League tuần (Mục 10) ───────────────────────────
+  /** League TUẦN HIỆN TẠI từ GET /leaderboard/week?week=current
+   *  (sảnh dùng cho thẻ "League tuần"); null = chưa nạp / nạp lỗi. */
+  weeklyLeague: WeeklyLeagueResponse | null;
+  /** Lỗi tải league tuần — hiện thành trạng thái + nút thử lại ở
+   *  sảnh như leaderboardError (P2-14), không nuốt im lặng. */
+  weeklyLeagueError: string | null;
+  loadWeeklyLeague: () => Promise<void>;
 
   // Match history  
   matchHistory: MatchHistoryItem[];
@@ -1308,6 +1318,29 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       });
     } catch {
       set({ leaderboardError: 'Không tải được bảng xếp hạng. Vui lòng thử lại.' });
+    }
+  },
+
+  // Đợt 3 (Mục 10): League tuần — đúng khuôn loadLeaderboard ở trên
+  // (apiGet + lỗi thành trạng thái cho người dùng). Chỉ nạp TUẦN
+  // HIỆN TẠI cho thẻ ở sảnh; tuần trước do ProfileScreen nạp trực
+  // tiếp qua services/wordchainLeague khi người chơi chuyển đổi.
+  weeklyLeague: null,
+  weeklyLeagueError: null,
+  loadWeeklyLeague: async () => {
+    try {
+      const res = await apiGet('/leaderboard/week?week=current');
+      if (!res.ok) {
+        set({ weeklyLeagueError: 'Không tải được league tuần. Vui lòng thử lại.' });
+        return;
+      }
+      const data = await res.json();
+      set({
+        weeklyLeague: data,
+        weeklyLeagueError: null,
+      });
+    } catch {
+      set({ weeklyLeagueError: 'Không tải được league tuần. Vui lòng thử lại.' });
     }
   },
 

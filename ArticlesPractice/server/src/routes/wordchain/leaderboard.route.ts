@@ -24,6 +24,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../../db';
 import { getRankInfo } from './rank-system';
+import { getWeeklyLeague } from '../../services/wordchainLeague';
 import { authenticateProfile } from '../../middleware/auth';
 import {
   LEADERBOARD_EXCLUDED_EMAILS,
@@ -31,6 +32,18 @@ import {
 } from './leaderboardExclusions';
 
 const router = Router();
+
+// GET /leaderboard/week?week=current|previous — League tuần
+// (Đợt 3, WORDCHAIN-APPLY-DESIGN mục 10): RP tuần của các
+// phiên solo_rank trong cửa sổ tuần VN (thứ Hai → Chủ nhật),
+// lọc B4b y nguyên route '/' bên dưới, top 50 + me + lastWeek
+// cho từng dòng. Logic ở services/wordchainLeague (trả
+// { status, body } như khuôn daily); route chỉ chuyển tiếp.
+// Khai trước '/' — hai đường không xung đột (path khác nhau).
+router.get('/week', authenticateProfile, async (req: Request, res: Response) => {
+  const result = await getWeeklyLeague(req.profileId ?? '', req.query.week);
+  res.status(result.status).json(result.body);
+});
 
 // GET /leaderboard
 router.get('/', authenticateProfile, async (req: Request, res: Response) => {

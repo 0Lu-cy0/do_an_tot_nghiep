@@ -7,6 +7,7 @@
 import { useEffect, useState } from 'react';
 import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
 import { createChallenge } from '../../services/wordchainDaily';
+import { formatLeagueRankDelta } from '../../services/wordchainLeague';
 import RankBadge from './RankBadge';
 import ChatPanel from './ChatPanel';
 import {
@@ -35,6 +36,10 @@ export default function LobbyScreen() {
   const leaderboard = useWordChainStore((s) => s.leaderboard);
   const leaderboardError = useWordChainStore((s) => s.leaderboardError);
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
+  // Đợt 3 (Mục 10): League tuần hiện tại cho thẻ "League tuần".
+  const weeklyLeague = useWordChainStore((s) => s.weeklyLeague);
+  const weeklyLeagueError = useWordChainStore((s) => s.weeklyLeagueError);
+  const loadWeeklyLeague = useWordChainStore((s) => s.loadWeeklyLeague);
   const connected = useWordChainStore((s) => s.connected);
   // Pha 1: chọn cấp cho Học từ mới + số từ theo cấp (pool-info) +
   // lỗi pool chưa sẵn sàng.
@@ -70,9 +75,10 @@ export default function LobbyScreen() {
 
   useEffect(() => {
     loadLeaderboard();
+    loadWeeklyLeague();
     loadPoolInfo();
     loadDailyToday();
-  }, [loadLeaderboard, loadPoolInfo, loadDailyToday]);
+  }, [loadLeaderboard, loadWeeklyLeague, loadPoolInfo, loadDailyToday]);
 
   if (!user) return null;
 
@@ -82,6 +88,14 @@ export default function LobbyScreen() {
   // Đợt 2: dữ kiện thẻ Daily theo CẤP DAILY ĐANG CHỌN.
   const dailyLevelInfo = dailyInfo?.levels.find((l) => l.level === selectedDailyLevel);
   const dailyMyBest = dailyLevelInfo?.myBest ?? null;
+
+  // Đợt 3 (Mục 10): thẻ League tuần chỉ xem trước top 5 tuần này;
+  // dòng của mình chỉ cộng thêm khi mình NGOÀI top 5 đó.
+  const weeklyTop5 = weeklyLeague?.entries.slice(0, 5) ?? [];
+  const weeklyMeOutsideTop5 =
+    weeklyLeague?.me && !weeklyTop5.some((entry) => entry.id === user.id)
+      ? weeklyLeague.me
+      : null;
 
   const handleCreateDailyChallenge = async () => {
     if (!dailyInfo || dailyChallengeBusy) return;
@@ -385,10 +399,29 @@ export default function LobbyScreen() {
               Ván nối từ của riêng bạn mỗi ngày — 30 giây/lượt, không tính RP. Mọi người chơi cùng cấp đều bắt đầu bằng cùng một từ mở đầu hôm nay.
             </p>
             {dailyInfo && (
-              <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-orange-200">
+              <p className="mt-2 inline-flex flex-wrap items-center gap-1.5 text-sm text-orange-200">
                 <IconFlame className="w-4 h-4" />
                 Chuỗi ngày: {dailyInfo.streak.current} ngày
                 <span className="text-gray-400">· dài nhất {dailyInfo.streak.longest} ngày</span>
+                {/* Đợt 3 (Mục 9): chip freeze — chỉ hiện khi payload
+                    có dữ liệu freeze (server cũ không gửi thì ẩn,
+                    tương thích ngược). */}
+                {dailyInfo.streak.freeze && (
+                  <span className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-xs font-medium text-gray-100">
+                    ❄ {dailyInfo.streak.freeze.available}
+                  </span>
+                )}
+              </p>
+            )}
+            {/* Đợt 3 (Mục 9): ghi chú theo trạng thái chuỗi do server chốt. */}
+            {dailyInfo?.streak.status === 'frozen' && (
+              <p className="mt-2 text-sm text-gray-300">
+                ❄ Freeze đã giữ chuỗi cho bạn hôm bạn vắng.
+              </p>
+            )}
+            {dailyInfo?.streak.status === 'broken' && (
+              <p className="mt-2 text-sm text-gray-300">
+                Chuỗi đã đứt — chơi Daily hôm nay để bắt đầu chuỗi mới.
               </p>
             )}
             <div className="mt-3 text-sm text-gray-300 space-y-1">
@@ -483,6 +516,10 @@ export default function LobbyScreen() {
         {dailyChallengeError && (
           <p role="alert" className="mt-3 text-sm text-red-300">{dailyChallengeError}</p>
         )}
+        {/* Đợt 3 (Mục 9): quy tắc freeze nói ngắn, nguyên văn thiết kế. */}
+        <p className="mt-4 border-t border-white/5 pt-3 text-xs text-gray-400">
+          Đạt mốc 7 ngày chuỗi được +1 freeze (túi tối đa 2) — freeze tự giữ chuỗi khi bạn vắng một ngày.
+        </p>
       </div>
 
       {/* Đợt B (B-03): hộp XÁC NHẬN trước khi vào hàng chờ Đấu hạng.
@@ -629,7 +666,7 @@ export default function LobbyScreen() {
       </div>
 
       {/* Bottom section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* Leaderboard preview */}
         <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4">
           <div className="flex items-center justify-between mb-3">
@@ -682,6 +719,81 @@ export default function LobbyScreen() {
               <p className="text-center text-xs text-gray-400 py-3">Chưa có dữ liệu</p>
             )}
           </div>
+        </div>
+
+        {/* Đợt 3 (Mục 10): League tuần — xem trước top 5 RP đấu
+            hạng của tuần này + chênh hạng so với tuần trước. League
+            chỉ là hiển thị thi đua, không cộng/trừ RP. */}
+        <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4">
+          <div className="flex items-center justify-between mb-3">
+            <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+              <IconTrophy className="w-4 h-4 text-amber-400" /> League tuần
+            </h3>
+            <button
+              onClick={() => setScreen('profile')}
+              className="text-xs text-[var(--wc-accent-text)] hover:text-[var(--wc-accent-text-soft)] transition-colors min-h-[40px] inline-flex items-center px-2 -mr-2"
+            >
+              Xem thêm →
+            </button>
+          </div>
+          <div className="space-y-1.5">
+            {weeklyTop5.map((entry) => (
+              <div
+                key={entry.id}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm ${
+                  entry.id === user.id ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]' : ''
+                }`}
+              >
+                <span className="w-5 flex justify-center font-bold text-gray-400 text-xs">
+                  {entry.rank <= 3 ? (
+                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
+                  ) : (
+                    `#${entry.rank}`
+                  )}
+                </span>
+                <span className="text-sm">{entry.avatar}</span>
+                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
+                <span className="text-[11px] text-gray-500">
+                  {formatLeagueRankDelta(entry.rank, entry.lastWeek)}
+                </span>
+                <span className="text-xs text-gray-400">{entry.weeklyRp} RP</span>
+              </div>
+            ))}
+            {weeklyMeOutsideTop5 && (
+              <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]">
+                <span className="w-5 flex justify-center font-bold text-[var(--wc-accent-text)] text-xs">
+                  #{weeklyMeOutsideTop5.rank}
+                </span>
+                <span className="text-sm">{user.avatar}</span>
+                <span title={user.displayName} className="text-gray-300 flex-1 truncate text-xs">{user.displayName} (bạn)</span>
+                <span className="text-[11px] text-gray-500">
+                  {formatLeagueRankDelta(weeklyMeOutsideTop5.rank, weeklyMeOutsideTop5.lastWeek)}
+                </span>
+                <span className="text-xs text-gray-400">{weeklyMeOutsideTop5.weeklyRp} RP</span>
+              </div>
+            )}
+            {weeklyTop5.length === 0 && weeklyLeagueError && (
+              <div className="text-center py-3">
+                <p role="alert" className="text-xs text-red-400">{weeklyLeagueError}</p>
+                <button
+                  type="button"
+                  onClick={() => loadWeeklyLeague()}
+                  className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+            {weeklyTop5.length === 0 && !weeklyLeagueError && weeklyLeague && (
+              <p className="text-center text-xs text-gray-400 py-3">Chưa có ai đấu hạng tuần này.</p>
+            )}
+            {weeklyTop5.length === 0 && !weeklyLeagueError && !weeklyLeague && (
+              <p className="text-center text-xs text-gray-400 py-3">Đang tải league tuần…</p>
+            )}
+          </div>
+          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-gray-500">
+            Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
+          </p>
         </div>
 
         {/* Global chat */}
