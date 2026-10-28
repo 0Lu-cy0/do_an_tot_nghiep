@@ -889,10 +889,37 @@ export async function getDiagnosisState(
   };
 }
 
-export interface GenerateDiagnosisOutcome {
-  httpStatus: 200 | 201;
-  body: DiagnosisStateBody;
+// ─── Trần chẩn đoán lại (force) — INP-04 ─────────────────────
+//
+// POST với force: true bỏ qua cache của kỳ và sinh lại bằng
+// LLM (tối đa DIAGNOSIS_MAX_TOKENS token/lần) — trước đây là
+// đường AI duy nhất không trần. Hai chốt dưới đây áp ở
+// generateDiagnosis, CHỈ cho lượt force và CHỈ sau khi cổng
+// dữ liệu đã đạt; lượt không-force giữ nguyên tuyệt đối.
+
+/**
+ * Trần số lần force sinh lại thật mỗi ngày/hồ sơ — khớp khuôn
+ * QUIZ_DAILY_LIMIT = 5 bộ/ngày của TT-03 (articleQuiz.ts);
+ * ngày tính theo Asia/Saigon (saigonToday), nguồn đếm là bảng
+ * typing_diagnosis_force_usage (migration 045).
+ */
+export const DIAGNOSIS_FORCE_DAILY_LIMIT = 5;
+/**
+ * Cooldown tối thiểu giữa hai lần force của một hồ sơ: 10
+ * phút chặn vòng lặp bấm "Chẩn đoán lại" liên tục — kể cả khi
+ * trần ngày chưa chạm, mỗi lần sinh lại đều tốn quota LLM
+ * dùng chung toàn hệ thống.
+ */
+export const DIAGNOSIS_FORCE_COOLDOWN_MS = 10 * 60 * 1000;
+
+/** Thân lỗi cho các nhánh 429 — đúng shape lỗi toàn app `{ error: { code, message } }`. */
+export interface DiagnosisErrorBody {
+  error: { code: string; message: string };
 }
+
+export type GenerateDiagnosisOutcome =
+  | { httpStatus: 200 | 201; body: DiagnosisStateBody }
+  | { httpStatus: 429; body: DiagnosisErrorBody };
 
 /**
  * POST theo sự kiện (mục 4.1):
@@ -905,6 +932,11 @@ export interface GenerateDiagnosisOutcome {
  *   period_end), trả 201. Bản lưu ghi source thật ('ai'/'rules'),
  *   prompt_version ('tt02-v1.1' chỉ khi AI), và llm_calls = số
  *   lần gọi LLM đã THỰC tốn (kể cả khi rơi về luật).
+ * - Riêng lượt force (INP-04): sau khi cổng đã đạt, áp trần
+ *   5 lần sinh lại/ngày + cooldown 10 phút giữa hai lần force
+ *   (bảng typing_diagnosis_force_usage, migration 045) — vi
+ *   phạm → 429 với shape lỗi toàn app, không sinh gì, không
+ *   đếm thêm. Chỉ lượt force sinh lại THẬT mới tăng đếm.
  */
 export async function generateDiagnosis(
   profileId: string,
@@ -920,6 +952,58 @@ export async function generateDiagnosis(
   }
 
   const periodEnd = saigonToday(now);
+  if (force) {
+    // Thứ tự chốt: TRẦN NGÀY TRƯỚC, cooldown sau — thông điệp
+    // hết lượt trong ngày là dứt khoát (chờ sang ngày mới),
+    // đáng báo hơn việc còn phải chờ vài phút; và khi cả hai
+    // cùng chạm, user nhận đúng lý do không tự hết theo thời
+    // gian chờ ngắn.
+    const usageRes = await pool.query(
+      `SELECT force_count FROM typing_diagnosis_force_usage
+        WHERE profile_id = $1 AND day = $2::date`,
+      [profileId, periodEnd],
+    );
+    const forceCountToday = Number(usageRes.rows[0]?.force_count ?? 0);
+    if (forceCountToday >= DIAGNOSIS_FORCE_DAILY_LIMIT) {
+      return {
+        httpStatus: 429,
+        body: {
+          error: {
+            code: 'DIAGNOSIS_FORCE_DAILY_LIMIT',
+            message: `Bạn đã dùng hết ${DIAGNOSIS_FORCE_DAILY_LIMIT} lần chẩn đoán lại trong hôm nay. Hãy quay lại vào ngày mai để chẩn đoán lại.`,
+          },
+        },
+      };
+    }
+
+    // Cooldown đọc last_forced_at MỚI NHẤT qua MỌI ngày: lần
+    // force cuối ngày hôm trước vẫn phải chặn đầu ngày hôm sau.
+    const lastRes = await pool.query(
+      `SELECT MAX(last_forced_at) AS last_forced_at FROM typing_diagnosis_force_usage
+        WHERE profile_id = $1`,
+      [profileId],
+    );
+    const lastForcedRaw = lastRes.rows[0]?.last_forced_at as Date | string | null | undefined;
+    if (lastForcedRaw) {
+      const elapsedMs = now.getTime() - new Date(lastForcedRaw).getTime();
+      if (elapsedMs < DIAGNOSIS_FORCE_COOLDOWN_MS) {
+        const waitMinutes = Math.max(
+          1,
+          Math.ceil((DIAGNOSIS_FORCE_COOLDOWN_MS - elapsedMs) / 60_000),
+        );
+        return {
+          httpStatus: 429,
+          body: {
+            error: {
+              code: 'DIAGNOSIS_FORCE_COOLDOWN',
+              message: `Bạn vừa chẩn đoán lại cách đây chưa lâu. Vui lòng chờ thêm ${waitMinutes} phút rồi hãy chẩn đoán lại.`,
+            },
+          },
+        };
+      }
+    }
+  }
+
   if (!force) {
     const cached = await fetchDiagnosisForPeriod(profileId, profile.windowDays, periodEnd);
     if (cached) {
@@ -967,6 +1051,22 @@ export async function generateDiagnosis(
     ],
   );
   const row = rows[0] as DiagnosisRow;
+  if (force) {
+    // INP-04: chỉ tăng đếm khi lượt force đã sinh lại THẬT và
+    // bản chẩn đoán đã ghi thành công (lượt bị chặn 429 không
+    // tới được đây; lượt không-force không đếm). Ghi chẩn
+    // đoán ở trên là query đơn — service này không mở
+    // transaction — nên UPSERT bộ đếm đặt ngay sau nó trong
+    // cùng luồng ghi, cùng khuôn exercise_ai_usage/tts_usage.
+    await pool.query(
+      `INSERT INTO typing_diagnosis_force_usage (profile_id, day, force_count, last_forced_at)
+       VALUES ($1, $2::date, 1, now())
+       ON CONFLICT (profile_id, day)
+       DO UPDATE SET force_count = typing_diagnosis_force_usage.force_count + 1,
+                     last_forced_at = now()`,
+      [profileId, periodEnd],
+    );
+  }
   return {
     httpStatus: 201,
     body: {

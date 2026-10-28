@@ -92,9 +92,17 @@ export default function ErrorDiagnosisPanel() {
       if (!mountedRef.current) return;
       setState(data);
       setPhase('ready');
-    } catch {
+    } catch (err) {
       if (mountedRef.current) {
-        setGenerateError('Không sinh được chẩn đoán lúc này. Hãy thử lại sau ít phút.');
+        // Lỗi có message từ server (vd 429 DIAGNOSIS_FORCE_COOLDOWN /
+        // DIAGNOSIS_FORCE_DAILY_LIMIT của INP-04, kèm số phút phải
+        // chờ) thì hiện đúng message đó — câu chung chung sẽ giấu
+        // mất lý do bị chặn và thời gian chờ thật.
+        setGenerateError(
+          err instanceof VocabApiError
+            ? err.message
+            : 'Không sinh được chẩn đoán lúc này. Hãy thử lại sau ít phút.'
+        );
       }
     } finally {
       if (mountedRef.current) setGenerating(false);

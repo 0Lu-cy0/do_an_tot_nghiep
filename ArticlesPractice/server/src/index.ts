@@ -19,6 +19,7 @@ import { startJobReaper } from './services/jobReaper';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { resolvePracticeIdentity, checkOwnership } from './middleware/auth';
+import { securityHeaders } from './middleware/securityHeaders';
 import { geminiKeyPoolStatus, llmUsageStatus } from './pipeline/llm';
 import { dictionaryCacheStatus } from './routes/wordchain/dictionary';
 import { urlInfoCacheStatus } from './pipeline/downloader';
@@ -90,6 +91,9 @@ function checkDependencies() {
 checkDependencies();
 
 const app = express();
+// OUT-01: không quảng bá framework qua header X-Powered-By
+// (middleware securityHeaders/helmet bên dưới cũng tự gỡ — làm cả hai).
+app.disable('x-powered-by');
 const PORT = parseInt(process.env.PORT ?? '3001', 10);
 
 // B-14 (phần nhỏ): khi chạy production sau 1 lớp reverse proxy tin cậy,
@@ -102,6 +106,9 @@ if (process.env.NODE_ENV === 'production') {
 }
 
 // ─── Middleware ─────────────────────────────────────────────
+// OUT-01: header bảo mật (helmet) gắn SỚM NHẤT trong chuỗi — trước cors —
+// để mọi response (kể cả lỗi 404/500 và /health) đều mang header bảo mật.
+app.use(securityHeaders);
 app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173', credentials: true }));
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

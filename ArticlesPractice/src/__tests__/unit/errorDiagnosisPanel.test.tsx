@@ -320,3 +320,25 @@ describe('ErrorDiagnosisPanel — nút Luyện 5 phút (nguồn drill)', () => {
     expect(navigateMock).not.toHaveBeenCalled();
   });
 });
+
+describe('ErrorDiagnosisPanel — lỗi 429 khi chẩn đoán lại (INP-04)', () => {
+  it('server trả 429 kèm message → panel hiện đúng message của server (kèm số phút chờ)', async () => {
+    getMock.mockResolvedValue(readyState(makeDiagnosis({ stale: true })));
+    const { VocabApiError } = await import('../../services/vocab');
+    requestMock.mockRejectedValue(
+      new VocabApiError(
+        429,
+        'DIAGNOSIS_FORCE_COOLDOWN',
+        'Bạn vừa chẩn đoán lại cách đây chưa lâu. Vui lòng chờ thêm 9 phút rồi hãy chẩn đoán lại.'
+      )
+    );
+    mount();
+    await flush();
+    clickButton('Chẩn đoán lại');
+    await flush();
+    expect(requestMock).toHaveBeenCalledWith(true);
+    expect(text()).toContain('chờ thêm 9 phút');
+    // Không rơi về câu chung chung che mất lý do bị chặn.
+    expect(text()).not.toContain('Không sinh được chẩn đoán lúc này');
+  });
+});

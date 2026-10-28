@@ -31,6 +31,7 @@ import { deleteArticleFiles } from '../pipeline/uploader';
 import { authenticateProfile, resolvePracticeIdentity, checkOwnership } from '../middleware/auth';
 import { idempotentReplay } from '../middleware/idempotency';
 import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
+import { urlInfoLimiter } from '../middleware/urlInfoRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
@@ -738,7 +739,7 @@ router.get('/job/:jobId', resolvePracticeIdentity, async (req: Request, res: Res
  * Query: url (string)
  * Response: UrlMetadata JSON
  */
-router.get('/url-info', resolvePracticeIdentity, async (req: Request, res: Response): Promise<void> => {
+router.get('/url-info', resolvePracticeIdentity, urlInfoLimiter, async (req: Request, res: Response): Promise<void> => {
   const { url } = req.query;
 
   // P2-14: validation thống nhất 422 + VALIDATION_ERROR (xem ghi

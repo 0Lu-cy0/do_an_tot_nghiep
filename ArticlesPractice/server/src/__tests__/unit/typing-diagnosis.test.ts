@@ -85,6 +85,8 @@ interface FakeDb {
   titles: Map<string, string>;
   diagnoses: DiagRow[];
   inserts: any[][];
+  /** Bộ đếm force theo `${profileId}|${day}` — bảng typing_diagnosis_force_usage (INP-04, migration 045). */
+  forceUsage: Map<string, { force_count: number; last_forced_at: Date | null }>;
   newAttemptsSince: number;
   /** Mốc thời gian attempt có chi tiết — khi khác rỗng, handler đếm stale dùng mảng này thay cho newAttemptsSince. */
   attemptTimes: Date[];
@@ -101,6 +103,7 @@ function freshFake(): FakeDb {
     titles: new Map(),
     diagnoses: [],
     inserts: [],
+    forceUsage: new Map(),
     newAttemptsSince: 0,
     attemptTimes: [],
     nextId: 1,
@@ -192,6 +195,31 @@ function installFakeDb(fake: FakeDb): void {
         return { rows: [{ n: fake.attemptTimes.filter((t) => t.getTime() > since).length }] };
       }
       return { rows: [{ n: fake.newAttemptsSince }] };
+    }
+    // Bộ đếm force — trần ngày (INP-04): force_count của (profile, ngày)
+    if (/SELECT force_count FROM typing_diagnosis_force_usage/i.test(sql)) {
+      const entry = fake.forceUsage.get(`${params[0]}|${params[1]}`);
+      return { rows: entry ? [{ force_count: entry.force_count }] : [] };
+    }
+    // Bộ đếm force — cooldown (INP-04): mốc force gần nhất qua MỌI ngày của profile
+    if (/MAX\(last_forced_at\)/i.test(sql)) {
+      let max: Date | null = null;
+      for (const [key, entry] of fake.forceUsage) {
+        if (!key.startsWith(`${params[0]}|`)) continue;
+        if (entry.last_forced_at && (!max || entry.last_forced_at > max)) {
+          max = entry.last_forced_at;
+        }
+      }
+      return { rows: [{ last_forced_at: max }] };
+    }
+    // Ghi đếm force (INP-04): UPSERT chỉ chạy khi force sinh lại thật
+    if (/INSERT INTO typing_diagnosis_force_usage/i.test(sql)) {
+      const key = `${params[0]}|${params[1]}`;
+      const entry = fake.forceUsage.get(key) ?? { force_count: 0, last_forced_at: null as Date | null };
+      entry.force_count += 1;
+      entry.last_forced_at = new Date();
+      fake.forceUsage.set(key, entry);
+      return { rows: [] };
     }
     // Đọc bản chẩn đoán theo (profile, cửa sổ, kỳ)
     if (/FROM typing_error_diagnoses/i.test(sql) && /window_days = \$2/i.test(sql)) {
@@ -536,5 +564,111 @@ describe('error-diagnosis — đợt vá drill-FK', () => {
     expect(body.diagnosis.id).toBe('diag-regen');
     expect(body.diagnosis.generatedAt).toBe(updated.toISOString());
     expect(body.diagnosis.stale).toBe(false);
+  });
+});
+
+// ════════════════════════════════════════════════════════════
+// 5. INP-04: trần ngày + cooldown cho lượt force (migration 045)
+// ════════════════════════════════════════════════════════════
+
+describe('error-diagnosis — trần force (INP-04)', () => {
+  it('(a) force lần 1 qua được: 201, sinh lại thật và đếm đúng 1 lượt', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const post = await diagnosisHandler('post');
+
+    const res1 = makeRes();
+    await post(diagReq(PROFILE_A, {}), res1);
+    expect(statusOf(res1)).toBe(201);
+    expect(fake.forceUsage.size).toBe(0); // sinh lần đầu không-force: không đếm
+
+    const res2 = makeRes();
+    await post(diagReq(PROFILE_A, { force: true }), res2);
+    expect(statusOf(res2)).toBe(201);
+    expect(bodyOf(res2).cached).toBe(false);
+    const usage = fake.forceUsage.get(`${PROFILE_A}|${TODAY}`);
+    expect(usage?.force_count).toBe(1);
+    expect(usage?.last_forced_at).toBeInstanceOf(Date);
+  });
+
+  it('(b) force ngay sau đó → 429 DIAGNOSIS_FORCE_COOLDOWN, không sinh lại, không đếm thêm', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const post = await diagnosisHandler('post');
+
+    const res1 = makeRes();
+    await post(diagReq(PROFILE_A, { force: true }), res1);
+    expect(statusOf(res1)).toBe(201);
+    expect(fake.inserts).toHaveLength(1);
+
+    const res2 = makeRes();
+    await post(diagReq(PROFILE_A, { force: true }), res2);
+    expect(statusOf(res2)).toBe(429);
+    expect(bodyOf(res2).error.code).toBe('DIAGNOSIS_FORCE_COOLDOWN');
+    expect(bodyOf(res2).error.message).toContain('phút');
+    expect(fake.inserts).toHaveLength(1);
+    expect(fake.forceUsage.get(`${PROFILE_A}|${TODAY}`)?.force_count).toBe(1);
+  });
+
+  it('(c) đã chạm 5 lần force/ngày → 429 DIAGNOSIS_FORCE_DAILY_LIMIT', async () => {
+    const fake = freshFake();
+    // last_forced_at 2 giờ trước: cooldown đã qua, chỉ trần ngày chặn.
+    fake.forceUsage.set(`${PROFILE_A}|${TODAY}`, {
+      force_count: 5,
+      last_forced_at: new Date(Date.now() - 2 * 3600 * 1000),
+    });
+    installFakeDb(fake);
+    const post = await diagnosisHandler('post');
+    const res = makeRes();
+
+    await post(diagReq(PROFILE_A, { force: true }), res);
+
+    expect(statusOf(res)).toBe(429);
+    expect(bodyOf(res).error.code).toBe('DIAGNOSIS_FORCE_DAILY_LIMIT');
+    expect(fake.inserts).toHaveLength(0);
+    expect(fake.forceUsage.get(`${PROFILE_A}|${TODAY}`)?.force_count).toBe(5);
+  });
+
+  it('(d) không-force vẫn trả cache như cũ kể cả khi đã chạm trần force', async () => {
+    const fake = freshFake();
+    installFakeDb(fake);
+    const post = await diagnosisHandler('post');
+
+    const res1 = makeRes();
+    await post(diagReq(PROFILE_A, {}), res1);
+    expect(statusOf(res1)).toBe(201);
+
+    // Chạm trần force (đếm đủ 5 + vừa force xong) — đường không-force không được bị chặn.
+    fake.forceUsage.set(`${PROFILE_A}|${TODAY}`, {
+      force_count: 5,
+      last_forced_at: new Date(),
+    });
+
+    const res2 = makeRes();
+    await post(diagReq(PROFILE_A, {}), res2);
+    expect(statusOf(res2)).toBe(200);
+    expect(bodyOf(res2).cached).toBe(true);
+    expect(bodyOf(res2).diagnosis.id).toBe(bodyOf(res1).diagnosis.id);
+    expect(fake.inserts).toHaveLength(1);
+  });
+
+  it('(e) gate chưa qua + force → vẫn 200 insufficient, không bị trần/cooldown chặn', async () => {
+    const fake = freshFake();
+    // PROFILE_B chưa đủ dữ liệu nhưng bộ đếm force đã chạm cả hai chốt.
+    fake.forceUsage.set(`${PROFILE_B}|${TODAY}`, {
+      force_count: 5,
+      last_forced_at: new Date(),
+    });
+    installFakeDb(fake);
+    const post = await diagnosisHandler('post');
+    const res = makeRes();
+
+    await post(diagReq(PROFILE_B, { force: true }), res);
+
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res).status).toBe('insufficient');
+    expect(bodyOf(res).error).toBeUndefined();
+    expect(fake.inserts).toHaveLength(0);
+    expect(fake.forceUsage.get(`${PROFILE_B}|${TODAY}`)?.force_count).toBe(5);
   });
 });

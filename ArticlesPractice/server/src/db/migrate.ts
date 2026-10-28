@@ -333,5 +333,14 @@ export async function runMigrations(): Promise<void> {
   const wordchainFreezeSql = readMigration('044_wordchain_streak_freeze.sql');
   await pool.query(wordchainFreezeSql);
 
+  // Migration 045: Trần chẩn đoán lại (force) TT-02 (INP-04,
+  // báo cáo bảo mật 2026-10-28) — bảng đếm
+  // typing_diagnosis_force_usage theo (profile, ngày
+  // Asia/Saigon) làm nguồn sự thật cho trần 5 lần force/ngày
+  // + cooldown 10 phút trong typingDiagnosis; chỉ thêm bảng
+  // mới, idempotent: CREATE TABLE IF NOT EXISTS
+  const typingDiagnosisForceUsageSql = readMigration('045_typing_diagnosis_force_usage.sql');
+  await pool.query(typingDiagnosisForceUsageSql);
+
   console.log('[DB] Migrations applied');
 }
