@@ -705,6 +705,8 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             lives: p.lives,
             eliminated: p.eliminated,
             hasLeft: p.hasLeft,
+            // Trường cộng thêm — resync khôi phục đúng thẻ "Đang bận" của cả phòng.
+            away: p.away,
             wordsCount: p.wordsCount,
           })),
           currentPlayerId: getCurrentPlayer(activeGame)?.id ?? null,
@@ -1428,6 +1430,39 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       resumeTurn(game, userInfo.userId, ensureMatchCallbacks(game));
     });
 
+    // ── Trạng thái "Đang bận" (away) — THUẦN HIỂN THỊ ─────────
+    // Hợp đồng: client emit 'player:away' { matchId, away } khi
+    // chuyển tab/cửa sổ (ẩn/hiện). Server ghi cờ vào Player.away rồi
+    // phát lại 'player:away' { matchId, userId, away } cho CẢ phòng
+    // trận (gồm cả người gửi) để mọi thẻ người chơi hiện đúng nhãn
+    // "Đang bận". Trạng thái này THUẦN HIỂN THỊ: engine/luật/timer
+    // TUYỆT ĐỐI không đọc nó — đồng hồ vẫn chạy, hết giờ vẫn trừ
+    // mạng như thường khi người chơi đang away. Như 'turn:pause':
+    // ngoài điều kiện (chưa register / ván không có hoặc đã kết
+    // thúc / không phải người thật trong ván) thì BỎ QUA LẶNG,
+    // không phát lỗi. Giá trị trùng với hiện tại cũng bỏ qua lặng
+    // (khử trùng lặp phía server).
+    socket.on('player:away', (data: { matchId?: string; away?: boolean }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo || !data?.matchId) return;
+
+      const game = getGameByMatchId(data.matchId);
+      if (!game || game.ended) return;
+
+      const player = game.players.find(p => p.id === userInfo.userId);
+      if (!player || player.isBot) return;
+
+      const away = data.away === true;
+      if (player.away === away) return;
+
+      player.away = away;
+      io.to(matchRoomOf(game)).emit('player:away', {
+        matchId: game.matchId,
+        userId: userInfo.userId,
+        away,
+      });
+    });
+
     // ── Chat ──
     socket.on('chat:send', (data: { channel: 'global' | 'room'; roomCode?: string; matchId?: string; message: string }) => {
       const userInfo = socketUsers.get(socket.id);
@@ -1516,6 +1551,16 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             userId: userInfo.userId,
             reason: 'disconnect',
           });
+
+          // Trạng thái "Đang bận": xoá cờ bận của người vừa ngắt kết
+          // nối — KHÔNG phát sự kiện riêng ('player:left' disconnect ở
+          // trên đã báo cả phòng); khi quay lại, 'match:state' mang
+          // trạng thái sạch và client tự báo lại nếu tab vẫn ẩn.
+          // Guard !replacedByNewerSocket ở khối này là BẮT BUỘC:
+          // socket mới có thể vừa báo lại away=true, disconnect muộn
+          // của socket cũ không được xoá nhầm cờ đó.
+          const disconnectedPlayer = activeGame.players.find(p => p.id === userInfo.userId);
+          if (disconnectedPlayer) disconnectedPlayer.away = false;
 
           // N-1: CHỈ đặt timer loại khi socket vừa ngắt vẫn là socket
           // hiện hành. Trường hợp bị thay thế (reconnect thắng cuộc

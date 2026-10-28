@@ -16,6 +16,7 @@ import { createChallenge } from '../../services/wordchainDaily';
 import { buildDailyShareCard } from './shareCard';
 import { formatDurationMs } from './ChallengeScreen';
 import WordChainDisplay from './WordChainDisplay';
+import WordPopup from '../dictionary/WordPopup';
 import { IconBookOpen, IconBot, IconFlame, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
 
 export default function ResultsScreen() {
@@ -51,6 +52,12 @@ export default function ResultsScreen() {
   // phiên wordchain_review vừa xin) → giữ người chơi ở màn này kèm
   // ghi chú + nút mở phiên đang dở, không điều hướng câm.
   const [blockedBySessionId, setBlockedBySessionId] = useState<string | null>(null);
+  // Popup tra nghĩa ở màn tổng kết — cùng cơ chế GameScreen (bấm từ
+  // trong chuỗi / danh sách từ đã gặp / từ bị chặn), nhưng màn này
+  // không có đồng hồ nên không truyền showTimerRunningNotice.
+  const [wordPopup, setWordPopup] = useState<{ word: string; x: number; y: number } | null>(null);
+  const openWordPopup = (word: string, anchor: { x: number; y: number }) =>
+    setWordPopup({ word, x: anchor.x, y: anchor.y });
 
   const handleReview = async () => {
     if (reviewWords.length === 0 || reviewBusy) return;
@@ -496,6 +503,7 @@ export default function ResultsScreen() {
         <WordChainDisplay
           chain={resultWordChain}
           chainMeta={levelCap ? chainMeta : undefined}
+          onOpenWordPopup={openWordPopup}
         />
       </div>
 
@@ -539,7 +547,14 @@ export default function ResultsScreen() {
               <ul className="divide-y divide-white/5">
                 {playedWords.map((entry, i) => (
                   <li key={`${entry.word}-${i}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2">
-                    <span className="font-semibold text-gray-100">{entry.word}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => openWordPopup(entry.word, { x: e.clientX, y: e.clientY })}
+                      aria-label={`Từ ${entry.word}. Bấm để xem nghĩa.`}
+                      className="font-semibold text-gray-100 hover:underline cursor-pointer"
+                    >
+                      {entry.word}
+                    </button>
                     {entry.level && (
                       <span className="rounded bg-indigo-500/15 px-1.5 py-px text-[11px] font-bold text-indigo-300 ring-1 ring-indigo-500/25">
                         {entry.level}
@@ -586,7 +601,14 @@ export default function ResultsScreen() {
               <ul className="divide-y divide-white/5">
                 {myBlockedWords.map((entry, i) => (
                   <li key={`${entry.word}-${i}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 py-2">
-                    <span className="font-semibold text-gray-100">{entry.word}</span>
+                    <button
+                      type="button"
+                      onClick={(e) => openWordPopup(entry.word, { x: e.clientX, y: e.clientY })}
+                      aria-label={`Từ ${entry.word}. Bấm để xem nghĩa.`}
+                      className="font-semibold text-gray-100 hover:underline cursor-pointer"
+                    >
+                      {entry.word}
+                    </button>
                     {entry.code === 'NOT_LEMMA' && entry.lemma && (
                       <span className="text-sm text-gray-400">→ dạng gốc: {entry.lemma}</span>
                     )}
@@ -644,6 +666,16 @@ export default function ResultsScreen() {
           Về sảnh chờ
         </button>
       </div>
+
+      {/* Popup tra nghĩa đầy đủ — cùng mẫu GameScreen, không có
+          dòng "đồng hồ vẫn đang chạy" vì màn tổng kết không có đồng hồ. */}
+      {wordPopup && (
+        <WordPopup
+          word={wordPopup.word}
+          position={{ x: wordPopup.x, y: wordPopup.y }}
+          onClose={() => setWordPopup(null)}
+        />
+      )}
     </div>
   );
 }

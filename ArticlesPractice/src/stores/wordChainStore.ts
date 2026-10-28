@@ -120,7 +120,8 @@ export interface MatchStateSnapshot {
   mode: string;
   roomCode: string | null;
   wordChain: string[];
-  players: Array<GamePlayer & { eliminated: boolean; wordsCount: number }>;
+  // Trường cộng thêm: away = trạng thái "đang bận" thuần hiển thị (server cũ không gửi).
+  players: Array<GamePlayer & { eliminated: boolean; wordsCount: number; away?: boolean }>;
   currentPlayerId: string | null;
   /** Đợt A: id lượt hiện tại (server cộng thêm; cũ không gửi). */
   turnId?: number;
@@ -534,6 +535,11 @@ interface WordChainState {
   // người chơi từ sự kiện 'player:left' { reason: 'leave' | 'disconnect' };
   // 'player:rejoined' và hoạt động trong trận (tới lượt/nộp từ) sẽ gỡ.
   presenceByPlayer: Record<string, 'left' | 'disconnected'>;
+  // Trạng thái "đang bận" (away) thuần hiển thị của từng người chơi, từ
+  // sự kiện 'player:away'; server là nguồn sự thật; không liên quan luật chơi.
+  awayByPlayer: Record<string, boolean>;
+  // Báo trạng thái bận của chính mình lên server qua sự kiện 'player:away'.
+  setMyAway: (away: boolean) => void;
   // Feed sự kiện trong trận (P1-11): dòng text sự kiện gần nhất, hiện
   // ngay trên ô nhập ở GameScreen với aria-live="polite".
   eventFeed: string | null;
@@ -1104,6 +1110,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     if (gameMode !== 'vocab_practice') return;
     socket.emit('turn:resume', { matchId });
   },
+  setMyAway: (away) => {
+    // KHÔNG khử trùng lặp phía client — sau reconnect server đã xoá cờ
+    // của mình lúc disconnect nên client phải được báo lại cùng một giá
+    // trị; server tự bỏ qua khi không đổi.
+    const { socket, matchId } = get();
+    if (!socket || !matchId) return;
+    socket.emit('player:away', { matchId, away });
+  },
   timeoutRuleExplained: false,
   lastAcceptedWord: null,
   lastAcceptedTurnId: null,
@@ -1241,6 +1255,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   rejectionReason: null,
   clearRejectedWord: () => set({ rejectedWord: null, rejectedCode: null, rejectionReason: null, rejectedMeta: null }),
   presenceByPlayer: {},
+  awayByPlayer: {},
   eventFeed: null,
   eventFeedKind: null,
 
@@ -1518,6 +1533,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       rejectedCode: null,
       rejectionReason: null,
       presenceByPlayer: {},
+      awayByPlayer: {},
       eventFeed: null,
       eventFeedKind: null,
       socketError: null,
@@ -1609,6 +1625,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         rejectedCode: null,
         rejectionReason: null,
         presenceByPlayer: {},
+        awayByPlayer: {},
         eventFeed: null,
         eventFeedKind: null,
         socketError: null,
@@ -1707,6 +1724,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomCode: data.roomCode ?? get().roomCode,
         wordChain: data.wordChain || [],
         players: data.players,
+        // Resync trạng thái bận: snapshot là nguồn sự thật HIỆN TẠI —
+        // thay toàn bộ, chỉ giữ người away === true.
+        awayByPlayer: Object.fromEntries((data.players || []).filter((p) => p.away === true).map((p) => [p.id, true])),
         currentTurnUserId: data.currentPlayerId,
         ...(typeof data.turnId === 'number' ? { currentTurnId: data.turnId } : {}),
         // B15: khôi phục / xoá trạng thái pause theo snapshot (xem
@@ -2162,11 +2182,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         const isMe = data.userId === state.user?.id;
         const player = state.players.find(p => p.id === data.userId);
         const name = isMe ? 'Bạn' : (player?.displayName ?? 'Một người chơi');
+        // Người rời/mất kết nối không còn trạng thái bận để hiển thị.
+        const awayByPlayer = { ...state.awayByPlayer };
+        delete awayByPlayer[data.userId];
         return {
           presenceByPlayer: {
             ...state.presenceByPlayer,
             [data.userId]: data.reason === 'leave' ? 'left' : 'disconnected',
           },
+          awayByPlayer,
           eventFeed: data.reason === 'leave'
             ? `${name} đã rời trận`
             : `${name} đang mất kết nối`,
@@ -2185,6 +2209,18 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           eventFeed: `${player?.displayName ?? 'Một người chơi'} đã kết nối lại`,
           eventFeedKind: 'other' as const,
         };
+      });
+    });
+
+    // P-away: trạng thái "đang bận" thuần hiển thị do server phát cho cả
+    // phòng (gồm cả người gửi) — away=true thì ghi cờ, còn lại xoá hẳn.
+    socket.on('player:away', (data: any) => {
+      if (!data || typeof data.userId !== 'string') return;
+      set((state) => {
+        const awayByPlayer = { ...state.awayByPlayer };
+        if (data.away === true) awayByPlayer[data.userId] = true;
+        else delete awayByPlayer[data.userId];
+        return { awayByPlayer };
       });
     });
 

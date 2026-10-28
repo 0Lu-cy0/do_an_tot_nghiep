@@ -29,6 +29,7 @@ export interface Player {
   wordsCount: number;
   eliminated: boolean;
   hasLeft: boolean;     // rời ván CHỦ ĐỘNG (match:leave / room:leave) — khác bị loại do hết mạng/mất kết nối: resync không kéo người này lại vào ván
+  away: boolean;        // trạng thái "đang bận" thuần hiển thị (người chơi chuyển tab/cửa sổ), chỉ tầng socket đặt/đọc cho mục đích hiển thị, engine không dùng cho bất kỳ luật nào
   placement: number;    // 0 = still playing
   hintsUsed: number;
   streak: number;       // current consecutive correct words
@@ -420,6 +421,7 @@ export function addPlayer(
     wordsCount: 0,
     eliminated: false,
     hasLeft: false,
+    away: false,
     placement: 0,
     hintsUsed: 0,
     streak: 0,

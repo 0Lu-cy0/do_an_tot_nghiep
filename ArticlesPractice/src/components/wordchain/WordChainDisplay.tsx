@@ -245,26 +245,46 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
                 ensureTooltip={ensureTooltip}
               />
             ) : (
-              <span
-                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-medium transition-all
+              (() => {
+                // Nhánh chip thường (không chainMeta): trước đây là
+                // <span> tĩnh vô điều kiện nên ở màn tổng kết/hồ sơ
+                // bấm vào từ không mở được popup. Khi bề mặt truyền
+                // onOpenWordPopup thì chip thành <button> (đúng class
+                // chip hiện tại + cursor/hover như chip graded);
+                // không có prop → giữ nguyên <span> tĩnh.
+                const chipClassName = `inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-sm font-medium transition-all
+                  ${onOpenWordPopup ? 'cursor-pointer hover:ring-1 hover:ring-white/25' : ''}
                   ${isLast
                     ? 'bg-[rgb(var(--wc-accent-rgb)/0.2)] text-[var(--wc-accent-text-soft)] border border-[rgb(var(--wc-accent-rgb)/0.3)] ring-1 ring-[rgb(var(--wc-accent-rgb)/0.2)]'
                     : isFirst
                       ? 'bg-violet-500/20 text-violet-300 border border-violet-500/30'
                       : 'bg-white/5 text-gray-300 border border-white/10'
                   }
-                `}
-              >
-                {(() => {
-                  const author = authorOf(storeChainMeta?.[i]?.playerId);
-                  return author ? (
-                    <span className="text-xs leading-none" title={`Từ của ${author.displayName}`}>
-                      {author.avatar}
-                    </span>
-                  ) : null;
-                })()}
-                {word}
-              </span>
+                `;
+                const author = authorOf(storeChainMeta?.[i]?.playerId);
+                const chipContent = (
+                  <>
+                    {author ? (
+                      <span className="text-xs leading-none" title={`Từ của ${author.displayName}`}>
+                        {author.avatar}
+                      </span>
+                    ) : null}
+                    {word}
+                  </>
+                );
+                return onOpenWordPopup ? (
+                  <button
+                    type="button"
+                    onClick={(e) => onOpenWordPopup(word, { x: e.clientX, y: e.clientY })}
+                    aria-label={`Từ ${word}. Bấm để xem nghĩa.`}
+                    className={chipClassName}
+                  >
+                    {chipContent}
+                  </button>
+                ) : (
+                  <span className={chipClassName}>{chipContent}</span>
+                );
+              })()
             )}
             {!isLast && (() => {
               // B-20 (Đợt B): chữ nối là LUẬT người chơi phải theo —

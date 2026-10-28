@@ -63,6 +63,9 @@ export default function GameScreen() {
   const clearRejectedWord = useWordChainStore((s) => s.clearRejectedWord);
   const socketError = useWordChainStore((s) => s.socketError);
   const presenceByPlayer = useWordChainStore((s) => s.presenceByPlayer);
+  const awayByPlayer = useWordChainStore((s) => s.awayByPlayer);
+  const setMyAway = useWordChainStore((s) => s.setMyAway);
+  const connected = useWordChainStore((s) => s.connected);
   const eventFeed = useWordChainStore((s) => s.eventFeed);
   // Pha 1: trạng thái ván THEO CẤP (levelCap null = ván luật cũ,
   // toàn bộ bề mặt dưới đây ẩn đi và hành vi giữ nguyên như trước).
@@ -157,6 +160,39 @@ export default function GameScreen() {
       inputRef.current.focus();
     }
   }, [isMyTurn]);
+
+  // Trạng thái "đang bận": tín hiệu chính là Page Visibility
+  // (visibilitychange) + blur/focus cho ca chuyển cửa sổ. THUẦN hiển
+  // thị — đồng hồ vẫn chạy, hết giờ vẫn trừ mạng như bình thường.
+  useEffect(() => {
+    let windowBlurred = false;
+    const report = () => setMyAway(document.hidden || windowBlurred);
+    const onVisibilityChange = () => report();
+    const onBlur = () => {
+      windowBlurred = true;
+      report();
+    };
+    const onFocus = () => {
+      windowBlurred = false;
+      report();
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    window.addEventListener('blur', onBlur);
+    window.addEventListener('focus', onFocus);
+    report();
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange);
+      window.removeEventListener('blur', onBlur);
+      window.removeEventListener('focus', onFocus);
+      setMyAway(false);
+    };
+  }, [setMyAway]);
+
+  // Server xoá cờ bận của mình lúc disconnect nên nối lại phải báo lại
+  // trạng thái hiện tại.
+  useEffect(() => {
+    if (connected) setMyAway(document.hidden || !document.hasFocus());
+  }, [connected, setMyAway]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
@@ -341,6 +377,7 @@ export default function GameScreen() {
           const isCurrentTurn = p.id === currentTurnUserId;
           const isDead = p.lives <= 0;
           const isMe = p.id === user?.id;
+          const isAway = !p.isBot && awayByPlayer[p.id] === true;
 
           return (
             <div
@@ -353,6 +390,7 @@ export default function GameScreen() {
                     : 'bg-white/[0.02] border-white/5'
                 }
                 ${isMe ? 'ring-1 ring-sky-500/30' : ''}
+                ${isAway && !isDead ? 'opacity-60 saturate-50' : ''}
               `}
             >
               <span className="text-lg">{p.avatar}</span>
@@ -394,6 +432,11 @@ export default function GameScreen() {
                 )}
                 {presenceByPlayer[p.id] === 'left' && (
                   <p className="text-xs text-gray-400">Đã rời trận</p>
+                )}
+                {/* Ưu tiên hiển thị: bị loại > mất kết nối/rời trận > đang
+                    bận; bot không bao giờ có trạng thái này. */}
+                {isAway && !isDead && presenceByPlayer[p.id] === undefined && (
+                  <p className="text-xs text-gray-400">Đang bận</p>
                 )}
               </div>
             </div>

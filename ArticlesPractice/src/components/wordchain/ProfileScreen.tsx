@@ -27,6 +27,7 @@ import {
 } from '../../services/wordchainLeague';
 import RankBadge from './RankBadge';
 import WordChainDisplay from './WordChainDisplay';
+import WordPopup from '../dictionary/WordPopup';
 import {
   IconBookOpen,
   IconFlame,
@@ -66,6 +67,13 @@ export default function ProfileScreen() {
   const [profileLeagueError, setProfileLeagueError] = useState<string | null>(null);
   const [profileLeagueLoading, setProfileLeagueLoading] = useState(false);
   const [leagueRetryNonce, setLeagueRetryNonce] = useState(0);
+
+  // Popup tra nghĩa khi xem lại chuỗi Daily — cùng cơ chế
+  // GameScreen/ResultsScreen (màn này không có đồng hồ nên không
+  // truyền showTimerRunningNotice).
+  const [wordPopup, setWordPopup] = useState<{ word: string; x: number; y: number } | null>(null);
+  const openWordPopup = (word: string, anchor: { x: number; y: number }) =>
+    setWordPopup({ word, x: anchor.x, y: anchor.y });
 
   useEffect(() => {
     let cancelled = false;
@@ -301,7 +309,7 @@ export default function ProfileScreen() {
                               {new Date(attempt.createdAt).toLocaleTimeString('vi-VN')}
                             </p>
                             <div className="mt-1.5">
-                              <WordChainDisplay chain={attempt.wordChain} />
+                              <WordChainDisplay chain={attempt.wordChain} onOpenWordPopup={openWordPopup} />
                             </div>
                           </div>
                         ))}
@@ -544,6 +552,15 @@ export default function ProfileScreen() {
           )}
         </div>
       </div>
+
+      {/* Popup tra nghĩa đầy đủ khi bấm từ trong chuỗi Daily xem lại. */}
+      {wordPopup && (
+        <WordPopup
+          word={wordPopup.word}
+          position={{ x: wordPopup.x, y: wordPopup.y }}
+          onClose={() => setWordPopup(null)}
+        />
+      )}
     </div>
   );
 }
