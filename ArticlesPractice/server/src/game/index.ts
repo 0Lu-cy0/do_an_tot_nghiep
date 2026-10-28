@@ -13,7 +13,8 @@ import { Server } from 'socket.io';
 import { preloadWords } from './words';
 import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, normalizeTurnPace, getRequiredLetter, leaveMatch, abortGame, destroyGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
-import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, tryCreateMatch } from './matchmaking';
+import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, createDailyGame, tryCreateMatch } from './matchmaking';
+import { getDailySeed, vnDateKey, dailyDayNumber } from './dailySeed';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
 import { filterChatMessage, validateChatName, checkChatRateLimit } from './chat';
 import { verifyGameToken, extractHandshakeToken } from './auth';
@@ -515,13 +516,14 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   // X-Internal-Secret như thời mini-service riêng.
 
   async function saveMatchResults(game: GameState, results: MatchResult[], retries = 3): Promise<void> {
+    const endedAtDate = new Date();
     const payload = {
       matchId: game.matchId,
       mode: game.mode,
       roomCode: game.roomCode || null,
       wordChain: game.wordChain,
       startedAt: game.startedAt.toISOString(),
-      endedAt: new Date().toISOString(),
+      endedAt: endedAtDate.toISOString(),
       participants: results.map(r => ({
         participantId: r.participantId,
         userId: r.userId,
@@ -532,7 +534,28 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         // Pha 3: đầu vào RP thưởng nối chữ hiếm của saveMatchResult
         // (chỉ solo_rank dùng; mode khác bỏ qua như trước).
         rareConnections: r.rareConnections,
+        // Đợt 2 (hợp đồng đóng băng A↔B): CHỈ daily_chain mang
+        // lifelinesUsed — lấy từ Player trong game (MatchResult không
+        // mang số này); service dùng nó cho daily/challenge attempts,
+        // mode khác bỏ qua như rareConnections.
+        ...(game.mode === 'daily_chain'
+          ? { lifelinesUsed: game.players.find(p => p.id === r.userId)?.lifelinesUsed ?? 0 }
+          : {}),
       })),
+      // Đợt 2 (mục 5): CHỈ daily_chain mang khối daily — service ghi
+      // word_chain_daily_attempts (+ challenge attempts khi có
+      // challengeId) và metadata của session từ khối này.
+      ...(game.mode === 'daily_chain'
+        ? {
+            daily: {
+              dateKey: game.dailyDateKey,
+              level: game.levelCap,
+              startWord: game.startWordOverride ?? game.wordChain[0] ?? null,
+              challengeId: game.challengeId,
+              durationMs: Math.max(0, endedAtDate.getTime() - game.startedAt.getTime()),
+            },
+          }
+        : {}),
     };
 
     for (let attempt = 1; attempt <= retries; attempt++) {
@@ -641,6 +664,23 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // Mục 2 (trường cộng thêm): nhịp của ván resync — FE hiện
           // nhãn nhịp trong GameScreen từ chính snapshot này.
           turnPace: activeGame.turnPace,
+          // Đợt 2 (trường cộng thêm): ngữ cảnh Daily cho resync —
+          // cùng khối `daily` như ở 'match:start' (mục 5.6) để sau
+          // F5/reconnect giữa ván Daily, FE khôi phục đúng activeDaily
+          // (màn kết quả cần dateKey/dayNumber/challengeId). Ván
+          // daily_chain luôn có dailyDateKey + startWordOverride.
+          ...(activeGame.mode === 'daily_chain' &&
+          activeGame.dailyDateKey &&
+          activeGame.startWordOverride
+            ? {
+                daily: {
+                  dateKey: activeGame.dailyDateKey,
+                  dayNumber: dailyDayNumber(activeGame.dailyDateKey),
+                  challengeId: activeGame.challengeId,
+                  startWord: activeGame.startWordOverride,
+                },
+              }
+            : {}),
           roomCode: activeGame.roomCode ?? null,
           wordChain: activeGame.wordChain,
           players: activeGame.players.map(p => ({
@@ -873,6 +913,161 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         unregisterGame(vocabGame.matchId);
         socket.leave(matchRoomOf(vocabGame));
       }
+    });
+
+    // ── Daily Chain (Đợt 2, mục 5) ──
+    // Đường khởi ván DÙNG CHUNG cho 'daily:start' và 'challenge:start':
+    // chụp knownWordsSnapshot như đường vocab (payload graded cuối ván
+    // + cầu nối FSRS chạy nguyên vẹn; ván 1 người nên KHÔNG cần
+    // snapshotKnownWordsByPlayer), tạo ván qua createDailyGame, phát
+    // 'match:start' cùng shape đường vocab CỘNG khối daily (chỉ mode
+    // này mới có khối đó), rồi mới startGame — đúng thứ tự WC-03.
+    async function startDailyChainGame(
+      userInfo: { userId: string; displayName: string; avatar: string },
+      levelCap: CefrLevel,
+      startWord: string,
+      dateKey: string,
+      challengeId: string | null
+    ): Promise<void> {
+      let knownWords = new Set<string>();
+      try {
+        const { rows } = await pool.query(
+          'SELECT word FROM user_vocabularies WHERE profile_id = $1',
+          [userInfo.userId]
+        );
+        knownWords = new Set<string>(
+          (rows as Array<{ word: string }>).map(r => r.word)
+        );
+      } catch (err) {
+        console.error('[Game] Chụp tập từ đã gặp cho ván Daily thất bại:', (err as Error).message);
+      }
+
+      // Người chơi đã ngắt kết nối trong lúc chờ truy vấn → không tạo ván mồ côi.
+      if (!socket.connected) return;
+
+      const game = createDailyGame(
+        userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id,
+        levelCap, startWord, { dateKey, challengeId }
+      );
+      game.knownWordsSnapshot = knownWords;
+
+      socket.join(matchRoomOf(game));
+      const callbacks = ensureMatchCallbacks(game);
+
+      socket.emit('match:start', {
+        matchId: game.matchId,
+        players: game.players.map(p => ({
+          id: p.id,
+          displayName: p.displayName,
+          avatar: p.avatar,
+          isBot: p.isBot,
+          botProfile: p.botProfile ?? null,
+          lives: p.lives,
+        })),
+        wordChain: game.wordChain,
+        mode: game.mode,
+        levelCap: game.levelCap,
+        turnPace: game.turnPace,
+        // Khối daily (mục 5.6) — CHỈ mode daily_chain mới mang.
+        daily: {
+          dateKey,
+          dayNumber: dailyDayNumber(dateKey),
+          challengeId,
+          startWord,
+        },
+      });
+
+      startGame(game, callbacks);
+    }
+
+    // Gác cổng dùng chung hai sự kiện Daily: pool chưa sẵn sàng →
+    // POOL_NOT_READY (như đường vocab); đang có ván dở → ALREADY_IN_GAME
+    // (đường quay lại ván dở là resync khi register, không phải start mới).
+    function dailyGate(userInfo: { userId: string }): boolean {
+      if (!isGradedPoolReady()) {
+        void ensureGradedPoolLoading();
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Bộ từ vựng theo cấp đang được nạp, vui lòng thử lại sau ít giây.',
+        });
+        return false;
+      }
+      if (findActiveGameByUserId(userInfo.userId)) {
+        socket.emit('error', {
+          code: 'ALREADY_IN_GAME',
+          message: 'Bạn đang có một ván chưa kết thúc. Hãy hoàn thành hoặc rời ván đó trước.',
+        });
+        return false;
+      }
+      return true;
+    }
+
+    socket.on('daily:start', async (data: { levelCap?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo) {
+        socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
+        return;
+      }
+      if (!dailyGate(userInfo)) return;
+
+      const levelCap = normalizeLevelCap(data?.levelCap);
+      const dateKey = vnDateKey(new Date());
+      const seed = getDailySeed(levelCap, dateKey);
+      if (!seed) {
+        // Pool báo sẵn sàng nhưng seed không tra được (pool rỗng ở cấp
+        // này) — từ chối sạch cùng mã như pool chưa sẵn sàng.
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Bộ từ vựng theo cấp đang được nạp, vui lòng thử lại sau ít giây.',
+        });
+        return;
+      }
+
+      await startDailyChainGame(userInfo, levelCap, seed.word, dateKey, null);
+    });
+
+    socket.on('challenge:start', async (data: { challengeId?: string }) => {
+      const userInfo = socketUsers.get(socket.id);
+      if (!userInfo) {
+        socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
+        return;
+      }
+      if (!dailyGate(userInfo)) return;
+
+      const challengeId = typeof data?.challengeId === 'string' ? data.challengeId : '';
+      // Tra thử thách TRỰC TIẾP bằng SQL vào bảng word_chain_challenges
+      // (migration 043 / service của Worker B): schema theo thiết kế
+      // mục 5c — id, creator_profile_id, date_key, level, start_word.
+      // Truy vấn lỗi (vd bảng chưa kịp tạo ở môi trường chạy trước B)
+      // coi như không tra được thử thách → CHALLENGE_NOT_FOUND, không
+      // tạo ván "thách đấu giả".
+      let challenge: { id: string; date_key: unknown; level: unknown; start_word: unknown } | null = null;
+      if (challengeId) {
+        try {
+          const { rows } = await pool.query(
+            'SELECT id, date_key, level, start_word FROM word_chain_challenges WHERE id = $1',
+            [challengeId]
+          );
+          challenge = (rows as Array<{ id: string; date_key: unknown; level: unknown; start_word: unknown }>)[0] ?? null;
+        } catch (err) {
+          console.error('[Game] Tra thử thách Daily thất bại:', (err as Error).message);
+          challenge = null;
+        }
+      }
+      if (!challenge || typeof challenge.start_word !== 'string' || !challenge.start_word) {
+        socket.emit('error', { code: 'CHALLENGE_NOT_FOUND', message: 'Thử thách không tồn tại hoặc đã bị xoá.' });
+        return;
+      }
+
+      // Cấp + seed + ngày lấy TỪ THỬ THÁCH (không lấy từ client) —
+      // công bằng cùng seed cho mọi người nhận thách đấu.
+      const levelCap = normalizeLevelCap(challenge.level);
+      const rawDate = challenge.date_key;
+      const dateKey = rawDate instanceof Date
+        ? `${rawDate.getUTCFullYear()}-${String(rawDate.getUTCMonth() + 1).padStart(2, '0')}-${String(rawDate.getUTCDate()).padStart(2, '0')}`
+        : String(rawDate).slice(0, 10);
+
+      await startDailyChainGame(userInfo, levelCap, challenge.start_word, dateKey, challenge.id);
     });
 
     // ── Custom Room ──

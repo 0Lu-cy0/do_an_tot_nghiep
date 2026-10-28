@@ -8,10 +8,48 @@ import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
 import { useAuthStore, type Account } from './useAuthStore';
 import { DEFAULT_AVATAR } from '../lib/avatarOptions';
+import {
+  getChallenge,
+  getDailyToday,
+  type ChallengeDetail,
+  type DailyTodayResponse,
+} from '../services/wordchainDaily';
 
 // ─── Types ──────────────────────────────────────────────────
 
-export type Screen = 'login' | 'lobby' | 'queue' | 'game' | 'results' | 'profile' | 'custom-room' | 'custom-lobby';
+export type Screen = 'login' | 'lobby' | 'queue' | 'game' | 'results' | 'profile' | 'custom-room' | 'custom-lobby' | 'challenge';
+
+/**
+ * Khối `daily` cộng thêm trong sự kiện 'match:start' ở mode
+ * 'daily_chain' (Đợt 2, Mục 5.6 — hợp đồng đóng băng): ngày Daily
+ * (giờ VN), số thứ tự ngày từ epoch, thử thách gốc nếu ván này là
+ * ván thách đấu (null = Daily thường) và từ mở đầu của seed.
+ */
+export interface ActiveDailyInfo {
+  dateKey: string;
+  dayNumber: number;
+  challengeId: string | null;
+  startWord: string;
+}
+
+/**
+ * Parse khối `daily` cộng thêm của 'match:start' / 'match:state'
+ * (resync) — dùng CHUNG một đường cho cả hai sự kiện để ngữ cảnh
+ * Daily khôi phục sau F5/reconnect khớp hệt lúc vào ván. Trả null
+ * khi mode không phải daily_chain hoặc khối thiếu/sai kiểu (ván
+ * không phải Daily, hoặc server cũ chưa gửi khối này ở resync).
+ */
+export function parseDailyBlock(mode: unknown, daily: unknown): ActiveDailyInfo | null {
+  if (mode !== 'daily_chain' || !daily || typeof daily !== 'object') return null;
+  const d = daily as Record<string, unknown>;
+  if (typeof d.dateKey !== 'string' || typeof d.startWord !== 'string') return null;
+  return {
+    dateKey: d.dateKey,
+    dayNumber: typeof d.dayNumber === 'number' ? d.dayNumber : 0,
+    challengeId: typeof d.challengeId === 'string' ? d.challengeId : null,
+    startWord: d.startWord,
+  };
+}
 
 export interface UserProfile {
   id: string;
@@ -118,6 +156,16 @@ export interface MatchStateSnapshot {
     segment?: number;
     playerId?: string | null;
   }>;
+  /** Đợt 2 (bổ sung resync từ Worker A): khối Daily của ván
+   *  daily_chain, server cộng vào snapshot giống 'match:start' để
+   *  FE khôi phục activeDaily sau F5/reconnect giữa ván. Server cũ
+   *  / ván khác không gửi trường này. */
+  daily?: {
+    dateKey: string;
+    dayNumber: number;
+    challengeId: string | null;
+    startWord: string;
+  } | null;
 }
 
 /**
@@ -552,6 +600,42 @@ interface WordChainState {
   // Match history  
   matchHistory: MatchHistoryItem[];
 
+  // ── Đợt 2: Daily Chain + thách đấu bất đồng bộ ────────────
+  /** Cấp người chơi đã chọn RIÊNG cho thẻ Daily ở sảnh (nhớ theo
+   *  tài khoản như selectedVocabLevel). */
+  selectedDailyLevel: CefrLevelCap;
+  setDailyLevel: (level: CefrLevelCap) => void;
+  /** Tổng quan Daily hôm nay từ GET /daily/today (sảnh + đối chiếu
+   *  kỷ lục ở màn kết quả); null = chưa nạp / nạp lỗi. */
+  dailyInfo: DailyTodayResponse | null;
+  loadDailyToday: () => Promise<void>;
+  /** Ngữ cảnh Daily của ván ĐANG CHƠI / vừa kết thúc, từ khối
+   *  `daily` của 'match:start'; null ở mọi mode khác. ResultsScreen
+   *  dùng nó cho khối Daily + thẻ chia sẻ + nút Thách bạn. */
+  activeDaily: ActiveDailyInfo | null;
+  /** Mốc bắt đầu ván (Date.now() phía client tại 'match:start') và
+   *  thời lượng ván vừa kết thúc — 'match:end' không mang thời
+   *  lượng nên màn kết quả Daily tính từ hai mốc này (xấp xỉ theo
+   *  đồng hồ client, chỉ để hiển thị). */
+  matchStartedAt: number | null;
+  resultDurationMs: number | null;
+  /** Id thử thách từ route /word-chain/challenge/:id đang chờ xử
+   *  lý (WordChainPage nhận từ useParams, nạp xong hồ sơ thì mở
+   *  màn 'challenge'). */
+  pendingChallengeId: string | null;
+  setPendingChallengeId: (id: string | null) => void;
+  /** Chi tiết thử thách từ GET /challenges/:id; null = chưa nạp. */
+  challenge: ChallengeDetail | null;
+  /** Lỗi nạp thử thách gần nhất (message từ server) để
+   *  ChallengeScreen hiện trạng thái lỗi thay vì quay vòng. */
+  challengeError: string | null;
+  loadChallenge: (id: string) => Promise<ChallengeDetail | null>;
+  /** Bắt đầu ván Daily hôm nay: phát 'daily:start' { levelCap }. */
+  startDaily: (level?: CefrLevelCap) => void;
+  /** Nhận thách đấu: phát 'challenge:start' { challengeId } — cấp
+   *  và seed lấy từ thử thách phía server, client không gửi cấp. */
+  startChallenge: (challengeId: string) => void;
+
   // Actions
   joinSoloQueue: () => void;
   leaveQueue: () => void;
@@ -708,6 +792,33 @@ function writeStoredRankLevel(profileId: string | null | undefined, level: CefrL
     localStorage.setItem(rankLevelStorageKey(profileId), level);
   } catch {
     // Như trên: mất localStorage không chặn vào hàng đợi.
+  }
+}
+
+// ─── Đợt 2: cấp DAILY CHAIN nhớ theo tài khoản ─────────────
+// Cùng mẫu khoá với cấp Học từ mới; chưa từng chọn → A2. Cấp Daily
+// là lựa chọn RIÊNG của thẻ Daily ở sảnh (selectedDailyLevel),
+// không dùng chung với cấp Học từ mới / bracket Đấu hạng.
+const DAILY_LEVEL_STORAGE_PREFIX = 'wc:dailyLevel:';
+
+export function dailyLevelStorageKey(profileId: string | null | undefined): string {
+  return `${DAILY_LEVEL_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredDailyLevel(profileId: string | null | undefined): CefrLevelCap {
+  try {
+    const raw = localStorage.getItem(dailyLevelStorageKey(profileId));
+    return isCefrLevelCap(raw) ? raw : 'A2';
+  } catch {
+    return 'A2';
+  }
+}
+
+function writeStoredDailyLevel(profileId: string | null | undefined, level: CefrLevelCap): void {
+  try {
+    localStorage.setItem(dailyLevelStorageKey(profileId), level);
+  } catch {
+    // Như trên: mất localStorage không chặn chơi Daily.
   }
 }
 
@@ -875,6 +986,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       selectedRoomPace: readStoredRoomPace(user.id),
       // Pha 3: bracket đấu hạng đã chọn của hồ sơ này (lần đầu → A2).
       selectedRankLevel: readStoredRankLevel(user.id),
+      // Đợt 2: cấp Daily đã chọn của hồ sơ này (lần đầu → A2).
+      selectedDailyLevel: readStoredDailyLevel(user.id),
       ...(opts.goToLobby ? { screen: 'lobby' as Screen } : {}),
     });
 
@@ -1000,6 +1113,66 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   setRankLevel: (level) => {
     set({ selectedRankLevel: level });
     writeStoredRankLevel(get().user?.id, level);
+  },
+  // Đợt 2: Daily Chain + thách đấu — trạng thái trung tính ban đầu.
+  selectedDailyLevel: 'A2',
+  setDailyLevel: (level) => {
+    set({ selectedDailyLevel: level });
+    writeStoredDailyLevel(get().user?.id, level);
+  },
+  dailyInfo: null,
+  loadDailyToday: async () => {
+    try {
+      const data = await getDailyToday();
+      set({ dailyInfo: data });
+    } catch {
+      // Nạp tổng quan Daily lỗi không chặn sảnh — thẻ Daily giữ
+      // trạng thái chưa có dữ liệu, người chơi vẫn bấm Chơi được
+      // (đường socket không phụ thuộc REST này).
+    }
+  },
+  activeDaily: null,
+  matchStartedAt: null,
+  resultDurationMs: null,
+  pendingChallengeId: null,
+  setPendingChallengeId: (id) => set({ pendingChallengeId: id }),
+  challenge: null,
+  challengeError: null,
+  loadChallenge: async (id) => {
+    set({ challengeError: null });
+    try {
+      const data = await getChallenge(id);
+      set({ challenge: data, challengeError: null });
+      return data;
+    } catch (err) {
+      set({
+        challenge: null,
+        challengeError:
+          err instanceof Error ? err.message : 'Không tải được thử thách. Vui lòng thử lại.',
+      });
+      return null;
+    }
+  },
+  startDaily: (level) => {
+    const { socket, user } = get();
+    if (!socket || !user) return;
+    const levelCap = level ?? get().selectedDailyLevel;
+    set({ socketError: null });
+    // Hợp đồng đóng băng (Mục 5.6): 'daily:start' { levelCap }.
+    socket.emit('daily:start', { levelCap });
+    // Qua màn chờ như các đường vào ván khác — 'match:start' sẽ
+    // chuyển sang 'game'; lỗi gác cổng (ALREADY_IN_GAME…) về qua
+    // sự kiện 'error' và handler kéo khỏi màn chờ.
+    set({ screen: 'queue', gameMode: 'daily_chain' });
+  },
+  startChallenge: (challengeId) => {
+    const { socket, user } = get();
+    if (!socket || !user) return;
+    set({ socketError: null, pendingChallengeId: challengeId });
+    // Hợp đồng đóng băng (Mục 5.6): 'challenge:start' { challengeId }
+    // — cấp + từ mở đầu lấy từ thử thách phía server cho công bằng.
+    socket.emit('challenge:start', { challengeId });
+    set({ screen: 'queue', gameMode: 'daily_chain' });
   },
   lastGradedJoinMode: null,
   retryLastGradedJoin: () => {
@@ -1332,6 +1505,11 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       playedWords: [],
       gradedStats: null,
       myBlockedWords: [],
+      // Đợt 2: ngữ cảnh Daily của ván cũ không rò sang sảnh / ván
+      // sau (dailyInfo giữ lại — sảnh cần nó cho thẻ Daily).
+      activeDaily: null,
+      matchStartedAt: null,
+      resultDurationMs: null,
     });
     lastAutoHintTurnKey = null;
     // Refresh user profile
@@ -1359,9 +1537,18 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
 
     socket.on('match:start', (data: any) => {
       lastAutoHintTurnKey = null;
+      // Đợt 2: khối `daily` cộng thêm CHỈ ở mode daily_chain (Mục
+      // 5.6) — parse qua parseDailyBlock dùng chung với resync:
+      // thiếu / sai kiểu → activeDaily = null (ván không phải Daily).
+      const dailyBlock = parseDailyBlock(data?.mode, data?.daily);
       set({
         screen: 'game',
         matchId: data.matchId,
+        // Đợt 2: ngữ cảnh Daily của ván mới + mốc giờ bắt đầu ván
+        // cho thời lượng ở màn kết quả.
+        activeDaily: dailyBlock,
+        matchStartedAt: Date.now(),
+        resultDurationMs: null,
         lastMatchState: null,
         players: data.players,
         wordChain: data.wordChain || [],
@@ -1462,6 +1649,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // turnId) đều xoá trạng thái pause, tránh pause ma sau reconnect
       // thường khi server không hề pause (deadline trong snapshot khi
       // đó là deadline thật đang chạy).
+      // Đợt 2 (resync): snapshot của ván daily_chain nay kèm khối
+      // `daily` như 'match:start' — khôi phục activeDaily từ đó để
+      // sau F5/reconnect giữa ván, GameScreen còn nhãn Daily và màn
+      // kết quả còn đủ ngữ cảnh (thẻ chia sẻ / thách bạn / rematch).
+      // Snapshot KHÔNG kèm khối (server cũ) → giữ nguyên activeDaily
+      // hiện có như các trường cộng thêm khác của snapshot.
+      const resyncDaily = parseDailyBlock(data.mode, data.daily);
       const pausedTurn = data.pausedTurn;
       const resyncPaused =
         !!pausedTurn &&
@@ -1508,6 +1702,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           ? { hintsUsed: data.hintsUsed }
           : {}),
         ...(me ? { myLives: me.lives } : {}),
+        // Đợt 2 (resync): khôi phục ngữ cảnh Daily khi snapshot có
+        // kèm khối daily (xem resyncDaily ở trên).
+        ...(resyncDaily ? { activeDaily: resyncDaily } : {}),
         // Pha 1: khôi phục cấp phòng/đoạn/số đứt chuỗi từ snapshot.
         // Snapshot của ván luật cũ mang levelCap = null tường minh;
         // server cũ không gửi trường thì giữ nguyên trạng thái.
@@ -1994,6 +2191,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         resultWordChain: data.wordChain,
         pendingWord: null,
         pendingLifelineWord: null,
+        // Đợt 2: thời lượng ván vừa xong theo đồng hồ client (mốc
+        // đặt ở 'match:start') — chỉ màn kết quả Daily dùng.
+        resultDurationMs:
+          state.matchStartedAt !== null ? Math.max(0, Date.now() - state.matchStartedAt) : null,
         // Pha 1: dữ kiện học của ván có cấp cho màn kết quả; ván luật
         // cũ không có hai trường này → giữ mảng rỗng / null.
         ...(Array.isArray(data.playedWords)
@@ -2008,6 +2209,16 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // quả; kết quả ván vẫn xem lại được ở Lịch sử trong Hồ sơ.
         ...(state.screen === 'game' ? { screen: 'results' as Screen } : {}),
       }));
+      // Đợt 2: ván Daily vừa kết thúc → nạp lại tổng quan hôm nay
+      // để màn kết quả đối chiếu "Kỷ lục hôm nay" với lượt vừa chơi
+      // (kỷ lục lấy từ REST, không tự tính ở client).
+      if (get().gameMode === 'daily_chain') {
+        void get().loadDailyToday();
+        // Ván thách đấu: nạp lại bảng thử thách để dòng so sánh ở
+        // màn kết quả / màn thử thách thấy lượt vừa ghi.
+        const challengeId = get().activeDaily?.challengeId ?? get().pendingChallengeId;
+        if (challengeId) void get().loadChallenge(challengeId);
+      }
     });
 
     socket.on('queue:joined', () => {
@@ -2119,6 +2330,13 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // mode hàng đợi (Học từ mới và Đấu hạng bracket) — cả hai cùng
       // bị server từ chối sạch bằng mã này khi pool chưa sẵn sàng.
       const poolNotReady = data?.code === 'POOL_NOT_READY';
+      // Đợt 2: hai mã gác cổng của đường Daily/thách đấu — người
+      // chơi đang kẹt ở màn chờ thì kéo về nơi có ngữ cảnh để đọc
+      // lỗi qua socketError: ALREADY_IN_GAME → sảnh; CHALLENGE_
+      // NOT_FOUND → màn thử thách (nơi hiện lỗi) hoặc sảnh nếu
+      // không còn ngữ cảnh thử thách.
+      const alreadyInGame = data?.code === 'ALREADY_IN_GAME';
+      const challengeNotFound = data?.code === 'CHALLENGE_NOT_FOUND';
       set((state) => ({
         socketError: {
           code: typeof data?.code === 'string' ? data.code : 'UNKNOWN',
@@ -2129,6 +2347,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         },
         ...(poolNotReady && state.screen === 'queue'
           ? { screen: 'lobby' as Screen }
+          : {}),
+        ...(alreadyInGame && state.screen === 'queue'
+          ? { screen: 'lobby' as Screen }
+          : {}),
+        ...(challengeNotFound && state.screen === 'queue'
+          ? {
+              screen: (state.pendingChallengeId ? 'challenge' : 'lobby') as Screen,
+            }
           : {}),
       }));
     });

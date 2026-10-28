@@ -7,7 +7,7 @@
  */
 
 import { useEffect, useRef, useState, type CSSProperties } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useWordChainStore, type Screen } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSidebar } from '../hooks/useSidebarContext';
@@ -24,6 +24,7 @@ import ResultsScreen from '../components/wordchain/ResultsScreen';
 import ProfileScreen from '../components/wordchain/ProfileScreen';
 import CustomRoomScreen from '../components/wordchain/CustomRoomScreen';
 import CustomLobbyScreen from '../components/wordchain/CustomLobbyScreen';
+import ChallengeScreen from '../components/wordchain/ChallengeScreen';
 
 /**
  * Token thị giác CỤC BỘ của module Nối Từ (P2-4) — khai báo tại gốc
@@ -105,9 +106,16 @@ export default function WordChainPage() {
   const screen = useWordChainStore((s) => s.screen);
   const loadUser = useWordChainStore((s) => s.loadUser);
   const disconnectSocket = useWordChainStore((s) => s.disconnectSocket);
+  const setPendingChallengeId = useWordChainStore((s) => s.setPendingChallengeId);
+  const pendingChallengeId = useWordChainStore((s) => s.pendingChallengeId);
+  const setScreen = useWordChainStore((s) => s.setScreen);
   const accountId = useAuthStore((s) => s.account?.id ?? null);
   const authLoading = useAuthStore((s) => s.isLoading);
   const navigate = useNavigate();
+  // Đợt 2 (Mục 7): route /word-chain/challenge/:id dùng CHUNG trang
+  // này với ý định thử thách — id lấy từ route params (route thường
+  // /word-chain không có param này).
+  const { id: challengeRouteId } = useParams<{ id?: string }>();
 
   // Kết cục của lần nạp hồ sơ do CHÍNH effect dưới đây khởi đầu (nạp
   // lần đầu khi vào trang / nạp lại khi accountId đổi). Trang tự theo
@@ -148,6 +156,31 @@ export default function WordChainPage() {
     }
   }, [accountId, disconnectSocket, navigate]);
 
+  // Đợt 2: ghi nhận ý định thử thách từ route vào store (store giữ
+  // pendingChallengeId để ChallengeScreen / handler lỗi dùng). Rời
+  // trang thì xoá ý định để lần vào /word-chain thường sau không bị
+  // kéo lại vào màn thử thách cũ.
+  useEffect(() => {
+    if (challengeRouteId) setPendingChallengeId(challengeRouteId);
+    return () => {
+      setPendingChallengeId(null);
+    };
+  }, [challengeRouteId, setPendingChallengeId]);
+
+  // Đợt 2: hồ sơ game đã nạp xong (màn đang là 'lobby' do loadUser
+  // chốt) mà có ý định thử thách → mở màn 'challenge' đúng MỘT lần
+  // cho mỗi id. Sau đó người dùng tự do rời màn (về sảnh, vào ván)
+  // mà effect không kéo lại — mốc đã xử lý giữ trong ref.
+  const handledChallengeIdRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!challengeRouteId || !pendingChallengeId) return;
+    if (handledChallengeIdRef.current === challengeRouteId) return;
+    if (!profileSettled || !accountId) return;
+    if (screen !== 'lobby') return;
+    handledChallengeIdRef.current = challengeRouteId;
+    setScreen('challenge');
+  }, [challengeRouteId, pendingChallengeId, profileSettled, accountId, screen, setScreen]);
+
   // Cleanup socket on unmount
   useEffect(() => {
     return () => {
@@ -185,6 +218,8 @@ export default function WordChainPage() {
         return <CustomRoomScreen />;
       case 'custom-lobby':
         return <CustomLobbyScreen />;
+      case 'challenge':
+        return <ChallengeScreen />;
       default:
         return <LoginScreen />;
     }

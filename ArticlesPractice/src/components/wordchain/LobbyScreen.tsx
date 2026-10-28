@@ -6,11 +6,13 @@
 
 import { useEffect, useState } from 'react';
 import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
+import { createChallenge } from '../../services/wordchainDaily';
 import RankBadge from './RankBadge';
 import ChatPanel from './ChatPanel';
 import {
   IconBookOpen,
   IconClock,
+  IconFlame,
   IconHeart,
   IconKey,
   IconLink,
@@ -47,21 +49,69 @@ export default function LobbyScreen() {
   const loadPoolInfo = useWordChainStore((s) => s.loadPoolInfo);
   const socketError = useWordChainStore((s) => s.socketError);
   const clearSocketError = useWordChainStore((s) => s.clearSocketError);
+  // Đợt 2: thẻ Daily Chain — tổng quan hôm nay + cấp Daily riêng +
+  // bắt đầu ván Daily qua socket.
+  const dailyInfo = useWordChainStore((s) => s.dailyInfo);
+  const loadDailyToday = useWordChainStore((s) => s.loadDailyToday);
+  const selectedDailyLevel = useWordChainStore((s) => s.selectedDailyLevel);
+  const setDailyLevel = useWordChainStore((s) => s.setDailyLevel);
+  const startDaily = useWordChainStore((s) => s.startDaily);
 
   // Đợt B (B-03): hộp xác nhận trước khi vào hàng chờ Đấu hạng —
   // 'queue:join' CHỈ được emit khi người chơi bấm "Vào đấu hạng"
   // trong hộp này, không còn emit ngay ở nút trên thẻ như trước.
   const [showRankConfirm, setShowRankConfirm] = useState(false);
+  // Đợt 2: tạo thử thách ngay từ thẻ Daily (chỉ khi đã có lượt hôm
+  // nay ở cấp đang chọn — điều kiện NO_DAILY_ATTEMPT do server giữ).
+  const [dailyChallengeLink, setDailyChallengeLink] = useState<string | null>(null);
+  const [dailyChallengeBusy, setDailyChallengeBusy] = useState(false);
+  const [dailyChallengeError, setDailyChallengeError] = useState<string | null>(null);
+  const [dailyChallengeCopied, setDailyChallengeCopied] = useState(false);
 
   useEffect(() => {
     loadLeaderboard();
     loadPoolInfo();
-  }, [loadLeaderboard, loadPoolInfo]);
+    loadDailyToday();
+  }, [loadLeaderboard, loadPoolInfo, loadDailyToday]);
 
   if (!user) return null;
 
   const playableFor = (level: string) =>
     poolInfo?.levels.find((l) => l.level === level)?.playable;
+
+  // Đợt 2: dữ kiện thẻ Daily theo CẤP DAILY ĐANG CHỌN.
+  const dailyLevelInfo = dailyInfo?.levels.find((l) => l.level === selectedDailyLevel);
+  const dailyMyBest = dailyLevelInfo?.myBest ?? null;
+
+  const handleCreateDailyChallenge = async () => {
+    if (!dailyInfo || dailyChallengeBusy) return;
+    setDailyChallengeBusy(true);
+    setDailyChallengeError(null);
+    setDailyChallengeCopied(false);
+    try {
+      const created = await createChallenge({
+        dateKey: dailyInfo.dateKey,
+        level: selectedDailyLevel,
+      });
+      setDailyChallengeLink(`${window.location.origin}/word-chain/challenge/${created.id}`);
+    } catch (err) {
+      setDailyChallengeError(
+        err instanceof Error ? err.message : 'Không tạo được thử thách. Hãy thử lại.',
+      );
+    } finally {
+      setDailyChallengeBusy(false);
+    }
+  };
+
+  const handleCopyDailyChallengeLink = async () => {
+    if (!dailyChallengeLink) return;
+    try {
+      await navigator.clipboard.writeText(dailyChallengeLink);
+      setDailyChallengeCopied(true);
+    } catch {
+      setDailyChallengeError('Không sao chép được link — hãy bôi đen link và sao chép thủ công.');
+    }
+  };
 
   return (
     <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-6">
@@ -298,6 +348,141 @@ export default function LobbyScreen() {
             <span>Không tính RP</span>
           </div>
         </div>
+      </div>
+
+      {/* Đợt 2: lỗi gác cổng của đường Daily/thách đấu — đang có ván
+          chưa kết thúc thì server từ chối ván mới bằng ALREADY_IN_
+          GAME qua sự kiện 'error'; hiện tại chỗ kèm nút đóng. */}
+      {socketError?.code === 'ALREADY_IN_GAME' && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3"
+        >
+          <p className="flex-1 text-sm text-amber-200">
+            {socketError.message || 'Bạn đang có một ván chưa kết thúc — hãy quay lại ván đó hoặc kết thúc ván trước khi bắt đầu ván mới.'}
+          </p>
+          <button
+            type="button"
+            onClick={clearSocketError}
+            className="px-3 min-h-[40px] rounded-lg text-sm text-amber-200/80 hover:text-amber-100 transition-colors"
+          >
+            Đóng
+          </button>
+        </div>
+      )}
+
+      {/* Đợt 2 — Thẻ Daily Chain (Mục 5/6): ván solo mỗi ngày, cùng
+          một từ mở đầu cho mọi người chơi cùng cấp; cấp chọn RIÊNG
+          cho Daily (selectedDailyLevel, nhớ theo tài khoản). */}
+      <div className="group relative overflow-hidden bg-gradient-to-br from-orange-900/40 to-[rgb(var(--wc-accent-deep-rgb)/0.4)] border border-orange-500/25 rounded-2xl p-6 transition-all hover:border-orange-500/40">
+        <div className="flex flex-col gap-4 md:flex-row md:items-start">
+          <div className="flex-1 min-w-0">
+            <span className="mb-2 block text-orange-300"><IconFlame className="w-8 h-8" /></span>
+            <h3 className="text-lg font-bold text-orange-200">
+              Daily Chain{dailyInfo ? ` #${dailyInfo.dayNumber}` : ''}
+            </h3>
+            <p className="text-sm text-gray-400">
+              Ván nối từ của riêng bạn mỗi ngày — 30 giây/lượt, không tính RP. Mọi người chơi cùng cấp đều bắt đầu bằng cùng một từ mở đầu hôm nay.
+            </p>
+            {dailyInfo && (
+              <p className="mt-2 inline-flex items-center gap-1.5 text-sm text-orange-200">
+                <IconFlame className="w-4 h-4" />
+                Chuỗi ngày: {dailyInfo.streak.current} ngày
+                <span className="text-gray-400">· dài nhất {dailyInfo.streak.longest} ngày</span>
+              </p>
+            )}
+            <div className="mt-3 text-sm text-gray-300 space-y-1">
+              {dailyLevelInfo?.startWord ? (
+                <p>
+                  Từ mở đầu hôm nay (cấp {selectedDailyLevel}):{' '}
+                  <strong className="text-white">{dailyLevelInfo.startWord}</strong>
+                </p>
+              ) : (
+                <p className="text-gray-400">
+                  {dailyInfo
+                    ? 'Từ mở đầu hôm nay đang được chuẩn bị — thử lại sau ít giây.'
+                    : 'Đang tải thông tin Daily hôm nay…'}
+                </p>
+              )}
+              {dailyMyBest ? (
+                <p>
+                  Kỷ lục của bạn hôm nay: chuỗi{' '}
+                  <strong className="text-white">{dailyMyBest.chainLength}</strong>
+                  {' '}({dailyMyBest.attempts} lượt · nối hiếm {dailyMyBest.rareConnections} · phao {dailyMyBest.lifelinesUsed})
+                </p>
+              ) : (
+                dailyInfo && <p className="text-gray-400">Hôm nay bạn chưa chơi Daily ở cấp {selectedDailyLevel}.</p>
+              )}
+            </div>
+          </div>
+
+          <div className="w-full md:w-64 shrink-0">
+            <p id="daily-level-label" className="text-xs font-semibold text-orange-200/90 mb-1.5">
+              Cấp Daily — gồm mọi cấp dưới
+            </p>
+            <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="daily-level-label">
+              {CEFR_LEVEL_CAPS.map((level) => {
+                const selected = selectedDailyLevel === level;
+                return (
+                  <button
+                    key={level}
+                    type="button"
+                    aria-pressed={selected}
+                    onClick={() => {
+                      setDailyLevel(level);
+                      setDailyChallengeLink(null);
+                      setDailyChallengeError(null);
+                    }}
+                    className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                      selected
+                        ? 'bg-orange-500/30 border-orange-400/60 text-orange-100 font-bold shadow-sm'
+                        : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-orange-500/40 hover:text-orange-200'
+                    }`}
+                  >
+                    {level}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              Cấp này chỉ áp cho Daily — không đổi Cấp học từ hay Cấp đấu hạng.
+            </p>
+            <button
+              type="button"
+              onClick={() => startDaily()}
+              disabled={!connected}
+              className="mt-3 w-full min-h-[44px] rounded-xl bg-orange-500/25 hover:bg-orange-500/35 border border-orange-500/40 text-orange-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
+            >
+              {dailyMyBest ? `Chơi lại Daily · cấp ${selectedDailyLevel}` : `Chơi Daily · cấp ${selectedDailyLevel}`}
+            </button>
+            {dailyMyBest && (
+              <button
+                type="button"
+                onClick={handleCreateDailyChallenge}
+                disabled={dailyChallengeBusy}
+                className="mt-2 w-full min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors disabled:opacity-50"
+              >
+                {dailyChallengeBusy ? 'Đang tạo thử thách…' : 'Thách bạn với Daily hôm nay'}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {dailyChallengeLink && (
+          <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+            <span className="flex-1 min-w-[200px] break-all text-sm text-gray-200">{dailyChallengeLink}</span>
+            <button
+              type="button"
+              onClick={handleCopyDailyChallengeLink}
+              className="px-3 min-h-[40px] rounded-lg bg-[rgb(var(--wc-accent-rgb)/0.2)] hover:bg-[rgb(var(--wc-accent-rgb)/0.3)] border border-[rgb(var(--wc-accent-rgb)/0.35)] text-sm text-white transition-colors"
+            >
+              {dailyChallengeCopied ? 'Đã sao chép' : 'Sao chép link'}
+            </button>
+          </div>
+        )}
+        {dailyChallengeError && (
+          <p role="alert" className="mt-3 text-sm text-red-300">{dailyChallengeError}</p>
+        )}
       </div>
 
       {/* Đợt B (B-03): hộp XÁC NHẬN trước khi vào hàng chờ Đấu hạng.

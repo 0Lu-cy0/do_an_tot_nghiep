@@ -9,10 +9,14 @@ import { useNavigate } from 'react-router-dom';
 import {
   buildWordchainReviewWords,
   useWordChainStore,
+  type CefrLevelCap,
 } from '../../stores/wordChainStore';
 import { createSession, VocabApiError } from '../../services/vocab';
+import { createChallenge } from '../../services/wordchainDaily';
+import { buildDailyShareCard } from './shareCard';
+import { formatDurationMs } from './ChallengeScreen';
 import WordChainDisplay from './WordChainDisplay';
-import { IconBookOpen, IconBot, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
+import { IconBookOpen, IconBot, IconFlame, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
 
 export default function ResultsScreen() {
   const navigate = useNavigate();
@@ -28,6 +32,15 @@ export default function ResultsScreen() {
   const gradedStats = useWordChainStore((s) => s.gradedStats);
   // Mục 3 (cầu nối FSRS): từ bị chặn của chính người chơi trong ván.
   const myBlockedWords = useWordChainStore((s) => s.myBlockedWords);
+  // Đợt 2: ngữ cảnh Daily của ván vừa xong + tổng quan hôm nay đã
+  // được store nạp lại sau 'match:end' (đối chiếu kỷ lục).
+  const activeDaily = useWordChainStore((s) => s.activeDaily);
+  const dailyInfo = useWordChainStore((s) => s.dailyInfo);
+  const resultDurationMs = useWordChainStore((s) => s.resultDurationMs);
+  const startDaily = useWordChainStore((s) => s.startDaily);
+  const startChallenge = useWordChainStore((s) => s.startChallenge);
+  const challenge = useWordChainStore((s) => s.challenge);
+  const setScreen = useWordChainStore((s) => s.setScreen);
 
   // Tập ôn FSRS: từ bị chặn trước (NOT_LEMMA → lemma), rồi từ mới
   // gặp trong ván; khử trùng, trần 10 (buildWordchainReviewWords).
@@ -65,6 +78,114 @@ export default function ResultsScreen() {
 
   const myResult = results.find((r) => r.userId === user?.id);
   const isRanked = gameMode === 'solo_rank';
+  const isDaily = gameMode === 'daily_chain';
+
+  // ─── Đợt 2: số liệu Daily của lượt vừa chơi (Mục 6) ────────
+  const dailyChainLength = myResult?.wordsCount ?? 0;
+  const dailyRare = gradedStats?.rareConnections ?? myResult?.rareConnections ?? 0;
+  const dailyLifelines = gradedStats?.lifelinesUsed ?? 0;
+  const dailyBestToday =
+    isDaily && levelCap
+      ? dailyInfo?.levels.find((l) => l.level === levelCap)?.myBest ?? null
+      : null;
+  const shareCardText =
+    isDaily && activeDaily && levelCap
+      ? buildDailyShareCard({
+          dayNumber: activeDaily.dayNumber,
+          level: levelCap,
+          chainLength: dailyChainLength,
+          rareConnections: dailyRare,
+          lifelinesUsed: dailyLifelines,
+          startWord: activeDaily.startWord,
+        })
+      : null;
+
+  const [shareCopied, setShareCopied] = useState(false);
+  const [shareError, setShareError] = useState<string | null>(null);
+  const [challengeLink, setChallengeLink] = useState<string | null>(null);
+  const [challengeBusy, setChallengeBusy] = useState(false);
+  const [challengeError, setChallengeError] = useState<string | null>(null);
+  const [challengeCopied, setChallengeCopied] = useState(false);
+
+  const copyText = async (text: string): Promise<boolean> => {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleCopyShareCard = async () => {
+    if (!shareCardText) return;
+    setShareError(null);
+    if (await copyText(shareCardText)) {
+      setShareCopied(true);
+    } else {
+      setShareError('Không sao chép tự động được — hãy bôi đen thẻ kết quả và sao chép thủ công.');
+    }
+  };
+
+  const handleShareCard = async () => {
+    if (!shareCardText) return;
+    setShareError(null);
+    // navigator.share khi có; không có (hoặc người dùng hủy hộp
+    // chia sẻ) thì fallback sao chép như nút Sao chép.
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ text: shareCardText });
+        return;
+      } catch {
+        // Hủy chia sẻ / không chia sẻ được → lùi về sao chép.
+      }
+    }
+    if (await copyText(shareCardText)) {
+      setShareCopied(true);
+    } else {
+      setShareError('Không chia sẻ được — hãy bôi đen thẻ kết quả và sao chép thủ công.');
+    }
+  };
+
+  const handleCreateChallenge = async () => {
+    if (!activeDaily || !levelCap || challengeBusy) return;
+    setChallengeBusy(true);
+    setChallengeError(null);
+    setChallengeCopied(false);
+    try {
+      const created = await createChallenge({
+        dateKey: activeDaily.dateKey,
+        level: levelCap,
+      });
+      setChallengeLink(`${window.location.origin}/word-chain/challenge/${created.id}`);
+    } catch (err) {
+      setChallengeError(
+        err instanceof Error ? err.message : 'Không tạo được thử thách. Hãy thử lại.',
+      );
+    } finally {
+      setChallengeBusy(false);
+    }
+  };
+
+  const handleRematchDaily = () => {
+    // Mục 8: chơi lại CÙNG seed — ván thách đấu chơi lại qua đúng
+    // thử thách đó (lượt ghi vào bảng thử thách), Daily thường gọi
+    // lại startDaily cùng cấp (seed tất định theo ngày + cấp).
+    if (activeDaily?.challengeId) {
+      startChallenge(activeDaily.challengeId);
+    } else if (levelCap) {
+      startDaily(levelCap as CefrLevelCap);
+    }
+  };
+
+  // Đối chiếu với bảng thử thách khi ván vừa xong là ván thách đấu
+  // (store đã nạp lại challenge sau 'match:end' nếu có challengeId).
+  const challengeAttemptsSorted =
+    isDaily && activeDaily?.challengeId && challenge?.id === activeDaily.challengeId
+      ? [...challenge.attempts].sort((a, b) => b.chainLength - a.chainLength)
+      : null;
+  const myChallengeRank = challengeAttemptsSorted
+    ? challengeAttemptsSorted.findIndex((a) => a.profileId === user?.id)
+    : -1;
 
   // Hai loại "0 RP" phải hiển thị khác nhau (rpDeltaNominal = delta
   // danh nghĩa theo bảng, server gửi kèm ở match:end):
@@ -122,17 +243,26 @@ export default function ResultsScreen() {
 
   return (
     <div className="max-w-[var(--wc-container-wide)] mx-auto p-4 space-y-6">
-      {/* Header — P2-3: huy chương/cúp SVG thay emoji ăn mừng */}
+      {/* Header — P2-3: huy chương/cúp SVG thay emoji ăn mừng.
+          Đợt 2 (Mục 6): ván Daily là ván SOLO — khối đầu "Chiến
+          thắng!/Hạng" được THAY bằng tiêu đề Daily (số ngày + cấp);
+          các dòng RP vốn chỉ hiện ở ranked nên không lẫn vào đây. */}
       <div className="text-center space-y-3">
-        <div className="flex justify-center text-amber-400">
-          {myResult?.placement === 1 ? (
+        <div className={`flex justify-center ${isDaily ? 'text-orange-400' : 'text-amber-400'}`}>
+          {isDaily ? (
+            <IconFlame className="w-12 h-12" />
+          ) : myResult?.placement === 1 ? (
             <IconTrophy className="w-12 h-12" />
           ) : (
             <IconMedal className="w-12 h-12" />
           )}
         </div>
         <h2 className="text-2xl font-bold text-white">
-          {myResult?.placement === 1 ? 'Chiến thắng!' : `Hạng ${myResult?.placement || '?'}`}
+          {isDaily
+            ? `Daily #${activeDaily?.dayNumber ?? '?'} · cấp ${levelCap ?? ''}`
+            : myResult?.placement === 1
+              ? 'Chiến thắng!'
+              : `Hạng ${myResult?.placement || '?'}`}
         </h2>
         {isRanked && myResult && (
           <div className="flex items-center justify-center gap-4">
@@ -170,13 +300,136 @@ export default function ResultsScreen() {
       {/* B-04: banner nêu TÊN NGƯỜI THẮNG của ván — trước đây màn
           kết thúc chỉ có hạng của chính mình và huy chương ở bảng,
           người xem bị loại/khán giả không biết ai thắng ván. */}
-      {winnerBannerText && (
+      {winnerBannerText && !isDaily && (
         <div
           role="status"
           className="flex items-center justify-center gap-2 rounded-2xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-center"
         >
           <IconTrophy className="w-5 h-5 shrink-0 text-amber-400" />
           <p className="text-base font-semibold text-amber-200">{winnerBannerText}</p>
+        </div>
+      )}
+
+      {/* Đợt 2 (Mục 6/7/8): khối Daily ở màn kết quả — số liệu lượt
+          vừa chơi, đối chiếu kỷ lục hôm nay, thẻ chia sẻ, thách bạn
+          và chơi lại cùng seed. Bảng hạng 1 dòng + tổng kết học /
+          cầu nối FSRS bên dưới giữ nguyên như mọi ván có cấp. */}
+      {isDaily && activeDaily && (
+        <div className="bg-white/[0.03] border border-orange-500/20 rounded-2xl p-4 space-y-4">
+          <div className="flex flex-wrap gap-2 text-sm">
+            <span className="inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-gray-200">
+              Chuỗi {dailyChainLength} từ
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-amber-500/10 border border-amber-500/25 px-3 py-1 text-amber-300">
+              <IconSparkles className="w-3.5 h-3.5" /> Nối hiếm {dailyRare}
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full bg-sky-500/10 border border-sky-500/25 px-3 py-1 text-sky-300">
+              <IconLifeRing className="w-3.5 h-3.5" /> Phao {dailyLifelines}
+            </span>
+            {resultDurationMs !== null && (
+              <span className="inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-gray-300">
+                Thời lượng {formatDurationMs(resultDurationMs)}
+              </span>
+            )}
+            {dailyInfo && (
+              <span className="inline-flex items-center gap-1 rounded-full bg-orange-500/10 border border-orange-500/25 px-3 py-1 text-orange-200">
+                <IconFlame className="w-3.5 h-3.5" /> Chuỗi ngày {dailyInfo.streak.current}
+              </span>
+            )}
+          </div>
+
+          <p className="text-sm text-gray-300">
+            {dailyBestToday
+              ? <>Kỷ lục hôm nay của bạn: <strong className="text-white">{dailyBestToday.chainLength}</strong>
+                  {dailyChainLength >= dailyBestToday.chainLength
+                    ? ' — lượt này đang là kỷ lục của ngày!'
+                    : ` (lượt này: ${dailyChainLength})`}</>
+              : 'Đang tải kỷ lục hôm nay của bạn…'}
+          </p>
+
+          {challengeAttemptsSorted && challengeAttemptsSorted.length > 0 && (
+            <div className="rounded-xl border border-white/10 bg-white/[0.02] px-3 py-2 text-sm text-gray-300 space-y-2">
+              <p>
+                Trong thử thách này:{' '}
+                {myChallengeRank >= 0
+                  ? <>bạn đang đứng <strong className="text-white">#{myChallengeRank + 1}</strong> trong {challengeAttemptsSorted.length} lượt</>
+                  : 'lượt của bạn đang được ghi vào bảng'}
+                {challengeAttemptsSorted[0] && (
+                  <> · dẫn đầu: {challengeAttemptsSorted[0].displayName} với chuỗi {challengeAttemptsSorted[0].chainLength}</>
+                )}
+              </p>
+              <button
+                type="button"
+                onClick={() => setScreen('challenge')}
+                className="px-4 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm text-gray-200 transition-colors"
+              >
+                Xem bảng thách đấu
+              </button>
+            </div>
+          )}
+
+          {shareCardText && (
+            <div className="space-y-2">
+              <h3 className="text-sm font-semibold text-gray-300">Thẻ chia sẻ kết quả</h3>
+              <pre className="whitespace-pre-wrap break-words rounded-xl border border-white/10 bg-black/30 px-4 py-3 font-mono text-sm leading-6 text-gray-100">{shareCardText}</pre>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyShareCard}
+                  className="px-4 min-h-[44px] rounded-xl bg-[rgb(var(--wc-accent-rgb)/0.2)] hover:bg-[rgb(var(--wc-accent-rgb)/0.3)] border border-[rgb(var(--wc-accent-rgb)/0.35)] text-sm font-medium text-white transition-colors"
+                >
+                  {shareCopied ? 'Đã sao chép' : 'Sao chép'}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShareCard}
+                  className="px-4 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-medium text-gray-200 transition-colors"
+                >
+                  Chia sẻ
+                </button>
+              </div>
+              {shareError && (
+                <p role="alert" className="text-sm text-red-300">{shareError}</p>
+              )}
+            </div>
+          )}
+
+          <div className="flex flex-wrap gap-2 border-t border-white/5 pt-3">
+            {!activeDaily.challengeId && (
+              <button
+                type="button"
+                onClick={handleCreateChallenge}
+                disabled={challengeBusy}
+                className="px-5 min-h-[44px] rounded-xl bg-orange-500/25 hover:bg-orange-500/35 border border-orange-500/40 text-sm font-semibold text-orange-100 transition-all disabled:opacity-50"
+              >
+                {challengeBusy ? 'Đang tạo thử thách…' : 'Thách bạn'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleRematchDaily}
+              className="px-5 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-sm font-medium text-gray-200 transition-colors"
+            >
+              Chơi lại cùng seed
+            </button>
+          </div>
+          {challengeLink && (
+            <div className="flex flex-wrap items-center gap-2 rounded-xl border border-white/10 bg-white/[0.03] px-3 py-2">
+              <span className="flex-1 min-w-[200px] break-all text-sm text-gray-200">{challengeLink}</span>
+              <button
+                type="button"
+                onClick={async () => {
+                  if (await copyText(challengeLink)) setChallengeCopied(true);
+                }}
+                className="px-3 min-h-[40px] rounded-lg bg-[rgb(var(--wc-accent-rgb)/0.2)] hover:bg-[rgb(var(--wc-accent-rgb)/0.3)] border border-[rgb(var(--wc-accent-rgb)/0.35)] text-sm text-white transition-colors"
+              >
+                {challengeCopied ? 'Đã sao chép' : 'Sao chép link'}
+              </button>
+            </div>
+          )}
+          {challengeError && (
+            <p role="alert" className="text-sm text-red-300">{challengeError}</p>
+          )}
         </div>
       )}
 

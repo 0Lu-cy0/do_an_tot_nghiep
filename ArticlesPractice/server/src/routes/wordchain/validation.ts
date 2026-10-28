@@ -19,7 +19,7 @@ const EMOJI_WHITELIST = new Set([
 // Room code generation charset (excludes 0/O, 1/I to avoid confusion)
 const ROOM_CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 
-const VALID_MODES = new Set(['solo_rank', 'custom_room', 'vocab_practice']);
+const VALID_MODES = new Set(['solo_rank', 'custom_room', 'vocab_practice', 'daily_chain']);
 
 export interface ValidationResult {
   valid: boolean;
@@ -96,7 +96,7 @@ export function validateRoomCode(code: unknown): ValidationResult {
  */
 export function validateMode(mode: unknown): ValidationResult {
   if (typeof mode !== 'string' || !VALID_MODES.has(mode)) {
-    return { valid: false, error: 'Chế độ phải là solo_rank, custom_room hoặc vocab_practice' };
+    return { valid: false, error: 'Chế độ phải là solo_rank, custom_room, vocab_practice hoặc daily_chain' };
   }
   return { valid: true };
 }

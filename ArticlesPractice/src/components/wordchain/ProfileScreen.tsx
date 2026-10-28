@@ -9,11 +9,18 @@
  * sang hồ sơ game liên kết.
  */
 
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useWordChainStore } from '../../stores/wordChainStore';
 import { useAuthStore } from '../../stores/useAuthStore';
+import {
+  getDailyDay,
+  getDailyMe,
+  type DailyDayResponse,
+  type DailyMeResponse,
+} from '../../services/wordchainDaily';
 import RankBadge from './RankBadge';
+import WordChainDisplay from './WordChainDisplay';
 import {
   IconBookOpen,
   IconFlame,
@@ -34,6 +41,50 @@ export default function ProfileScreen() {
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
   const loadUser = useWordChainStore((s) => s.loadUser);
   const account = useAuthStore((s) => s.account);
+
+  // Đợt 2 (Mục 8): mục Daily Chain — streak + lịch sử ngày của
+  // CHÍNH người chơi, nạp thẳng từ REST Daily (dữ liệu riêng theo
+  // hồ sơ, không qua store game).
+  const [dailyMe, setDailyMe] = useState<DailyMeResponse | null>(null);
+  const [dailyMeError, setDailyMeError] = useState<string | null>(null);
+  const [selectedDailyDate, setSelectedDailyDate] = useState<string | null>(null);
+  const [dailyDay, setDailyDay] = useState<DailyDayResponse | null>(null);
+  const [dailyDayError, setDailyDayError] = useState<string | null>(null);
+  const [dailyDayLoading, setDailyDayLoading] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    getDailyMe()
+      .then((data) => {
+        if (!cancelled) setDailyMe(data);
+      })
+      .catch(() => {
+        if (!cancelled) setDailyMeError('Không tải được lịch sử Daily Chain.');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const handleSelectDailyDay = async (dateKey: string) => {
+    if (selectedDailyDate === dateKey) {
+      setSelectedDailyDate(null);
+      setDailyDay(null);
+      return;
+    }
+    setSelectedDailyDate(dateKey);
+    setDailyDay(null);
+    setDailyDayError(null);
+    setDailyDayLoading(true);
+    try {
+      const data = await getDailyDay(dateKey);
+      setDailyDay(data);
+    } catch {
+      setDailyDayError('Không tải được chi tiết ngày này.');
+    } finally {
+      setDailyDayLoading(false);
+    }
+  };
 
   useEffect(() => {
     // Nạp lại hồ sơ của mình MỖI lần vào màn này, song song với BXH:
@@ -114,6 +165,93 @@ export default function ProfileScreen() {
         Các chỉ số thắng, chuỗi dài nhất, tổng từ đúng và RP ở trên chỉ tính từ ván đấu hạng.
         Ván phòng riêng và ván luyện bot không cộng vào các chỉ số này.
       </p>
+
+      {/* Đợt 2 (Mục 8): Daily Chain — streak + các ngày đã chơi;
+          bấm một ngày để xem lại các lượt và CHUỖI ĐẦY ĐỦ của chính
+          mình ngày đó (GET /daily/:dateKey chỉ trả lượt của mình). */}
+      <div className="bg-white/[0.03] border border-white/5 rounded-2xl overflow-hidden">
+        <div className="px-4 py-3 border-b border-white/5">
+          <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
+            <IconFlame className="w-4 h-4 text-orange-400" /> Daily Chain
+          </h3>
+          {dailyMe && (
+            <p className="text-xs text-gray-400 mt-1">
+              Chuỗi ngày hiện tại: <strong className="text-orange-200">{dailyMe.streak.current} ngày</strong>
+              {' '}· dài nhất: {dailyMe.streak.longest} ngày
+            </p>
+          )}
+        </div>
+        <div className="p-4 space-y-2">
+          {dailyMeError && (
+            <p role="alert" className="text-xs text-red-400">{dailyMeError}</p>
+          )}
+          {!dailyMe && !dailyMeError && (
+            <p role="status" className="text-xs text-gray-400">Đang tải lịch sử Daily…</p>
+          )}
+          {dailyMe && dailyMe.days.length === 0 && (
+            <p className="text-xs text-gray-400">
+              Bạn chưa chơi Daily Chain ngày nào — vào sảnh và bấm “Chơi Daily” để bắt đầu chuỗi ngày.
+            </p>
+          )}
+          {dailyMe?.days.map((day) => {
+            const isOpen = selectedDailyDate === day.dateKey;
+            return (
+              <div key={`${day.dateKey}-${day.level}`} className="rounded-xl border border-white/5 bg-white/[0.02]">
+                <button
+                  type="button"
+                  onClick={() => handleSelectDailyDay(day.dateKey)}
+                  aria-expanded={isOpen}
+                  className="flex w-full items-center gap-3 px-3 py-2.5 text-left"
+                >
+                  <span className="flex-1 text-sm text-gray-200">
+                    {new Date(`${day.dateKey}T00:00:00`).toLocaleDateString('vi-VN')}
+                    <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-px text-[11px] font-bold text-orange-300 ring-1 ring-orange-500/25">
+                      {day.level}
+                    </span>
+                  </span>
+                  <span className="text-xs text-gray-400">{day.attempts} lượt</span>
+                  <span className="text-xs text-gray-300">Chuỗi tốt nhất {day.bestChainLength}</span>
+                  <span className="text-xs text-gray-500">{isOpen ? 'Thu gọn' : 'Xem lại'}</span>
+                </button>
+                {isOpen && (
+                  <div className="border-t border-white/5 px-3 py-3 space-y-3">
+                    {dailyDayLoading && (
+                      <p role="status" className="text-xs text-gray-400">Đang tải các lượt của ngày…</p>
+                    )}
+                    {dailyDayError && (
+                      <p role="alert" className="text-xs text-red-400">{dailyDayError}</p>
+                    )}
+                    {dailyDay?.levels.map((levelBlock) => (
+                      <div key={levelBlock.level} className="space-y-2">
+                        <p className="text-xs font-semibold text-gray-300">
+                          Cấp {levelBlock.level}
+                          {levelBlock.startWord && (
+                            <span className="font-normal text-gray-400"> · từ mở đầu: {levelBlock.startWord}</span>
+                          )}
+                        </p>
+                        {levelBlock.attempts.length === 0 && (
+                          <p className="text-xs text-gray-500">Không có lượt nào ở cấp này.</p>
+                        )}
+                        {levelBlock.attempts.map((attempt, i) => (
+                          <div key={`${attempt.createdAt}-${i}`} className="rounded-lg bg-black/20 px-3 py-2">
+                            <p className="text-xs text-gray-400">
+                              Lượt {i + 1} · chuỗi {attempt.chainLength} · nối hiếm {attempt.rareConnections} · phao {attempt.lifelinesUsed} ·{' '}
+                              {new Date(attempt.createdAt).toLocaleTimeString('vi-VN')}
+                            </p>
+                            <div className="mt-1.5">
+                              <WordChainDisplay chain={attempt.wordChain} />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
 
       {/* Leaderboard */}
       <div className="bg-white/[0.03] border border-white/5 rounded-2xl overflow-hidden">

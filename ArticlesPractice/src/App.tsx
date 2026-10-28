@@ -22,6 +22,7 @@ import GuestLibraryPage from './pages/GuestLibraryPage';
 import LearnPreview from './pages/previews/LearnPreview';
 import StatsPreview from './pages/previews/StatsPreview';
 import WordChainPreview from './pages/previews/WordChainPreview';
+import ChallengeGuestGate from './pages/previews/ChallengeGuestGate';
 import { AuthPromptProvider } from './components/authprompt/AuthPrompt';
 import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
@@ -176,6 +177,14 @@ function AppLayout() {
       <Route
         path="/word-chain"
         element={<PreviewGate real={<WordChainPage />} preview={<WordChainPreview />} />}
+      />
+      {/* Đợt 2 (Mục 7): link thách đấu bất đồng bộ — bọc PreviewGate
+          như /word-chain: tài khoản vào thẳng WordChainPage với ý
+          định thử thách (id trong route), khách thấy bản mời công
+          khai ChallengeGuestGate rồi đăng nhập qua AuthPrompt. */}
+      <Route
+        path="/word-chain/challenge/:id"
+        element={<PreviewGate real={<WordChainPage />} preview={<ChallengeGuestGate />} />}
       />
       {/* Auth routes */}
       <Route path="/login" element={<LoginPage />} />

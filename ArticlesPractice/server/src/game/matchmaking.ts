@@ -193,6 +193,40 @@ export function createVocabPractice(
 }
 
 /**
+ * Create a Daily Chain game (Đợt 2, mục 5 — SOLO THẬT: 1 người thật,
+ * KHÔNG bot). Theo đúng khuôn createVocabPractice: chỉ TẠO và đăng ký
+ * game, KHÔNG startGame — caller (tầng socket) gắn socket vào phòng sự
+ * kiện, tạo callbacks qua registry, phát 'match:start' rồi mới start.
+ * `levelCap` BẮT BUỘC có (caller chuẩn hoá, mặc định A2 như Học từ mới);
+ * `startWord` là từ mở đầu của seed tất định (dailySeed.getDailySeed)
+ * do caller tra — engine gieo đúng từ đó qua startWordOverride.
+ * `dateKey`/`challengeId` chỉ để tầng socket chép vào payload lưu trận:
+ * ván Daily thường mang challengeId null; ván thách đấu mang id thử
+ * thách và dateKey của thử thách.
+ */
+export function createDailyGame(
+  userId: string,
+  displayName: string,
+  avatar: string,
+  socketId: string,
+  levelCap: CefrLevel,
+  startWord: string,
+  opts?: { dateKey?: string | null; challengeId?: string | null }
+): GameState {
+  const game = createGame('daily_chain', undefined, levelCap, {
+    startWordOverride: startWord,
+    dailyDateKey: opts?.dateKey ?? null,
+    challengeId: opts?.challengeId ?? null,
+  });
+
+  addPlayer(game, userId, displayName, avatar, false, socketId);
+
+  registerGame(game);
+
+  return game;
+}
+
+/**
  * Start periodic queue checking
  */
 export function startQueueChecker(makeCallbacks: CallbacksFactory, onMatchCreated: (game: GameState, socketIds: string[]) => void): void {

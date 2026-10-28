@@ -313,5 +313,15 @@ export async function runMigrations(): Promise<void> {
   const feedbackGuestSql = readMigration('042_feedback_guest.sql');
   await pool.query(feedbackGuestSql);
 
+  // Migration 043: Daily Chain + thách đấu bất đồng bộ (Đợt 2
+  // áp khuyến nghị Nối Từ, WORDCHAIN-APPLY-DESIGN mục 5c) —
+  // nới CHECK chk_wcs_mode của word_chain_sessions thêm
+  // 'daily_chain' + 3 bảng mới word_chain_daily_attempts /
+  // word_chain_challenges / word_chain_challenge_attempts;
+  // idempotent: DROP CONSTRAINT IF EXISTS trước ADD +
+  // CREATE TABLE/INDEX IF NOT EXISTS
+  const wordchainDailySql = readMigration('043_wordchain_daily.sql');
+  await pool.query(wordchainDailySql);
+
   console.log('[DB] Migrations applied');
 }

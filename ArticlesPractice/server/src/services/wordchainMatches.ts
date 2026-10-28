@@ -15,9 +15,108 @@
  *   500 { error: { code: 'INTERNAL_ERROR', ... } }   — lỗi hệ thống
  */
 
+import { createId } from '@paralleldrive/cuid2';
 import { pool } from '../db';
 import { validateMode, validateParticipants } from '../routes/wordchain/validation';
 import { calculateRankRp } from '../routes/wordchain/rank-system';
+
+// ─── Daily Chain (Đợt 2, WORDCHAIN-APPLY-DESIGN mục 5/5c) ──
+// Hợp đồng đóng băng A↔B: payload cộng khối tuỳ chọn
+//   daily?: { dateKey, level, startWord, challengeId: string | null, durationMs }
+// và participants[].lifelinesUsed?: number (chỉ daily_chain mang).
+// Khi có khối daily, hàm này ghi THÊM trong CÙNG transaction:
+// 1 dòng word_chain_daily_attempts (+ 1 dòng
+// word_chain_challenge_attempts nếu challengeId có) và chốt
+// metadata của word_chain_sessions. Ván Daily có ĐÚNG 1
+// participant người thật (không bot) nên validateParticipants
+// (2–5 người, khuôn ván nhiều người) không áp cho mode này.
+
+const DAILY_LEVELS = new Set(['A1', 'A2', 'B1', 'B2', 'C1']);
+const DAILY_DATE_KEY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
+
+interface DailyPayload {
+  dateKey: string;
+  level: string;
+  startWord: string;
+  challengeId: string | null;
+  durationMs: number | null;
+}
+
+function isValidDailyDateKey(value: unknown): value is string {
+  if (typeof value !== 'string' || !DAILY_DATE_KEY_PATTERN.test(value)) return false;
+  const ms = Date.parse(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(ms) && new Date(ms).toISOString().slice(0, 10) === value;
+}
+
+/** Validate + chuẩn hoá khối daily của payload; null = payload không mang daily, string = thông điệp lỗi. */
+function parseDailyPayload(raw: unknown): { daily: DailyPayload | null } | { error: string } {
+  if (raw === undefined || raw === null) return { daily: null };
+  if (typeof raw !== 'object' || Array.isArray(raw)) return { error: 'Khối daily không hợp lệ' };
+  const d = raw as Record<string, unknown>;
+  if (!isValidDailyDateKey(d.dateKey)) return { error: 'daily.dateKey phải là ngày hợp lệ dạng YYYY-MM-DD' };
+  if (typeof d.level !== 'string' || !DAILY_LEVELS.has(d.level)) {
+    return { error: 'daily.level phải thuộc A1, A2, B1, B2 hoặc C1' };
+  }
+  if (typeof d.startWord !== 'string' || d.startWord.length === 0 || d.startWord.length > 24) {
+    return { error: 'daily.startWord không hợp lệ' };
+  }
+  let challengeId: string | null = null;
+  if (d.challengeId !== undefined && d.challengeId !== null) {
+    if (typeof d.challengeId !== 'string' || d.challengeId.length === 0) {
+      return { error: 'daily.challengeId không hợp lệ' };
+    }
+    challengeId = d.challengeId;
+  }
+  let durationMs: number | null = null;
+  if (d.durationMs !== undefined && d.durationMs !== null) {
+    if (!Number.isInteger(d.durationMs) || (d.durationMs as number) < 0) {
+      return { error: 'daily.durationMs phải là số nguyên không âm' };
+    }
+    durationMs = d.durationMs as number;
+  }
+  return {
+    daily: { dateKey: d.dateKey, level: d.level, startWord: d.startWord, challengeId, durationMs },
+  };
+}
+
+/**
+ * Validate participants cho ván Daily: ĐÚNG 1 người thật, không
+ * bot (createDailyGame không lấp bot). Các trường số giữ cùng
+ * kỷ luật validateParticipants; lifelinesUsed là trường cộng
+ * thêm chỉ mode này mang (số phao đã dùng trong ván).
+ */
+function validateDailyParticipants(participants: unknown): { valid: boolean; error?: string } {
+  if (!Array.isArray(participants) || participants.length !== 1) {
+    return { valid: false, error: 'participants của ván Daily phải có đúng 1 người chơi' };
+  }
+  const p = participants[0];
+  if (!p || typeof p !== 'object' || p.isBot) {
+    return { valid: false, error: 'participants của ván Daily phải là người chơi thật' };
+  }
+  if (typeof p.userId !== 'string' || p.userId.length === 0) {
+    return { valid: false, error: 'userId của người chơi thật phải là chuỗi khác rỗng' };
+  }
+  if (!Number.isInteger(p.placement) || p.placement !== 1) {
+    return { valid: false, error: 'placement của ván Daily phải là 1' };
+  }
+  const wordsCount = p.wordsCount ?? 0;
+  if (!Number.isInteger(wordsCount) || wordsCount < 0 || wordsCount > 500) {
+    return { valid: false, error: 'wordsCount phải là số nguyên từ 0 đến 500' };
+  }
+  const streak = p.streak ?? 0;
+  if (!Number.isInteger(streak) || streak < 0 || streak > wordsCount) {
+    return { valid: false, error: 'streak phải là số nguyên từ 0 đến wordsCount' };
+  }
+  const rareConnections = p.rareConnections ?? 0;
+  if (!Number.isInteger(rareConnections) || rareConnections < 0 || rareConnections > wordsCount) {
+    return { valid: false, error: 'rareConnections phải là số nguyên từ 0 đến wordsCount' };
+  }
+  const lifelinesUsed = p.lifelinesUsed ?? 0;
+  if (!Number.isInteger(lifelinesUsed) || lifelinesUsed < 0 || lifelinesUsed > 500) {
+    return { valid: false, error: 'lifelinesUsed phải là số nguyên từ 0 đến 500' };
+  }
+  return { valid: true };
+}
 
 export interface SaveMatchResult {
   status: number;
@@ -53,8 +152,19 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
       return errorResult(422, 'VALIDATION_ERROR', modeResult.error);
     }
 
-    // Validate participants
-    const partResult = validateParticipants(participants);
+    // Khối daily (tuỳ chọn, chỉ daily_chain mang): validate TRƯỚC
+    // transaction — khối rác phải bị 422 chứ không ghi nửa vời.
+    const parsedDaily = parseDailyPayload((body as any)?.daily);
+    if ('error' in parsedDaily) {
+      return errorResult(422, 'VALIDATION_ERROR', parsedDaily.error);
+    }
+    const daily = parsedDaily.daily;
+
+    // Validate participants: ván Daily đúng 1 người thật nên có
+    // khuôn riêng; mọi mode khác giữ validateParticipants nguyên văn.
+    const partResult = mode === 'daily_chain' || daily
+      ? validateDailyParticipants(participants)
+      : validateParticipants(participants);
     if (!partResult.valid) {
       return errorResult(422, 'VALIDATION_ERROR', partResult.error);
     }
@@ -91,10 +201,20 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
     }
 
     // 2. Create a word_chain_sessions row
+    // Daily: metadata chốt { dailyDateKey, challengeId, startWord }
+    // để truy vết lượt thuộc ngày/thử thách nào ngay từ dòng phiên;
+    // mode khác giữ NULL như trước.
+    const sessionMetadata = daily
+      ? JSON.stringify({
+          dailyDateKey: daily.dateKey,
+          challengeId: daily.challengeId,
+          startWord: daily.startWord,
+        })
+      : null;
     await client.query(
       `INSERT INTO word_chain_sessions (session_id, room_code, mode, word_chain, metadata)
-       VALUES ($1, $2, $3, $4, NULL)`,
-      [matchId, roomCode || null, mode, JSON.stringify(wordChain)]
+       VALUES ($1, $2, $3, $4, $5)`,
+      [matchId, roomCode || null, mode, JSON.stringify(wordChain), sessionMetadata]
     );
 
     // 3. Process each participant
@@ -156,6 +276,71 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
           [matchId, p.userId, rpBefore, rpDelta, rpAfter, p.wordsCount || 0, false]
         );
 
+      }
+    }
+
+    // 5b. Daily Chain: ghi lượt Daily (+ lượt thử thách) trong
+    // CÙNG transaction — trận đã lưu mà thiếu dòng daily (hoặc
+    // ngược lại) là trạng thái không được phép tồn tại. Số liệu
+    // lấy từ participant duy nhất; total_words là độ dài chuỗi
+    // đầy đủ gồm cả từ mở đầu của seed.
+    if (daily) {
+      const sole = participants.find((p: any) => !p.isBot);
+      const chainLength = sole.wordsCount || 0;
+      const totalWords = Array.isArray(wordChain) ? wordChain.length : 0;
+      const rareConnections =
+        Number.isInteger(sole.rareConnections) && sole.rareConnections > 0 ? sole.rareConnections : 0;
+      const lifelinesUsed =
+        Number.isInteger(sole.lifelinesUsed) && sole.lifelinesUsed > 0 ? sole.lifelinesUsed : 0;
+      const bestStreak = sole.streak || 0;
+      let durationMs = daily.durationMs;
+      if (durationMs === null) {
+        const diff = new Date(endedAt).getTime() - new Date(startedAt).getTime();
+        durationMs = Number.isFinite(diff) && diff > 0 ? Math.round(diff) : 0;
+      }
+
+      await client.query(
+        `INSERT INTO word_chain_daily_attempts
+           (id, profile_id, match_id, date_key, level, start_word, chain_length, total_words,
+            rare_connections, lifelines_used, best_streak, duration_ms, word_chain)
+         VALUES ($1, $2, $3, $4::date, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
+        [
+          createId(),
+          sole.userId,
+          matchId,
+          daily.dateKey,
+          daily.level,
+          daily.startWord,
+          chainLength,
+          totalWords,
+          rareConnections,
+          lifelinesUsed,
+          bestStreak,
+          durationMs,
+          JSON.stringify(wordChain),
+        ]
+      );
+
+      if (daily.challengeId) {
+        await client.query(
+          `INSERT INTO word_chain_challenge_attempts
+             (id, profile_id, match_id, challenge_id, chain_length, total_words,
+              rare_connections, lifelines_used, best_streak, duration_ms, word_chain)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+          [
+            createId(),
+            sole.userId,
+            matchId,
+            daily.challengeId,
+            chainLength,
+            totalWords,
+            rareConnections,
+            lifelinesUsed,
+            bestStreak,
+            durationMs,
+            JSON.stringify(wordChain),
+          ]
+        );
       }
     }
 

@@ -16,6 +16,7 @@ import {
   IconBookOpen,
   IconBot,
   IconFlag,
+  IconFlame,
   IconHeart,
   IconLifeRing,
   IconLightbulb,
@@ -50,6 +51,8 @@ export default function GameScreen() {
   const pauseTurnAction = useWordChainStore((s) => s.pauseTurn);
   const resumeTurnAction = useWordChainStore((s) => s.resumeTurn);
   const roomCode = useWordChainStore((s) => s.roomCode);
+  // Đợt 2: ngữ cảnh Daily của ván (số ngày + cấp) cho nhãn nhỏ.
+  const activeDaily = useWordChainStore((s) => s.activeDaily);
   // Mục 2: nhịp của phòng riêng (từ room:state) — nhãn nhỏ cạnh đồng hồ.
   const roomTurnPace = useWordChainStore((s) => s.roomTurnPace);
   const matchId = useWordChainStore((s) => s.matchId);
@@ -271,11 +274,22 @@ export default function GameScreen() {
               ? <IconSwords className="w-5 h-5" />
               : gameMode === 'vocab_practice'
                 ? <IconBookOpen className="w-5 h-5" />
-                : <IconUsers className="w-5 h-5" />}
+                : gameMode === 'daily_chain'
+                  ? <IconFlame className="w-5 h-5" />
+                  : <IconUsers className="w-5 h-5" />}
           </span>
           <span className="text-sm font-medium text-gray-300">
-            {gameMode === 'solo_rank' ? 'Đấu hạng đơn' : gameMode === 'vocab_practice' ? 'Học từ mới' : 'Phòng riêng'}
+            {gameMode === 'solo_rank' ? 'Đấu hạng đơn' : gameMode === 'vocab_practice' ? 'Học từ mới' : gameMode === 'daily_chain' ? 'Daily Chain' : 'Phòng riêng'}
           </span>
+          {/* Đợt 2: nhãn ngữ cảnh Daily nhỏ — ván solo 1 người, cho
+              người chơi luôn biết mình đang ở Daily thứ mấy, cấp nào
+              (kể cả khi ván này xuất phát từ một thử thách). */}
+          {gameMode === 'daily_chain' && activeDaily && (
+            <span className="inline-flex items-center rounded-full bg-orange-500/10 border border-orange-500/25 px-2.5 py-0.5 text-xs font-medium text-orange-200">
+              Daily #{activeDaily.dayNumber}{levelCap ? ` · cấp ${levelCap}` : ''}
+              {activeDaily.challengeId ? ' · thử thách' : ''}
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3">
           <span className="text-xs text-gray-400">

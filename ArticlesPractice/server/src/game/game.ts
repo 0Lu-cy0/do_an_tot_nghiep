@@ -38,7 +38,7 @@ export interface Player {
   botProfile: BotProfile | null; // Đợt áp khuyến nghị (mục 4): hồ sơ bot CÔNG KHAI; null = người thật. Bot thêm qua addPlayer mà không khai hồ sơ mặc định 'balanced' (hành vi cũ) — xem addPlayer.
 }
 
-export type GameMode = 'solo_rank' | 'custom_room' | 'vocab_practice';
+export type GameMode = 'solo_rank' | 'custom_room' | 'vocab_practice' | 'daily_chain';
 
 export interface GameState {
   matchId: string;
@@ -92,6 +92,14 @@ export interface GameState {
   // sau khi ghi từ, chữ kết thúc của nó còn ≤ 10 từ nối tiếp chưa dùng
   // trong pool — phơi qua gradedStats ở payload kết ván.
   botThinEndings: number;
+  // ── Đợt 2 — Daily Chain (mục 5): chỉ mode 'daily_chain' mang các
+  // field này; mọi mode khác luôn null. startWordOverride là từ mở đầu
+  // ÉP BUỘC của seed tất định (caller đảm bảo thuộc pool của cấp);
+  // dailyDateKey/challengeId chỉ để tầng socket chép vào payload lưu
+  // trận (khối daily), engine không dùng chúng để tính luật.
+  startWordOverride: string | null;
+  dailyDateKey: string | null;
+  challengeId: string | null;
 }
 
 /**
@@ -137,6 +145,7 @@ const INITIAL_LIVES = 3;
 const MAX_HINTS_PER_GAME = 3;
 const SOLO_TURN_TIME = 10_000;    // 10s for Solo Rank (giữ nguyên — ranked không đổi nhịp)
 const VOCAB_TURN_TIME = 15_000;   // 15s for Vocab Practice
+const DAILY_TURN_TIME = 30_000;   // 30s for Daily Chain (mục 5: nhịp "Thư giãn" — trải nghiệm thư thả để học)
 
 // ─── Nhịp lượt phòng riêng (đợt áp khuyến nghị, mục 2) ──────
 // Chỉ phòng riêng (custom_room) được chọn nhịp. Server là nguồn sự
@@ -320,7 +329,15 @@ export function createGame(
   mode: GameMode,
   roomCode?: string,
   levelCap?: CefrLevel | null,
-  opts?: { turnPace?: TurnPace; botHunterEnabled?: boolean }
+  opts?: {
+    turnPace?: TurnPace;
+    botHunterEnabled?: boolean;
+    // Đợt 2 (mục 5): chỉ daily_chain dùng — từ mở đầu ép buộc của seed
+    // + khoá ngày/thử thách để tầng socket chép vào payload lưu trận.
+    startWordOverride?: string | null;
+    dailyDateKey?: string | null;
+    challengeId?: string | null;
+  }
 ): GameState {
   // Mục 2 — chốt nhịp lượt tại đây, một lần duy nhất:
   // - custom_room: theo opts.turnPace, mặc định 'standard' (15s).
@@ -329,6 +346,8 @@ export function createGame(
   //   còn nguyên ở lựa chọn 'fast'. turnPace của mode khác bị bỏ qua.
   // - solo_rank → 10_000 nguyên vẹn (ranked không đổi nhịp, không cho chọn).
   // - vocab_practice → 15_000 nguyên vẹn.
+  // - daily_chain → 30_000, turnPace null (mục 5: nhịp Thư giãn cố định,
+  //   không cho chọn — daily là trải nghiệm thư thả, không phải thi đấu).
   let turnPace: TurnPace | null = null;
   let turnTimeMs: number;
   if (mode === 'custom_room') {
@@ -336,6 +355,8 @@ export function createGame(
     turnTimeMs = TURN_PACE_MS[turnPace];
   } else if (mode === 'vocab_practice') {
     turnTimeMs = VOCAB_TURN_TIME;
+  } else if (mode === 'daily_chain') {
+    turnTimeMs = DAILY_TURN_TIME;
   } else {
     turnTimeMs = SOLO_TURN_TIME;
   }
@@ -371,6 +392,9 @@ export function createGame(
     turnTimeMs,
     botHunterEnabled: opts?.botHunterEnabled ?? false,
     botThinEndings: 0,
+    startWordOverride: opts?.startWordOverride ?? null,
+    dailyDateKey: opts?.dailyDateKey ?? null,
+    challengeId: opts?.challengeId ?? null,
   };
 }
 
@@ -434,6 +458,7 @@ export function fillWithBots(game: GameState, bots: BotPlayer[]): void {
  */
 export function getTurnTime(mode: GameMode, turnPace?: TurnPace | null): number {
   if (mode === 'vocab_practice') return VOCAB_TURN_TIME;
+  if (mode === 'daily_chain') return DAILY_TURN_TIME;
   if (mode === 'custom_room') return TURN_PACE_MS[turnPace ?? DEFAULT_CUSTOM_TURN_PACE];
   return SOLO_TURN_TIME;
 }
@@ -543,8 +568,13 @@ export function startGame(game: GameState, callbacks: GameCallbacks): void {
   // chữ chết) thay cho danh sách cứng; ván luật cũ giữ danh sách cứng.
   // Pool chưa sẵn sàng ở ván có cấp đã bị chặn từ tầng tạo ván
   // (POOL_NOT_READY) — nhánh lui về từ cứng ở đây chỉ là an toàn cuối.
+  // Đợt 2 (mục 5): startWordOverride (seed tất định của Daily/thử thách)
+  // THAY toàn bộ đường chọn hạt giống ở trên — caller (dailySeed) đã đảm
+  // bảo từ thuộc pool của cấp, engine không tra lại.
   let startWord: string;
-  if (game.levelCap) {
+  if (game.startWordOverride) {
+    startWord = game.startWordOverride;
+  } else if (game.levelCap) {
     const seed = pickRichSeed(game.levelCap, game.usedWords);
     startWord = seed ? seed.word : STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
   } else {
@@ -600,7 +630,12 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   clearPausedTurn(game);
 
   const active = getActivePlayers(game);
-  if (active.length <= 1) {
+  // Ngoại lệ daily_chain (mục 5): mode này là ván SOLO THẬT — đúng 1
+  // người chơi là trạng thái bình thường, không phải "chỉ còn 1 người"
+  // của ván loại trừ. Chỉ mode này được qua cổng với active.length === 1;
+  // active.length === 0 (người duy nhất đã bị loại) vẫn kết ván như thường
+  // qua các đường loại, và các mode khác giữ nguyên điều kiện <= 1.
+  if (active.length <= 1 && !(game.mode === 'daily_chain' && active.length === 1)) {
     endGame(game, callbacks);
     return;
   }
@@ -1335,7 +1370,10 @@ function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): 
 
 function advanceTurn(game: GameState, callbacks: GameCallbacks): void {
   const active = getActivePlayers(game);
-  if (active.length <= 1) {
+  // Ngoại lệ daily_chain (mục 5): như ở startNextTurn — ván solo thật
+  // với đúng 1 người đang chơi phải ĐI VÒNG về chính người đó (vòng ghế
+  // ở dưới tự quay về ghế duy nhất), không kết ván. Chỉ mode này.
+  if (active.length <= 1 && !(game.mode === 'daily_chain' && active.length === 1)) {
     endGame(game, callbacks);
     return;
   }
