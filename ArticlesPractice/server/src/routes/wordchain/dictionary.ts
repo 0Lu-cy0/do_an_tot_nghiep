@@ -7,6 +7,11 @@
 import { pool } from '../../db';
 import { chatModel, createChatClient, type ChatClient } from '../../pipeline/llm';
 import { LruCache } from '../../services/lruCache';
+import {
+  isWordTagKey,
+  getWordTagsWithCounts,
+  type WordTagWithCount,
+} from '../../services/wordTags';
 
 // ─── Rate Limiter (in-memory, per IP/userId) ───────────────
 
@@ -142,6 +147,18 @@ const suggestionCache = new LruCache<WordSuggestion[]>({
   maxEntries: 500,
   ttlMs: 60_000,
 });
+// Cache facet/total của endpoint duyệt từ (DICTIONARY-BROWSE-DESIGN
+// mục 3.5): hai cache RIÊNG vì khoá khác nhau — total áp TOÀN BỘ lọc
+// (gồm level) còn facet KHÔNG áp level của chính nó. TTL 60 giây,
+// trần số mục như suggestionCache.
+const browseTotalCache = new LruCache<number>({
+  maxEntries: 500,
+  ttlMs: 60_000,
+});
+const browseFacetCache = new LruCache<Array<{ level: string; count: number }>>({
+  maxEntries: 500,
+  ttlMs: 60_000,
+});
 
 let lookupCacheHits = 0;
 let lookupCacheMisses = 0;
@@ -159,10 +176,12 @@ export function dictionaryCacheStatus(): {
   };
 }
 
-/** Xoá cả hai cache + zero bộ đếm — dùng cho test cô lập trạng thái. */
+/** Xoá các cache + zero bộ đếm — dùng cho test cô lập trạng thái. */
 export function resetDictionaryCaches(): void {
   lookupResultCache.clear();
   suggestionCache.clear();
+  browseTotalCache.clear();
+  browseFacetCache.clear();
   lookupCacheHits = 0;
   lookupCacheMisses = 0;
   suggestionCacheHits = 0;
@@ -419,6 +438,281 @@ export async function searchWordSuggestions(
     }));
   suggestionCache.set(cacheKey, suggestions);
   return suggestions;
+}
+
+// ─── Duyệt từ điển theo cấp/thẻ (trang Từ điển, 2026-10-28) ──
+//
+// GET /api/wordchain/words/browse — DICTIONARY-BROWSE-DESIGN mục 3.
+// "Rổ chuẩn" là cefr_suggested = false (đúng định nghĩa TT-04 trong
+// articleDifficulty.ts); includeEstimated=1 mới mở sang cấp ước lượng.
+// Phân trang keyset theo PK word (ORDER BY word ASC, word > cursor),
+// facet cấp đếm ĐÚNG cấp trên tập đã áp mọi trục lọc NGOẠI TRỪ level,
+// total áp toàn bộ lọc gồm level. Facet + total cache trong tiến
+// trình 60 giây (hai khoá riêng — xem khai báo browse*Cache ở trên).
+
+export const BROWSE_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
+export const BROWSE_DEFAULT_LIMIT = 20;
+export const BROWSE_MAX_LIMIT = 50;
+
+export interface DictionaryBrowseParams {
+  level: string | null;
+  tag: string | null;
+  /** Tiền tố đã chuẩn hoá bằng normalizeSearchPrefix; null = không lọc. */
+  q: string | null;
+  hasAudio: boolean;
+  includeEstimated: boolean;
+  limit: number;
+  cursor: string | null;
+}
+
+export type NormalizeBrowseParamsResult =
+  | { ok: true; params: DictionaryBrowseParams }
+  | { ok: false; error: string };
+
+/**
+ * Chuẩn hoá + validate tham số browse (hàm thuần, tách riêng để test
+ * như normalizeSearchPrefix/normalizeLookupToken):
+ * - level sai (ngoài A1..C2) hoặc tag ngoài danh mục WORD_TAGS →
+ *   { ok: false } và route ánh xạ thành 422 VALIDATION_ERROR.
+ * - q không hợp lệ làm tiền tố → bỏ qua lọc (null), không lỗi.
+ * - hasAudio/includeEstimated chỉ bật khi đúng giá trị '1'.
+ * - limit kẹp 1..50, mặc định 20; limit không phải số → mặc định.
+ * - cursor: cắt trắng + hạ chữ thường; rỗng/không phải chuỗi → null.
+ */
+export function normalizeBrowseParams(raw: unknown): NormalizeBrowseParamsResult {
+  const query: Record<string, unknown> =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {};
+
+  let level: string | null = null;
+  if (query.level !== undefined && query.level !== null && query.level !== '') {
+    if (
+      typeof query.level !== 'string' ||
+      !(BROWSE_LEVELS as readonly string[]).includes(query.level)
+    ) {
+      return { ok: false, error: 'level phải là một trong A1, A2, B1, B2, C1, C2' };
+    }
+    level = query.level;
+  }
+
+  let tag: string | null = null;
+  if (query.tag !== undefined && query.tag !== null && query.tag !== '') {
+    if (!isWordTagKey(query.tag)) {
+      return { ok: false, error: 'tag không thuộc danh mục thẻ từ vựng' };
+    }
+    tag = query.tag;
+  }
+
+  const q = normalizeSearchPrefix(query.q);
+
+  let limit = BROWSE_DEFAULT_LIMIT;
+  if (query.limit !== undefined && query.limit !== null && query.limit !== '') {
+    const parsed = typeof query.limit === 'number' ? query.limit : Number(query.limit);
+    if (Number.isFinite(parsed)) {
+      limit = Math.min(BROWSE_MAX_LIMIT, Math.max(1, Math.floor(parsed)));
+    }
+  }
+
+  let cursor: string | null = null;
+  if (typeof query.cursor === 'string') {
+    const trimmed = query.cursor.trim().toLowerCase();
+    if (trimmed.length > 0 && trimmed.length <= 128) cursor = trimmed;
+  }
+
+  return {
+    ok: true,
+    params: {
+      level,
+      tag,
+      q,
+      hasAudio: query.hasAudio === '1',
+      includeEstimated: query.includeEstimated === '1',
+      limit,
+      cursor,
+    },
+  };
+}
+
+export interface DictionaryBrowseItem {
+  word: string;
+  phonetic: string | null;
+  audioUrl: string | null;
+  meaningVi: string | null;
+  cefrLevel: string | null;
+  cefrSuggested: boolean;
+  levelInherited: boolean;
+}
+
+export interface DictionaryBrowseResult {
+  items: DictionaryBrowseItem[];
+  total: number;
+  nextCursor: string | null;
+  facets: { levels: Array<{ level: string; count: number }> };
+  tags: WordTagWithCount[];
+}
+
+interface BrowseFilter {
+  whereSql: string;
+  values: unknown[];
+}
+
+/**
+ * Dựng mệnh đề WHERE của browse. Thứ tự điều kiện cố định để test
+ * khoá được: rổ chuẩn → level (tuỳ includeLevel) → tag EXISTS →
+ * tiền tố LIKE → audio → cursor (tuỳ includeCursor) → extra.
+ * Facet gọi với includeLevel=false nên level không bao giờ lọt vào
+ * facet của chính nó.
+ */
+function buildBrowseFilter(
+  params: DictionaryBrowseParams,
+  opts: { includeLevel: boolean; includeCursor?: boolean; extraClauses?: string[] },
+): BrowseFilter {
+  const values: unknown[] = [];
+  const clauses: string[] = [];
+  const push = (value: unknown): string => {
+    values.push(value);
+    return `$${values.length}`;
+  };
+
+  if (!params.includeEstimated) {
+    clauses.push('wd.cefr_suggested = false');
+  }
+  if (opts.includeLevel && params.level) {
+    clauses.push(`wd.cefr_level = ${push(params.level)}`);
+  }
+  if (params.tag) {
+    clauses.push(
+      `EXISTS (SELECT 1 FROM word_tags wt WHERE wt.word = wd.word AND wt.tag = ${push(params.tag)})`,
+    );
+  }
+  if (params.q) {
+    clauses.push(`wd.word LIKE ${push(`${escapeLikePattern(params.q)}%`)} ESCAPE '\\'`);
+  }
+  if (params.hasAudio) {
+    clauses.push(`wd.audio_url IS NOT NULL AND wd.audio_url <> ''`);
+  }
+  if (opts.includeCursor && params.cursor) {
+    clauses.push(`wd.word > ${push(params.cursor)}`);
+  }
+  if (opts.extraClauses) clauses.push(...opts.extraClauses);
+
+  return {
+    whereSql: clauses.length > 0 ? ` WHERE ${clauses.join(' AND ')}` : '',
+    values,
+  };
+}
+
+function browseStringOrNull(value: unknown): string | null {
+  return typeof value === 'string' && value !== '' ? value : null;
+}
+
+/**
+ * Thực thi browse: trang từ (limit+1 dòng để biết còn trang sau),
+ * total + facet (cache 60s theo khoá đã chuẩn hoá), danh mục thẻ kèm
+ * wordCount toàn kho qua getWordTagsWithCounts dùng chung với
+ * GET /api/vocab/tags. Tham số sai → ném lỗi mang statusCode 422 +
+ * code VALIDATION_ERROR; lỗi DB ném nguyên cho route trả 500
+ * BROWSE_FAILED.
+ */
+export async function browseDictionaryWords(raw: unknown): Promise<DictionaryBrowseResult> {
+  const norm = normalizeBrowseParams(raw);
+  if (!norm.ok) {
+    const err = new Error(norm.error) as Error & { statusCode?: number; code?: string };
+    err.statusCode = 422;
+    err.code = 'VALIDATION_ERROR';
+    throw err;
+  }
+  const params = norm.params;
+
+  // 1) Trang từ — lấy dư 1 dòng: còn dư nghĩa là còn trang sau.
+  const itemFilter = buildBrowseFilter(params, { includeLevel: true, includeCursor: true });
+  const itemRes = await pool.query(
+    `SELECT wd.word, wd.phonetic, wd.audio_url,
+            (SELECT d ->> 'meaning_vi'
+               FROM jsonb_array_elements(wd.definitions) AS d
+              WHERE NULLIF(d ->> 'meaning_vi', '') IS NOT NULL
+              LIMIT 1) AS meaning_vi,
+            wd.cefr_level, wd.cefr_suggested, wd.level_inherited
+       FROM word_definitions wd${itemFilter.whereSql}
+      ORDER BY wd.word ASC
+      LIMIT $${itemFilter.values.length + 1}`,
+    [...itemFilter.values, params.limit + 1],
+  );
+  const rows: any[] = Array.isArray(itemRes.rows) ? itemRes.rows : [];
+  const hasMore = rows.length > params.limit;
+  const pageRows = hasMore ? rows.slice(0, params.limit) : rows;
+  const items: DictionaryBrowseItem[] = pageRows
+    .filter((r: any) => r && typeof r.word === 'string' && r.word !== '')
+    .map((r: any) => ({
+      word: r.word,
+      phonetic: browseStringOrNull(r.phonetic),
+      audioUrl: browseStringOrNull(r.audio_url),
+      meaningVi: browseStringOrNull(r.meaning_vi),
+      cefrLevel: browseStringOrNull(r.cefr_level),
+      cefrSuggested: r.cefr_suggested === true,
+      levelInherited: r.level_inherited === true,
+    }));
+  const nextCursor =
+    hasMore && items.length > 0 ? items[items.length - 1].word : null;
+
+  // 2) Total — áp TOÀN BỘ lọc gồm level (không cursor/limit).
+  const totalCacheKey = JSON.stringify({
+    level: params.level,
+    tag: params.tag,
+    q: params.q,
+    hasAudio: params.hasAudio,
+    includeEstimated: params.includeEstimated,
+  });
+  let total = browseTotalCache.get(totalCacheKey);
+  if (total === undefined) {
+    const totalFilter = buildBrowseFilter(params, { includeLevel: true });
+    const totalRes = await pool.query(
+      `SELECT COUNT(*)::int AS n FROM word_definitions wd${totalFilter.whereSql}`,
+      totalFilter.values,
+    );
+    total = Number(totalRes.rows?.[0]?.n ?? 0) || 0;
+    browseTotalCache.set(totalCacheKey, total);
+  }
+
+  // 3) Facet cấp — áp rổ + tag + q + hasAudio nhưng KHÔNG áp level;
+  // chỉ đếm từ đã có cấp, luôn trả đủ 6 cấp A1..C2 (thiếu = 0).
+  const facetCacheKey = JSON.stringify({
+    tag: params.tag,
+    q: params.q,
+    hasAudio: params.hasAudio,
+    includeEstimated: params.includeEstimated,
+  });
+  let facetLevels = browseFacetCache.get(facetCacheKey);
+  if (facetLevels === undefined) {
+    const facetFilter = buildBrowseFilter(params, {
+      includeLevel: false,
+      extraClauses: ['wd.cefr_level IS NOT NULL'],
+    });
+    const facetRes = await pool.query(
+      `SELECT wd.cefr_level, COUNT(*)::int AS n
+         FROM word_definitions wd${facetFilter.whereSql}
+        GROUP BY wd.cefr_level`,
+      facetFilter.values,
+    );
+    const counts = new Map<string, number>(
+      (facetRes.rows ?? []).map((r: any) => [r.cefr_level as string, Number(r.n) || 0]),
+    );
+    facetLevels = BROWSE_LEVELS.map((level) => ({
+      level,
+      count: counts.get(level) ?? 0,
+    }));
+    browseFacetCache.set(facetCacheKey, facetLevels);
+  }
+
+  // 4) Danh mục thẻ + wordCount toàn kho (dùng chung với /vocab/tags).
+  const tags = await getWordTagsWithCounts();
+
+  return {
+    items,
+    total,
+    nextCursor,
+    facets: { levels: facetLevels },
+    tags,
+  };
 }
 
 // ─── Inflected-form resolution (word_forms) ─────────────────

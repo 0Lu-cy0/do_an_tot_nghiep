@@ -5,7 +5,7 @@
 
 import { Router, Request, Response } from 'express';
 import { normalizeLookupToken } from './validation';
-import { lookupWord, searchWordSuggestions, getRateLimitRetryAfterSeconds } from './dictionary';
+import { lookupWord, searchWordSuggestions, browseDictionaryWords, getRateLimitRetryAfterSeconds } from './dictionary';
 import { optionalAuthenticateProfile } from '../../middleware/auth';
 
 const router = Router();
@@ -114,6 +114,27 @@ router.get('/search', optionalAuthenticateProfile, async (req: Request, res: Res
   } catch (err) {
     console.error('[WordChain] GET /words/search error:', err);
     res.status(500).json({ error: { code: 'SEARCH_FAILED', message: 'Không tải được gợi ý từ' } });
+  }
+});
+
+// GET /words/browse?level=A1&tag=ngsl-1&q=res&hasAudio=1&includeEstimated=1&limit=20&cursor=apply
+// Duyệt từ điển theo cấp/thẻ/tiền tố/audio (DICTIONARY-BROWSE-DESIGN
+// mục 3, 2026-10-28). Cùng chính sách mở cho khách như /search qua
+// optionalAuthenticateProfile: chỉ đọc kho nội bộ, không gọi API
+// ngoài, không áp rate-limit tra từ; bù lại limit kẹp ≤ 50 và
+// facet/total được cache trong tiến trình ở tầng service.
+// level/tag sai → 422 VALIDATION_ERROR; lỗi DB → 500 BROWSE_FAILED.
+router.get('/browse', optionalAuthenticateProfile, async (req: Request, res: Response) => {
+  try {
+    const result = await browseDictionaryWords(req.query);
+    res.json(result);
+  } catch (err: any) {
+    if (err?.statusCode === 422 || err?.code === 'VALIDATION_ERROR') {
+      res.status(422).json({ error: { code: 'VALIDATION_ERROR', message: err.message } });
+      return;
+    }
+    console.error('[WordChain] GET /words/browse error:', err);
+    res.status(500).json({ error: { code: 'BROWSE_FAILED', message: 'Không tải được danh sách duyệt từ' } });
   }
 });
 

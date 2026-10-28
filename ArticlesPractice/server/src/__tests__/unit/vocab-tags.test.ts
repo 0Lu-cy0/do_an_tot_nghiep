@@ -1,9 +1,10 @@
 /**
  * Lớp thẻ kỳ thi/học thuật (đợt ÁP BẰNG CHỨNG + LỚP THẺ, 2026-10-24):
  *
- * - Danh mục thẻ: đúng 4 khoá (cambridge, business, academic, ielts);
+ * - Danh mục thẻ: đúng 11 khoá (cambridge, business, academic, ielts
+ *   + ngsl, ngsl-1..ngsl-5, nawl từ đợt duyệt từ điển 2026-10-28);
  *   toeic KHÔNG phải khoá hợp lệ (hoãn vì nguồn yếu).
- * - GET /tags (service getTags): trả đủ 4 thẻ kèm nhãn/mô tả và
+ * - GET /tags (service getTags): trả đủ 11 thẻ kèm nhãn/mô tả và
  *   wordCount đọc từ word_tags; thẻ chưa có từ → 0.
  * - POST /sessions với sources.tags: validate 422 khi thẻ lạ/mảng
  *   rỗng/không phải mảng; khi hợp lệ, tiểu nguồn thẻ chạy trong
@@ -150,31 +151,58 @@ beforeEach(() => {
 });
 
 describe('danh mục thẻ', () => {
-  it('đúng 4 khoá theo thứ tự cambridge, business, academic, ielts — không có toeic', () => {
-    expect(WORD_TAG_KEYS).toEqual(['cambridge', 'business', 'academic', 'ielts']);
+  it('đúng 11 khoá theo thứ tự: 4 thẻ cũ trước, nhóm NGSL/NAWL sau — không có toeic', () => {
+    expect(WORD_TAG_KEYS).toEqual([
+      'cambridge', 'business', 'academic', 'ielts',
+      'ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl',
+    ]);
+    expect(WORD_TAGS).toHaveLength(11);
     expect(WORD_TAGS.every((t) => t.label.length > 0 && t.description.length > 0)).toBe(true);
     expect(isWordTagKey('ielts')).toBe(true);
     expect(isWordTagKey('toeic')).toBe(false);
     expect(isWordTagKey('IELTS')).toBe(false);
     expect(isWordTagKey(42)).toBe(false);
   });
+
+  it('isWordTagKey nhận đủ 7 khoá mới NGSL/NAWL', () => {
+    for (const key of ['ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl']) {
+      expect(isWordTagKey(key)).toBe(true);
+    }
+    expect(isWordTagKey('ngsl-6')).toBe(false);
+    expect(isWordTagKey('ngsl1')).toBe(false);
+  });
 });
 
 describe('GET /api/vocab/tags (service getTags)', () => {
-  it('trả đủ 4 thẻ với wordCount từ word_tags, thẻ trống = 0', async () => {
+  it('trả đủ 11 thẻ với wordCount từ word_tags, thẻ trống = 0', async () => {
     state.tagCounts = [
       { tag: 'cambridge', n: 2502 },
       { tag: 'ielts', n: 523 },
+      { tag: 'ngsl', n: 2809 },
+      { tag: 'ngsl-1', n: 560 },
+      { tag: 'ngsl-5', n: 569 },
+      { tag: 'nawl', n: 937 },
     ];
     const r = await getTags();
     expect(r.status).toBe(200);
-    expect(r.body.tags.map((t: any) => t.key)).toEqual(['cambridge', 'business', 'academic', 'ielts']);
+    expect(r.body.tags.map((t: any) => t.key)).toEqual([
+      'cambridge', 'business', 'academic', 'ielts',
+      'ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl',
+    ]);
     const byKey = Object.fromEntries(r.body.tags.map((t: any) => [t.key, t]));
     expect(byKey.cambridge.wordCount).toBe(2502);
     expect(byKey.ielts.wordCount).toBe(523);
     expect(byKey.business.wordCount).toBe(0);
     expect(byKey.academic.wordCount).toBe(0);
     expect(byKey.cambridge.label).toBe('Cambridge');
+    // Thẻ mới: wordCount lấy từ dữ liệu mock, thẻ chưa có dòng đếm = 0.
+    expect(byKey.ngsl.wordCount).toBe(2809);
+    expect(byKey['ngsl-1'].wordCount).toBe(560);
+    expect(byKey['ngsl-5'].wordCount).toBe(569);
+    expect(byKey.nawl.wordCount).toBe(937);
+    expect(byKey['ngsl-2'].wordCount).toBe(0);
+    expect(byKey['ngsl-3'].wordCount).toBe(0);
+    expect(byKey['ngsl-4'].wordCount).toBe(0);
   });
 });
 

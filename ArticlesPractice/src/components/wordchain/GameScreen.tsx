@@ -575,6 +575,19 @@ export default function GameScreen() {
               💡 {rejectionExplanation.explanation} {rejectionExplanation.example}
             </p>
           )}
+          {rejectedCode === 'OUT_OF_LEVEL' && levelCap && (
+            <p className="mt-1 text-xs text-amber-200/90">
+              💡 Duyệt các từ đúng cấp phòng trong Từ điển:{' '}
+              <a
+                href={`/dictionary?level=${levelCap}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:text-amber-100"
+              >
+                Duyệt từ cấp {levelCap} trong Từ điển ↗
+              </a>
+            </p>
+          )}
         </div>
       ) : rejectedWord && !iAmEliminated && rejectionReason ? (
         <>

@@ -5,6 +5,7 @@ import { useWordNavigation } from '../hooks/useWordNavigation';
 import { useDictionaryHistory } from '../hooks/useDictionaryHistory';
 import { useAuthStore } from '../stores/useAuthStore';
 import DictionaryHistory from '../components/dictionary/DictionaryHistory';
+import DictionaryBrowse from '../components/dictionary/DictionaryBrowse';
 import {
   CefrBadge,
   FamilySection,
@@ -675,6 +676,16 @@ export default function DictionaryPage() {
               </button>
             </div>
           </form>
+
+          {/* Khối duyệt theo cấp độ (DICTIONARY-BROWSE-DESIGN mục 5):
+              nằm ngay dưới form tra từ, tự chứa trạng thái lọc của
+              nó; bấm một dòng → tra ở khối kết quả phía dưới qua
+              runSearch, khách bấm "+ Học từ" → điểm chạm duy nhất
+              handleGuestSaveAttempt. */}
+          <DictionaryBrowse
+            onSearchWord={runSearch}
+            onGuestSaveAttempt={handleGuestSaveAttempt}
+          />
 
           {rootWord ? (
             <DictionaryResult

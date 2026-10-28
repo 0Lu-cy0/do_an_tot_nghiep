@@ -5,8 +5,10 @@
  *    title/explanation/example; chữ khớp luật thật (bộ đếm chặn 3 lần
  *    đầu không trừ mạng / lần 4 trừ mạng cho OUT_OF_LEVEL, NOT_IN_SYSTEM,
  *    NOT_LEMMA ở ván có cấp; NOT_LEMMA chỉ dạng gốc + gợi ý dạng gốc).
- *  - Mục 1: GameScreen hiện dòng 💡 theo rejectedCode, NGOẠI TRỪ
- *    OUT_OF_LEVEL (đã có khối bài học riêng).
+ *  - Mục 1: GameScreen hiện dòng 💡 giải thích theo rejectedCode, NGOẠI
+ *    TRỪ OUT_OF_LEVEL (đã có khối bài học riêng; OUT_OF_LEVEL nay chỉ
+ *    thêm dòng 💡 liên kết Từ điển theo cấp phòng — xem các ca
+ *    "bóng đèn OUT_OF_LEVEL" ở dưới).
  *  - Mục 2: store pace — createCustomRoom gửi turnPace đã chọn;
  *    selectedRoomPace nhớ theo tài khoản; room:state/room:created nhận
  *    roomTurnPace, thiếu/sai → 'standard'.
@@ -385,7 +387,7 @@ describe('Component — Mục 2/4 hiển thị', () => {
     expect(el.textContent).toContain(REJECTION_REASONS.NOT_IN_DICTIONARY.explanation);
   });
 
-  it('GameScreen: OUT_OF_LEVEL KHÔNG hiện dòng 💡 trùng (đã có khối bài học cấp + nghĩa)', () => {
+  it('GameScreen: OUT_OF_LEVEL KHÔNG hiện dòng 💡 giải thích trùng (đã có khối bài học cấp + nghĩa)', () => {
     const el = renderGame({
       levelCap: 'A1',
       rejectedWord: 'university',
@@ -396,7 +398,11 @@ describe('Component — Mục 2/4 hiển thị', () => {
     });
     expect(el.textContent).toContain('thuộc cấp B2');
     expect(el.textContent).toContain('trường đại học');
-    expect(el.textContent).not.toContain('💡');
+    // Dòng 💡 giải thích của rejectionReasons vẫn bị loại cho
+    // OUT_OF_LEVEL (tránh trùng khối bài học) — dòng 💡 duy nhất được
+    // phép là liên kết Từ điển theo cấp phòng (ca riêng ở dưới).
+    expect(el.textContent).not.toContain(REJECTION_REASONS.OUT_OF_LEVEL.explanation);
+    expect(el.textContent).not.toContain(REJECTION_REASONS.OUT_OF_LEVEL.example);
   });
 
   it('GameScreen: NOT_IN_SYSTEM ở ván có cấp hiện dòng 💡 trong panel bị chặn', () => {
@@ -410,5 +416,64 @@ describe('Component — Mục 2/4 hiển thị', () => {
     });
     expect(el.textContent).toContain('💡');
     expect(el.textContent).toContain(REJECTION_REASONS.NOT_IN_SYSTEM.explanation);
+  });
+
+  // ─── Bóng đèn OUT_OF_LEVEL (DICTIONARY-BROWSE-DESIGN mục 6) ──
+  function dictionaryLevelLink(el: HTMLElement) {
+    return Array.from(el.querySelectorAll('a')).find((a) =>
+      (a.getAttribute('href') ?? '').startsWith('/dictionary?level='),
+    );
+  }
+
+  it('GameScreen bóng đèn: OUT_OF_LEVEL ở ván có cấp → panel có link Từ điển theo cấp phòng, mở tab mới', () => {
+    const el = renderGame({
+      levelCap: 'B1',
+      rejectedWord: 'university',
+      rejectedCode: 'OUT_OF_LEVEL',
+      rejectionReason: 'Từ "university" thuộc cấp B2 — cao hơn cấp B1 của phòng này',
+      rejectedMeta: { wordLevel: 'B2', meaningVi: 'trường đại học', viaLifeline: false },
+      blockedAttemptsThisTurn: 1,
+    });
+    expect(el.textContent).toContain('💡 Duyệt các từ đúng cấp phòng trong Từ điển:');
+    const link = dictionaryLevelLink(el);
+    expect(link, 'panel OUT_OF_LEVEL phải có link duyệt từ theo cấp').toBeDefined();
+    expect(link?.getAttribute('href')).toBe('/dictionary?level=B1');
+    expect(link?.getAttribute('target')).toBe('_blank');
+    expect(link?.getAttribute('rel')).toBe('noopener noreferrer');
+    expect(link?.textContent).toContain('Duyệt từ cấp B1 trong Từ điển');
+  });
+
+  it('GameScreen bóng đèn: NOT_IN_SYSTEM / NOT_LEMMA ở ván có cấp → KHÔNG có link Từ điển theo cấp', () => {
+    const elSystem = renderGame({
+      levelCap: 'A2',
+      rejectedWord: 'blorple',
+      rejectedCode: 'NOT_IN_SYSTEM',
+      rejectionReason: 'Hệ thống chưa có từ này trong bộ từ vựng theo cấp',
+      rejectedMeta: { wordLevel: null, meaningVi: null, viaLifeline: false },
+      blockedAttemptsThisTurn: 1,
+    });
+    expect(dictionaryLevelLink(elSystem)).toBeUndefined();
+    act(() => root?.unmount());
+    container?.remove();
+
+    const elLemma = renderGame({
+      levelCap: 'A2',
+      rejectedWord: 'cats',
+      rejectedCode: 'NOT_LEMMA',
+      rejectionReason: 'Chỉ nộp dạng gốc — hãy nộp "cat"',
+      rejectedMeta: { wordLevel: null, meaningVi: null, viaLifeline: false },
+      blockedAttemptsThisTurn: 1,
+    });
+    expect(dictionaryLevelLink(elLemma)).toBeUndefined();
+  });
+
+  it('GameScreen bóng đèn: ván thường (không cấp) bị từ chối → KHÔNG có link Từ điển theo cấp', () => {
+    const el = renderGame({
+      levelCap: null,
+      rejectedWord: 'blorple',
+      rejectedCode: 'NOT_IN_DICTIONARY',
+      rejectionReason: 'Từ không có trong từ điển',
+    });
+    expect(dictionaryLevelLink(el)).toBeUndefined();
   });
 });
