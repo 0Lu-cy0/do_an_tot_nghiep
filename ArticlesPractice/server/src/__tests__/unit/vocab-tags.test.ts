@@ -1,10 +1,11 @@
 /**
  * Lớp thẻ kỳ thi/học thuật (đợt ÁP BẰNG CHỨNG + LỚP THẺ, 2026-10-24):
  *
- * - Danh mục thẻ: đúng 11 khoá (cambridge, business, academic, ielts
- *   + ngsl, ngsl-1..ngsl-5, nawl từ đợt duyệt từ điển 2026-10-28);
+ * - Danh mục thẻ: đúng 31 khoá (cambridge, business, academic, ielts
+ *   + ngsl, ngsl-1..ngsl-5, nawl từ đợt duyệt từ điển 2026-10-28
+ *   + 20 thẻ topic:* từ đợt Phòng Nối Từ theo chủ đề 2026-10-28);
  *   toeic KHÔNG phải khoá hợp lệ (hoãn vì nguồn yếu).
- * - GET /tags (service getTags): trả đủ 11 thẻ kèm nhãn/mô tả và
+ * - GET /tags (service getTags): trả đủ 31 thẻ kèm nhãn/mô tả và
  *   wordCount đọc từ word_tags; thẻ chưa có từ → 0.
  * - POST /sessions với sources.tags: validate 422 khi thẻ lạ/mảng
  *   rỗng/không phải mảng; khi hợp lệ, tiểu nguồn thẻ chạy trong
@@ -151,17 +152,35 @@ beforeEach(() => {
 });
 
 describe('danh mục thẻ', () => {
-  it('đúng 11 khoá theo thứ tự: 4 thẻ cũ trước, nhóm NGSL/NAWL sau — không có toeic', () => {
+  it('đúng 31 khoá theo thứ tự: 4 thẻ cũ, nhóm NGSL/NAWL, rồi 20 thẻ chủ đề — không có toeic', () => {
+    // 11 → 31 từ đợt Phòng Nối Từ theo chủ đề (thiết kế mục 5): cộng
+    // 20 thẻ topic:* theo taxonomy của WORDCHAIN-TOPIC-DATA-ROUND.md.
     expect(WORD_TAG_KEYS).toEqual([
       'cambridge', 'business', 'academic', 'ielts',
       'ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl',
+      'topic:family', 'topic:education', 'topic:work', 'topic:food',
+      'topic:health', 'topic:sports', 'topic:travel', 'topic:animals',
+      'topic:plants', 'topic:nature', 'topic:weather', 'topic:home',
+      'topic:clothing', 'topic:money', 'topic:technology',
+      'topic:entertainment', 'topic:emotions', 'topic:science',
+      'topic:society', 'topic:language',
     ]);
-    expect(WORD_TAGS).toHaveLength(11);
+    expect(WORD_TAGS).toHaveLength(31);
     expect(WORD_TAGS.every((t) => t.label.length > 0 && t.description.length > 0)).toBe(true);
     expect(isWordTagKey('ielts')).toBe(true);
     expect(isWordTagKey('toeic')).toBe(false);
     expect(isWordTagKey('IELTS')).toBe(false);
     expect(isWordTagKey(42)).toBe(false);
+  });
+
+  it('20 thẻ chủ đề mang group "Chủ đề" (gồm science/technology); thẻ cũ không đặt group', () => {
+    const topics = WORD_TAGS.filter((t) => t.key.startsWith('topic:'));
+    expect(topics).toHaveLength(20);
+    expect(topics.every((t) => t.group === 'Chủ đề')).toBe(true);
+    expect(isWordTagKey('topic:science')).toBe(true);
+    expect(isWordTagKey('topic:technology')).toBe(true);
+    expect(isWordTagKey('topic:unknown')).toBe(false);
+    expect(WORD_TAGS.filter((t) => !t.key.startsWith('topic:')).every((t) => t.group === undefined)).toBe(true);
   });
 
   it('isWordTagKey nhận đủ 7 khoá mới NGSL/NAWL', () => {
@@ -174,7 +193,7 @@ describe('danh mục thẻ', () => {
 });
 
 describe('GET /api/vocab/tags (service getTags)', () => {
-  it('trả đủ 11 thẻ với wordCount từ word_tags, thẻ trống = 0', async () => {
+  it('trả đủ 31 thẻ với wordCount từ word_tags, thẻ trống = 0', async () => {
     state.tagCounts = [
       { tag: 'cambridge', n: 2502 },
       { tag: 'ielts', n: 523 },
@@ -182,13 +201,25 @@ describe('GET /api/vocab/tags (service getTags)', () => {
       { tag: 'ngsl-1', n: 560 },
       { tag: 'ngsl-5', n: 569 },
       { tag: 'nawl', n: 937 },
+      { tag: 'topic:animals', n: 473 },
     ];
     const r = await getTags();
     expect(r.status).toBe(200);
     expect(r.body.tags.map((t: any) => t.key)).toEqual([
       'cambridge', 'business', 'academic', 'ielts',
       'ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl',
+      'topic:family', 'topic:education', 'topic:work', 'topic:food',
+      'topic:health', 'topic:sports', 'topic:travel', 'topic:animals',
+      'topic:plants', 'topic:nature', 'topic:weather', 'topic:home',
+      'topic:clothing', 'topic:money', 'topic:technology',
+      'topic:entertainment', 'topic:emotions', 'topic:science',
+      'topic:society', 'topic:language',
     ]);
+    const byKeyTopic = Object.fromEntries(r.body.tags.map((t: any) => [t.key, t]));
+    expect(byKeyTopic['topic:animals'].wordCount).toBe(473);
+    expect(byKeyTopic['topic:animals'].group).toBe('Chủ đề');
+    expect(byKeyTopic['topic:food'].wordCount).toBe(0);
+    expect(byKeyTopic.cambridge.group).toBeUndefined();
     const byKey = Object.fromEntries(r.body.tags.map((t: any) => [t.key, t]));
     expect(byKey.cambridge.wordCount).toBe(2502);
     expect(byKey.ielts.wordCount).toBe(523);

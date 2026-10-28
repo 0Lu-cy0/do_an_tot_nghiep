@@ -49,7 +49,8 @@ export function createRoom(
   hostSocketId: string,
   levelCap?: CefrLevel | null,
   turnPace?: TurnPace | null,
-  botHunterEnabled?: boolean
+  botHunterEnabled?: boolean,
+  topicKey?: string | null
 ): RoomInfo {
   let code: string;
   do {
@@ -63,6 +64,9 @@ export function createRoom(
   const game = createGame('custom_room', code, levelCap ?? null, {
     turnPace: turnPace ?? undefined,
     botHunterEnabled: botHunterEnabled ?? false,
+    // Phòng theo chủ đề: key đã chuẩn hoá ở tầng socket (sai → null);
+    // createGame tự normalize lại + chỉ custom_room mới tôn trọng.
+    topicKey: topicKey ?? null,
   });
   addPlayer(game, hostId, hostName, hostAvatar, false, hostSocketId);
 

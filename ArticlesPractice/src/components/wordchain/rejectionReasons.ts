@@ -51,6 +51,12 @@ export const REJECTION_REASONS: Record<string, RejectionReasonInfo> = {
       'Chỉ nộp dạng gốc của từ — số nhiều, các thì và dạng -ing là dạng biến thể nên bị chặn, và thông báo sẽ gợi ý dạng gốc cần nộp lại. Ở ván có cấp, bị chặn không trừ mạng ở 3 lần bị chặn đầu trong lượt (lần thứ 4 mới trừ mạng); ở ván thường, mã này trừ mạng như từ không có trong từ điển.',
     example: 'Ví dụ: “cats” là số nhiều của “cat” nên bị chặn — hãy nộp dạng gốc “cat”.',
   },
+  NOT_IN_TOPIC: {
+    title: 'Từ không thuộc chủ đề phòng',
+    explanation:
+      'Phòng theo chủ đề chỉ tính từ thuộc chủ đề của phòng — chỉ những từ thuộc chủ đề đã chọn mới được tính, từ ngoài chủ đề sẽ bị chặn dù có trong từ điển hay thuộc cấp của phòng.',
+    example: 'Ví dụ: ở phòng chủ đề “Động vật”, nộp “banana” (trái cây) sẽ bị chặn vì không thuộc chủ đề Động vật.',
+  },
   WRONG_START_LETTER: {
     title: 'Sai chữ cái bắt đầu',
     explanation: 'Từ phải bắt đầu bằng chữ cái cuối của từ vừa được nối trước đó; nộp sai chữ bắt đầu sẽ mất 1 mạng và được thử lại cùng chữ cái với đồng hồ mới.',

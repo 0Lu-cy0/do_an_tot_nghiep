@@ -109,10 +109,11 @@ describe('normalizeBrowseParams — validate + chuẩn hoá thuần', () => {
     }
   });
 
-  it('tag ngoài danh mục 11 thẻ → không ok; tag mới ngsl-*/nawl → ok', () => {
+  it('tag ngoài danh mục 31 thẻ → không ok; tag ngsl-*/nawl và topic:* → ok', () => {
     expect(normalizeBrowseParams({ tag: 'toeic' }).ok).toBe(false);
     expect(normalizeBrowseParams({ tag: 'ngsl-6' }).ok).toBe(false);
-    for (const tag of ['ngsl', 'ngsl-1', 'ngsl-5', 'nawl', 'ielts']) {
+    expect(normalizeBrowseParams({ tag: 'topic:unknown' }).ok).toBe(false);
+    for (const tag of ['ngsl', 'ngsl-1', 'ngsl-5', 'nawl', 'ielts', 'topic:animals', 'topic:science']) {
       const r = normalizeBrowseParams({ tag });
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.params.tag).toBe(tag);
@@ -380,10 +381,17 @@ describe('browseDictionaryWords — ánh xạ response', () => {
     ]);
     expect(out.nextCursor).toBeNull();
     expect(out.total).toBe(2);
-    // Tags: đủ 11 thẻ từ danh mục dùng chung, wordCount theo DB giả.
+    // Tags: đủ 31 thẻ từ danh mục dùng chung (11 cũ + 20 topic:*),
+    // wordCount theo DB giả.
     expect(out.tags.map((t) => t.key)).toEqual([
       'cambridge', 'business', 'academic', 'ielts',
       'ngsl', 'ngsl-1', 'ngsl-2', 'ngsl-3', 'ngsl-4', 'ngsl-5', 'nawl',
+      'topic:family', 'topic:education', 'topic:work', 'topic:food',
+      'topic:health', 'topic:sports', 'topic:travel', 'topic:animals',
+      'topic:plants', 'topic:nature', 'topic:weather', 'topic:home',
+      'topic:clothing', 'topic:money', 'topic:technology',
+      'topic:entertainment', 'topic:emotions', 'topic:science',
+      'topic:society', 'topic:language',
     ]);
     expect(out.tags.find((t) => t.key === 'ngsl-1')!.wordCount).toBe(560);
     expect(out.tags.find((t) => t.key === 'nawl')!.wordCount).toBe(937);

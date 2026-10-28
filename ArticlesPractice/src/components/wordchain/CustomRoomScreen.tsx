@@ -5,6 +5,12 @@
 
 import { useEffect, useState } from 'react';
 import { useWordChainStore, CEFR_LEVEL_CAPS, TURN_PACE_OPTIONS } from '../../stores/wordChainStore';
+import {
+  SINGLE_ROOM_TOPIC_OPTIONS,
+  GROUP_ROOM_TOPIC_OPTIONS,
+  ROOM_TOPIC_GROUP_LABELS,
+  roomTopicLabel,
+} from './roomTopics';
 import { IconUsers } from './icons';
 
 /**
@@ -41,6 +47,10 @@ export default function CustomRoomScreen() {
   // Mục 2: chọn NHỊP lượt cho phòng riêng (nhớ theo tài khoản).
   const selectedRoomPace = useWordChainStore((s) => s.selectedRoomPace);
   const setRoomPace = useWordChainStore((s) => s.setRoomPace);
+  // Phòng theo chủ đề: chọn CHỦ ĐỀ cho phòng (nhớ theo tài khoản);
+  // null = "Không" — phòng không giới hạn chủ đề.
+  const selectedRoomTopic = useWordChainStore((s) => s.selectedRoomTopic);
+  const setSelectedRoomTopic = useWordChainStore((s) => s.setSelectedRoomTopic);
   // Mục 4: công tắc bot săn chữ khó (mặc định tắt, không nhớ).
   const roomBotHunter = useWordChainStore((s) => s.roomBotHunter);
   const setRoomBotHunter = useWordChainStore((s) => s.setRoomBotHunter);
@@ -192,6 +202,85 @@ export default function CustomRoomScreen() {
             </div>
             <p className="mt-2 text-xs text-gray-400">
               Nhịp này chỉ áp cho phòng riêng; Đấu hạng luôn 10 giây.
+            </p>
+          </div>
+
+          {/* Phòng theo chủ đề: chọn chủ đề cho phòng — cùng mẫu chip
+              với chọn cấp/nhịp. Chip "Không" = không giới hạn chủ đề;
+              10 chủ đề đơn + 4 phòng gộp (nhãn gộp mang hậu tố
+              "(gộp)" sẵn trong danh sách tĩnh roomTopics.ts). Danh
+              sách tĩnh này khớp hợp đồng key BE/FE ở thiết kế — FE
+              không tự thêm/bớt lựa chọn nào. */}
+          <div className="text-left">
+            <p id="room-topic-label" className="text-xs font-semibold text-violet-200/90 mb-1.5">
+              Chủ đề của phòng (tuỳ chọn)
+            </p>
+            <div role="group" aria-labelledby="room-topic-label" className="space-y-2.5">
+              <div className="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  aria-pressed={selectedRoomTopic === null}
+                  onClick={() => setSelectedRoomTopic(null)}
+                  className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                    selectedRoomTopic === null
+                      ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                      : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
+                  }`}
+                >
+                  Không
+                </button>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-gray-500 mb-1">{ROOM_TOPIC_GROUP_LABELS.single}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {SINGLE_ROOM_TOPIC_OPTIONS.map((opt) => {
+                    const selected = selectedRoomTopic === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedRoomTopic(opt.key)}
+                        className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                          selected
+                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                            : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+              <div>
+                <p className="text-[11px] font-medium text-gray-500 mb-1">{ROOM_TOPIC_GROUP_LABELS.group}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  {GROUP_ROOM_TOPIC_OPTIONS.map((opt) => {
+                    const selected = selectedRoomTopic === opt.key;
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        aria-pressed={selected}
+                        onClick={() => setSelectedRoomTopic(opt.key)}
+                        className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
+                          selected
+                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                            : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+            <p className="mt-2 text-xs text-gray-400">
+              {selectedRoomTopic
+                ? `Phòng chủ đề “${roomTopicLabel(selectedRoomTopic)}”: chỉ từ thuộc chủ đề này mới được tính; luật chỉ dạng gốc và trần cấp (nếu có) vẫn áp dụng.`
+                : 'Không chọn chủ đề = mọi từ trong kho của phòng đều nối được như luật phòng riêng thường.'}
             </p>
           </div>
 

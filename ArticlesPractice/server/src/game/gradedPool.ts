@@ -263,15 +263,15 @@ export function lookupSystemWord(word: string): PoolEntry | null {
  * giữ nguyên (pool-info giữ nguyên số liệu); lọc chỉ ở tầng chọn từ này.
  * Trả mảng mới sau lọc — caller không sửa.
  */
-export function poolEntriesFor(cap: CefrLevel, letter: string): PoolEntry[] {
+export function poolEntriesFor(cap: CefrLevel, letter: string, lemmaFilter?: Set<string>): PoolEntry[] {
   if (!currentPool) return [];
   const bucket = currentPool.byCap.get(cap)?.get(letter.toLowerCase()) ?? [];
-  return bucket.filter(e => e.lemma === e.word);
+  return bucket.filter(e => e.lemma === e.word && (!lemmaFilter || lemmaFilter.has(e.lemma)));
 }
 
 /** Số từ nối tiếp CHƯA DÙNG bắt đầu bằng `letter` trong pool của cấp phòng. */
-export function countContinuations(cap: CefrLevel, letter: string, usedWords: Set<string>): number {
-  const bucket = poolEntriesFor(cap, letter);
+export function countContinuations(cap: CefrLevel, letter: string, usedWords: Set<string>, lemmaFilter?: Set<string>): number {
+  const bucket = poolEntriesFor(cap, letter, lemmaFilter);
   let n = 0;
   for (const entry of bucket) {
     if (!usedWords.has(entry.word)) n++;
@@ -280,7 +280,7 @@ export function countContinuations(cap: CefrLevel, letter: string, usedWords: Se
 }
 
 /** Bản đồ số nối tiếp chưa dùng cho MỌI chữ — quét một lượt, dùng cho bot chấm điểm nhiều ứng viên. */
-export function continuationMapFor(cap: CefrLevel, usedWords: Set<string>): Map<string, number> {
+export function continuationMapFor(cap: CefrLevel, usedWords: Set<string>, lemmaFilter?: Set<string>): Map<string, number> {
   const result = new Map<string, number>();
   if (!currentPool) return result;
   const letterMap = currentPool.byCap.get(cap);
@@ -290,6 +290,7 @@ export function continuationMapFor(cap: CefrLevel, usedWords: Set<string>): Map<
     for (const entry of bucket) {
       // Luật chỉ dạng gốc: form thuần không tính là nối tiếp chơi được.
       if (entry.lemma !== entry.word) continue;
+      if (lemmaFilter && !lemmaFilter.has(entry.lemma)) continue;
       if (!usedWords.has(entry.word)) n++;
     }
     result.set(letter, n);
@@ -303,7 +304,7 @@ export function continuationMapFor(cap: CefrLevel, usedWords: Set<string>): Map<
  * Pool nhỏ (fixture/test) không có vùng giàu → lui về nhóm từ có số nối
  * tiếp của chữ kết thúc cao nhất. null khi pool cạn hẳn.
  */
-export function pickRichSeed(cap: CefrLevel, usedWords: Set<string>): PoolEntry | null {
+export function pickRichSeed(cap: CefrLevel, usedWords: Set<string>, lemmaFilter?: Set<string>): PoolEntry | null {
   if (!currentPool) return null;
   const letterMap = currentPool.byCap.get(cap);
   const counts = currentPool.startCounts.get(cap);
@@ -314,15 +315,32 @@ export function pickRichSeed(cap: CefrLevel, usedWords: Set<string>): PoolEntry 
     for (const entry of bucket) {
       // Luật chỉ dạng gốc: hạt giống chỉ gieo lemma, không gieo form thuần.
       if (entry.lemma !== entry.word) continue;
+      if (lemmaFilter && !lemmaFilter.has(entry.lemma)) continue;
       if (!usedWords.has(entry.word)) unused.push(entry);
     }
   }
   if (unused.length === 0) return null;
 
+  // Khi có bộ lọc (phòng chủ đề): điểm "vùng giàu" tính TRÊN TẬP ĐÃ LỌC —
+  // số lemma chơi được (đã lọc) bắt đầu bằng từng chữ, thay cho startCounts
+  // tĩnh toàn pool (vốn gồm cả forms). Không truyền bộ lọc → hành vi cũ
+  // nguyên văn: endScore đọc startCounts tĩnh như trước.
+  let filteredCounts: Map<string, number> | null = null;
+  if (lemmaFilter) {
+    filteredCounts = new Map<string, number>();
+    for (const bucket of letterMap.values()) {
+      for (const entry of bucket) {
+        if (entry.lemma !== entry.word) continue;
+        if (!lemmaFilter.has(entry.lemma)) continue;
+        const letter = entry.word.charAt(0);
+        filteredCounts.set(letter, (filteredCounts.get(letter) ?? 0) + 1);
+      }
+    }
+  }
   const endScore = (e: PoolEntry): number =>
-    counts.get(e.word.charAt(e.word.length - 1)) ?? 0;
+    (filteredCounts ?? counts).get(e.word.charAt(e.word.length - 1)) ?? 0;
   const endRemaining = (e: PoolEntry): number =>
-    countContinuations(cap, e.word.charAt(e.word.length - 1), usedWords);
+    countContinuations(cap, e.word.charAt(e.word.length - 1), usedWords, lemmaFilter);
 
   // Ưu tiên vùng giàu mà chữ kết thúc CÒN từ nối tiếp chưa dùng (tránh gieo
   // xong lại đứt chuỗi ngay ở lượt kế vì 100+ từ bắt đầu bằng chữ đó đã dùng hết).

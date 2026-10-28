@@ -7,6 +7,7 @@
 import { useState, useRef, useEffect } from 'react';
 import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
 import { getRejectionReason } from './rejectionReasons';
+import { roomTopicLabel } from './roomTopics';
 import { useNavPositionStore } from '../../hooks/useNavPosition';
 import GameTimer, { turnDurationForMode } from './GameTimer';
 import WordChainDisplay from './WordChainDisplay';
@@ -55,6 +56,11 @@ export default function GameScreen() {
   const activeDaily = useWordChainStore((s) => s.activeDaily);
   // Mục 2: nhịp của phòng riêng (từ room:state) — nhãn nhỏ cạnh đồng hồ.
   const roomTurnPace = useWordChainStore((s) => s.roomTurnPace);
+  // Phòng theo chủ đề: key chủ đề của phòng (room:state → giữ nguyên
+  // qua 'match:start' của ván phòng riêng, hoặc topicKey của chính
+  // 'match:start'/'match:state') — nhãn nhỏ ở đầu ván.
+  const roomTopicKey = useWordChainStore((s) => s.roomTopicKey);
+  const topicLabel = roomTopicLabel(roomTopicKey);
   const matchId = useWordChainStore((s) => s.matchId);
   const pendingWord = useWordChainStore((s) => s.pendingWord);
   const rejectedWord = useWordChainStore((s) => s.rejectedWord);
@@ -324,6 +330,14 @@ export default function GameScreen() {
             <span className="inline-flex items-center rounded-full bg-orange-500/10 border border-orange-500/25 px-2.5 py-0.5 text-xs font-medium text-orange-200">
               Daily #{activeDaily.dayNumber}{levelCap ? ` · cấp ${levelCap}` : ''}
               {activeDaily.challengeId ? ' · thử thách' : ''}
+            </span>
+          )}
+          {/* Phòng theo chủ đề: nhãn chủ đề nhỏ ở đầu ván — chỉ ván
+              phòng riêng mới có roomTopicKey (store chỉ nạp từ
+              room:created/room:state/match:start của phòng riêng). */}
+          {gameMode === 'custom_room' && topicLabel && (
+            <span className="inline-flex items-center rounded-full bg-violet-500/10 border border-violet-500/25 px-2.5 py-0.5 text-xs font-medium text-violet-200">
+              Chủ đề: {topicLabel}
             </span>
           )}
         </div>

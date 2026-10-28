@@ -12,10 +12,18 @@ import {
   poolEntriesFor,
   countContinuations,
   pickRichSeed,
+  RICH_SEED_MIN_CONTINUATIONS,
   levelIndex,
   type CefrLevel,
   type PoolEntry,
 } from './gradedPool';
+import {
+  getTopicLemmaSet,
+  getTopicFormLemmas,
+  getTopicRoomLabel,
+  normalizeTopicRoomKey,
+  topicWordsStartingWith,
+} from './topicPool';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -101,6 +109,11 @@ export interface GameState {
   startWordOverride: string | null;
   dailyDateKey: string | null;
   challengeId: string | null;
+  // ── Phòng theo chủ đề (WORDCHAIN-TOPIC-ROOMS-DESIGN) ──
+  // Key lựa chọn phòng chủ đề (topic:* đơn hoặc topic-group:* gộp);
+  // null = ván không chủ đề. CHỈ custom_room mang giá trị này —
+  // createGame ép null cho mọi mode khác.
+  topicKey: string | null;
 }
 
 /**
@@ -287,6 +300,7 @@ export type WordRejectionCode =
   | 'NOT_IN_SYSTEM'
   | 'OUT_OF_LEVEL'
   | 'NOT_LEMMA'
+  | 'NOT_IN_TOPIC'
   | 'LIFELINE_UNAVAILABLE'
   | 'LIFELINE_EXHAUSTED'
   | 'STALE_TURN';
@@ -338,6 +352,9 @@ export function createGame(
     startWordOverride?: string | null;
     dailyDateKey?: string | null;
     challengeId?: string | null;
+    // Phòng theo chủ đề: CHỈ custom_room tôn trọng (mode khác ép null).
+    // Key sai/vắng → normalizeTopicRoomKey trả null = không chủ đề.
+    topicKey?: string | null;
   }
 ): GameState {
   // Mục 2 — chốt nhịp lượt tại đây, một lần duy nhất:
@@ -396,6 +413,7 @@ export function createGame(
     startWordOverride: opts?.startWordOverride ?? null,
     dailyDateKey: opts?.dailyDateKey ?? null,
     challengeId: opts?.challengeId ?? null,
+    topicKey: mode === 'custom_room' ? normalizeTopicRoomKey(opts?.topicKey) : null,
   };
 }
 
@@ -576,9 +594,19 @@ export function startGame(game: GameState, callbacks: GameCallbacks): void {
   let startWord: string;
   if (game.startWordOverride) {
     startWord = game.startWordOverride;
+  } else if (game.levelCap && game.topicKey) {
+    // Có cấp + chủ đề: hạt giống vùng giàu TRONG giao pool cấp ∩ chủ đề
+    // (null chỉ khi giao rỗng — tầng tạo phòng đã chặn; lui về từ cứng
+    // ở đây chỉ là an toàn cuối như nhánh có cấp thường).
+    const seed = pickRichSeed(game.levelCap, game.usedWords, topicLemmaFilter(game));
+    startWord = seed ? seed.word : STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
   } else if (game.levelCap) {
     const seed = pickRichSeed(game.levelCap, game.usedWords);
     startWord = seed ? seed.word : STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
+  } else if (game.topicKey) {
+    // Không cấp + chủ đề: hạt giống trong vũ trụ chủ đề, không dùng STARTING_WORDS.
+    const seed = pickTopicSeedWord(game.topicKey, game.usedWords);
+    startWord = seed ?? STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
   } else {
     startWord = STARTING_WORDS[Math.floor(Math.random() * STARTING_WORDS.length)];
   }
@@ -662,8 +690,10 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
   // nối tiếp; pool cạn hẳn (không còn từ chưa dùng nào) thì kết ván.
   if (game.levelCap && game.wordChain.length > 0) {
     const requiredLetter = getLastLetter(game);
-    if (requiredLetter && countContinuations(game.levelCap, requiredLetter, game.usedWords) === 0) {
-      const seed = pickRichSeed(game.levelCap, game.usedWords);
+    // Phòng chủ đề: đếm + gieo lại CÓ LỌC chủ đề (cùng đường lọc như hạt giống mở ván).
+    const lemmaFilter = topicLemmaFilter(game);
+    if (requiredLetter && countContinuations(game.levelCap, requiredLetter, game.usedWords, lemmaFilter) === 0) {
+      const seed = pickRichSeed(game.levelCap, game.usedWords, lemmaFilter);
       if (!seed) {
         endGame(game, callbacks);
         return;
@@ -672,6 +702,25 @@ function startNextTurn(game: GameState, callbacks: GameCallbacks): void {
       game.chainBreaks++;
       pushChainWord(game, seed.word, { playerId: null });
       callbacks.onChainBroken?.(game, requiredLetter, game.currentSegment, seed.word);
+    }
+  } else if (!game.levelCap && game.topicKey && game.wordChain.length > 0) {
+    // Không cấp + chủ đề: cùng cơ chế gieo lại, nhưng trong vũ trụ chủ
+    // đề — chữ yêu cầu không còn lemma chủ đề chưa dùng thì gieo hạt
+    // giống chủ đề mở đoạn mới, không phạt người sắp giữ lượt.
+    const requiredLetter = getLastLetter(game);
+    if (
+      requiredLetter &&
+      topicWordsStartingWith(game.topicKey, requiredLetter).filter(w => !game.usedWords.has(w)).length === 0
+    ) {
+      const seedWord = pickTopicSeedWord(game.topicKey, game.usedWords);
+      if (!seedWord) {
+        endGame(game, callbacks);
+        return;
+      }
+      game.currentSegment++;
+      game.chainBreaks++;
+      pushChainWord(game, seedWord, { playerId: null });
+      callbacks.onChainBroken?.(game, requiredLetter, game.currentSegment, seedWord);
     }
   }
 
@@ -795,9 +844,48 @@ export function notLemmaMessage(word: string, lemma: string): string {
   return `Chỉ dùng dạng gốc — "${word}" là dạng biến thể của "${lemma}". Hãy nộp dạng gốc "${lemma}".`;
 }
 
+/** Bộ lọc lemma theo chủ đề của ván (undefined = ván không chủ đề — mọi đường lọc giữ hành vi cũ). */
+function topicLemmaFilter(game: GameState): Set<string> | undefined {
+  if (!game.topicKey) return undefined;
+  return getTopicLemmaSet(game.topicKey) ?? undefined;
+}
+
+/** Câu báo NOT_IN_TOPIC — dùng chung ván có cấp (qua bộ đếm chặn) và ván không cấp (trừ mạng). */
+export function notInTopicMessage(word: string, topicKey: string): string {
+  const label = getTopicRoomLabel(topicKey) ?? topicKey;
+  return `Từ "${word}" không thuộc chủ đề "${label}" của phòng này`;
+}
+
+/**
+ * Hạt giống trong vũ trụ chủ đề cho ván KHÔNG cấp + có chủ đề: ưu tiên
+ * lemma mà chữ kết thúc có ≥100 nối tiếp TRONG chủ đề; lui dần về
+ * lemma có số nối tiếp trong chủ đề (chưa dùng) cao nhất. Không dùng
+ * STARTING_WORDS. null khi vũ trụ chủ đề đã cạn từ chưa dùng.
+ */
+function pickTopicSeedWord(topicKey: string, usedWords: Set<string>): string | null {
+  const set = getTopicLemmaSet(topicKey);
+  if (!set) return null;
+  const candidates: string[] = [];
+  for (const lemma of set) {
+    if (usedWords.has(lemma)) continue;
+    // Parity với luật pool theo cấp: chỉ lemma chơi được (2–24, không x).
+    if (lemma.length < 2 || lemma.length > 24 || lemma.endsWith('x')) continue;
+    candidates.push(lemma);
+  }
+  if (candidates.length === 0) return null;
+  const remainingFor = (letter: string): number =>
+    topicWordsStartingWith(topicKey, letter).filter(w => !usedWords.has(w)).length;
+  const endRemaining = (w: string): number => remainingFor(w.charAt(w.length - 1));
+  const rich = candidates.filter(w => endRemaining(w) >= RICH_SEED_MIN_CONTINUATIONS);
+  if (rich.length > 0) return rich[Math.floor(Math.random() * rich.length)];
+  const maxScore = Math.max(...candidates.map(endRemaining));
+  const best = candidates.filter(w => endRemaining(w) === maxScore);
+  return best[Math.floor(Math.random() * best.length)];
+}
+
 /**
  * Kiểm tra hệ thống/cấp cho một từ ở ván có cấp (dùng chung đường thường
- * và đường phao). Thứ tự: NOT_IN_SYSTEM → OUT_OF_LEVEL → NOT_LEMMA → luật chữ x.
+ * và đường phao). Thứ tự: NOT_IN_SYSTEM → OUT_OF_LEVEL → NOT_LEMMA → NOT_IN_TOPIC (chỉ ván chủ đề) → luật chữ x.
  * Qua hết thì trả entry của từ; bị chặn thì trả rejection (đã qua bộ đếm).
  */
 function checkSystemWord(
@@ -852,6 +940,23 @@ function checkSystemWord(
     };
   }
 
+  if (game.topicKey) {
+    // Phòng theo chủ đề (ván có cấp): sau NOT_LEMMA, trước luật chữ x —
+    // lemma của từ phải thuộc tập chủ đề của phòng. Đường phao đi qua
+    // checkSystemWord nên tự hưởng luật chủ đề này.
+    const topicSet = getTopicLemmaSet(game.topicKey);
+    if (!topicSet?.has(entry.lemma)) {
+      registerBlockedAttempt(game, player, callbacks);
+      return {
+        rejection: {
+          valid: false,
+          error: notInTopicMessage(sanitized, game.topicKey),
+          code: 'NOT_IN_TOPIC',
+        },
+      };
+    }
+  }
+
   if (sanitized.endsWith('x')) {
     // Có trong hệ thống và đúng cấp, nhưng kết thúc bằng 'x': pool chơi
     // được đã loại mọi từ như vậy (không từ nào nối tiếp được chữ x —
@@ -897,7 +1002,7 @@ function acceptWord(
     const requiredLetter = getLastLetter(game);
     if (
       requiredLetter &&
-      countContinuations(game.levelCap, requiredLetter, game.usedWords) <= RARE_CONTINUATION_THRESHOLD
+      countContinuations(game.levelCap, requiredLetter, game.usedWords, topicLemmaFilter(game)) <= RARE_CONTINUATION_THRESHOLD
     ) {
       rareConnection = true;
     }
@@ -911,7 +1016,7 @@ function acceptWord(
   // khi ghi như thiết kế chốt) thì bot đã "để lại một chữ mỏng".
   if (player.isBot && game.levelCap) {
     const endLetter = word.charAt(word.length - 1);
-    if (countContinuations(game.levelCap, endLetter, game.usedWords) <= BOT_THIN_ENDING_MAX_CONTINUATIONS) {
+    if (countContinuations(game.levelCap, endLetter, game.usedWords, topicLemmaFilter(game)) <= BOT_THIN_ENDING_MAX_CONTINUATIONS) {
       game.botThinEndings++;
     }
   }
@@ -955,8 +1060,50 @@ export function submitWord(
     // Ván có cấp: words.txt không còn là luật — luật là pool theo cấp.
     // Thứ tự kiểm (thiết kế §4.3): định dạng → NOT_IN_SYSTEM →
     // OUT_OF_LEVEL → NOT_LEMMA → WRONG_START_LETTER → ALREADY_USED.
+    // Phòng có chủ đề: checkSystemWord cộng NOT_IN_TOPIC sau NOT_LEMMA.
     const sys = checkSystemWord(game, player, sanitized, callbacks);
     if ('rejection' in sys) return sys.rejection;
+  } else if (game.topicKey) {
+    // Ván KHÔNG cấp + CÓ chủ đề (thiết kế 4.2): luật là vũ trụ chủ đề,
+    // words.txt không còn là luật. Mọi từ chối ở nhánh này trừ mạng như
+    // luật ván thường hiện hành; kiểm chữ đầu/trùng giữ nguyên sau đó.
+    const topicKey = game.topicKey;
+    const topicSet = getTopicLemmaSet(topicKey);
+    if (topicSet?.has(sanitized)) {
+      // 1) Lemma thuộc chủ đề: qua — trừ từ kết thúc 'x' (parity luật x
+      // của ván cấp: NOT_IN_SYSTEM kèm message luật x, trừ mạng ở ván này).
+      if (sanitized.endsWith('x')) {
+        loseLife(game, player, callbacks);
+        return {
+          valid: false,
+          error: 'Từ kết thúc bằng chữ "x" không được dùng — hệ thống không có từ nào nối tiếp được chữ x',
+          code: 'NOT_IN_SYSTEM',
+        };
+      }
+    } else {
+      // 2) Form của ≥1 lemma có thẻ THUỘC PHÒNG (giao tập khác rỗng) →
+      // NOT_LEMMA kèm gợi ý lemma thuộc phòng (thứ tự chữ cái khi nhiều).
+      const formLemmas = getTopicFormLemmas(sanitized);
+      const inRoom = formLemmas && topicSet
+        ? [...formLemmas].filter(l => topicSet.has(l)).sort()
+        : [];
+      if (inRoom.length > 0) {
+        loseLife(game, player, callbacks);
+        return {
+          valid: false,
+          error: notLemmaMessage(sanitized, inRoom[0]),
+          code: 'NOT_LEMMA',
+          lemma: inRoom[0],
+        };
+      }
+      // 3) Ngoài vũ trụ chủ đề (kể cả từ có trong từ điển) → NOT_IN_TOPIC.
+      loseLife(game, player, callbacks);
+      return {
+        valid: false,
+        error: notInTopicMessage(sanitized, topicKey),
+        code: 'NOT_IN_TOPIC',
+      };
+    }
   } else if (!isValidWord(sanitized)) {
     // Check word exists in wordlist
     loseLife(game, player, callbacks);
@@ -1087,7 +1234,8 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
     // dùng → payload được đánh dấu là gợi ý học (learningHint) để FE tự
     // mở khung học; nối sau khi đã xem gợi ý không tính nối chữ hiếm.
     const cap = game.levelCap;
-    const entries = poolEntriesFor(cap, lastLetter).filter(e => !game.usedWords.has(e.word));
+    const lemmaFilter = topicLemmaFilter(game);
+    const entries = poolEntriesFor(cap, lastLetter, lemmaFilter).filter(e => !game.usedWords.has(e.word));
     if (entries.length < 1) {
       return { success: false, error: 'Không còn từ gợi ý trong bộ từ vựng của cấp này' };
     }
@@ -1103,7 +1251,7 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
       meaningVi: e.meaningVi,
       phonetic: e.phonetic,
     }));
-    const continuationCount = countContinuations(cap, lastLetter, game.usedWords);
+    const continuationCount = countContinuations(cap, lastLetter, game.usedWords, lemmaFilter);
 
     player.hintsUsed++;
     game.hintUsedThisTurn = true;
@@ -1121,15 +1269,20 @@ export function requestHint(game: GameState, playerId: string, callbacks: GameCa
   }
 
   // Find 2 valid words that haven't been used
-  // Luật CHỈ DẠNG GỐC (27/10): gợi ý không bao giờ đưa form thuần — lọc
-  // bằng cùng oracle lookupSystemWord như đường nộp ván thường (pool
-  // chưa nạp thì lookup trả null → giữ ứng viên như hành vi cũ).
-  const candidates = findWordsStartingWith(lastLetter, false)
-    .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12)
-    .filter(w => {
-      const e = lookupSystemWord(w);
-      return !e || e.lemma === w;
-    });
+  // Không cấp + chủ đề: ứng viên = lemma chủ đề bắt đầu bằng chữ yêu
+  // cầu, lọc đã dùng + dài 3–12 (lemma sẵn nên không cần oracle).
+  // Không chủ đề — Luật CHỈ DẠNG GỐC (27/10): gợi ý không bao giờ đưa
+  // form thuần — lọc bằng cùng oracle lookupSystemWord như đường nộp
+  // ván thường (pool chưa nạp thì lookup trả null → giữ ứng viên).
+  const candidates = game.topicKey
+    ? topicWordsStartingWith(game.topicKey, lastLetter)
+        .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12)
+    : findWordsStartingWith(lastLetter, false)
+        .filter(w => !game.usedWords.has(w) && w.length >= 3 && w.length <= 12)
+        .filter(w => {
+          const e = lookupSystemWord(w);
+          return !e || e.lemma === w;
+        });
 
   if (candidates.length < 2) {
     return { success: false, error: 'Không đủ từ để gợi ý' };
@@ -1357,8 +1510,8 @@ function handleBotTurn(game: GameState, bot: Player, callbacks: GameCallbacks): 
   // Mục 4: truyền hồ sơ của CHÍNH bot này (bot.botProfile) — hồ sơ chỉ
   // đổi tầng ưu tiên chọn từ, tầng hợp lệ giữ nguyên trong bot.ts.
   const word = game.levelCap
-    ? botSelectGradedWord(game.levelCap, lastLetter, game.usedWords, getCurrentSegmentLength(game), bot.botProfile ?? undefined)
-    : botSelectWord(lastLetter, game.usedWords, bot.botProfile ?? undefined);
+    ? botSelectGradedWord(game.levelCap, lastLetter, game.usedWords, getCurrentSegmentLength(game), bot.botProfile ?? undefined, topicLemmaFilter(game))
+    : botSelectWord(lastLetter, game.usedWords, bot.botProfile ?? undefined, game.topicKey ?? undefined);
 
   if (!word) {
     // No valid word found — bot loses a life

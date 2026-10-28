@@ -15,6 +15,7 @@ import {
   type DailyTodayResponse,
 } from '../services/wordchainDaily';
 import type { WeeklyLeagueResponse } from '../services/wordchainLeague';
+import { isRoomTopicKey } from '../components/wordchain/roomTopics';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -141,6 +142,10 @@ export interface MatchStateSnapshot {
   /** Mục 2: nhịp lượt của ván (chỉ phòng riêng có nghĩa; server cũ /
    *  ván khác không gửi). */
   turnPace?: string | null;
+  /** Phòng theo chủ đề: key chủ đề của ván phòng riêng (server cộng
+   *  vào snapshot resync giống 'match:start'); server cũ / ván khác
+   *  không gửi trường này. */
+  topicKey?: string | null;
   /** Pha 1 (chỉ ván có cấp): cấp phòng + đoạn chuỗi hiện tại + số lần
    *  đứt chuỗi — server cũ / ván luật cũ không gửi (levelCap = null). */
   levelCap?: string | null;
@@ -580,6 +585,16 @@ interface WordChainState {
   // Mục 2: nhịp CỦA PHÒNG đang ở (server gửi qua room:state /
   // room:created, trường turnPace); payload thiếu/sai → 'standard'.
   roomTurnPace: TurnPace;
+  // Phòng theo chủ đề: key chủ đề chủ phòng CHỌN ở form tạo phòng
+  // (nhớ theo tài khoản như selectedRoomLevel); null = "Không" —
+  // phòng không giới hạn chủ đề. Giá trị luôn thuộc danh sách tĩnh
+  // 14 lựa chọn (topicRooms.ts) hoặc null.
+  selectedRoomTopic: string | null;
+  setSelectedRoomTopic: (topic: string | null) => void;
+  // Key chủ đề CỦA PHÒNG đang ở (server gửi qua room:created /
+  // room:state, trường topicKey; 'match:start'/'match:state' của ván
+  // phòng riêng cũng mang); payload thiếu/sai → null.
+  roomTopicKey: string | null;
   // Mục 4: công tắc "Bot săn chữ khó" ở form tạo phòng — mặc định tắt,
   // KHÔNG nhớ theo tài khoản (chỉ sống trong phiên giao diện).
   roomBotHunter: boolean;
@@ -780,6 +795,34 @@ function readStoredRoomPace(profileId: string | null | undefined): TurnPace {
 function writeStoredRoomPace(profileId: string | null | undefined, pace: TurnPace): void {
   try {
     localStorage.setItem(roomPaceStorageKey(profileId), pace);
+  } catch {
+    // Như trên: mất localStorage không chặn tạo phòng.
+  }
+}
+
+// ─── Phòng theo chủ đề: lựa chọn CHỦ ĐỀ PHÒNG RIÊNG nhớ theo tài khoản ───
+// Cùng mẫu khoá với trần cấp / nhịp phòng riêng. Giá trị lưu: một key
+// thuộc danh sách tĩnh 14 lựa chọn (topicRooms.ts) hoặc 'none'
+// (Không — không giới hạn chủ đề). Chưa từng chọn / giá trị rác →
+// null (Không), để hành vi tạo phòng của người dùng cũ không đổi.
+const ROOM_TOPIC_STORAGE_PREFIX = 'wc:roomTopic:';
+
+export function roomTopicStorageKey(profileId: string | null | undefined): string {
+  return `${ROOM_TOPIC_STORAGE_PREFIX}${profileId ?? 'anon'}`;
+}
+
+function readStoredRoomTopic(profileId: string | null | undefined): string | null {
+  try {
+    const raw = localStorage.getItem(roomTopicStorageKey(profileId));
+    return isRoomTopicKey(raw) ? raw : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeStoredRoomTopic(profileId: string | null | undefined, topic: string | null): void {
+  try {
+    localStorage.setItem(roomTopicStorageKey(profileId), topic ?? 'none');
   } catch {
     // Như trên: mất localStorage không chặn tạo phòng.
   }
@@ -1000,6 +1043,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       // Mục 2: nhịp phòng riêng đã chọn của hồ sơ này (chưa từng chọn
       // → 'standard' 15s).
       selectedRoomPace: readStoredRoomPace(user.id),
+      // Phòng theo chủ đề: chủ đề phòng riêng đã chọn của hồ sơ này
+      // (chưa từng chọn / giá trị rác → null = Không).
+      selectedRoomTopic: readStoredRoomTopic(user.id),
       // Pha 3: bracket đấu hạng đã chọn của hồ sơ này (lần đầu → A2).
       selectedRankLevel: readStoredRankLevel(user.id),
       // Đợt 2: cấp Daily đã chọn của hồ sơ này (lần đầu → A2).
@@ -1304,6 +1350,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     writeStoredRoomPace(get().user?.id, pace);
   },
   roomTurnPace: 'standard',
+  selectedRoomTopic: null,
+  setSelectedRoomTopic: (topic) => {
+    // Chỉ nhận key thuộc danh sách tĩnh 14 lựa chọn; key lạ → null
+    // (Không) để state không bao giờ mang chủ đề server không hiểu.
+    const valid = isRoomTopicKey(topic) ? topic : null;
+    set({ selectedRoomTopic: valid });
+    writeStoredRoomTopic(get().user?.id, valid);
+  },
+  roomTopicKey: null,
   roomBotHunter: false,
   setRoomBotHunter: (enabled) => set({ roomBotHunter: enabled }),
   roomLevelCap: null,
@@ -1401,10 +1456,15 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
     // Mục 4: chỉ gửi botHunter khi công tắc bật — cùng khuôn levelCap
     // (vắng mặt phía server nghĩa là tắt).
     const level = get().selectedRoomLevel;
+    // Phòng theo chủ đề: chỉ gửi topic khi chủ phòng đã chọn chủ đề —
+    // vắng mặt phía server nghĩa là phòng không giới hạn chủ đề (cùng
+    // khuôn levelCap / botHunter ở trên).
+    const topic = get().selectedRoomTopic;
     socket.emit('room:create', {
       userId: user.id,
       ...(level ? { levelCap: level } : {}),
       turnPace: get().selectedRoomPace,
+      ...(topic ? { topic } : {}),
       ...(get().roomBotHunter ? { botHunter: true } : {}),
     });
   },
@@ -1432,6 +1492,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       roomHostId: null,
       roomLevelCap: null,
       roomTurnPace: 'standard',
+      roomTopicKey: null,
       roomHostTransferNotice: null,
       socketError: null,
     });
@@ -1525,6 +1586,7 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
       roomHostId: null,
       roomLevelCap: null,
       roomTurnPace: 'standard',
+      roomTopicKey: null,
       roomHostTransferNotice: null,
       hintsUsed: 0,
       hintWords: [],
@@ -1636,6 +1698,14 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // thiếu thì GIỮ roomTurnPace đã nhận ở phòng chờ (phòng riêng
         // đi qua room:state trước khi vào ván).
         ...(isTurnPace(data.turnPace) ? { roomTurnPace: data.turnPace } : {}),
+        // Phòng theo chủ đề: 'match:start' của ván phòng riêng mang
+        // topicKey — có trường thì chốt theo nó (sai → null); THIẾU
+        // trường (server cũ / mode khác) thì GIỮ roomTopicKey đã nhận
+        // ở phòng chờ, vì phòng riêng luôn đi qua room:state trước
+        // khi vào ván nên nhãn chủ đề không mất khi vào ván.
+        ...(data.topicKey !== undefined
+          ? { roomTopicKey: isRoomTopicKey(data.topicKey) ? data.topicKey : null }
+          : {}),
         currentSegment: 1,
         chainBreaks: 0,
         chainMeta: [],
@@ -1766,6 +1836,12 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
           : {}),
         // Mục 2: khôi phục nhịp ván từ snapshot khi server gửi kèm.
         ...(isTurnPace(data.turnPace) ? { roomTurnPace: data.turnPace } : {}),
+        // Phòng theo chủ đề: khôi phục key chủ đề từ snapshot khi
+        // server gửi kèm (ván phòng riêng); snapshot không kèm →
+        // giữ nguyên roomTopicKey hiện có như các trường cộng thêm.
+        ...(data.topicKey !== undefined
+          ? { roomTopicKey: isRoomTopicKey(data.topicKey) ? data.topicKey : null }
+          : {}),
         currentSegment: snapshotSegment,
         ...(typeof data.chainBreaks === 'number'
           ? { chainBreaks: data.chainBreaks }
@@ -2307,6 +2383,9 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         roomLevelCap: isCefrLevelCap(data.levelCap) ? data.levelCap : null,
         // Mục 2: nhịp của phòng vừa tạo; payload thiếu/sai → 'standard'.
         roomTurnPace: isTurnPace(data.turnPace) ? data.turnPace : 'standard',
+        // Phòng theo chủ đề: key chủ đề của phòng vừa tạo; payload
+        // thiếu / key ngoài danh sách tĩnh → null (không chủ đề).
+        roomTopicKey: isRoomTopicKey(data.topicKey) ? data.topicKey : null,
         roomHostTransferNotice: null,
         socketError: null,
       });
@@ -2341,6 +2420,10 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
         // Mục 2: nhịp của phòng (cả phòng thấy ở phòng chờ + trong
         // ván); payload thiếu/sai → 'standard' theo hợp đồng đợt này.
         roomTurnPace: isTurnPace(data.turnPace) ? data.turnPace : 'standard',
+        // Phòng theo chủ đề: key chủ đề của phòng (mọi người trong
+        // phòng thấy ở phòng chờ + trong ván); payload thiếu / key
+        // ngoài danh sách tĩnh → null.
+        roomTopicKey: isRoomTopicKey(data.topicKey) ? data.topicKey : null,
         socketError: null,
       });
     });

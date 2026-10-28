@@ -13,6 +13,7 @@ import {
   levelIndex,
   type CefrLevel,
 } from './gradedPool';
+import { topicWordsStartingWith, topicStartCounts } from './topicPool';
 
 /**
  * Luật CHỈ DẠNG GỐC (user chốt 27/10) cho bot ván thường: ứng viên là form
@@ -97,7 +98,23 @@ export function botProfileForContext(
  * 
  * @returns chosen word, or null if no valid word found (bot loses a life)
  */
-export function botSelectWord(lastLetter: string, usedWords: Set<string>, profile?: BotProfile): string | null {
+export function botSelectWord(lastLetter: string, usedWords: Set<string>, profile?: BotProfile, topicKey?: string): string | null {
+  // Phòng chủ đề KHÔNG cấp (thiết kế mục 4.3): vũ trụ là chủ đề —
+  // ứng viên = lemma chủ đề bắt đầu bằng chữ yêu cầu (đã lemma-only +
+  // không-x sẵn qua topicWordsStartingWith), lọc đã dùng + dài 2–15.
+  if (topicKey) {
+    const available = topicWordsStartingWith(topicKey, lastLetter)
+      .filter(w => !usedWords.has(w) && w.length >= 2 && w.length <= 15);
+    if (available.length === 0) return null;
+    if (profile === 'opener' || profile === 'hunter') {
+      return pickByTopicContinuationProfile(available, usedWords, profile, topicKey);
+    }
+    // balanced/không truyền: như hành vi cũ — ưu tiên từ dài 4–8.
+    const preferred = available.filter(w => w.length >= 4 && w.length <= 8);
+    const pool = preferred.length > 0 ? preferred : available;
+    return pool[Math.floor(Math.random() * pool.length)];
+  }
+
   const candidates = findWordsStartingWith(lastLetter, true); // use common words
 
   // Filter out already used words (+ form thuần theo luật chỉ dạng gốc)
@@ -167,6 +184,43 @@ function pickByContinuationProfile(
 }
 
 /**
+ * Chấm điểm nối tiếp TRONG vũ trụ chủ đề (mục 4.3): điểm của một ứng
+ * viên = số lemma chủ đề CHƯA DÙNG bắt đầu bằng chữ kết thúc của ứng
+ * viên — nền là topicStartCounts (số lemma chủ đề theo chữ đầu) trừ
+ * các từ đã dùng bắt đầu bằng chữ đó; tương đương đếm lại bucket chủ
+ * đề theo usedWords như pickByContinuationProfile nhưng trên bucket
+ * chủ đề (topicWordsStartingWith), không phải kho words.txt.
+ * - opener: ngẫu nhiên trong nhóm 25% điểm CAO nhất.
+ * - hunter: ngẫu nhiên trong nhóm 25% điểm THẤP nhất.
+ */
+function pickByTopicContinuationProfile(
+  pool: string[],
+  usedWords: Set<string>,
+  profile: 'opener' | 'hunter',
+  topicKey: string
+): string {
+  const startCounts = topicStartCounts(topicKey);
+  // Số đã dùng theo chữ đầu, đếm lại theo usedWords như hàm ván thường
+  // (mọi từ trong usedWords của ván chủ đề đều thuộc bucket chủ đề).
+  const usedByLetter = new Map<string, number>();
+  for (const w of usedWords) {
+    const letter = w.charAt(0);
+    usedByLetter.set(letter, (usedByLetter.get(letter) ?? 0) + 1);
+  }
+  const scoreOf = (word: string): number => {
+    const endLetter = word.charAt(word.length - 1);
+    return Math.max(0, (startCounts.get(endLetter) ?? 0) - (usedByLetter.get(endLetter) ?? 0));
+  };
+
+  const scored = pool
+    .map(word => ({ word, score: scoreOf(word) }))
+    .sort((a, b) => (profile === 'opener' ? b.score - a.score : a.score - b.score));
+  const groupCount = Math.max(1, Math.ceil(scored.length * 0.25));
+  const pick = scored[Math.floor(Math.random() * Math.min(groupCount, scored.length))];
+  return pick.word;
+}
+
+/**
  * Get a realistic delay for bot response (1.5s - 5s)
  * Better bots respond faster
  */
@@ -223,15 +277,16 @@ export function botSelectGradedWord(
   lastLetter: string,
   usedWords: Set<string>,
   segmentLength: number,
-  profile?: BotProfile
+  profile?: BotProfile,
+  lemmaFilter?: Set<string>
 ): string | null {
   if (!getGradedPool()) return null;
 
-  let candidates = poolEntriesFor(levelCap, lastLetter).filter(e => !usedWords.has(e.word));
+  let candidates = poolEntriesFor(levelCap, lastLetter, lemmaFilter).filter(e => !usedWords.has(e.word));
   if (candidates.length === 0) return null;
 
   // Điểm nối tiếp của chữ kết thúc từng ứng viên (quét pool một lượt)
-  const remaining = continuationMapFor(levelCap, usedWords);
+  const remaining = continuationMapFor(levelCap, usedWords, lemmaFilter);
   const endScore = (word: string): number =>
     remaining.get(word.charAt(word.length - 1)) ?? 0;
 

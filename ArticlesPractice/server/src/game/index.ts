@@ -13,6 +13,7 @@ import { Server } from 'socket.io';
 import { preloadWords } from './words';
 import { submitWord, submitLifelineWord, requestHint, handleDisconnect, startGame, getCurrentPlayer, normalizeTurnPace, getRequiredLetter, leaveMatch, abortGame, destroyGame, buildGradedEndPayload, pauseTurn, resumeTurn, type GameState, type GameCallbacks, type MatchResult } from './game';
 import { ensureGradedPoolLoading, isGradedPoolReady, lookupSystemWord, countContinuations, isCefrLevel, type CefrLevel } from './gradedPool';
+import { ensureTopicPoolLoading, isTopicPoolReady, normalizeTopicRoomKey, getTopicLemmaSet, countTopicPlayable } from './topicPool';
 import { joinSoloQueue, leaveQueueBySocket, startQueueChecker, createVocabPractice, createDailyGame, tryCreateMatch } from './matchmaking';
 import { getDailySeed, vnDateKey, dailyDayNumber } from './dailySeed';
 import { createRoom, joinRoom, startRoom, getRoom, getGameByMatchId, findActiveGameByUserId, removeRoom, unregisterGame, getActiveGamesCount, getActiveRoomsCount, leaveRoom, findRoomByUserId } from './room';
@@ -87,6 +88,13 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   function normalizeLevelCap(raw: unknown): CefrLevel {
     const value = typeof raw === 'string' ? raw.toUpperCase() : '';
     return isCefrLevel(value) ? value : 'A2';
+  }
+
+  // Bộ lọc lemma chủ đề của một ván (undefined = ván không chủ đề) —
+  // dùng cho đếm nối tiếp CÓ LỌC ở các điểm phát trạng thái.
+  function topicFilterFor(game: GameState): Set<string> | undefined {
+    if (!game.topicKey) return undefined;
+    return getTopicLemmaSet(game.topicKey) ?? undefined;
   }
 
   // Chụp tập từ đã gặp của TỪNG người thật trong ván (bảng
@@ -200,10 +208,12 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           // Pha 1 (chỉ ván có cấp): số từ nối tiếp CHƯA DÙNG của chữ yêu
           // cầu trong pool cấp phòng — FE hiện mức "mỏng" của chữ và biết
           // khi nào gợi ý học sẽ tự mở (≤ 5).
+          // Phòng chủ đề: trường cộng thêm topicKey (null = không chủ đề).
+          topicKey: game.topicKey,
           ...(game.levelCap
             ? {
                 continuationCount: requiredLetter
-                  ? countContinuations(game.levelCap, requiredLetter, game.usedWords)
+                  ? countContinuations(game.levelCap, requiredLetter, game.usedWords, topicFilterFor(game))
                   : 0,
                 // Vá hạt giống (chỉ lượt ĐẦU TIÊN của ván): 'match:start'
                 // phát trước khi startGame chèn hạt giống nên snapshot
@@ -485,6 +495,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       hostId: result.room.hostId,
       // Pha 2: trần cấp của phòng (null = luật cũ) — phòng chờ hiện cấp.
       levelCap: result.room.game.levelCap,
+      topicKey: result.room.game.topicKey,
       // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter để cả
       // phòng thấy cấu hình phòng như nhau.
       turnPace: result.room.game.turnPace,
@@ -673,6 +684,21 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           mode: activeGame.mode,
           // Pha 1: cấp phòng của ván (null ở ván luật cũ)
           levelCap: activeGame.levelCap,
+          // Phòng theo chủ đề: key chủ đề của ván (null = không chủ đề).
+          topicKey: activeGame.topicKey,
+          // Đếm nối tiếp của chữ yêu cầu: ván có cấp + chủ đề đếm CÓ LỌC
+          // chủ đề (như turn:start); ván không cấp → trường này vắng mặt
+          // ở nhánh chainMeta dưới, nên cộng ở đây khi có cấp.
+          ...(activeGame.levelCap
+            ? {
+                continuationCount: (() => {
+                  const req = getRequiredLetter(activeGame);
+                  return req
+                    ? countContinuations(activeGame.levelCap, req, activeGame.usedWords, topicFilterFor(activeGame))
+                    : 0;
+                })(),
+              }
+            : {}),
           // Mục 2 (trường cộng thêm): nhịp của ván resync — FE hiện
           // nhãn nhịp trong GameScreen từ chính snapshot này.
           turnPace: activeGame.turnPace,
@@ -788,6 +814,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
             hostId: waitingRoom.hostId,
             // Pha 2: trần cấp của phòng (null = luật cũ).
             levelCap: waitingRoom.game.levelCap,
+            topicKey: waitingRoom.game.topicKey,
             // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter.
             turnPace: waitingRoom.game.turnPace,
             botHunterEnabled: waitingRoom.game.botHunterEnabled,
@@ -876,6 +903,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
           wordChain: game.wordChain,
           mode: game.mode,
           levelCap: game.levelCap,
+          topicKey: game.topicKey,
           // Mục 2: nhịp của ván (chỉ custom_room mới khác null).
           turnPace: game.turnPace,
         });
@@ -981,6 +1009,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         wordChain: game.wordChain,
         mode: game.mode,
         levelCap: game.levelCap,
+        topicKey: game.topicKey,
         turnPace: game.turnPace,
         // Khối daily (mục 5.6) — CHỈ mode daily_chain mới mang.
         daily: {
@@ -1092,7 +1121,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
     // queue:join vắng mặt thì về A2 vì Học từ mới luôn là chế độ có cấp,
     // còn phòng riêng không cấp là một lựa chọn tường minh ("Không giới
     // hạn") của chủ phòng.
-    socket.on('room:create', (data: { userId: string; levelCap?: string; turnPace?: string; botHunter?: boolean }) => {
+    socket.on('room:create', (data: { userId: string; levelCap?: string; turnPace?: string; botHunter?: boolean; topic?: string }) => {
       const userInfo = socketUsers.get(socket.id);
       if (!userInfo) {
         socket.emit('error', { code: 'NOT_REGISTERED', message: 'Vui lòng đăng ký trước' });
@@ -1122,13 +1151,48 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         return;
       }
 
-      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap, turnPace, botHunterEnabled);
+      // Phòng theo chủ đề: topic sai/vắng → null = không chủ đề
+      // (normalizeTopicRoomKey — tương thích ngược tuyệt đối).
+      const topicKey = normalizeTopicRoomKey(data?.topic);
+
+      // Gác cổng chủ đề (đúng khuôn POOL_NOT_READY hiện có):
+      // - có chủ đề mà pool chủ đề chưa sẵn sàng → POOL_NOT_READY + nạp lại;
+      // - có chủ đề + có cấp mà giao pool cấp ∩ chủ đề rỗng → POOL_NOT_READY;
+      // - có chủ đề + không cấp mà tập lemma chủ đề rỗng → POOL_NOT_READY.
+      if (topicKey && !isTopicPoolReady()) {
+        void ensureTopicPoolLoading();
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Bộ từ vựng theo chủ đề đang được nạp, vui lòng thử lại sau ít giây.',
+        });
+        return;
+      }
+      if (topicKey && levelCap && countTopicPlayable(topicKey, levelCap) === 0) {
+        socket.emit('error', {
+          code: 'POOL_NOT_READY',
+          message: 'Chủ đề này chưa có từ chơi được ở cấp đã chọn, vui lòng chọn cấp hoặc chủ đề khác.',
+        });
+        return;
+      }
+      if (topicKey && !levelCap) {
+        const topicSet = getTopicLemmaSet(topicKey);
+        if (!topicSet || topicSet.size === 0) {
+          socket.emit('error', {
+            code: 'POOL_NOT_READY',
+            message: 'Chủ đề này chưa có từ chơi được, vui lòng chọn chủ đề khác.',
+          });
+          return;
+        }
+      }
+
+      const room = createRoom(userInfo.userId, userInfo.displayName, userInfo.avatar, socket.id, levelCap, turnPace, botHunterEnabled, topicKey);
       socket.join(`room:${room.code}`);
       socket.emit('room:created', {
         roomCode: room.code,
         hostId: room.hostId,
         // Pha 2: trần cấp của phòng vừa tạo (null = luật cũ).
         levelCap: room.game.levelCap,
+        topicKey: room.game.topicKey,
         // Mục 2 + 4 (trường cộng thêm): nhịp đã chốt + cờ bot hunter.
         turnPace: room.game.turnPace,
         botHunterEnabled: room.game.botHunterEnabled,
@@ -1166,6 +1230,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         // Pha 2: trần cấp của phòng (null = luật cũ) — người vừa vào
         // thấy ngay trần cấp ở phòng chờ trước khi ván bắt đầu.
         levelCap: room.game.levelCap,
+        topicKey: room.game.topicKey,
         // Mục 2 + 4 (trường cộng thêm): nhịp phòng + cờ bot hunter —
         // người vừa vào thấy cấu hình phòng ngay ở phòng chờ.
         turnPace: room.game.turnPace,
@@ -1230,6 +1295,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
         wordChain: game.wordChain,
         mode: game.mode,
         levelCap: game.levelCap,
+        topicKey: game.topicKey,
         // Mục 2: nhịp đã chốt của phòng — GameScreen hiện nhãn nhịp từ đây.
         turnPace: game.turnPace,
       });
@@ -1647,6 +1713,7 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
       wordChain: game.wordChain,
       mode: game.mode,
       levelCap: game.levelCap,
+      topicKey: game.topicKey,
       // Mục 2: ranked không có nhịp tuỳ chọn → luôn null (nhịp 10s cố định).
       turnPace: game.turnPace,
     });
@@ -1671,6 +1738,11 @@ export function attachWordChainGame(httpServer: HttpServer): Server {
   // word_definitions/word_forms trong DB). Không chặn khởi động; nạp lỗi
   // chỉ khiến ván theo cấp bị từ chối sạch bằng POOL_NOT_READY.
   void ensureGradedPoolLoading();
+
+  // Phòng theo chủ đề: nạp pool chủ đề bất đồng bộ cạnh pool theo cấp
+  // (word_tags topic:% + word_forms trong DB). Nạp lỗi chỉ khiến phòng
+  // theo chủ đề bị từ chối sạch bằng POOL_NOT_READY.
+  void ensureTopicPoolLoading();
 
   console.log(`[Game] Word Chain đã gắn vào server chính (Socket.IO cùng cổng với API)`);
 

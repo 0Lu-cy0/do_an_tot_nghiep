@@ -638,6 +638,11 @@ export default function LobbyScreen() {
             chỉ nộp dạng gốc của từ — số nhiều, các thì, dạng -ing… bị chặn và hệ thống sẽ gợi ý dạng gốc cần nộp lại.</span>
           </li>
           <li className="flex gap-2">
+            <IconUsers className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
+            <span><strong className="text-gray-200 font-medium">Phòng theo chủ đề:</strong>{' '}
+            chủ phòng có thể chọn một chủ đề (hoặc một phòng gộp nhiều chủ đề) khi tạo phòng riêng — khi đó chỉ từ thuộc chủ đề mới được tính, từ ngoài chủ đề bị chặn. Luật chỉ dạng gốc và trần cấp (nếu phòng có đặt cấp) vẫn áp dụng như thường.</span>
+          </li>
+          <li className="flex gap-2">
             <IconUser className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
             <span><strong className="text-gray-200 font-medium">Tên riêng &amp; viết tắt:</strong>{' '}
             Chỉ tính từ có trong kho từ của phòng; phòng có cấp dùng kho từ vựng theo cấp nên tên riêng, địa danh, viết tắt không có trong kho sẽ bị chặn.</span>

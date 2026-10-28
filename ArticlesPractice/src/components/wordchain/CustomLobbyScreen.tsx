@@ -6,6 +6,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { useWordChainStore, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
+import { roomTopicLabel } from './roomTopics';
 import { IconCheck, IconLink, IconPlay, IconUser, IconUsers, IconX } from './icons';
 
 export default function CustomLobbyScreen() {
@@ -20,6 +21,10 @@ export default function CustomLobbyScreen() {
   const roomLevelCap = useWordChainStore((s) => s.roomLevelCap);
   // Mục 2: nhịp của phòng (từ room:state) — hiện cạnh nhãn cấp.
   const roomTurnPace = useWordChainStore((s) => s.roomTurnPace);
+  // Phòng theo chủ đề: key chủ đề của phòng (từ room:created /
+  // room:state) — nhãn tra từ danh sách tĩnh FE; null = không chủ đề.
+  const roomTopicKey = useWordChainStore((s) => s.roomTopicKey);
+  const topicLabel = roomTopicLabel(roomTopicKey);
   const poolInfo = useWordChainStore((s) => s.poolInfo);
   // Đợt B (B-12): thông báo chuyển chủ phòng cho người còn lại.
   const roomHostTransferNotice = useWordChainStore((s) => s.roomHostTransferNotice);
@@ -151,6 +156,14 @@ export default function CustomLobbyScreen() {
           <p className="mt-2 ml-2 inline-flex items-center rounded-full bg-white/5 border border-white/10 px-3 py-1 text-xs font-medium text-gray-300">
             Nhịp: {turnPaceLabel(roomTurnPace)}/lượt
           </p>
+          {/* Phòng theo chủ đề: chip nhãn chủ đề cạnh cấp/nhịp khi
+              phòng có đặt chủ đề — người vào sau thấy luật chủ đề
+              ngay ở phòng chờ, trước khi ván bắt đầu. */}
+          {topicLabel && (
+            <p className="mt-2 ml-2 inline-flex items-center rounded-full bg-violet-500/10 border border-violet-500/25 px-3 py-1 text-xs font-medium text-violet-200">
+              Chủ đề: {topicLabel}
+            </p>
+          )}
         </div>
 
         {/* Players List */}
