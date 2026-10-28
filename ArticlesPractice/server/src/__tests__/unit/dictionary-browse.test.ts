@@ -222,6 +222,9 @@ describe('browseDictionaryWords — dựng điều kiện lọc', () => {
     expect(c.params).toContain('B1');
     expect(c.params).toContain('ngsl-2');
     expect(c.params).toContain('apply');
+    // Kết hợp level + tag: thẻ quyết định tập → KHÔNG rổ chuẩn chồng,
+    // kể cả trong truy vấn trang (vá 2026-10-28).
+    expect(c.sql).not.toContain('wd.cefr_suggested = false');
     // LIMIT truyền limit+1 để biết còn trang sau.
     expect(c.params[c.params.length - 1]).toBe(11);
   });
@@ -270,6 +273,68 @@ describe('browseDictionaryWords — dựng điều kiện lọc', () => {
       { level: 'C2', count: 0 },
     ]);
     expect(out.total).toBe(2372);
+  });
+
+  it('duyệt theo THẺ: thẻ quyết định tập — không áp rổ chuẩn ở cả 3 truy vấn dù includeEstimated tắt', async () => {
+    await browseDictionaryWords({ tag: 'ngsl-1' });
+    for (const c of [itemCall(), totalCall(), facetCall()]) {
+      expect(c.sql).not.toContain('wd.cefr_suggested = false');
+      expect(c.params).toContain('ngsl-1');
+    }
+    expect(itemCall().sql).toContain(
+      'EXISTS (SELECT 1 FROM word_tags wt WHERE wt.word = wd.word AND wt.tag = $',
+    );
+  });
+
+  it('thẻ + includeEstimated=1: vẫn không rổ chuẩn (thẻ quyết định tập ở cả hai trạng thái công tắc)', async () => {
+    await browseDictionaryWords({ tag: 'nawl', includeEstimated: '1' });
+    for (const c of [itemCall(), totalCall(), facetCall()]) {
+      expect(c.sql).not.toContain('wd.cefr_suggested = false');
+      expect(c.params).toContain('nawl');
+    }
+  });
+
+  it('level + tag: cấp lọc trong tập thẻ (item/total có level, facet không), không rổ chuẩn ở truy vấn nào', async () => {
+    await browseDictionaryWords({ level: 'A2', tag: 'ngsl-1' });
+
+    expect(itemCall().sql).toMatch(/wd\.cefr_level = \$\d+/);
+    expect(itemCall().params).toContain('A2');
+    expect(totalCall().sql).toMatch(/wd\.cefr_level = \$\d+/);
+    expect(totalCall().params).toContain('A2');
+
+    const facet = facetCall();
+    expect(facet.sql).not.toMatch(/wd\.cefr_level = \$\d+/);
+    expect(facet.params).not.toContain('A2');
+    expect(facet.params).toContain('ngsl-1');
+
+    for (const c of [itemCall(), totalCall(), facetCall()]) {
+      expect(c.sql).not.toContain('wd.cefr_suggested = false');
+    }
+  });
+
+  it('duyệt theo thẻ: tổng facet cấp khớp số thành viên thẻ (= total)', async () => {
+    // Mô phỏng ngsl-1 trên production sau vá: 560 thành viên, gồm cả
+    // 3 từ cấp ước lượng trước đây bị rổ chuẩn giấu (557 + 3).
+    state.total = 560;
+    state.facetRows = [
+      { cefr_level: 'A1', n: 374 },
+      { cefr_level: 'A2', n: 145 },
+      { cefr_level: 'B1', n: 34 },
+      { cefr_level: 'B2', n: 4 },
+      { cefr_level: 'C1', n: 3 },
+    ];
+    const out = await browseDictionaryWords({ tag: 'ngsl-1' });
+    expect(out.total).toBe(560);
+    const facetSum = out.facets.levels.reduce((sum, f) => sum + f.count, 0);
+    expect(facetSum).toBe(560);
+    expect(facetSum).toBe(out.total);
+  });
+
+  it('duyệt theo CẤP (không thẻ): rổ chuẩn vẫn áp nguyên vẹn ở cả 3 truy vấn', async () => {
+    await browseDictionaryWords({ level: 'A2' });
+    for (const c of [itemCall(), totalCall(), facetCall()]) {
+      expect(c.sql).toContain('wd.cefr_suggested = false');
+    }
   });
 
   it('facet/total được cache: lần gọi thứ hai cùng bộ lọc không phát lại hai truy vấn đếm', async () => {

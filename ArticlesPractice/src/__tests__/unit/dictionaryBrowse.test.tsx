@@ -189,6 +189,26 @@ describe('DictionaryBrowse — lọc', () => {
     expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ includeEstimated: true }));
   });
 
+  it('đang chọn thẻ → công tắc cấp ước lượng bị vô hiệu kèm ghi chú; bỏ chọn thẻ → sống lại', async () => {
+    await renderBrowse();
+    const switchButton = () =>
+      buttonContaining('Gồm cả cấp ước lượng') as HTMLButtonElement;
+    expect(switchButton().disabled).toBe(false);
+    expect(container.textContent).not.toContain('không áp dụng khi đang chọn thẻ');
+
+    await click(buttonContaining('IELTS'));
+    expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ tag: 'ielts' }));
+    // Server quyết định tập theo thẻ nên công tắc không còn tác dụng:
+    // disabled + mờ + ghi chú giải thích, không để bấm mà không đổi gì.
+    expect(switchButton().disabled).toBe(true);
+    expect(container.textContent).toContain('không áp dụng khi đang chọn thẻ');
+
+    // Bỏ chọn thẻ → công tắc sống lại (giữ nguyên giá trị trước đó).
+    await click(buttonContaining('IELTS'));
+    expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ tag: null }));
+    expect(switchButton().disabled).toBe(false);
+  });
+
   it('chip thẻ và chip Có audio áp đúng tham số', async () => {
     await renderBrowse();
     expect(container.textContent).toContain('NGSL băng 1');

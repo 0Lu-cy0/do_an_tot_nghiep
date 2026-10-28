@@ -344,17 +344,24 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
       </div>
       <p className="mt-2 text-xs text-white/45">Phòng cấp B1 dùng được mọi từ A1 đến B1</p>
 
-      {/* Công tắc cấp ước lượng + chip Có audio */}
+      {/* Công tắc cấp ước lượng + chip Có audio. Khi đang lọc theo
+          thẻ, thẻ quyết định tập ở server (thành viên thẻ trả đủ, kể
+          cả từ cấp ước lượng) nên công tắc không còn tác dụng — vô
+          hiệu hoá + ghi chú thay vì để người dùng bấm mà không đổi
+          kết quả. Bỏ chọn thẻ là công tắc sống lại với giá trị cũ. */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
         <button
           type="button"
           role="switch"
           aria-checked={includeEstimated}
+          disabled={tag !== null}
           onClick={() => {
             setIncludeEstimated((v) => !v);
             resetPaging();
           }}
-          className={`${chipBaseClass} ${includeEstimated ? chipActiveClass : chipIdleClass}`}
+          className={`${chipBaseClass} ${includeEstimated ? chipActiveClass : chipIdleClass} ${
+            tag !== null ? 'cursor-not-allowed opacity-50' : ''
+          }`}
         >
           <span
             aria-hidden="true"
@@ -383,6 +390,13 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           <span>Có audio</span>
         </button>
       </div>
+      {tag !== null && (
+        <p className="mt-2 text-xs text-white/45">
+          Đang lọc theo thẻ: thẻ là danh sách đã tuyển sẵn và đã gồm cả các từ có cấp ước
+          lượng (huy hiệu ~), nên công tắc “Gồm cả cấp ước lượng” không áp dụng khi đang
+          chọn thẻ.
+        </p>
+      )}
 
       {/* Hàng chip thẻ từ danh mục của response */}
       {data && data.tags.length > 0 && (

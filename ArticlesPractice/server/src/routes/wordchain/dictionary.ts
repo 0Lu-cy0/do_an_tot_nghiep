@@ -445,6 +445,10 @@ export async function searchWordSuggestions(
 // GET /api/wordchain/words/browse — DICTIONARY-BROWSE-DESIGN mục 3.
 // "Rổ chuẩn" là cefr_suggested = false (đúng định nghĩa TT-04 trong
 // articleDifficulty.ts); includeEstimated=1 mới mở sang cấp ước lượng.
+// NGOẠI LỆ (vá 2026-10-28): khi có lọc theo thẻ, tư cách thành viên
+// của thẻ quyết định tập nên KHÔNG áp rổ chuẩn — thẻ là danh sách đã
+// tuyển sẵn, áp chồng rổ sẽ giấu thành viên cấp ước lượng của chính
+// thẻ (chip ngsl-1 ghi 560 từ nhưng danh sách mặc định chỉ có 557).
 // Phân trang keyset theo PK word (ORDER BY word ASC, word > cursor),
 // facet cấp đếm ĐÚNG cấp trên tập đã áp mọi trục lọc NGOẠI TRỪ level,
 // total áp toàn bộ lọc gồm level. Facet + total cache trong tiến
@@ -557,8 +561,9 @@ interface BrowseFilter {
 
 /**
  * Dựng mệnh đề WHERE của browse. Thứ tự điều kiện cố định để test
- * khoá được: rổ chuẩn → level (tuỳ includeLevel) → tag EXISTS →
- * tiền tố LIKE → audio → cursor (tuỳ includeCursor) → extra.
+ * khoá được: rổ chuẩn (chỉ khi không có thẻ — xem bên dưới) → level
+ * (tuỳ includeLevel) → tag EXISTS → tiền tố LIKE → audio → cursor
+ * (tuỳ includeCursor) → extra.
  * Facet gọi với includeLevel=false nên level không bao giờ lọt vào
  * facet của chính nó.
  */
@@ -573,7 +578,12 @@ function buildBrowseFilter(
     return `$${values.length}`;
   };
 
-  if (!params.includeEstimated) {
+  // Rổ chuẩn chỉ áp khi KHÔNG lọc theo thẻ. Khi có tag: thẻ quyết
+  // định tập (trả đủ thành viên, kể cả từ cấp ước lượng — chúng vẫn
+  // mang cờ cefrSuggested để FE gắn huy hiệu ~), bất kể
+  // includeEstimated. Kết hợp level + tag: thẻ quyết định tập, level
+  // lọc trong tập đó, rổ chuẩn không lọc chồng.
+  if (!params.tag && !params.includeEstimated) {
     clauses.push('wd.cefr_suggested = false');
   }
   if (opts.includeLevel && params.level) {
@@ -673,8 +683,9 @@ export async function browseDictionaryWords(raw: unknown): Promise<DictionaryBro
     browseTotalCache.set(totalCacheKey, total);
   }
 
-  // 3) Facet cấp — áp rổ + tag + q + hasAudio nhưng KHÔNG áp level;
-  // chỉ đếm từ đã có cấp, luôn trả đủ 6 cấp A1..C2 (thiếu = 0).
+  // 3) Facet cấp — áp các trục còn lại (rổ chuẩn chỉ khi không có
+  // thẻ, cộng tag + q + hasAudio) nhưng KHÔNG áp level; chỉ đếm từ
+  // đã có cấp, luôn trả đủ 6 cấp A1..C2 (thiếu = 0).
   const facetCacheKey = JSON.stringify({
     tag: params.tag,
     q: params.q,
