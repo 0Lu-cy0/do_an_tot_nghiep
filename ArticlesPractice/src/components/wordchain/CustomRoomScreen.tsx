@@ -73,7 +73,15 @@ export default function CustomRoomScreen() {
   };
 
   return (
-    <div className="max-w-[var(--wc-container-narrow)] mx-auto p-4 space-y-6">
+    // Khổ NGANG cho tab Tạo phòng: user phàn nàn form cũ là thẻ hẹp
+    // cao (chữ nhật dọc, phải cuộn) — nới lên 920px từ md+ và dàn 2
+    // cột bên trong thẻ. Tab "Có mã phòng" chỉ là một ô nhập mã nên
+    // giữ khổ hẹp như cũ; mobile luôn một cột 28rem.
+    <div
+      className={`mx-auto p-4 space-y-6 max-w-[var(--wc-container-narrow)] ${
+        tab === 'create' ? 'md:max-w-[920px]' : ''
+      }`}
+    >
       {/* Back button */}
       <button
         onClick={() => setScreen('lobby')}
@@ -119,6 +127,11 @@ export default function CustomRoomScreen() {
             Tạo phòng mới và gửi mã 6 ký tự cho bạn bè để cùng chơi.
           </p>
 
+          {/* Bố cục NGANG (md+): cột trái = Trần cấp + Nhịp lượt, cột
+              phải = Chủ đề — form ngắn lại, đỡ cuộn. Mobile xếp dọc
+              một cột theo đúng thứ tự cũ (cấp → nhịp → chủ đề). */}
+          <div className="grid gap-4 md:grid-cols-2 md:gap-6">
+            <div className="space-y-4">
           {/* Pha 2: chọn trần cấp cho phòng — cùng mẫu chip với sảnh
               Học từ mới (nút thật, aria-pressed, kèm số từ pool).
               "Không giới hạn" = phòng luật tự do như trước đây; chọn
@@ -204,7 +217,9 @@ export default function CustomRoomScreen() {
               Nhịp này chỉ áp cho phòng riêng; Đấu hạng luôn 10 giây.
             </p>
           </div>
+            </div>
 
+            <div>
           {/* Phòng theo chủ đề: chọn chủ đề cho phòng — cùng mẫu chip
               với chọn cấp/nhịp. Chip "Không" = không giới hạn chủ đề;
               10 chủ đề đơn + 4 phòng gộp (nhãn gộp mang hậu tố
@@ -282,6 +297,8 @@ export default function CustomRoomScreen() {
                 ? `Phòng chủ đề “${roomTopicLabel(selectedRoomTopic)}”: chỉ từ thuộc chủ đề này mới được tính; luật chỉ dạng gốc và trần cấp (nếu có) vẫn áp dụng.`
                 : 'Không chọn chủ đề = mọi từ trong kho của phòng đều nối được như luật phòng riêng thường.'}
             </p>
+          </div>
+            </div>
           </div>
 
           {/* Mục 4: bot săn chữ khó — công tắc, mặc định tắt, không
