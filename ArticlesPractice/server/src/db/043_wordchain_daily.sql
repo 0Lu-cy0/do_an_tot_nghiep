@@ -38,9 +38,18 @@
 --     như match_id của game); profile_id TEXT như profiles.id.
 
 -- ─── 1. Nới CHECK mode của word_chain_sessions ─────────
+-- Câu ADD bọc DO/EXCEPTION đối xứng với migration 008: nếu dữ
+-- liệu hiện hữu có mode ngoài tập chuẩn thì chỉ bỏ qua
+-- constraint này (RAISE NOTICE), không làm chết các migration
+-- phía sau trong chuỗi boot.
 ALTER TABLE word_chain_sessions DROP CONSTRAINT IF EXISTS chk_wcs_mode;
-ALTER TABLE word_chain_sessions ADD CONSTRAINT chk_wcs_mode
-  CHECK (mode IN ('solo_rank', 'custom_room', 'vocab_practice', 'daily_chain'));
+DO $$
+BEGIN
+    ALTER TABLE word_chain_sessions ADD CONSTRAINT chk_wcs_mode
+      CHECK (mode IN ('solo_rank', 'custom_room', 'vocab_practice', 'daily_chain'));
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'chk_wcs_mode: bỏ qua — dữ liệu word_chain_sessions hiện hữu vi phạm tập mode chuẩn';
+END $$;
 
 -- ─── 2. Lượt Daily ─────────────────────────────────────
 CREATE TABLE IF NOT EXISTS word_chain_daily_attempts (

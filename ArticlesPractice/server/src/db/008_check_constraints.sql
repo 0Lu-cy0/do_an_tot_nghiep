@@ -44,8 +44,19 @@ BEGIN
 END $$;
 
 -- Enforce check constraint on new word_chain_sessions
+-- Tập mode đầy đủ khớp migration 043 (có thêm 'daily_chain'). Câu
+-- ADD được bọc DO/EXCEPTION: nếu dữ liệu hiện hữu có mode ngoài
+-- tập này thì chỉ bỏ qua constraint (RAISE NOTICE) — một constraint
+-- không được phép làm chết cả chuỗi migration phía sau (runner
+-- chạy nối tiếp từng migration ở mỗi boot; lỗi ở đây từng chặn
+-- migration 046 áp lên production).
 ALTER TABLE word_chain_sessions DROP CONSTRAINT IF EXISTS chk_wcs_mode;
-ALTER TABLE word_chain_sessions ADD CONSTRAINT chk_wcs_mode CHECK (mode IN ('solo_rank', 'custom_room', 'vocab_practice'));
+DO $$
+BEGIN
+    ALTER TABLE word_chain_sessions ADD CONSTRAINT chk_wcs_mode CHECK (mode IN ('solo_rank', 'custom_room', 'vocab_practice', 'daily_chain'));
+EXCEPTION WHEN check_violation THEN
+    RAISE NOTICE 'chk_wcs_mode: bỏ qua — dữ liệu word_chain_sessions hiện hữu vi phạm tập mode chuẩn';
+END $$;
 
 
 /* Rollback SQL:
