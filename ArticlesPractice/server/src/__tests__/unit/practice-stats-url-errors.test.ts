@@ -169,10 +169,44 @@ beforeEach(() => {
 describe('classifyUrlError (P1-10)', () => {
   it('chuỗi rỗng/không rõ → URL_FETCH_FAILED', () => {
     expect(classifyUrlError('')).toBe('URL_FETCH_FAILED');
-    expect(classifyUrlError('ERROR: unable to download video data: HTTP Error 429 Too Many Requests')).toBe(
-      'URL_FETCH_FAILED',
-    );
     expect(classifyUrlError('Connection timed out after 90 seconds')).toBe('URL_FETCH_FAILED');
+  });
+
+  it('giới hạn tốc độ 429 → URL_RATE_LIMITED, thắng cả "Video unavailable" và "Sign in" đi kèm', () => {
+    // (a) stderr thật trên production: 429 ở bước tải webpage, rồi
+    // yt-dlp rơi xuống kết luận "Video unavailable" cho video vẫn
+    // bình thường — tín hiệu 429 mới là nguyên nhân gốc.
+    expect(
+      classifyUrlError(
+        'WARNING: Unable to download webpage: HTTP Error 429: Too Many Requests\n' +
+          'WARNING: Unable to download API page: HTTP Error 403: Forbidden\n' +
+          'ERROR: Video unavailable. Playback on other websites has been disabled by the video owner',
+      ),
+    ).toBe('URL_RATE_LIMITED');
+    expect(
+      classifyUrlError('WARNING: HTTP Error 429: Too Many Requests\nERROR: Sign in to confirm you are not a bot'),
+    ).toBe('URL_RATE_LIMITED');
+    // (b) chỉ có tín hiệu 429/"too many requests" cũng đủ.
+    expect(classifyUrlError('ERROR: unable to download video data: HTTP Error 429 Too Many Requests')).toBe(
+      'URL_RATE_LIMITED',
+    );
+    expect(classifyUrlError('ERROR: Too Many Requests')).toBe('URL_RATE_LIMITED');
+  });
+
+  it('không có 429: thứ tự cũ giữ nguyên (private thắng 429-không-có, unavailable/cookies như cũ)', () => {
+    // (c) "Video unavailable" THẬT, không kèm 429 → vẫn URL_UNAVAILABLE.
+    expect(classifyUrlError('ERROR: Video unavailable')).toBe('URL_UNAVAILABLE');
+    // (d) sign-in/cookies không kèm 429 → vẫn URL_NEEDS_COOKIES.
+    expect(classifyUrlError('ERROR: Sign in to confirm your age')).toBe('URL_NEEDS_COOKIES');
+    // Riêng tư vẫn được xét TRƯỚC 429: video riêng tư kèm 429 ở dòng
+    // cảnh báo phụ không bị lôi sang lỗi giới hạn tốc độ.
+    expect(
+      classifyUrlError('WARNING: HTTP Error 429: Too Many Requests\nERROR: This video is private'),
+    ).toBe('URL_PRIVATE');
+    // "Unsupported URL" vẫn được xét đầu tiên, kể cả khi có 429.
+    expect(
+      classifyUrlError('ERROR: Unsupported URL: https://example.com/x (HTTP Error 429)'),
+    ).toBe('URL_UNSUPPORTED');
   });
 
   it('"Unsupported URL" → URL_UNSUPPORTED', () => {
@@ -214,6 +248,7 @@ describe('classifyUrlError (P1-10)', () => {
       'URL_PRIVATE',
       'URL_UNSUPPORTED',
       'URL_UNAVAILABLE',
+      'URL_RATE_LIMITED',
       'URL_FETCH_FAILED',
     ] as const) {
       expect(URL_FETCH_ERROR_MESSAGES[code]).toBeTruthy();

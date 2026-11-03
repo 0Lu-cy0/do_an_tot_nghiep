@@ -114,18 +114,27 @@ export async function assertPublicHttpUrl(raw: string): Promise<URL> {
 //      YouTube ("This video is private. If you are the owner ... please
 //      sign in") chứa cả "sign in" — nếu xét đăng nhập trước sẽ phân
 //      loại nhầm video riêng tư thành lỗi cookies.
-//   3. Nhóm đăng nhập/cookies: "Sign in to confirm ..." (bot/age
+//   3. Giới hạn tốc độ (HTTP 429) TRƯỚC nhóm đăng nhập và TRƯỚC nhóm
+//      không khả dụng: khi YouTube bóp yêu cầu từ IP máy chủ, các
+//      dòng "Video unavailable" / "Sign in to confirm" phía sau
+//      thường chỉ là hệ quả rơi xuống của việc bị giới hạn, không
+//      phải bản chất của video (kiểm chứng live: video bình thường
+//      bị báo "đã bị xoá" oan). Máy chủ ĐÃ có cookies nên hướng xử
+//      lý đúng là chờ ít phút rồi thử lại. Chỉ khớp 429/"too many
+//      requests" — KHÔNG khớp 403 trần vì quá mơ hồ.
+//   4. Nhóm đăng nhập/cookies: "Sign in to confirm ..." (bot/age
 //      gate), "Fresh cookies ... are needed" (Douyin), "login
 //      required", nội dung members-only (cần tài khoản có quyền).
-//   4. Không khả dụng: "Video unavailable", "has been removed",
+//   5. Không khả dụng: "Video unavailable", "has been removed",
 //      chặn vùng ("available in your country"), HTTP 404.
-//   5. Còn lại → URL_FETCH_FAILED (lỗi mạng/timeout/429/không rõ).
+//   6. Còn lại → URL_FETCH_FAILED (lỗi mạng/timeout/không rõ).
 
 export type UrlFetchErrorCode =
   | 'URL_NEEDS_COOKIES'
   | 'URL_PRIVATE'
   | 'URL_UNSUPPORTED'
   | 'URL_UNAVAILABLE'
+  | 'URL_RATE_LIMITED'
   | 'URL_FETCH_FAILED';
 
 export const URL_FETCH_ERROR_MESSAGES: Record<UrlFetchErrorCode, string> = {
@@ -137,6 +146,8 @@ export const URL_FETCH_ERROR_MESSAGES: Record<UrlFetchErrorCode, string> = {
     'Liên kết này chưa được hỗ trợ. Hãy thử liên kết video từ YouTube, TikTok, Facebook, Instagram hoặc SoundCloud.',
   URL_UNAVAILABLE:
     'Video không còn tồn tại hoặc hiện không khả dụng (có thể đã bị xoá, bị tắt hoặc bị giới hạn theo khu vực).',
+  URL_RATE_LIMITED:
+    'YouTube đang tạm giới hạn truy cập từ máy chủ vì quá nhiều yêu cầu trong thời gian ngắn. Hãy đợi ít phút rồi thử lại — liên kết và video của bạn không có vấn đề gì.',
   URL_FETCH_FAILED:
     'Không thể lấy thông tin từ URL. Hãy đảm bảo URL ở chế độ công khai và được hỗ trợ.',
 };
@@ -148,6 +159,8 @@ export function classifyUrlError(errorText: string): UrlFetchErrorCode {
   if (/unsupported url/.test(text)) return 'URL_UNSUPPORTED';
 
   if (/video is private|private video|account is private/.test(text)) return 'URL_PRIVATE';
+
+  if (/\b429\b|too many requests/.test(text)) return 'URL_RATE_LIMITED';
 
   if (/sign in|log ?in|cookies|members.only/.test(text)) return 'URL_NEEDS_COOKIES';
 
@@ -302,9 +315,21 @@ export async function fetchUrlMetadata(rawUrl: string): Promise<UrlMetadata> {
     // trình duyệt của server (server không có), mà dùng cookies của tài
     // khoản phụ do phía vận hành cấp qua biến môi trường, ghi ra file 0600.
     // Chưa cấu hình env → mảng rỗng, hành vi như cũ.
+    // --extractor-args player_client phải KHỚP bước tải (downloadUrl):
+    // rơi vào client web mặc định là bị YouTube bóp 429/403 ở khâu tải
+    // webpage/API page, rồi yt-dlp kết luận lạc hướng "Video
+    // unavailable" cho video hoàn toàn bình thường (kiểm chứng live).
     const { stdout } = await execFileAsync(
       'yt-dlp',
-      [...buildYtDlpBaseArgs(), '--dump-json', '--no-playlist', '--', u.toString()],
+      [
+        ...buildYtDlpBaseArgs(),
+        '--dump-json',
+        '--no-playlist',
+        '--extractor-args',
+        'youtube:player_client=tv,android,ios,web',
+        '--',
+        u.toString(),
+      ],
       // 90 giây: khi có cookies + JS runtime (Deno), yt-dlp phải giải JS
       // challenge và thử nhiều player client — lúc YouTube giới hạn tốc độ
       // IP máy chủ (HTTP 429) quá trình này vượt 30 giây cũ và bị timeout

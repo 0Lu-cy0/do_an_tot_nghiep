@@ -129,6 +129,15 @@ describe('downloader — cache metadata url-info (FETCH-INFO-OPT)', () => {
     expect(urlInfoCacheStatus()).toEqual({ size: 1, hits: 1, misses: 1 });
   });
 
+  it('(1b) args yt-dlp có extractor-args player_client khớp bước tải (tránh client web bị 429/403)', async () => {
+    await fetchUrlMetadata(WATCH_CLEAN);
+    expect(state.execFileCalls).toHaveLength(1);
+    const args = state.execFileCalls[0].args;
+    expect(args.filter((a) => a === '--extractor-args')).toHaveLength(1);
+    const idx = args.indexOf('--extractor-args');
+    expect(args[idx + 1]).toBe('youtube:player_client=tv,android,ios,web');
+  });
+
   it('(2) youtu.be/<id> sau watch?v=<id> → vẫn 1 lần execFile', async () => {
     const first = await fetchUrlMetadata(WATCH_CLEAN);
     const second = await fetchUrlMetadata(SHORT_LINK);

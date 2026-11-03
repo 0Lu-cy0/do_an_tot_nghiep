@@ -67,7 +67,9 @@ const URL_INFO_ERROR_GUIDES: Record<string, string> = {
   URL_UNSUPPORTED:
     'Liên kết này chưa được hỗ trợ. Hãy thử video từ YouTube, TikTok, Facebook, Instagram, SoundCloud hoặc một URL âm thanh trực tiếp.',
   URL_UNAVAILABLE:
-    'Video không còn tồn tại hoặc đã bị xoá. Hãy kiểm tra lại liên kết.',
+    'Video không còn tồn tại, đã bị xoá hoặc hiện không khả dụng. Hãy kiểm tra lại liên kết.',
+  URL_RATE_LIMITED:
+    'YouTube đang tạm giới hạn máy chủ vì quá nhiều yêu cầu. Hãy đợi ít phút rồi bấm "Lấy thông tin" lại.',
 };
 
 async function readUrlInfoErrorMessage(res: Response, fallback: string): Promise<string> {
