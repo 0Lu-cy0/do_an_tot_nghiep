@@ -474,14 +474,19 @@ export function runCommandWithGroupTimeout(
 // ─── aria2c: trình tải ngoài đa kết nối cho yt-dlp ──────────
 // YouTube bóp tốc độ tải media theo TỪNG kết nối với IP máy chủ:
 // file nhỏ (Shorts 36 giây) qua được, file lớn bò vô hạn (bằng chứng
-// live 2026-10-26 ở mục trên). aria2c mở 16 kết nối song song cho
+// live 2026-10-26 ở mục trên). aria2c mở nhiều kết nối song song cho
 // cùng một file nên tổng tốc độ vượt trần của từng kết nối đơn lẻ.
+// Số kết nối + disk-cache giữ THẤP có chủ đích: instance production
+// chỉ có 512Mi RAM và yt-dlp + aria2c -x 16 -s 16 (disk-cache mặc
+// định 16M) đã góp phần làm tiến trình bị oomKilled ngay ở bước tải
+// (bằng chứng live 2026-11-03) — 8 kết nối + cache 4M vẫn đủ vượt
+// trần từng kết nối mà nhẹ RAM hơn hẳn.
 // Kiểm tra hiện diện MỘT LẦN rồi cache cho cả vòng đời tiến trình:
 // image Docker có aria2 (cài qua apt trong Dockerfile); môi trường
 // thiếu aria2c mà vẫn truyền --downloader aria2c thì yt-dlp lỗi
 // ngay — vì vậy thiếu thì chạy đường cũ + console.warn rõ ràng.
 
-export const ARIA2C_DOWNLOADER_ARGS = 'aria2c:-x 16 -s 16 -k 1M --file-allocation=none';
+export const ARIA2C_DOWNLOADER_ARGS = 'aria2c:-x 8 -s 8 -k 1M --disk-cache=4M --file-allocation=none';
 
 let aria2cAvailablePromise: Promise<boolean> | null = null;
 
@@ -548,9 +553,10 @@ export async function downloadUrl(rawUrl: string, tempDir: string): Promise<stri
       // lần lượt tv → android → ios → web để yt-dlp rơi xuống client
       // dùng được thay vì chết cứng ở web.
       '--extractor-args', 'youtube:player_client=tv,android,ios,web',
-      // Client tv/android trả format DASH phân mảnh — tải 8 mảnh song
-      // song để vượt giới hạn tốc độ của từng kết nối đơn lẻ.
-      '--concurrent-fragments', '8',
+      // Client tv/android trả format DASH phân mảnh — tải 4 mảnh song
+      // song để vượt giới hạn tốc độ của từng kết nối đơn lẻ (giữ thấp
+      // vì RAM instance chỉ 512Mi — xem ghi chú aria2c ở trên).
+      '--concurrent-fragments', '4',
       '--',
       u.toString(),
     ],

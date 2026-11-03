@@ -6,6 +6,16 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { getLatestOwnArticle, type LatestOwnArticle } from '../services/practiceArticles';
+import {
+  classifyPollError,
+  JobPollHttpError,
+  nextPollFailureState,
+  shouldGiveUpPolling,
+  transientPollGiveUpMessage,
+  INITIAL_POLL_FAILURE_STATE,
+  POLL_RECONNECTING_NOTE,
+  type PollFailureState,
+} from '../utils/jobPoll';
 
 /** Mã lỗi server khi khách cố tạo bài thứ 2 (checkpoint quyết định 0/4). */
 const GUEST_FREE_LIMIT_CODE = 'GUEST_FREE_ARTICLE_LIMIT';
@@ -32,8 +42,9 @@ function formatDuration(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-/** Số lần poll lỗi liên tiếp tối đa trước khi bỏ cuộc (FE-13: 1 lỗi mạng thoáng qua không huỷ cả job). */
-const MAX_POLL_FAILURES = 3;
+/* Ngưỡng bỏ cuộc của vòng poll trạng thái job nằm ở utils/jobPoll.ts:
+   lỗi tạm thời (mất mạng + HTTP 5xx) chịu ~90 giây, lỗi HTTP 4xx bỏ
+   cuộc nhanh sau 3 lần — xem giải thích ở module đó. */
 
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself (FE-11). */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -489,6 +500,10 @@ export default function CreatePage() {
   // đang chạy phía server nên màn hình lỗi cần thêm lối "Đi tới thư viện"
   // thay vì chỉ "quay lại sửa rồi tạo lại" (nguồn cơn trùng bài — B9).
   const [errorCanCheckLibrary, setErrorCanCheckLibrary] = useState(false);
+  // true trong lúc vòng poll đang dính chuỗi lỗi TẠM THỜI (mất mạng /
+  // HTTP 5xx) nhưng chưa tới ngưỡng bỏ cuộc: màn hình processing hiện
+  // ghi chú "đang tự kết nối lại" trung thực thay vì im lặng quay tiếp.
+  const [pollReconnecting, setPollReconnecting] = useState(false);
   const [jobId, setJobId] = useState('');
   // Tiến độ job do server báo qua poll (null = chưa nhận được response
   // tiến độ đầu tiên) + số giây đã chờ hiển thị cạnh thanh %.
@@ -560,7 +575,7 @@ export default function CreatePage() {
   // failures, double-submit lock, and URL-info request sequencing.
   const pollingJobRef = useRef<string>('');
   const pollTickBusyRef = useRef<boolean>(false);
-  const pollFailuresRef = useRef<number>(0);
+  const pollFailuresRef = useRef<PollFailureState>({ ...INITIAL_POLL_FAILURE_STATE });
   const submittingRef = useRef<boolean>(false);
   const urlInputRef = useRef<string>('');
   const fetchInfoSeqRef = useRef<number>(0);
@@ -823,18 +838,21 @@ export default function CreatePage() {
 
   // Start polling for job status.
   // FE-13: always stop the previous poller first (no stacked pollers after a
-  // double submit), poll once immediately instead of waiting 3s, and let up
-  // to MAX_POLL_FAILURES consecutive network errors pass before giving up —
-  // a single transient failure must not kill a job that is still running.
+  // double submit), poll once immediately instead of waiting 3s, and let a
+  // streak of poll errors pass before giving up — a single transient failure
+  // must not kill a job that is still running. Ngưỡng theo NHÓM lỗi
+  // (utils/jobPoll.ts): lỗi tạm thời (mất mạng, HTTP 5xx — server bận
+  // hoặc khởi động lại) chịu ~90 giây; HTTP 4xx bỏ cuộc sau 3 lần.
   const startPolling = useCallback((id: string) => {
     stopPolling();
     pollingJobRef.current = id;
     pollingStartRef.current = Date.now();
-    pollFailuresRef.current = 0;
+    pollFailuresRef.current = { ...INITIAL_POLL_FAILURE_STATE };
     // Job mới: xoá tiến độ của job trước, đồng hồ chờ tính lại từ đầu.
     setProgress(null);
     setElapsed(0);
     setErrorCanCheckLibrary(false);
+    setPollReconnecting(false);
 
     const tick = async () => {
       // A newer poller (or unmount/retry) replaced this one — stay silent.
@@ -861,10 +879,21 @@ export default function CreatePage() {
         const res = await fetch(`/api/practice/job/${encodeURIComponent(id)}`, {
           credentials: 'include',
         });
-        if (!res.ok) throw new Error(await readErrorMessage(res, 'Không kiểm tra được trạng thái xử lý'));
+        // Giữ lại status trong lỗi (JobPollHttpError) để nhánh catch
+        // phân loại được tạm thời (5xx) vs cố định (4xx); message vẫn
+        // là văn tiếng Việt của server qua readErrorMessage như cũ.
+        if (!res.ok) {
+          throw new JobPollHttpError(
+            res.status,
+            await readErrorMessage(res, 'Không kiểm tra được trạng thái xử lý'),
+          );
+        }
 
         const data = await res.json();
-        pollFailuresRef.current = 0;
+        // Poll thành công: đặt lại cả hai bộ đếm lỗi + tắt ghi chú
+        // "đang kết nối lại" nếu đang hiện.
+        pollFailuresRef.current = { ...INITIAL_POLL_FAILURE_STATE };
+        setPollReconnecting(false);
 
         if (data.status === 'processing') {
           // Lưu tiến độ server báo để vẽ stepper + thanh % (chỉ nhận số/
@@ -895,25 +924,34 @@ export default function CreatePage() {
         }
         // If 'processing', continue polling
       } catch (err) {
-        pollFailuresRef.current++;
-        if (pollFailuresRef.current >= MAX_POLL_FAILURES) {
+        const kind = classifyPollError(err);
+        pollFailuresRef.current = nextPollFailureState(pollFailuresRef.current, kind);
+        if (shouldGiveUpPolling(pollFailuresRef.current)) {
           stopPolling();
-          if (err instanceof TypeError) {
-            // Mất kết nối khi đang kiểm tra tiến độ KHÔNG đồng nghĩa job
-            // đã hỏng: job chạy độc lập phía server, bài vẫn sẽ xuất hiện
-            // trong thư viện. Phải nói rõ điều này, nếu không user tưởng
-            // bài hỏng và tạo lại → trùng bài trong thư viện (B9).
+          if (kind === 'transient') {
+            // Lỗi tạm thời (mất mạng / HTTP 5xx) kéo dài quá ~90 giây:
+            // KHÔNG đồng nghĩa job đã hỏng — job chạy độc lập phía
+            // server, bài vẫn sẽ xuất hiện trong thư viện. Phải nói rõ
+            // điều này (tiếng Việt rõ nghĩa, mã lỗi chỉ kèm theo như
+            // thông tin phụ), nếu không user tưởng bài hỏng và tạo lại
+            // → trùng bài trong thư viện (B9).
             setErrorMessage(
-              'Mất kết nối khi đang kiểm tra tiến độ. Bài của bạn có thể vẫn đang được xử lý — hãy kiểm tra lại trong thư viện sau ít phút.'
+              transientPollGiveUpMessage(err instanceof JobPollHttpError ? err.status : undefined),
             );
             setErrorCanCheckLibrary(true);
           } else {
-            // HTTP errors carry the server's Vietnamese message (via
-            // readErrorMessage) — hiển thị nguyên văn qua helper chung.
+            // HTTP 4xx: lỗi cố định, không tự khỏi — hiển thị thông
+            // điệp tiếng Việt của server (qua readErrorMessage) nguyên
+            // văn qua helper chung, như hành vi trước đây.
             setErrorMessage(toDisplayErrorMessage(err, 'Không kiểm tra được trạng thái xử lý'));
             setErrorCanCheckLibrary(false);
           }
           setPageState('error');
+        } else if (kind === 'transient') {
+          // Chưa tới ngưỡng và lỗi thuộc nhóm tự khỏi: hiện ghi chú
+          // trung thực trên màn hình processing để người dùng biết
+          // trang đang tự kết nối lại, thay vì im lặng quay vòng.
+          setPollReconnecting(true);
         }
         // Below the limit: keep polling — the job may still be running fine.
       }
@@ -1834,6 +1872,20 @@ export default function CreatePage() {
                   tải toàn bộ tệp video — thường vài chục MB — rồi mới tách tiếng
                   để xử lý tiếp; nền tảng nào cấp sẵn âm thanh thì bước này nhanh
                   hơn nhiều. Video càng dài, thời gian xử lý càng lâu.
+                </p>
+              )}
+
+              {/* Đang dính chuỗi lỗi poll TẠM THỜI (server bận/khởi
+                  động lại): ghi chú trung thực ngay trong vùng tiến độ
+                  để người dùng không tưởng job đã chết. Poll thành
+                  công trở lại thì ghi chú tự biến mất. */}
+              {pollReconnecting && (
+                <p
+                  className="mt-6 max-w-sm mx-auto rounded-xl border border-amber-400/20 bg-amber-400/10 px-4 py-3 text-amber-200 text-xs leading-relaxed"
+                  role="status"
+                  aria-live="polite"
+                >
+                  {POLL_RECONNECTING_NOTE}
                 </p>
               )}
 

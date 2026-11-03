@@ -108,12 +108,12 @@ describe('downloader — downloadUrl yt-dlp args (vá throttle YouTube 2026-10-2
     expect(result).toBe(path.join(tempDir, 'source.m4a'));
   });
 
-  it('có --concurrent-fragments 8 đúng 1 lần', async () => {
+  it('có --concurrent-fragments 4 đúng 1 lần (giảm từ 8 để nhẹ RAM 512Mi)', async () => {
     await downloadUrl(PUBLIC_IP_URL, tempDir);
     const args = ytDlpCalls()[0].args;
     expect(args.filter((a) => a === '--concurrent-fragments')).toHaveLength(1);
     const idx = args.indexOf('--concurrent-fragments');
-    expect(args[idx + 1]).toBe('8');
+    expect(args[idx + 1]).toBe('4');
   });
 
   it('giữ nguyên format -f và URL đích ở cuối args', async () => {
@@ -132,6 +132,6 @@ describe('downloader — downloadUrl yt-dlp args (vá throttle YouTube 2026-10-2
     expect(args[dIdx + 1]).toBe('aria2c');
     expect(args.filter((a) => a === '--downloader-args')).toHaveLength(1);
     const daIdx = args.indexOf('--downloader-args');
-    expect(args[daIdx + 1]).toBe('aria2c:-x 16 -s 16 -k 1M --file-allocation=none');
+    expect(args[daIdx + 1]).toBe('aria2c:-x 8 -s 8 -k 1M --disk-cache=4M --file-allocation=none');
   });
 });
