@@ -342,5 +342,14 @@ export async function runMigrations(): Promise<void> {
   const typingDiagnosisForceUsageSql = readMigration('045_typing_diagnosis_force_usage.sql');
   await pool.query(typingDiagnosisForceUsageSql);
 
+  // Migration 046: Nguồn chạy lại của job URL — jobs.source_url /
+  // jobs.title / jobs.resume_attempts để jobReaper ở boot TỰ CHẠY
+  // LẠI job tạo bài qua URL bị tiến trình cũ chết giữa chừng (OOM
+  // ở bước downloading trên Render free) thay vì đánh failed;
+  // chỉ thêm cột, idempotent: DO block kiểm tra bảng tồn tại +
+  // ADD COLUMN IF NOT EXISTS
+  const jobResumeSourceSql = readMigration('046_job_resume_source.sql');
+  await pool.query(jobResumeSourceSql);
+
   console.log('[DB] Migrations applied');
 }

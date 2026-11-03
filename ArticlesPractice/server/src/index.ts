@@ -16,6 +16,7 @@ import dictionaryRouter from './routes/dictionary.route';
 import feedbackRouter from './routes/feedback.route';
 import { runMigrations } from './db/migrate';
 import { startJobReaper } from './services/jobReaper';
+import { runUrlPipeline } from './pipeline/urlRunner';
 import { ensureBucket, getMinioClient } from './pipeline/uploader';
 import { getYtDlpCookiesFilePath } from './pipeline/ytdlp';
 import { resolvePracticeIdentity, checkOwnership } from './middleware/auth';
@@ -336,8 +337,19 @@ app.use((err: any, _req: express.Request, res: express.Response, _next: express.
 
   // Reaper job mồ côi: dọn các job 'processing' bị bỏ lại bởi lần
   // chết tiến trình trước (OOM/restart) + quét định kỳ sau đó.
+  // Job URL đủ nguồn (migration 046) được TỰ CHẠY LẠI qua callback
+  // tiêm ở đây (reaper không import urlRunner để tránh vòng lặp
+  // import) — pipeline được bắn đi kiểu fire-and-forget như route
+  // tạo bài: chờ nó chạy xong mới xong lượt quét boot là vô ích,
+  // và lỗi của pipeline đã được urlRunner tự ghi vào dòng job.
   // Tự nuốt lỗi từng lượt quét — không chặn server khởi động.
-  startJobReaper();
+  startJobReaper({
+    resumeUrlJob: async (job) => {
+      runUrlPipeline(job.source_url, job.title, job.id, job.profile_id).catch((err) => {
+        console.error(`[Boot] Chạy lại job URL ${job.id} lỗi ngoài pipeline:`, err);
+      });
+    },
+  });
 
   // HTTP server dùng chung cho REST API và Socket.IO (Word Chain) —
   // game realtime không còn chạy tiến trình/cổng riêng (trước là mini-services port 3003).

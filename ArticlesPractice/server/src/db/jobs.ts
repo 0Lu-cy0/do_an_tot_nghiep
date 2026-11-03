@@ -215,9 +215,36 @@ export interface ProcessingJobRow {
   id: string;
   status: string;
   updated_at: Date;
+  /** Migration 013; null khi job không gắn profile / DB chưa migrate. */
+  profile_id?: string | null;
+  /** Migration 046; chỉ job tạo bài qua URL mới có (job file/văn bản luôn null). */
+  source_url?: string | null;
+  /** Migration 046; tiêu đề bài gốc của job URL. */
+  title?: string | null;
+  /** Migration 046; số lần job đã được reaper chạy lại (chưa migrate → undefined, hiểu là 0). */
+  resume_attempts?: number | null;
 }
 
 export async function listProcessingJobs(): Promise<ProcessingJobRow[]> {
+  // Kèm các cột nguồn chạy lại khi DB đã migrate (013/046) — cùng
+  // cơ chế phòng thủ như getJob: tra information_schema trước,
+  // cột bị xoá giữa chừng (42703) thì hạ cache và rơi xuống
+  // SELECT tối thiểu như hành vi cũ.
+  const withProfile = await hasProfileIdColumn();
+  const withResume = await hasResumeColumns();
+  const columns = ['id', 'status', 'updated_at'];
+  if (withProfile) columns.push('profile_id');
+  if (withResume) columns.push('source_url', 'title', 'resume_attempts');
+  try {
+    const result = await pool.query(
+      `SELECT ${columns.join(', ')} FROM jobs WHERE status = 'processing'`,
+    );
+    return result.rows as ProcessingJobRow[];
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    profileColumnCache = false;
+    resumeColumnsCache = false;
+  }
   const result = await pool.query(
     `SELECT id, status, updated_at FROM jobs WHERE status = 'processing'`,
   );
@@ -236,6 +263,86 @@ export async function failStaleProcessingJobs(
     [message, jobIds, cutoff],
   );
   return result.rowCount ?? 0;
+}
+
+// ─── Nguồn chạy lại của job URL (migration 046) ─────────────
+// Cùng cơ chế phòng thủ như các cột ở trên: trước khi migration
+// 046 chạy trên DB thật, đọc/ghi nguồn phải thoái hoá êm thay vì
+// crash. Kiểm tra cột 'source_url' (đại diện cho cả bộ 3 cột của
+// 046) được cache trong suốt vòng đời tiến trình.
+
+let resumeColumnsCache: boolean | null = null;
+
+async function hasResumeColumns(): Promise<boolean> {
+  if (resumeColumnsCache !== null) return resumeColumnsCache;
+  try {
+    const result = await pool.query(
+      `SELECT 1 FROM information_schema.columns
+       WHERE table_schema = 'public' AND table_name = 'jobs' AND column_name = 'source_url'
+       LIMIT 1`
+    );
+    resumeColumnsCache = result.rows.length > 0;
+  } catch {
+    resumeColumnsCache = false;
+  }
+  return resumeColumnsCache;
+}
+
+/**
+ * Lưu URL nguồn + tiêu đề gốc vào dòng job (chỉ route tạo bài qua
+ * URL gọi; job file/văn bản không bao giờ ghi hai cột này nên
+ * source_url NULL là dấu "không chạy lại được"). BEST-EFFORT
+ * tuyệt đối — hàm này KHÔNG BAO GIỜ ném lỗi: mất nguồn chỉ làm
+ * job mất khả năng tự chạy lại (reaper đánh failed như cũ), không
+ * được làm hỏng việc tạo job.
+ */
+export async function saveJobSource(jobId: string, sourceUrl: string, title: string): Promise<void> {
+  if (!(await hasResumeColumns())) return;
+  try {
+    await pool.query(
+      `UPDATE jobs SET source_url = $1, title = $2, updated_at = NOW() WHERE id = $3`,
+      [sourceUrl, title, jobId],
+    );
+  } catch (err) {
+    if (isUndefinedColumnError(err)) {
+      resumeColumnsCache = false;
+      return;
+    }
+    console.warn(`[Jobs] Không lưu được nguồn chạy lại cho job ${jobId} — bỏ qua:`, err);
+  }
+}
+
+/**
+ * Đánh dấu job đã được reaper nhận chạy lại: tăng resume_attempts,
+ * đặt lại stage về 'downloading' và làm mới updated_at (job thành
+ * "đang sống" dưới mắt lượt quét stale). Câu UPDATE có điều kiện
+ * status = 'processing' AND resume_attempts < 1 NGAY TRONG SQL —
+ * hai lượt quét/luồng chạy lại đua nhau thì chỉ một bên thắng.
+ * Trả true khi dòng thật sự được cập nhật; DB chưa migrate 046
+ * thì trả false (không chạy lại được).
+ */
+export async function markJobResumed(jobId: string): Promise<boolean> {
+  if (!(await hasResumeColumns())) return false;
+  const withProgress = await hasProgressColumns();
+  try {
+    const result = await pool.query(
+      withProgress
+        ? `UPDATE jobs
+           SET resume_attempts = resume_attempts + 1, stage = 'downloading',
+               stage_index = 1, sub_done = NULL, sub_total = NULL, updated_at = NOW()
+           WHERE id = $1 AND status = 'processing' AND resume_attempts < 1`
+        : `UPDATE jobs
+           SET resume_attempts = resume_attempts + 1, updated_at = NOW()
+           WHERE id = $1 AND status = 'processing' AND resume_attempts < 1`,
+      [jobId],
+    );
+    return (result.rowCount ?? 0) > 0;
+  } catch (err) {
+    if (!isUndefinedColumnError(err)) throw err;
+    resumeColumnsCache = false;
+    progressColumnsCache = false;
+    return false;
+  }
 }
 
 /**

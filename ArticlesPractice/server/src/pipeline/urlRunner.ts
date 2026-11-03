@@ -48,6 +48,18 @@ async function runUrlPipelineInner(
 ): Promise<void> {
   const tempDir = path.join(process.cwd(), 'temp', jobId);
 
+  // Dọn sạch thư mục tạm của job TRƯỚC khi tải: khi job được
+  // jobReaper chạy lại sau một lần tiến trình chết giữa chừng
+  // (migration 046), file tải dở của tiến trình cũ có thể còn nằm
+  // trên đĩa cùng instance — để lẫn vào sẽ làm downloader tưởng
+  // file đã trọn hoặc nối thêm vào file hỏng. Job mới thì tempDir
+  // vốn chưa tồn tại, xoá force là no-op an toàn.
+  try {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  } catch {
+    // ignore cleanup errors
+  }
+
   // Reporter tiến độ (best-effort, không bao giờ ném lỗi).
   const reportStage = createJobStageReporter(jobId, URL_STAGE_ORDER);
 

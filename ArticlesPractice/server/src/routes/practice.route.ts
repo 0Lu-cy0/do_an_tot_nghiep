@@ -3,7 +3,7 @@ import multer from 'multer';
 import fs from 'fs';
 import path from 'path';
 import { randomUUID as uuidv4 } from 'node:crypto';
-import { createJob, createJobWithClient, getJob, deleteJob } from '../db/jobs';
+import { createJob, createJobWithClient, getJob, deleteJob, saveJobSource } from '../db/jobs';
 import { claimIdempotentJob } from '../db/idempotency';
 import { deleteArticle, getArticle } from '../db/articles';
 import { runPipelineAsync } from '../pipeline/runner';
@@ -829,6 +829,14 @@ router.post('/upload-url', resolvePracticeIdentity, idempotentReplay, jobCreatio
       res.status(202).json({ jobId: claim.responseJobId });
       return;
     }
+
+    // Migration 046: lưu URL nguồn + tiêu đề vào dòng job (cả
+    // nhánh khách lẫn nhánh thường — đặt SAU điểm claim proceed
+    // vì job thua claim bị xoá ngay, ghi trước là vô ích) để
+    // jobReaper ở boot TỰ CHẠY LẠI job này nếu tiến trình chết
+    // giữa chừng (OOM ở bước downloading). Hàm tự thoái hoá êm
+    // khi DB chưa migrate và không bao giờ ném lỗi.
+    await saveJobSource(jobId, url, title.trim());
 
     // Fire and forget
     runUrlPipeline(url, title.trim(), jobId, profileId).catch((err) => {
