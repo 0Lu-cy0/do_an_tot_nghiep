@@ -225,3 +225,67 @@ describe('PracticePage — phím tắt đã gán không bị engine gõ nuốt',
     expect(correctSpan()).toBeNull();
   });
 });
+
+/**
+ * Thu gọn chrome trang luyện (2026-11-04, user yêu cầu): hành động
+ * toggleChrome (mặc định F2) + nút chevron trên wrapper + chip
+ * "Hiện thanh". Khoá các khẳng định:
+ *  7. Ban đầu: wrapper (có nút chevron) + rail phiên đều hiện,
+ *     chip không có.
+ *  8. F2 → cả wrapper lẫn rail rời DOM, chip "Hiện thanh" xuất
+ *     hiện; ký tự không vào engine. F2 lần nữa → trở lại như cũ.
+ *  9. Bấm chevron → thu gọn; bấm chip → hiện lại.
+ */
+describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
+  const collapseBtn = () =>
+    container.querySelector('button[aria-label="Thu gọn thanh công cụ"]');
+  const rail = () => container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
+  const chip = () => container.querySelector('button[aria-label="Hiện thanh công cụ"]');
+
+  function click(el: Element) {
+    act(() => {
+      (el as HTMLElement).click();
+    });
+  }
+
+  it('F2 (mặc định) thu gọn wrapper + rail, hiện chip; F2 lần nữa khôi phục', async () => {
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    expect(collapseBtn()).not.toBeNull();
+    expect(rail()).not.toBeNull();
+    expect(chip()).toBeNull();
+
+    fireKey({ key: 'F2', code: 'F2' });
+
+    expect(collapseBtn()).toBeNull();
+    expect(container.textContent).not.toContain('Bài kiểm tra phím tắt');
+    expect(rail()).toBeNull();
+    expect(chip()).not.toBeNull();
+    expect(chip()?.textContent).toContain('Hiện thanh');
+    // F2 là phím tắt trang — không được lọt vào engine thành ký tự.
+    expect(wrongSpan()).toBeNull();
+    expect(correctSpan()).toBeNull();
+
+    fireKey({ key: 'F2', code: 'F2' });
+
+    expect(collapseBtn()).not.toBeNull();
+    expect(rail()).not.toBeNull();
+    expect(chip()).toBeNull();
+  });
+
+  it('bấm chevron thu gọn, bấm chip "Hiện thanh" mở lại', async () => {
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    click(collapseBtn()!);
+    expect(collapseBtn()).toBeNull();
+    expect(rail()).toBeNull();
+    expect(chip()).not.toBeNull();
+
+    click(chip()!);
+    expect(collapseBtn()).not.toBeNull();
+    expect(rail()).not.toBeNull();
+    expect(chip()).toBeNull();
+  });
+});

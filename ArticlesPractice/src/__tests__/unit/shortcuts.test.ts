@@ -160,7 +160,18 @@ describe('settings — phím tắt', () => {
       playPause: null,
       prevSentence: null,
       nextSentence: null,
+      // toggleChrome (2026-11-04) là hành động mới hoàn toàn nên
+      // có mặc định ngay: F2.
+      toggleChrome: 'F2',
     });
+  });
+
+  it('toggleChrome: bản lưu cũ chưa có khoá → tự điền F2; F2 đã bị giữ thì về null', () => {
+    expect(normalizeShortcuts({ replay: 'Tab' }).toggleChrome).toBe('F2');
+    expect(DEFAULT_SHORTCUTS.toggleChrome).toBe('F2');
+    const conflicted = normalizeShortcuts({ replay: 'F2' });
+    expect(conflicted.replay).toBe('F2');
+    expect(conflicted.toggleChrome).toBeNull();
   });
 
   it('settings cũ chưa có field shortcuts → nạp ra mặc định, giá trị cũ khác giữ nguyên', async () => {

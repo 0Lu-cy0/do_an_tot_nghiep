@@ -29,6 +29,11 @@ export const SHORTCUT_ACTIONS: ReadonlyArray<{
   { id: 'playPause', label: 'Phát / dừng audio', description: 'Bật hoặc tạm dừng audio của bài luyện.' },
   { id: 'prevSentence', label: 'Câu trước', description: 'Nhảy về câu trước trong bài.' },
   { id: 'nextSentence', label: 'Câu sau', description: 'Nhảy tới câu tiếp theo trong bài.' },
+  {
+    id: 'toggleChrome',
+    label: 'Ẩn/hiện thanh trang luyện',
+    description: 'Thu gọn thanh công cụ và rail phiên để tập trung gõ; bấm lại (hoặc chip “Hiện thanh”) để mở lại.',
+  },
 ];
 
 export const SHORTCUT_ACTION_IDS = SHORTCUT_ACTIONS.map((a) => a.id) as ShortcutActionId[];
@@ -37,6 +42,10 @@ export const SHORTCUT_ACTION_IDS = SHORTCUT_ACTIONS.map((a) => a.id) as Shortcut
  * Mặc định = ĐÚNG bộ phím cố định cũ của trang luyện (Tab nghe lại,
  * Esc gợi ý); ba hành động có nút bấm thật còn lại để chưa gán —
  * người dùng hiện hữu không thay đổi hành vi một chút nào.
+ * 'toggleChrome' (2026-11-04) có mặc định F2 ngay từ đầu: hành động
+ * mới hoàn toàn nên không đụng hành vi cũ; bản lưu cũ chưa có khoá
+ * này được normalizeShortcuts tự điền F2 (trừ khi F2 đã bị hành
+ * động khác giữ — khi đó nó về null theo luật khử trùng).
  */
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
   replay: 'Tab',
@@ -44,6 +53,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   playPause: null,
   prevSentence: null,
   nextSentence: null,
+  toggleChrome: 'F2',
 };
 
 const MODIFIERS = ['Ctrl', 'Alt', 'Shift'] as const;
