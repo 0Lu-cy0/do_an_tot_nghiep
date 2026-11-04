@@ -227,20 +227,28 @@ describe('PracticePage — phím tắt đã gán không bị engine gõ nuốt',
 });
 
 /**
- * Thu gọn chrome trang luyện (2026-11-04, user yêu cầu): hành động
- * toggleChrome (mặc định F2) + nút chevron trên wrapper + chip
- * "Hiện thanh". Khoá các khẳng định:
- *  7. Ban đầu: wrapper (có nút chevron) + rail phiên đều hiện,
- *     chip không có.
- *  8. F2 → cả wrapper lẫn rail rời DOM, chip "Hiện thanh" xuất
- *     hiện; ký tự không vào engine. F2 lần nữa → trở lại như cũ.
- *  9. Bấm chevron → thu gọn; bấm chip → hiện lại.
+ * Thu gọn chrome trang luyện (2026-11-04, user yêu cầu + hai lượt
+ * phản hồi cùng ngày): hành động toggleChrome (mặc định F2) + MỘT
+ * nút toggle fixed duy nhất. Khoá các khẳng định:
+ *  7. Ban đầu: wrapper (vỏ shell) mở, rail phiên hiện, nút toggle
+ *     ở trạng thái "Thu gọn thanh công cụ" với class fixed.
+ *  8. F2 → thu gọn CÓ animation: wrapper KHÔNG rời DOM — vỏ shell
+ *     về max-height 0; rail ở lại DOM nhưng trong suốt + không
+ *     tương tác + aria-hidden; CÙNG MỘT nút toggle (cùng phần tử)
+ *     chỉ lật aria-label sang "Hiện thanh công cụ"; ký tự không
+ *     vào engine. F2 lần nữa → mọi thứ trở lại.
+ *  9. Bấm nút toggle → thu gọn; bấm lại CHÍNH nút đó → mở ra
+ *     (không còn chip riêng ở vị trí khác).
+ * 10. Rail neo theo mép sân khấu đo thật: style left = right của
+ *     <main> + 32 (jsdom đo mọi rect = 0 → left '32px').
  */
 describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
-  const collapseBtn = () =>
-    container.querySelector('button[aria-label="Thu gọn thanh công cụ"]');
+  const toggleBtn = () =>
+    container.querySelector(
+      'button[aria-label="Thu gọn thanh công cụ"], button[aria-label="Hiện thanh công cụ"]',
+    );
   const rail = () => container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
-  const chip = () => container.querySelector('button[aria-label="Hiện thanh công cụ"]');
+  const shell = () => container.querySelector('[data-chrome-shell]');
 
   function click(el: Element) {
     act(() => {
@@ -248,44 +256,67 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
     });
   }
 
-  it('F2 (mặc định) thu gọn wrapper + rail, hiện chip; F2 lần nữa khôi phục', async () => {
+  it('F2 (mặc định) thu gọn có animation (shell max-height 0, rail mờ ẩn, cùng một nút lật nhãn); F2 lần nữa khôi phục', async () => {
     seedSettings({ shortcuts: shortcutsWith({}) });
     await mountPage();
 
-    expect(collapseBtn()).not.toBeNull();
+    const btnBefore = toggleBtn();
+    expect(btnBefore).not.toBeNull();
+    expect(btnBefore!.getAttribute('aria-label')).toBe('Thu gọn thanh công cụ');
+    expect((btnBefore as HTMLElement).className).toContain('fixed');
+    expect(shell()).not.toBeNull();
+    expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
     expect(rail()).not.toBeNull();
-    expect(chip()).toBeNull();
+    expect(rail()!.className).not.toContain('opacity-0');
+    // Neo ngang rail: left = mép phải sân khấu đo thật + 32px
+    // (mọi rect trong jsdom = 0 nên left là '32px').
+    expect((rail() as HTMLElement).style.left).toBe('32px');
 
     fireKey({ key: 'F2', code: 'F2' });
 
-    expect(collapseBtn()).toBeNull();
-    expect(container.textContent).not.toContain('Bài kiểm tra phím tắt');
-    expect(rail()).toBeNull();
-    expect(chip()).not.toBeNull();
-    expect(chip()?.textContent).toContain('Hiện thanh');
+    // Wrapper ở LẠI DOM — vỏ shell thu về max-height 0 (cảm giác
+    // thu gọn), không cắt cảnh rời DOM như bản đầu.
+    expect(shell()).not.toBeNull();
+    expect((shell() as HTMLElement).style.maxHeight).toBe('0px');
+    // Rail ở lại DOM nhưng trong suốt + không tương tác + aria-hidden.
+    expect(rail()).not.toBeNull();
+    expect(rail()!.className).toContain('opacity-0');
+    expect(rail()!.className).toContain('pointer-events-none');
+    expect(rail()!.getAttribute('aria-hidden')).toBe('true');
+    // CÙNG MỘT nút toggle — cùng phần tử DOM, chỉ lật aria-label.
+    const btnAfter = toggleBtn();
+    expect(btnAfter).toBe(btnBefore);
+    expect(btnAfter!.getAttribute('aria-label')).toBe('Hiện thanh công cụ');
     // F2 là phím tắt trang — không được lọt vào engine thành ký tự.
     expect(wrongSpan()).toBeNull();
     expect(correctSpan()).toBeNull();
 
     fireKey({ key: 'F2', code: 'F2' });
 
-    expect(collapseBtn()).not.toBeNull();
+    expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
     expect(rail()).not.toBeNull();
-    expect(chip()).toBeNull();
+    expect(rail()!.className).not.toContain('opacity-0');
+    expect(rail()!.getAttribute('aria-hidden')).toBeNull();
+    expect(toggleBtn()).toBe(btnBefore);
+    expect(toggleBtn()!.getAttribute('aria-label')).toBe('Thu gọn thanh công cụ');
   });
 
-  it('bấm chevron thu gọn, bấm chip "Hiện thanh" mở lại', async () => {
+  it('bấm nút toggle thu gọn, bấm lại chính nút đó mở ra', async () => {
     seedSettings({ shortcuts: shortcutsWith({}) });
     await mountPage();
 
-    click(collapseBtn()!);
-    expect(collapseBtn()).toBeNull();
-    expect(rail()).toBeNull();
-    expect(chip()).not.toBeNull();
+    const btn = toggleBtn()!;
+    expect(btn).not.toBeNull();
 
-    click(chip()!);
-    expect(collapseBtn()).not.toBeNull();
-    expect(rail()).not.toBeNull();
-    expect(chip()).toBeNull();
+    click(btn);
+    expect((shell() as HTMLElement).style.maxHeight).toBe('0px');
+    expect(rail()!.className).toContain('opacity-0');
+    expect(toggleBtn()).toBe(btn);
+    expect(btn.getAttribute('aria-label')).toBe('Hiện thanh công cụ');
+
+    click(btn);
+    expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
+    expect(rail()!.className).not.toContain('opacity-0');
+    expect(btn.getAttribute('aria-label')).toBe('Thu gọn thanh công cụ');
   });
 });

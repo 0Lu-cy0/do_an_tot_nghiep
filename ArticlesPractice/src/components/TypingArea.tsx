@@ -190,16 +190,19 @@ export default function TypingArea({
           key={segment.id}
           className="segment mb-8 transition-all duration-500"
           // TYPING-DISPLAY: độ mờ wrapper theo trạng thái câu — đã
-          // xong theo completedOpacity, sắp tới theo pendingOpacity
-          // (cùng một nấc với ký tự chưa gõ trong TypingWord để hai
-          // lớp người dùng nhìn như một); câu đang gõ luôn rõ 100%
-          // vì là điểm nhìn. Style inline vì giá trị % tuỳ biến.
+          // xong theo completedOpacity; câu đang gõ VÀ câu sắp tới
+          // đều rõ hoàn toàn (1). Trước đây câu sắp tới bị nhân
+          // thêm pendingOpacity ở chính lớp wrapper này, chồng lên
+          // màu câu 60% và opacity ký tự pending nên chữ sắp tới
+          // tối hơn hẳn dòng đang gõ; user chốt 2026-11-04: mặc
+          // định mọi chữ CHƯA gõ phải cùng màu với dòng đang gõ,
+          // nên pendingOpacity từ nay CHỈ điều khiển lớp ký tự
+          // pending trong TypingWord (áp đồng nhất cho ký tự chưa
+          // gõ ở mọi câu). Style inline vì giá trị % tuỳ biến.
           style={{
             opacity: isSegmentCompleted(si)
               ? display.completedOpacity / 100
-              : isSegmentActive(si)
-                ? 1
-                : display.pendingOpacity / 100,
+              : 1,
           }}
         >
           {/* Segment number indicator */}
@@ -235,17 +238,20 @@ export default function TypingArea({
 
           {/* English text with typing words */}
           {/* TYPING-DISPLAY: font theo nấc kiểu chữ (thay Georgia cứng);
-              màu chữ nền theo baseColor — 'white' giữ nguyên class cũ
-              (90% câu đang gõ / 60% câu còn lại), màu khác dùng
-              color-mix với cùng hai mức phần trăm như khuôn nghĩa
-              dịch. Màu trạng thái trong TypingWord không bị ảnh
-              hưởng vì có class màu riêng đè lên màu thừa hưởng này. */}
+              màu chữ nền theo baseColor ở HAI mức: 90% cho mọi câu
+              CHƯA GÕ XONG (đang gõ + sắp tới — cùng một màu như
+              dòng đang gõ, user chốt 2026-11-04) và 60% cho câu
+              ĐÃ XONG (phần chữ đã gõ, lùi về nền). 'white' giữ
+              class cũ tương ứng hai mức; màu khác dùng color-mix
+              với cùng hai mức phần trăm như khuôn nghĩa dịch. Màu
+              trạng thái trong TypingWord không bị ảnh hưởng vì có
+              class màu riêng đè lên màu thừa hưởng này. */}
           <div
             className={`sentence leading-[2.6] tracking-wide ${
               display.baseColor === 'white'
-                ? isSegmentActive(si)
-                  ? 'text-white/90'
-                  : 'text-white/60'
+                ? isSegmentCompleted(si)
+                  ? 'text-white/60'
+                  : 'text-white/90'
                 : ''
             }`}
             style={{
@@ -253,7 +259,7 @@ export default function TypingArea({
               ...(display.baseColor !== 'white'
                 ? {
                     color: `color-mix(in srgb, ${BASE_COLOR_HEX[display.baseColor]} ${
-                      isSegmentActive(si) ? 90 : 60
+                      isSegmentCompleted(si) ? 60 : 90
                     }%, transparent)`,
                   }
                 : {}),

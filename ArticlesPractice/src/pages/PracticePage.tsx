@@ -414,11 +414,12 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   } | null>(null);
   const [showHint, setShowHint] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  // Thu gọn "chrome" trang luyện (2026-11-04, user yêu cầu): ẩn cả
-  // wrapper sticky (header + toolbar + tiến độ) lẫn rail phiên để
-  // tập trung gõ. Chỉ là trạng thái của phiên (không lưu cài đặt);
-  // hiệu lực thật là chromeHidden (màn kết quả luôn thắng) — xem
-  // khối đo chiều cao wrapper bên dưới.
+  // Thu gọn "chrome" trang luyện (2026-11-04, user yêu cầu): thu
+  // gọn cả wrapper sticky (header + toolbar + tiến độ) lẫn rail
+  // phiên để tập trung gõ — CÓ animation trượt thu/mở (vỏ shell
+  // max-height + rail mờ/trượt), không cắt cảnh đột ngột. Chỉ là
+  // trạng thái của phiên (không lưu cài đặt); hiệu lực thật là
+  // chromeHidden (màn kết quả luôn thắng) — xem khối đo bên dưới.
   const [chromeCollapsed, setChromeCollapsed] = useState(false);
   // Impl-11 (FE-05 phần trang): thông báo lỗi âm thanh từ useAudio.onError —
   // trước đây hook đã báo lỗi nhưng trang không nối nên lỗi bị im lặng.
@@ -853,23 +854,25 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // là !stats.
   const chromeHidden = chromeCollapsed && !stats;
 
-  // Đỉnh rail phiên phải nằm DƯỚI đáy wrapper sticky ở mọi trạng
-  // thái cuộn (vá chồng lấp 2026-11-04): chiều cao wrapper thay
-  // đổi theo nội dung (huy hiệu độ khó ở câu đầu, chú thích dấu
-  // câu, trạng thái khách/đăng nhập…) nên không chốt cứng được —
-  // đo thật bằng ResizeObserver đúng tiền lệ playerBarHeight ở
-  // trên; rail đặt top = offset dính của wrapper + chiều cao đo
-  // được + 1rem. Trước khi cuộn wrapper nằm ngay đầu trang nên
-  // cùng công thức vẫn đúng.
-  const stickyBarRef = useRef<HTMLDivElement>(null);
-  const [stickyBarHeight, setStickyBarHeight] = useState(0);
+  // Chiều cao NỘI DUNG của wrapper sticky, đo qua scrollHeight
+  // của chính wrapper (vỏ shell): scrollHeight luôn là chiều cao
+  // nội dung đầy đủ dù max-height đang kẹp ở 0 khi thu gọn, nên
+  // một số đo này phục vụ cả hai việc — (a) max-height đích của
+  // animation thu/mở vỏ shell và (b) đỉnh rail (rail bám ngay
+  // dưới đáy wrapper). Nội dung wrapper thay đổi chiều cao theo
+  // cấu hình (huy hiệu độ khó ở câu đầu, chú thích dấu câu,
+  // khách/đăng nhập…) nên không chốt cứng được — đo thật bằng
+  // ResizeObserver đúng tiền lệ playerBarHeight ở trên; khi thu
+  // gọn, chiều cao HIỆU DỤNG của wrapper là 0 (xem railTopPx).
+  const chromeShellRef = useRef<HTMLDivElement>(null);
+  const [chromeContentHeight, setChromeContentHeight] = useState(0);
   useEffect(() => {
-    const el = stickyBarRef.current;
+    const el = chromeShellRef.current;
     if (!el) {
-      setStickyBarHeight(0);
+      setChromeContentHeight(0);
       return;
     }
-    const measure = () => setStickyBarHeight(el.offsetHeight);
+    const measure = () => setChromeContentHeight(el.scrollHeight);
     measure();
     const ro = new ResizeObserver(measure);
     ro.observe(el);
@@ -889,7 +892,87 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     const parsed = parseFloat(raw);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 69;
   }, [navPosition]);
-  const railTopPx = headerOffsetPx + stickyBarHeight + 16;
+  // Đỉnh rail: ngay dưới đáy wrapper + 1rem — khi thu gọn wrapper
+  // cao hiệu dụng 0 nên rail (đang mờ ẩn) neo ngay dưới offset
+  // dính; khi mở, rail trượt về dưới đáy nội dung đo thật.
+  const railTopPx = headerOffsetPx + (chromeHidden ? 0 : chromeContentHeight) + 16;
+
+  // Vị trí nút toggle thu gọn chrome: nút là MỘT phần tử fixed
+  // duy nhất cho cả hai trạng thái (user phản hồi bản đầu: nút
+  // chevron trong toolbar và chip "Hiện thanh" ở góc trên-phải
+  // lệch nhau cả x lẫn y nên đổi trạng thái là nút "nhảy" chỗ).
+  // Neo đúng vị trí chevron cũ — mép phải hàng toolbar, canh
+  // giữa theo chiều dọc hàng — bằng ĐO THẬT rect của hàng
+  // toolbar: wrapper sticky nên khi dính, rect không đổi theo
+  // cuộn; lúc chưa cuộn vị trí tự nhiên cũng trùng vị trí dính.
+  // CHỈ đo khi đang MỞ: lúc thu gọn, hàng toolbar di chuyển
+  // theo animation của vỏ shell nên số đo phải ĐÓNG BĂNG ở lần
+  // đo cuối lúc mở. Chưa đo được thì nút chưa render (tránh
+  // nháy sai chỗ ở khung hình đầu).
+  const toolbarRowRef = useRef<HTMLDivElement>(null);
+  const [chromeTogglePos, setChromeTogglePos] = useState<{
+    top: number;
+    right: number;
+  } | null>(null);
+  useEffect(() => {
+    if (chromeHidden) return;
+    const el = toolbarRowRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      setChromeTogglePos({
+        top: rect.top + rect.height / 2,
+        right: window.innerWidth - rect.right,
+      });
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [chromeHidden, stats, navPosition]);
+
+  // Neo NGANG của rail: theo mép phải SÂN KHẤU đo thật, KHÔNG
+  // theo tâm viewport (user báo tiếp 2026-11-04 kèm ảnh: công
+  // thức right theo 50% viewport giả định sân khấu nằm giữa
+  // viewport, nhưng sân khấu thật ra nằm giữa CỘT NỘI DUNG bên
+  // cạnh Sidebar — sidebar đẩy mép phải sân khấu lệch phải, ăn
+  // hết khe 32px dự tính, có lúc rail ĐÈ lên chữ sân khấu, lộ
+  // rõ vì nền thẻ rail trong suốt 3%). Đo rect.right của <main>
+  // (hộp sân khấu --container-content): ResizeObserver của
+  // chính main kêu liên tục trong lúc sidebar thu/mở (cột nội
+  // dung đổi bề ngang theo transition của app shell) + đo lại
+  // khi mount và khi cửa sổ resize. Chưa đo được → chưa render
+  // rail; đo rồi mà không đủ chỗ thật → ẩn rail hẳn thay vì
+  // để đè chữ (xem cổng render của aside).
+  const stageRef = useRef<HTMLElement>(null);
+  const [stageRightPx, setStageRightPx] = useState<number | null>(null);
+  const [viewportWidthPx, setViewportWidthPx] = useState(0);
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      setStageRightPx(el.getBoundingClientRect().right);
+      setViewportWidthPx(window.innerWidth);
+    };
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    window.addEventListener('resize', measure);
+    return () => {
+      ro.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, []);
+  // Rail rộng w-[14rem] = 224px, đặt cách mép phải sân khấu
+  // 32px như hình học dự định ban đầu; chừa tối thiểu 8px tới
+  // mép phải viewport.
+  const railLeftPx = stageRightPx !== null ? stageRightPx + 32 : null;
+  const railFits =
+    railLeftPx !== null && railLeftPx + 224 <= viewportWidthPx - 8;
 
   // Restart — reuse the single display interval (startElapsedTimer clears the
   // previous one first, e.g. after handleComplete stopped it); never stack a
@@ -993,13 +1076,32 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           (huy hiệu trên, tiến độ dưới) như khi cả hai còn ở ngoài —
           nếu chỉ đưa tiến độ vào, thứ tự sẽ đảo khi cả hai cùng hiện
           ở đầu buổi. Điều kiện hiển thị của từng khối không đổi.
-          Từ 2026-11-04: wrapper được đo chiều cao THẬT qua
-          stickyBarRef (rail phiên bám ngay dưới đáy nó — xem khối
-          đo) và bị ẩn hẳn khi người dùng thu gọn chrome
-          (chromeHidden) để tập trung gõ; mở lại bằng chip "Hiện
-          thanh" hoặc phím toggleChrome. */}
-      {!chromeHidden && (
-      <div ref={stickyBarRef} className={`sticky ${navPosition === 'top' ? 'top-[var(--header-h)]' : 'top-0'} z-sticky bg-[var(--overlay)] backdrop-blur-sm`}>
+          Từ 2026-11-04: wrapper KHÔNG rời DOM khi thu gọn
+          chrome nữa — chính wrapper là VỎ SHELL: overflow-hidden
+          + max-height chuyển động từ chiều cao nội dung ĐO THẬT
+          (chromeContentHeight qua chromeShellRef, xem khối đo)
+          về 0, kèm mờ dần, nên nội dung bên dưới trượt lên/xuống
+          mượt đúng cảm giác "thu gọn" (user phản hồi bản đầu cắt
+          cảnh đột ngột như ẩn/hiện). Số đo nội dung đó cũng là
+          căn cứ đỉnh rail phiên. Mở/thu bằng MỘT nút toggle
+          fixed duy nhất (neo tại vị trí chevron cũ ở mép phải
+          hàng toolbar ở cả hai trạng thái) hoặc phím
+          toggleChrome. */}
+      <div
+        ref={chromeShellRef}
+        data-chrome-shell=""
+        aria-hidden={chromeHidden || undefined}
+        className={`sticky ${navPosition === 'top' ? 'top-[var(--header-h)]' : 'top-0'} z-sticky bg-[var(--overlay)] backdrop-blur-sm overflow-hidden motion-safe:transition-[max-height,opacity,visibility] motion-safe:duration-300 motion-safe:ease-in-out ${chromeHidden ? 'pointer-events-none' : ''}`}
+        style={{
+          maxHeight: chromeHidden
+            ? '0px'
+            : chromeContentHeight > 0
+              ? `${chromeContentHeight}px`
+              : undefined,
+          opacity: chromeHidden ? 0 : 1,
+          visibility: chromeHidden ? 'hidden' : 'visible',
+        }}
+      >
       {/* Header */}
       <AppHeader
         title={data.title}
@@ -1027,7 +1129,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           theo số đo DailyDictation (user, 2026-10-27). */}
       <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
         <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
-          <div className="flex items-center gap-3 flex-wrap sm:flex-nowrap sm:overflow-visible overflow-x-auto">
+          <div ref={toolbarRowRef} className="flex items-center gap-3 flex-wrap sm:flex-nowrap sm:overflow-visible overflow-x-auto">
             {/* Mode toggle */}
             <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
               <button
@@ -1148,24 +1250,15 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               )}
             </div>
 
-            {/* Thu gọn chrome (2026-11-04): mũi tên ở mép phải
-                wrapper — bấm để ẩn cả wrapper sticky lẫn rail
-                phiên, tập trung vào vùng gõ; mở lại bằng chip
-                "Hiện thanh" hoặc phím toggleChrome (mặc định F2,
-                đổi được trong Cài đặt). Chỉ hiện trong phiên:
-                màn kết quả giữ nguyên hành vi cũ. */}
+            {/* Giữ chỗ cho nút toggle thu gọn chrome (2026-11-04):
+                nút THẬT là phần tử fixed duy nhất neo đúng vị trí
+                này (mép phải hàng toolbar) ở CẢ hai trạng thái
+                thu/mở — xem khối nút toggle ngay dưới wrapper —
+                nên trong hàng chỉ còn spacer đúng kích thước nút
+                cũ (38×40px) để bố cục toolbar không xô lệch giữa
+                hai trạng thái. Chỉ trong phiên như nút cũ. */}
             {!stats && (
-              <button
-                type="button"
-                onClick={() => setChromeCollapsed(true)}
-                aria-label="Thu gọn thanh công cụ"
-                title={settings.shortcuts.toggleChrome
-                  ? `Thu gọn thanh công cụ (${formatChord(settings.shortcuts.toggleChrome)})`
-                  : 'Thu gọn thanh công cụ'}
-                className="shrink-0 px-2.5 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg border bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all"
-              >
-                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m18 15-6-6-6 6" /></svg>
-              </button>
+              <span aria-hidden="true" className="shrink-0 inline-block w-[38px] h-[40px]" />
             )}
           </div>
         </div>
@@ -1228,6 +1321,53 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         </div>
       )}
       </div>
+
+      {/* Nút toggle thu gọn chrome (2026-11-04): MỘT nút fixed
+          duy nhất cho CẢ hai trạng thái — thay cho cặp chevron
+          trong toolbar + chip "Hiện thanh" ở góc trên-phải của
+          bản đầu (hai vị trí lệch nhau, user phản hồi nút phải
+          ở hai vị trí TƯƠNG ỨNG — tức cùng một chỗ). Vị trí lấy
+          từ chromeTogglePos: đo thật rect hàng toolbar khi đang
+          mở (đóng băng lúc thu gọn), nút canh giữa theo chiều
+          dọc hàng toolbar bằng translateY(-50%). Chevron là MỘT
+          svg hướng lên, xoay 180° (có transition) khi thu gọn
+          thành hướng xuống. Chỉ hiện trong phiên (!stats) và
+          sau khi đã đo được vị trí; cùng hành động với phím
+          toggleChrome (mặc định F2, đổi được trong Cài đặt). */}
+      {!stats && chromeTogglePos && (
+        <button
+          type="button"
+          onClick={() => setChromeCollapsed((prev) => !prev)}
+          aria-label={chromeHidden ? 'Hiện thanh công cụ' : 'Thu gọn thanh công cụ'}
+          title={
+            settings.shortcuts.toggleChrome
+              ? `${chromeHidden ? 'Hiện thanh công cụ' : 'Thu gọn thanh công cụ'} (${formatChord(settings.shortcuts.toggleChrome)})`
+              : chromeHidden
+                ? 'Hiện thanh công cụ'
+                : 'Thu gọn thanh công cụ'
+          }
+          className="fixed z-50 shrink-0 px-2.5 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg transition-colors hover:bg-white/10 hover:text-white"
+          style={{
+            top: chromeTogglePos.top,
+            right: chromeTogglePos.right,
+            transform: 'translateY(-50%)',
+          }}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className={`motion-safe:transition-transform motion-safe:duration-300 ${chromeHidden ? 'rotate-180' : ''}`}
+          >
+            <path d="m18 15-6-6-6 6" />
+          </svg>
+        </button>
       )}
 
       {/* Audio error banner — nối từ useAudio.onError (Impl-11) */}
@@ -1253,43 +1393,51 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           (user, 2026-10-27): RAIL PHẢI thông tin phiên — chỉ hiện
           khi khoảng trống mỗi bên sân khấu ≥200px, cổng giữ nguyên
           min-[1920px]. Hình học dự định: sân khấu dùng
-          --container-content (80rem) và nằm giữa; rail rộng 14rem,
-          mép phải ở tâm viewport +56rem → mép trái ở +42rem, cách
-          mép phải sân khấu (+40rem) đúng 32px.
-          Vá 2026-11-04 (user báo trên live kèm ảnh): bản cũ dùng
-          absolute neo theo div gốc của trang — nhưng div gốc nằm
-          trong cột nội dung BÊN CẠNH Sidebar của app shell nên bị
-          lệch trái và hẹp hơn viewport, khiến right tính theo div
-          gốc đẩy rail tràn qua mép phải viewport (cột giá trị bị
-          cắt cụt); absolute + top 15rem cũng làm rail nằm chết ở
-          đầu trang khi cuộn. Nay rail là FIXED neo theo VIEWPORT:
-          right = max(1rem, 50%−56rem) giữ đúng hình học dự định
-          và không bao giờ sát mép hơn 1rem; top ngay dưới header
-          theo --header-h như ContextRail nên rail BÁM THEO khi
-          cuộn; max-h + overflow-y-auto để rail không đè thanh
-          player cố định ở đáy khi viewport thấp. Đã rà toàn bộ tổ
-          tiên (App shell, main, div gốc): không phần tử nào có
-          transform/filter/backdrop-filter/will-change tạo
-          containing block cho fixed, nên fixed neo viewport thật.
-          Rail không nằm trong dòng chảy — không bao giờ đẩy hay
-          trùm sân khấu; chỉ render trong phiên (chưa có stats).
-          Bổ sung cùng ngày (user báo chồng lấp kèm ảnh): top
-          KHÔNG còn chốt theo --header-h — khi cuộn, wrapper
-          sticky (z-30 + backdrop-blur) cao hơn header rất
-          nhiều nên đỉnh rail chui xuống DƯỚI wrapper và bị mờ
-          nhoè/chèn mất phần trên của thẻ đầu. Nay top lấy từ
-          railTopPx: offset dính của wrapper + chiều cao wrapper
-          ĐO THẬT bằng ResizeObserver (stickyBarHeight, xem
-          khối đo) + 1rem, nên rail luôn bắt đầu dưới đáy
-          wrapper ở mọi trạng thái cuộn và mọi cấu hình nội
-          dung; max-h tính lại từ chính top đó (chừa ~7rem cho
-          thanh player cố định ở đáy). Rail cũng ẩn cùng wrapper
-          khi người dùng thu gọn chrome (chromeCollapsed). */}
-      {!stats && !chromeCollapsed && (
+          --container-content (80rem); rail rộng 14rem, mép trái
+          cách mép phải sân khấu đúng 32px.
+          Chuỗi vá 2026-11-04 (user báo trên live kèm ảnh, ba
+          lượt): (1) bản absolute neo theo div gốc bị Sidebar đẩy
+          lệch làm rail tràn mép phải viewport → đổi sang fixed.
+          (2) top chốt theo --header-h làm đỉnh rail chui DƯỚI
+          wrapper sticky (z-30 + backdrop-blur) khi cuộn → top
+          lấy từ railTopPx: offset dính của wrapper + chiều cao
+          nội dung wrapper ĐO THẬT (chromeContentHeight) + 1rem;
+          max-h tính lại từ chính top đó (chừa ~7rem cho thanh
+          player cố định ở đáy). (3) BÀI HỌC NEO NGANG: công thức
+          right theo tâm VIEWPORT (50%−56rem) vẫn sai — sân khấu
+          nằm giữa CỘT NỘI DUNG cạnh Sidebar chứ không giữa
+          viewport, nên mép phải sân khấu lệch phải theo trạng
+          thái sidebar (thu gọn ~60px, mở rộng ~250px), ăn hết
+          khe 32px, có lúc rail ĐÈ lên chữ sân khấu (thấy xuyên
+          qua vì nền thẻ chỉ đặc 3%). Nay rail neo bằng LEFT =
+          mép phải sân khấu ĐO THẬT (stageRightPx qua rect của
+          <main>, xem khối đo) + 32px; chưa đo được thì chưa
+          render, đo rồi mà không đủ chỗ thật (left + 224px >
+          bề ngang viewport − 8px) thì ẨN rail hẳn thay vì đè
+          chữ. Cổng class min-[1920px] giữ nguyên (nay viết
+          ngược thành max-[1919px]:hidden để aside không rời
+          DOM khi thu gọn chrome — thu gọn bằng bộ transition
+          opacity/transform/visibility: mờ + trượt nhẹ sang
+          phải + invisible + pointer-events-none, đồng bộ cảm
+          giác thu gọn với vỏ shell của wrapper). Đã rà toàn bộ
+          tổ tiên: không phần tử nào tạo containing block cho
+          fixed nên fixed neo viewport thật. Rail không nằm
+          trong dòng chảy — không đẩy sân khấu; chỉ render
+          trong phiên (chưa có stats). */}
+      {!stats && railFits && (
         <aside
           aria-label="Thông tin phiên luyện"
-          className="fixed right-[max(1rem,calc(50%-56rem))] z-10 hidden w-[14rem] min-[1920px]:block overflow-y-auto"
-          style={{ top: railTopPx, maxHeight: `calc(100dvh - ${railTopPx}px - 7rem)` }}
+          aria-hidden={chromeHidden || undefined}
+          className={`fixed z-10 w-[14rem] overflow-y-auto max-[1919px]:hidden motion-safe:transition-[opacity,transform,visibility] motion-safe:duration-300 ${
+            chromeHidden
+              ? 'opacity-0 translate-x-3 invisible pointer-events-none'
+              : 'opacity-100 translate-x-0 visible'
+          }`}
+          style={{
+            left: railLeftPx ?? undefined,
+            top: railTopPx,
+            maxHeight: `calc(100dvh - ${railTopPx}px - 7rem)`,
+          }}
         >
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
@@ -1349,28 +1497,12 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         </aside>
       )}
 
-      {/* Chip mở lại chrome (2026-11-04): khi chrome đã thu gọn,
-          MỘT chip nổi nhỏ cố định ở góc trên-phải (z-50: trên nội
-          dung, dưới modal/cài đặt) để bấm mở lại cả wrapper lẫn
-          rail; cùng hành động với phím toggleChrome. Offset đỉnh
-          theo vị trí thanh điều hướng như wrapper sticky (dưới
-          AppTopBar khi nav ở 'top'), không che vùng gõ ở giữa. */}
-      {chromeHidden && (
-        <button
-          type="button"
-          onClick={() => setChromeCollapsed(false)}
-          aria-label="Hiện thanh công cụ"
-          className="fixed right-4 z-50 inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/15 bg-[var(--overlay)] px-3 py-1.5 text-xs font-semibold text-white/70 shadow-lg backdrop-blur-sm transition-colors hover:bg-white/10 hover:text-white"
-          style={{ top: navPosition === 'top' ? 'calc(var(--header-h) + 0.75rem)' : '0.75rem' }}
-        >
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
-          Hiện thanh
-        </button>
-      )}
-
       {/* Main content — P2-7: padding-bottom theo chiều cao player đo
-          thật (cộng 24px khoảng thở); chưa đo được thì giữ pb-28 dự phòng. */}
+          thật (cộng 24px khoảng thở); chưa đo được thì giữ pb-28 dự phòng.
+          stageRef (2026-11-04): mép phải của <main> là căn cứ neo
+          ngang cho rail phiên (xem khối đo stageRightPx). */}
       <main
+        ref={stageRef}
         className="relative z-10 max-w-4xl mx-auto px-6 py-8 pb-28 lg:max-w-[var(--container-content)]"
         style={!stats && playerBarHeight > 0 ? { paddingBottom: playerBarHeight + 24 } : undefined}
       >

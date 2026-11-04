@@ -15,7 +15,10 @@
  *     weight theo activeWeight; run complete mang weight theo
  *     completedWeight; không truyền display → diện mạo mặc định cũ.
  *  4. TypingArea: font div câu theo lựa chọn; opacity wrapper câu đã
- *     xong/sắp tới theo nấc; cỡ nghĩa dịch tỉ lệ theo fontSize.
+ *     xong theo completedOpacity, câu đang gõ và câu sắp tới luôn 1;
+ *     màu div câu: mọi câu chưa gõ xong ở mức 90% như câu đang gõ,
+ *     câu đã xong 60% (đồng nhất màu chữ chưa gõ — user chốt
+ *     2026-11-04); cỡ nghĩa dịch tỉ lệ theo fontSize.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -387,17 +390,27 @@ describe('TYPING-DISPLAY — TypingArea', () => {
     const el = renderArea();
     const segments = el.querySelectorAll('.segment');
     expect(segments).toHaveLength(3);
-    // Câu đã xong theo completedOpacity, câu sắp tới theo pendingOpacity,
-    // câu đang gõ luôn rõ hoàn toàn.
+    // Câu đã xong theo completedOpacity; câu đang gõ và câu SẮP TỚI
+    // đều rõ hoàn toàn — pendingOpacity KHÔNG còn áp ở lớp wrapper
+    // câu sắp tới (đồng nhất màu chữ chưa gõ, user chốt 2026-11-04),
+    // dù nấc đang chọn là 65.
     expect((segments[0] as HTMLElement).style.opacity).toBe('0.6');
     expect((segments[1] as HTMLElement).style.opacity).toBe('1');
-    expect((segments[2] as HTMLElement).style.opacity).toBe('0.65');
+    expect((segments[2] as HTMLElement).style.opacity).toBe('1');
     // Font câu theo nấc mono; màu nền ice (#BAE6FD — jsdom chuẩn hoá
     // thành rgb(186, 230, 253) khi serialize) qua color-mix ở 90%.
     const sentence = segments[1].querySelector('.sentence') as HTMLElement;
     expect(sentence.style.fontFamily).toContain('JetBrains Mono');
     expect(sentence.getAttribute('style')).toContain('color-mix');
     expect(sentence.getAttribute('style')).toContain('rgb(186, 230, 253)');
+    // Câu sắp tới dùng ĐÚNG mức màu 90% như câu đang gõ; câu đã
+    // xong giữ mức 60%.
+    const upcomingSentence = segments[2].querySelector('.sentence') as HTMLElement;
+    expect(upcomingSentence.getAttribute('style')).toContain('color-mix');
+    expect(upcomingSentence.getAttribute('style')).toContain('rgb(186, 230, 253)');
+    expect(upcomingSentence.getAttribute('style')).toContain('90%');
+    const completedSentence = segments[0].querySelector('.sentence') as HTMLElement;
+    expect(completedSentence.getAttribute('style')).toContain('60%');
     // Nghĩa dịch của câu đang gõ: fontSize lg → 17px.
     const translation = Array.from(segments[1].querySelectorAll('div')).find(
       (d) => d.textContent === 'Câu một',
@@ -406,11 +419,18 @@ describe('TYPING-DISPLAY — TypingArea', () => {
     unmount();
   });
 
-  it('mặc định: wrapper 0.3/0.5, Georgia, dịch 15px — diện mạo cũ nguyên vẹn', () => {
+  it('mặc định: wrapper đã xong 0.3 / sắp tới 1, Georgia, dịch 15px', () => {
     const el = renderArea();
     const segments = el.querySelectorAll('.segment');
     expect((segments[0] as HTMLElement).style.opacity).toBe('0.3');
-    expect((segments[2] as HTMLElement).style.opacity).toBe('0.5');
+    // Câu sắp tới: wrapper rõ hoàn toàn + màu text-white/90 như câu
+    // đang gõ (đồng nhất màu chữ chưa gõ — user chốt 2026-11-04);
+    // câu đã xong giữ text-white/60.
+    expect((segments[2] as HTMLElement).style.opacity).toBe('1');
+    const upcomingSentence = segments[2].querySelector('.sentence') as HTMLElement;
+    expect(upcomingSentence.className).toContain('text-white/90');
+    const completedSentence = segments[0].querySelector('.sentence') as HTMLElement;
+    expect(completedSentence.className).toContain('text-white/60');
     const sentence = segments[1].querySelector('.sentence') as HTMLElement;
     expect(sentence.style.fontFamily).toContain('Georgia');
     expect(sentence.className).toContain('text-white/90');

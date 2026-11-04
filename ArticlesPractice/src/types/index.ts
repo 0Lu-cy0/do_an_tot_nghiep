@@ -255,7 +255,9 @@ export type TypingDisplayWeight = 'normal' | 'medium' | 'bold';
 export interface TypingDisplaySettings {
   font: TypingDisplayFont;
   baseColor: TypingDisplayBaseColor;
-  /** Độ rõ (%) của ký tự chưa gõ + các câu sắp tới. */
+  /** Độ rõ (%) của ký tự chưa gõ — chỉ ở lớp ký tự (TypingWord),
+   *  áp đồng nhất cho ký tự chưa gõ ở mọi câu (user chốt
+   *  2026-11-04: bỏ lớp này ở wrapper câu sắp tới). */
   pendingOpacity: 35 | 50 | 65 | 80;
   /** Độ đậm của TỪ đang gõ. */
   activeWeight: TypingDisplayWeight;

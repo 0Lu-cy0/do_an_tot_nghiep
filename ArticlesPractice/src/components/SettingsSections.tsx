@@ -212,7 +212,7 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
               onChange={(value) => updateTypingDisplay({ baseColor: value })}
             />
           </SettingsField>
-          <SettingsField label="Độ rõ chữ chưa gõ" description={d('Độ rõ của ký tự chưa gõ trong câu đang luyện và của các câu sắp tới.')}>
+          <SettingsField label="Độ rõ chữ chưa gõ" description={d('Độ rõ của từng ký tự chưa gõ — áp như nhau ở câu đang luyện và các câu sắp tới.')}>
             <SettingsSegmented
               options={[
                 { value: 35 as const, label: '35%' },
