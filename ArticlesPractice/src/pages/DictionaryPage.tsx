@@ -18,6 +18,12 @@ import { tuneWordAudio } from '../utils/wordAudio';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { searchWordSuggestions, type WordSuggestion } from '../services/dictionary';
 import { getWordSaved, setWordSaved, getWords } from '../services/vocab';
+import {
+  addWordToList,
+  WordListApiError,
+  type WordListSummary,
+} from '../services/wordLists';
+import WordListPicker from '../components/dictionary/WordListPicker';
 import type { DictHistoryItem } from '../services/dictionaryHistory';
 import { primaryButtonClassName } from '../components/ui/Button';
 
@@ -199,6 +205,46 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
     const next = await setWordSaved(resultWord, !saved);
     if (next !== null) setSaved(next);
     setSaving(false);
+  };
+
+  // "＋ Từ điển của tôi" (MY-DICTIONARY): cùng cơ chế với thẻ tra từ
+  // WordLookup — mở bộ chọn danh sách, chọn xong thì thêm từ hiện
+  // tại qua services/wordLists và hiện phản hồi tại chỗ dưới nút.
+  // Đổi từ (điều hướng họ từ) thì đóng picker + xoá phản hồi cũ.
+  const [listPickerOpen, setListPickerOpen] = useState(false);
+  const [listFeedback, setListFeedback] = useState<
+    { kind: 'ok' | 'info' | 'error'; text: string } | null
+  >(null);
+  useEffect(() => {
+    setListPickerOpen(false);
+    setListFeedback(null);
+  }, [resultWord]);
+
+  const handleAddToList = async (list: WordListSummary) => {
+    if (!resultWord) return;
+    setListFeedback({ kind: 'info', text: `Đang thêm vào danh sách “${list.name}”…` });
+    try {
+      const added = await addWordToList(list.id, resultWord);
+      setListFeedback(
+        added.added
+          ? {
+              kind: 'ok',
+              text: `Đã thêm “${added.word ?? resultWord}” vào danh sách “${list.name}”.`,
+            }
+          : {
+              kind: 'info',
+              text: `“${added.word ?? resultWord}” đã có trong danh sách “${list.name}” rồi.`,
+            },
+      );
+    } catch (err) {
+      setListFeedback({
+        kind: 'error',
+        text:
+          err instanceof WordListApiError
+            ? err.message
+            : 'Không thêm được từ vào danh sách. Hãy thử lại.',
+      });
+    }
   };
 
   // "Có thể bạn muốn tìm": khi tra không thấy, gợi ý các headword gần
@@ -415,6 +461,40 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
           </button>
 
+          {/* MY-DICTIONARY: nút "＋ Từ điển của tôi" ngay dưới nút
+              Lưu — mở bộ chọn danh sách để thêm từ đang hiển thị
+              vào một danh sách cá nhân, phản hồi hiện tại chỗ dưới
+              nút (cùng phong cách thẻ tra từ WordLookup). Chỉ hiện
+              khi đã đăng nhập: danh sách cá nhân cần tài khoản,
+              khách thì ẩn hẳn như các điểm chạm MY-DICTIONARY khác. */}
+          {isLoggedIn && (
+            <button
+              type="button"
+              onClick={() => setListPickerOpen(true)}
+              aria-label="Thêm vào từ điển của tôi"
+              title="Thêm vào từ điển của tôi"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              ＋ Từ điển của tôi
+            </button>
+          )}
+
+          {/* Phản hồi của hành động thêm vào "Từ điển của tôi" */}
+          {listFeedback && (
+            <p
+              className={`text-sm ${
+                listFeedback.kind === 'error'
+                  ? 'text-red-300/90'
+                  : listFeedback.kind === 'ok'
+                    ? 'text-emerald-300/90'
+                    : 'text-white/65'
+              }`}
+              role={listFeedback.kind === 'error' ? 'alert' : 'status'}
+            >
+              {listFeedback.text}
+            </p>
+          )}
+
           {/* Da-4 chặng 7: khối phụ rail — lịch sử tra gần đây +
               từ đã lưu (nguồn thật ở trên; rỗng thì ẩn cả khối). */}
           {recentWords.length > 0 && (
@@ -461,6 +541,21 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             </div>
           </div>
         </div>
+      )}
+
+      {/* Bộ chọn danh sách (MY-DICTIONARY) — biến thể modal mặc
+          định: thẻ chi tiết này là nội dung trang thường, không có
+          tổ tiên nào mang backdrop-filter/transform tạo containing
+          block bóp méo lớp phủ fixed (khác popup WordLookup, nơi
+          chính khung popup có backdrop-filter nên phải dùng biến
+          thể inline phủ trong khung; khối Duyệt trên cùng trang này
+          cũng dùng modal). */}
+      {listPickerOpen && (
+        <WordListPicker
+          title="Thêm vào danh sách"
+          onSelect={(list) => void handleAddToList(list)}
+          onClose={() => setListPickerOpen(false)}
+        />
       )}
     </section>
   );
