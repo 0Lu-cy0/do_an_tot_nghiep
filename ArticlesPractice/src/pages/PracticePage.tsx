@@ -1001,6 +1001,24 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const railFits =
     railLeftPx !== null && railLeftPx + 224 <= viewportWidthPx - 8;
 
+  // PRACTICE-RAIL-WIDTH (2026-11-04, user duyệt "hạ ngưỡng +
+  // tự chừa chỗ"): ngưỡng rail hạ 1920 → 1400 (cổng class của
+  // rail/nút Ẩn/mấu Hiện nay là max-[1399px]:hidden). Riêng
+  // khoảng 1400–1919, sân khấu 1280px căn giữa KHÔNG tự chừa
+  // đủ 264px cho rail (ở 1400 lề mỗi bên chỉ ~60px) nên vùng
+  // nội dung tự chừa một dải 264px ở mép phải (= khe 32 +
+  // rail 224 + 8px thở): pr-[264px] áp lên div gốc .app (mọi
+  // khối trong dòng chảy — wrapper sticky, banner lỗi, <main>,
+  // footer — cùng lùi mép phải) và lên chính thanh player
+  // fixed ở đáy (fixed neo viewport nên phải co riêng). Nhờ
+  // đã chừa, phép đo stageRightPx sẵn có tự cho railLeft +
+  // 224 = vw − 8 đúng thiết kế, railFits vẫn là chốt chặn
+  // cuối. ≥1920: KHÔNG chừa (lề tự nhiên 320 ≥ 264 — giữ
+  // nguyên hệt bản cũ); <1400: không rail, không chừa. Chừa
+  // chỗ CHỈ theo bề ngang cửa sổ, KHÔNG theo railCollapsed —
+  // thu/mở rail thì sân khấu không nhảy ngang.
+  const railReserved = viewportWidthPx >= 1400 && viewportWidthPx < 1920;
+
   // Restart — reuse the single display interval (startElapsedTimer clears the
   // previous one first, e.g. after handleComplete stopped it); never stack a
   // second interval here (FE-06).
@@ -1074,7 +1092,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const wrongWordsTotal = engine.wrongWordsSet.size;
 
   return (
-    <div className={`app relative min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}`}>
+    <div className={`app relative min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}${railReserved ? ' pr-[264px]' : ''}`}>
       {/* Gradient background */}
       <div className="fixed inset-0 pointer-events-none">
         <div className="absolute top-0 left-1/4 w-96 h-96 bg-[color-mix(in_srgb,var(--accent)_7%,transparent)] rounded-full blur-[128px]" />
@@ -1460,10 +1478,18 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           tổ tiên: không phần tử nào tạo containing block cho
           fixed nên fixed neo viewport thật. Rail không nằm
           trong dòng chảy — không đẩy sân khấu; chỉ render
-          trong phiên (chưa có stats). */}
+          trong phiên (chưa có stats).
+          PRACTICE-RAIL-WIDTH (2026-11-04): cổng class hạ từ
+          max-[1919px]:hidden xuống max-[1399px]:hidden — rail
+          hiện từ cửa sổ 1400px; khoảng 1400–1919 vùng nội
+          dung tự chừa 264px ở mép phải (xem railReserved ở
+          khối đo) nên phép đo stageRightPx tự cho rail nằm
+          gọn trong dải đã chừa, mép phải rail cách mép cửa
+          sổ đúng 8px; ≥1920 giữ nguyên, không chừa. */}
       {/* Nút ẩn/hiện RIÊNG của rail (2026-11-04, tách khỏi nút
           chrome): cùng cổng render với aside (trong phiên + đo
-          được vị trí + đủ chỗ). Đang hiện → nút chevron-phải nhỏ
+          được vị trí + đủ chỗ) và cùng cổng class
+          max-[1399px]:hidden (PRACTICE-RAIL-WIDTH). Đang hiện → nút chevron-phải nhỏ
           ở góc trên-phải BÊN TRONG rail (z-20, trên aside z-10);
           đang ẩn → mấu chevron-trái ở đúng vị trí rail (mép trái
           + đỉnh rail) để mở lại tại chỗ. Cùng hành động với phím
@@ -1478,7 +1504,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               ? `Ẩn thanh phiên (${formatChord(settings.shortcuts.toggleRail)})`
               : 'Ẩn thanh phiên'
           }
-          className="fixed z-20 shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white"
+          className="fixed z-20 shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white max-[1399px]:hidden"
           style={{
             left: (railLeftPx ?? 0) + 224 - 40,
             top: railTopPx + 8,
@@ -1509,7 +1535,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               ? `Hiện thanh phiên (${formatChord(settings.shortcuts.toggleRail)})`
               : 'Hiện thanh phiên'
           }
-          className="fixed z-20 shrink-0 px-2 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white"
+          className="fixed z-20 shrink-0 px-2 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white max-[1399px]:hidden"
           style={{
             left: railLeftPx ?? undefined,
             top: railTopPx,
@@ -1534,7 +1560,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         <aside
           aria-label="Thông tin phiên luyện"
           aria-hidden={railHidden || undefined}
-          className={`fixed z-10 w-[14rem] overflow-y-auto max-[1919px]:hidden motion-safe:transition-[opacity,transform,visibility] motion-safe:duration-300 ${
+          className={`fixed z-10 w-[14rem] overflow-y-auto max-[1399px]:hidden motion-safe:transition-[opacity,transform,visibility] motion-safe:duration-300 ${
             railHidden
               ? 'opacity-0 translate-x-3 invisible pointer-events-none'
               : 'opacity-100 translate-x-0 visible'
@@ -1731,9 +1757,12 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         onClose={() => setSettingsOpen(false)}
       />
 
-      {/* Audio player — fixed bottom bar */}
+      {/* Audio player — fixed bottom bar. PRACTICE-RAIL-WIDTH:
+          thanh neo fixed theo viewport nên dải chừa 264px phải
+          áp lên CHÍNH thanh (pr) để khối trong của nó cùng mép
+          phải mới với sân khấu, không lệch cột thị giác. */}
       {!stats && (
-        <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}`}>
+        <div ref={playerBarRef} className={`fixed bottom-0 left-0 right-0 z-40 border-t border-white/10 bg-[color-mix(in_srgb,var(--bg)_95%,transparent)] backdrop-blur-md animate-in fade-in duration-300 ${isGuest ? 'md:left-0' : 'md:left-[60px]'}${railReserved ? ' pr-[264px]' : ''}`}>
           <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
             <AudioPlayer
               isPlaying={audio.isPlaying}

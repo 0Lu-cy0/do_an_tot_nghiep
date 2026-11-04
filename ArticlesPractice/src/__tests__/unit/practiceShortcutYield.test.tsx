@@ -251,6 +251,15 @@ describe('PracticePage — phím tắt đã gán không bị engine gõ nuốt',
  * 13. Ô "Từ đã gõ sai": hơn 8 từ sai → MỌI từ đều có trong DOM,
  *     vùng danh sách cao cố định + cuộn bên trong
  *     (overflow-y-auto), chân ô ghi tổng số từ sai của phiên.
+ * 14. PRACTICE-RAIL-WIDTH (2026-11-04): cổng rail hạ 1920 →
+ *     1400 (class max-[1399px]:hidden trên rail + nút Ẩn + mấu
+ *     Hiện, thay max-[1919px]:hidden); khoảng 1400–1919 vùng
+ *     nội dung tự chừa 264px ở mép phải (pr-[264px] trên div
+ *     gốc .app và trên thanh player fixed ở đáy); ≥1920 và
+ *     <1400 KHÔNG chừa; thu rail ở 1500 không làm mất dải
+ *     chừa (chừa chỗ không phụ thuộc railCollapsed). jsdom
+ *     không áp CSS nên "rail ẩn" ở 1399 được khẳng định qua
+ *     class cổng, đúng cách các test cũ đối xử với cổng 1919.
  */
 describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
   const toggleBtn = () =>
@@ -466,5 +475,111 @@ describe('PracticePage — ô "Từ đã gõ sai" cuộn bên trong, không cắ
     const aside = container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
     expect(aside!.textContent).toContain('tổng 10 từ sai trong phiên này');
     expect(aside!.textContent).not.toContain('Tối đa 8 từ gần nhất');
+  });
+});
+
+describe('PracticePage — rail từ 1400px + sân khấu tự chừa chỗ (PRACTICE-RAIL-WIDTH)', () => {
+  const rail = () => container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
+  const appRoot = () => container.querySelector('.app');
+  const playerBar = () => container.querySelector('div.fixed.bottom-0');
+  const railHideBtn = () => container.querySelector('button[aria-label="Ẩn thanh phiên"]');
+  const railShowBtn = () => container.querySelector('button[aria-label="Hiện thanh phiên"]');
+
+  function click(el: Element) {
+    act(() => {
+      (el as HTMLElement).click();
+    });
+  }
+
+  // Trang đọc window.innerWidth trong effect đo (chạy lúc
+  // mount) → đặt bề ngang TRƯỚC khi mount là đủ. jsdom cho
+  // phép override innerWidth bằng defineProperty.
+  function setViewportWidth(px: number) {
+    Object.defineProperty(window, 'innerWidth', {
+      value: px,
+      configurable: true,
+    });
+  }
+
+  afterEach(() => {
+    setViewportWidth(1024);
+  });
+
+  it('cửa sổ 1500: rail hiện với cổng 1400 mới, nội dung chừa 264px ở mép phải', async () => {
+    setViewportWidth(1500);
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    const railEl = rail() as HTMLElement;
+    expect(railEl).not.toBeNull();
+    expect(railEl.className).not.toContain('opacity-0');
+    // Cổng mới 1400 thay cổng cũ 1920 — trên rail VÀ nút Ẩn.
+    expect(railEl.className).toContain('max-[1399px]:hidden');
+    expect(railEl.className).not.toContain('max-[1919px]:hidden');
+    expect(railHideBtn()).not.toBeNull();
+    expect(railHideBtn()!.className).toContain('max-[1399px]:hidden');
+    // Vị trí rail vẫn = mép phải sân khấu đo thật + 32 (mọi
+    // rect trong jsdom = 0 nên left là '32px') — không đổi
+    // công thức neo.
+    expect(railEl.style.left).toBe('32px');
+    // Dải chừa 264px (= 32 khe + 224 rail + 8 thở): áp trên
+    // div gốc .app (mọi khối trong dòng chảy cùng lùi mép
+    // phải) và trên chính thanh player fixed ở đáy.
+    expect(appRoot()).not.toBeNull();
+    expect(appRoot()!.className).toContain('pr-[264px]');
+    expect(playerBar()).not.toBeNull();
+    expect(playerBar()!.className).toContain('pr-[264px]');
+  });
+
+  it('cửa sổ 1399: rail bị cổng 1400 chặn, không chừa chỗ', async () => {
+    setViewportWidth(1399);
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    // jsdom không áp CSS nên aside vẫn ở trong DOM — "ẩn" ở
+    // bề ngang này là mang class cổng max-[1399px]:hidden.
+    const railEl = rail() as HTMLElement;
+    expect(railEl).not.toBeNull();
+    expect(railEl.className).toContain('max-[1399px]:hidden');
+    expect(railEl.className).not.toContain('max-[1919px]:hidden');
+    expect(appRoot()!.className).not.toContain('pr-[264px]');
+    expect(playerBar()).not.toBeNull();
+    expect(playerBar()!.className).not.toContain('pr-[264px]');
+  });
+
+  it('cửa sổ 1920: rail hiện, KHÔNG chừa chỗ (giữ nguyên hệt bản cũ)', async () => {
+    setViewportWidth(1920);
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    const railEl = rail() as HTMLElement;
+    expect(railEl).not.toBeNull();
+    expect(railEl.className).not.toContain('opacity-0');
+    expect(railEl.className).toContain('max-[1399px]:hidden');
+    expect(railEl.style.left).toBe('32px');
+    expect(appRoot()!.className).not.toContain('pr-[264px]');
+    expect(playerBar()!.className).not.toContain('pr-[264px]');
+  });
+
+  it('cửa sổ 1500 + thu rail: dải chừa 264px VẪN giữ, mấu Hiện đứng trong dải đã chừa', async () => {
+    setViewportWidth(1500);
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    click(railHideBtn()!);
+
+    expect(rail()!.className).toContain('opacity-0');
+    expect(rail()!.getAttribute('aria-hidden')).toBe('true');
+    // Chừa chỗ KHÔNG phụ thuộc railCollapsed — thu rail thì
+    // sân khấu không nhảy bề ngang, dải chừa vẫn nguyên.
+    expect(appRoot()!.className).toContain('pr-[264px]');
+    expect(playerBar()!.className).toContain('pr-[264px]');
+    // Mấu Hiện mang cùng cổng 1400 và đứng đúng vị trí rail
+    // (tức trong dải 264px đã chừa ở mép phải).
+    const showBtn = railShowBtn() as HTMLElement;
+    expect(showBtn).not.toBeNull();
+    expect(showBtn.className).toContain('max-[1399px]:hidden');
+    expect(showBtn.style.left).toBe((rail() as HTMLElement).style.left);
+    expect(showBtn.style.top).toBe((rail() as HTMLElement).style.top);
   });
 });
