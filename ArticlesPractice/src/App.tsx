@@ -10,6 +10,7 @@ import DictionaryPage from './pages/DictionaryPage';
 import StudySessionPage from './pages/StudySessionPage';
 import StatsPage from './pages/StatsPage';
 import SettingsPage from './pages/SettingsPage';
+import SettingsModal from './components/SettingsModal';
 import WordChainPage from './pages/WordChainPage';
 import LoginPage from './pages/auth/LoginPage';
 import RegisterPage from './pages/auth/RegisterPage';
@@ -293,5 +294,13 @@ function AppLayout() {
 }
 
 export default function App() {
-  return <AppLayout />;
+  return (
+    <>
+      <AppLayout />
+      {/* SETTINGS-MODAL (2026-11-04): modal Cài đặt gắn MỘT lần ở
+          gốc App, trong cây router — mọi lối vào mở qua
+          useSettingsModalStore; đóng thì không render gì. */}
+      <SettingsModal />
+    </>
+  );
 }

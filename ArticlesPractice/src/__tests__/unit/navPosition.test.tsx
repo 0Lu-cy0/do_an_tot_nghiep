@@ -15,8 +15,9 @@
  *     logout của store.
  *  5. App theo position: 'top' có app-topbar + main không lề ml;
  *     'left' có aside trái + main ml; 'right' main mr.
- *  6. SettingsPage: thẻ Giao diện có 3 lựa chọn, bấm là store đổi
- *     ngay + ghi localStorage.
+ *  6. Modal Cài đặt (mở qua shim /settings): thẻ Giao diện ở tab
+ *     Hiển thị có 3 lựa chọn, bấm là store đổi ngay + ghi
+ *     localStorage.
  *
  * Setup theo tiền lệ sidebarToggle.test.tsx / guestExperience.test.tsx:
  * createRoot + act + MemoryRouter; useAuthStore đặt về trạng thái
@@ -32,7 +33,9 @@ import { MemoryRouter } from 'react-router-dom';
 import Sidebar from '../../components/Sidebar';
 import AppTopBar from '../../components/AppTopBar';
 import App from '../../App';
+import SettingsModal from '../../components/SettingsModal';
 import SettingsPage from '../../pages/SettingsPage';
+import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import {
   NAV_POSITION_STORAGE_KEY,
   readNavPosition,
@@ -73,6 +76,7 @@ function stubFetch() {
 
 beforeEach(() => {
   localStorage.clear();
+  useSettingsModalStore.setState({ open: false, tab: 'account' });
   useNavPositionStore.setState({ position: 'top' });
   useAuthStore.setState({ account: null, isAuthenticated: false, isLoading: false });
   container = document.createElement('div');
@@ -353,14 +357,31 @@ describe('App — khung theo vị trí thanh điều hướng', () => {
   });
 });
 
-// ─── 6. SettingsPage — thẻ Giao diện ───
+// ─── 6. Modal Cài đặt — thẻ Giao diện ở tab Hiển thị ───
 
-describe('SettingsPage — mục Vị trí thanh điều hướng', () => {
+describe('SettingsModal — mục Vị trí thanh điều hướng', () => {
   it('3 lựa chọn Trên/Trái/Phải; bấm Trái đổi store ngay + ghi localStorage; mặc định chọn Trên', async () => {
     stubFetch();
     useAuthStore.setState({ account: ACCOUNT, isAuthenticated: true, isLoading: false });
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(SettingsPage)));
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement('div', null, createElement(SettingsModal), createElement(SettingsPage)),
+        ),
+      );
+    });
+    await flush(3);
+
+    // SETTINGS-MODAL: shim mở modal ở tab Tài khoản; thẻ Giao diện
+    // nằm ở tab Hiển thị — chuyển tab trước khi kiểm tra.
+    const displayTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent?.includes('Hiển thị'),
+    ) as HTMLButtonElement | undefined;
+    expect(displayTab).toBeDefined();
+    await act(async () => {
+      displayTab!.click();
     });
     await flush(3);
 

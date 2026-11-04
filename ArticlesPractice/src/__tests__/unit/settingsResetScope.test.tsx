@@ -12,9 +12,10 @@
  *     (xoá lựa chọn → mặc định) — khoá ở mức store.
  *  3. SettingsPanel: nút reset ghi rõ phạm vi + hiện xác nhận sau
  *     khi bấm, và hành động chạm đúng cả ba khoá local.
- *  4. SettingsPage: thẻ "Khôi phục mặc định" riêng của cài đặt app
- *     (không còn nằm ở chân thẻ Học từ); bấm → xác nhận + ba khoá
- *     về mặc định, KHÔNG gọi PUT vocab settings.
+ *  4. Modal Cài đặt (mở qua shim route /settings): thẻ "Khôi phục
+ *     mặc định" riêng của cài đặt app ở tab Phím tắt (không còn nằm
+ *     ở chân thẻ Học từ); bấm → xác nhận + ba khoá về mặc định,
+ *     KHÔNG gọi PUT vocab settings.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -36,7 +37,9 @@ vi.mock('../../services/vocab', async (importOriginal) => {
 
 import { VocabSettingsSection } from '../../components/SettingsSections';
 import SettingsPanel from '../../components/SettingsPanel';
+import SettingsModal from '../../components/SettingsModal';
 import SettingsPage from '../../pages/SettingsPage';
+import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 import {
   getVocabSettings,
   updateVocabSettings,
@@ -129,6 +132,7 @@ beforeEach(() => {
     levelSource: 'default' as const,
   }));
   useSettingsStore.setState({ settings: { ...DEFAULT_SETTINGS } });
+  useSettingsModalStore.setState({ open: false, tab: 'account' });
   useNavPositionStore.setState({ position: 'top' });
   useAuthStore.setState({ account: ACCOUNT, isAuthenticated: true, isLoading: false });
   container = document.createElement('div');
@@ -249,13 +253,30 @@ describe('B13 — SettingsPanel ghi phạm vi + xác nhận', () => {
   });
 });
 
-// ─── 4. SettingsPage ────────────────────────────────────────────
+// ─── 4. Modal Cài đặt qua shim /settings ────────────────────────
 
-describe('B13 — SettingsPage có thẻ Khôi phục mặc định riêng cho cài đặt app', () => {
+describe('B13 — Modal Cài đặt có thẻ Khôi phục mặc định riêng cho cài đặt app', () => {
   it('bấm nút ở thẻ app → xác nhận + ba khoá về mặc định + KHÔNG gọi PUT vocab', async () => {
     seedCustomLocalSettings();
     await act(async () => {
-      root.render(createElement(MemoryRouter, null, createElement(SettingsPage)));
+      root.render(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement('div', null, createElement(SettingsModal), createElement(SettingsPage)),
+        ),
+      );
+    });
+    await flush();
+
+    // SETTINGS-MODAL: shim mở modal ở tab Tài khoản; thẻ khôi phục
+    // của app nằm ở tab Phím tắt — chuyển tab trước khi tìm thẻ.
+    const shortcutsTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+      b.textContent?.includes('Phím tắt'),
+    ) as HTMLButtonElement | undefined;
+    expect(shortcutsTab).toBeDefined();
+    await act(async () => {
+      shortcutsTab!.click();
     });
     await flush();
 

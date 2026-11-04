@@ -19,58 +19,156 @@ import {
 } from '../services/vocab';
 
 /**
- * P1-8: Khối cài đặt luyện tập DÙNG CHUNG cho trang Cài đặt (SettingsPage)
- * và panel chỉnh nhanh (SettingsPanel) — trước đây hai nơi nhân đôi gần như
- * toàn bộ markup và đã lệch nhau (cùng một setting hai tên gọi, màu tiêu đề
- * mục khác nhau). Từ nay tên gọi + thứ tự + màu sắc chỉ định nghĩa tại đây.
+ * P1-8: Khối cài đặt luyện tập DÙNG CHUNG cho modal Cài đặt
+ * (SettingsModal) và panel chỉnh nhanh (SettingsPanel) — trước đây
+ * hai nơi nhân đôi gần như toàn bộ markup và đã lệch nhau (cùng một
+ * setting hai tên gọi, màu tiêu đề mục khác nhau). Từ nay tên gọi +
+ * thứ tự + màu sắc chỉ định nghĩa tại đây.
  *
  * Quy ước công khai với người dùng (hiện thành chú thích ở cả hai nơi):
  * điều khiển ngay trên thanh công cụ của trang luyện tập chỉ áp dụng cho
- * buổi hiện tại; các giá trị ở đây là MẶC ĐỊNH, áp dụng mỗi khi bắt đầu
+ * buổi hiện tại; các giá trị ở đây là MẶC ĐỊNH, áp dụng mỗi khi bắt
  * một buổi luyện mới.
  *
  * Thứ tự khối theo tần suất sử dụng: Chế độ luyện tập (đổi hằng ngày) →
- * Âm thanh → Phím tắt — thống nhất ở cả trang và panel (đợt sắp xếp lại
- * bố cục 2026-10-26). "Hiển thị" (cỡ chữ + bộ tuỳ chỉnh hiển thị luyện
- * gõ TYPING-DISPLAY 2026-11-04) không thành mục riêng: nó nằm ở cuối
- * mục Chế độ luyện tập sau dải phân cách. Mục Học từ vựng + Tài khoản
- * (hiếm nhất) chỉ có ở trang Cài đặt.
+ * Âm thanh → Phím tắt — thống nhất ở cả modal và panel (đợt sắp xếp
+ * lại bố cục 2026-10-26). "Hiển thị" (cỡ chữ + bộ tuỳ chỉnh hiển thị
+ * luyện gõ TYPING-DISPLAY 2026-11-04): ở PANEL nó không thành mục
+ * riêng mà nằm ở cuối mục Chế độ luyện tập sau dải phân cách; ở
+ * MODAL nó là tab riêng nên khối hiển thị gõ được xuất riêng
+ * (TypingDisplaySection) và khối hành vi luyện tập cũng xuất riêng
+ * (PracticeBehaviorSection) — xem SETTINGS-MODAL 2026-11-04. Mục
+ * Học từ vựng + Tài khoản chỉ có ở modal Cài đặt.
  */
 
 const SPEEDS: AppSettings['defaultPlaybackSpeed'][] = [0.75, 1, 1.25, 1.5];
 
-interface SettingsSectionsProps {
+interface SettingsBlockProps {
   settings: AppSettings;
   onUpdate: (partial: Partial<AppSettings>) => void;
   /**
-   * Cách trình bày:
-   * - 'panel' (mặc định): xếp dọc một cột, mục trần không card — ngăn kéo
-   *   chỉnh nhanh 320px ở trang Practice dùng bản này.
-   * - 'page': mỗi nhóm thành card độc lập trong HAI CỘT ĐỘC LẬP ở lg cho
-   *   trang Cài đặt (cột trái: Chế độ luyện tập + Phím tắt; cột phải:
-   *   Âm thanh + nội dung phụ do trang truyền vào qua rightColumnExtra —
-   *   hiện là Học từ vựng). Mỗi cột là một chồng thẻ cao theo nội dung
-   *   của chính nó, không thẻ nào bị kéo cao theo thẻ khác (đợt sắp xếp
-   *   lại bố cục 2026-10-26; trước đây Hiển thị bị kéo cao bằng Phím tắt).
+   * Cách trình bày của section bọc ngoài:
+   * - 'plain' (mặc định): mục trần trong cột dọc — ngăn kéo chỉnh
+   *   nhanh 320px ở trang Practice dùng bản này.
+   * - 'card': thẻ độc lập nền --surface — modal Cài đặt dùng bản này.
    */
-  variant?: 'panel' | 'page';
-  /** Nội dung phụ xếp dưới mục Âm thanh ở cột phải khi variant='page'
-   *  (trang Cài đặt truyền mục Học từ vựng). Panel không dùng. */
-  rightColumnExtra?: ReactNode;
+  variant?: 'plain' | 'card';
+  /**
+   * Da-4 chặng 5 (H6): hiện mô tả một dòng cho từng điều khiển +
+   * từng nhóm. Modal Cài đặt bật (kế thừa trang Cài đặt cũ); panel
+   * chỉnh nhanh không truyền → không hiện, để ngăn kéo khỏi phình.
+   */
+  descriptions?: boolean;
 }
 
-export default function SettingsSections({ settings, onUpdate, variant = 'panel', rightColumnExtra }: SettingsSectionsProps) {
-  const sectionVariant = variant === 'page' ? 'card' : 'plain';
-  // Da-4 chặng 5 (H6): mô tả một dòng cho từng điều khiển + từng
-  // nhóm CHỈ ở trang Cài đặt (variant='page') — panel chỉnh nhanh
-  // dùng chung component này trong ngăn kéo 320px, không phình thêm.
-  const d = (text: string) => (variant === 'page' ? text : undefined);
-  // Gói âm thanh: vùng "Chi tiết theo kênh" mặc định đóng cho gọn,
-  // mở ra mới thấy kênh phát âm từ / tiếng phím / hiệu ứng.
-  const [audioDetailsOpen, setAudioDetailsOpen] = useState(false);
+type SettingsSectionsProps = SettingsBlockProps;
+
+/**
+ * Nhóm HÀNH VI luyện tập của mục "Chế độ luyện tập": chế độ mặc
+ * định, hiện bản dịch, gợi ý di chuột, tiếng bàn phím, công tắc
+ * "Gõ cả dấu câu" + hộp giải thích. Tách riêng từ practiceSection
+ * cũ để tab Học tập của modal dùng độc lập với tab Hiển thị
+ * (SETTINGS-MODAL 2026-11-04).
+ */
+function PracticeBehaviorControls({ settings, onUpdate, descriptions = false }: SettingsBlockProps) {
+  const d = (text: string) => (descriptions ? text : undefined);
   // Đợt bố cục 2026-10-26: chi tiết giải thích "Gõ cả dấu câu" mặc
   // định thu gọn — phần luôn hiện chỉ còn tóm tắt 2 dòng (xem dưới).
   const [punctHelpOpen, setPunctHelpOpen] = useState(false);
+
+  return (
+    <>
+      <SettingsField label="Chế độ mặc định" description={d('Chế độ được chọn sẵn khi bạn mở một bài luyện.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'follow' as PracticeMode, label: 'Gõ theo' },
+            { value: 'dictation' as PracticeMode, label: 'Nghe chép' },
+          ]}
+          value={settings.defaultMode}
+          onChange={(value) => onUpdate({ defaultMode: value })}
+        />
+      </SettingsField>
+      <SettingsToggleRow
+        label="Hiện bản dịch mặc định"
+        description={d('Hiện dòng dịch tiếng Việt dưới mỗi câu ngay khi bắt đầu buổi.')}
+        checked={settings.showTranslationDefault}
+        onChange={(checked) => onUpdate({ showTranslationDefault: checked })}
+      />
+      <SettingsToggleRow
+        label="Gợi ý khi di chuột (Nghe chép)"
+        description={d('Ở chế độ Nghe chép, di chuột lên một từ để xem gợi ý của từ đó.')}
+        checked={settings.allowHoverTipDefault}
+        onChange={(checked) => onUpdate({ allowHoverTipDefault: checked })}
+      />
+      <SettingsToggleRow
+        label="Kích hoạt âm thanh bàn phím"
+        description={d('Phát tiếng gõ phím mỗi khi bạn gõ trong buổi luyện.')}
+        checked={settings.keyboardSoundEnabled}
+        onChange={(checked) => onUpdate({ keyboardSoundEnabled: checked })}
+      />
+      {/* PM-01: công tắc "Gõ cả dấu câu" — user yêu cầu BẮT BUỘC có
+          mô tả chi tiết ngay dưới công tắc (khối chữ ngay sau đây),
+          vì tên công tắc trơ không nói được hệ quả lên điểm số.
+          Đợt bố cục 2026-10-26: khối luôn hiện rút còn tóm tắt 2
+          dòng; toàn văn 3 đoạn giữ nguyên trong "Tìm hiểu thêm"
+          thu/mở (mặc định đóng) — trước đây hộp luôn hiện ngốn
+          ~250px ở cả trang lẫn panel. */}
+      <SettingsToggleRow
+        label="Gõ cả dấu câu"
+        checked={settings.punctuationMode}
+        onChange={(checked) => onUpdate({ punctuationMode: checked })}
+      />
+      <div className="rounded-xl bg-white/[0.03] border border-white/5 px-4 py-3">
+        <p className="text-[13px] leading-relaxed text-white/55">
+          <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
+          dấu câu và số được điền sẵn — điểm chỉ tính phần chữ.{' '}
+          <span className="font-semibold text-white/85">Bật:</span>{' '}
+          bạn tự gõ cả dấu câu ở cuối từ, điểm khắt khe hơn.
+        </p>
+        <button
+          type="button"
+          onClick={() => setPunctHelpOpen((open) => !open)}
+          aria-expanded={punctHelpOpen}
+          className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+        >
+          <span>Tìm hiểu thêm</span>
+          <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
+        </button>
+        {punctHelpOpen && (
+          <div className="space-y-2 text-[13px] leading-relaxed text-white/55">
+            <p>
+              <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
+              dấu câu và số được tự động điền sẵn — bạn chỉ cần gõ chữ cái và dấu cách.
+              Điểm chính xác chỉ tính trên phần chữ, không tính dấu câu.
+            </p>
+            <p>
+              <span className="font-semibold text-white/85">Bật:</span>{' '}
+              bạn phải tự gõ cả dấu câu ở cuối từ — dấu phẩy (,), dấu chấm (.),
+              dấu chấm hỏi (?), dấu chấm than (!), dấu hai chấm (:), dấu chấm phẩy
+              (;) và dấu ngoặc kép đóng (&quot;). Từ chỉ được tính đúng khi gõ đủ
+              cả dấu câu, nên điểm chính xác và tốc độ sẽ khắt khe hơn.
+            </p>
+            <p>
+              Số và ký hiệu như $, % vẫn được tự động điền ở cả hai chế độ.
+              Thay đổi áp dụng từ bài luyện tiếp theo — bài đang gõ dở vẫn giữ
+              chế độ cũ cho tới khi hoàn thành.
+            </p>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}
+
+/**
+ * Nhóm HIỂN THỊ GÕ (bộ TYPING-DISPLAY 2026-11-04): cỡ chữ văn bản
+ * (field cũ fontSize) + kiểu chữ, màu chữ nền, độ rõ/độ đậm —
+ * object lồng typingDisplay. Tách riêng để tab Hiển thị của modal
+ * dùng độc lập; panel vẫn chèn nhóm này ở cuối mục Chế độ luyện
+ * tập sau dải phân cách như cũ.
+ */
+function TypingDisplayControls({ settings, onUpdate, descriptions = false }: SettingsBlockProps) {
+  const d = (text: string) => (descriptions ? text : undefined);
   // TYPING-DISPLAY: bộ tuỳ chỉnh hiển thị luyện gõ là object lồng —
   // merge phòng thủ với mặc định trước khi đọc/ghi từng khoá, để cài
   // đặt đã lưu thiếu khoá (hoặc chưa từng có) vẫn hiện đúng nấc và
@@ -82,91 +180,282 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
   const updateTypingDisplay = (partial: Partial<TypingDisplaySettings>) =>
     onUpdate({ typingDisplay: { ...typingDisplay, ...partial } });
 
-  const practiceSection = (
+  return (
+    <>
+      <SettingsField label="Cỡ chữ văn bản" description={d('Cỡ chữ của câu luyện trên trang luyện tập; dòng dịch tự to theo cùng nấc.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'sm' as const, label: 'Nhỏ' },
+            { value: 'md' as const, label: 'Vừa' },
+            { value: 'lg' as const, label: 'Lớn' },
+            { value: 'xl' as const, label: 'Rất lớn' },
+          ]}
+          value={settings.fontSize}
+          onChange={(value) => onUpdate({ fontSize: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Kiểu chữ" description={d('Phông chữ của câu luyện trong vùng gõ.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'georgia' as const, label: 'Georgia' },
+            { value: 'lora' as const, label: 'Lora' },
+            { value: 'sans' as const, label: 'Inter' },
+            { value: 'mono' as const, label: 'Mono' },
+          ]}
+          value={typingDisplay.font}
+          onChange={(value) => updateTypingDisplay({ font: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Màu chữ nền" description={d('Màu của phần chữ chưa mang trạng thái đúng/sai. Màu đúng, sai và cảnh báo hoa/thường luôn giữ nguyên để bạn đọc được phản hồi.')}>
+        <SettingsColorSwatches
+          options={[
+            { value: 'white' as const, label: 'Trắng', hex: '#FFFFFF' },
+            { value: 'warm' as const, label: 'Ấm', hex: '#F3EDE4' },
+            { value: 'silver' as const, label: 'Bạc', hex: '#CBD5E1' },
+            { value: 'ice' as const, label: 'Băng', hex: '#BAE6FD' },
+          ]}
+          value={typingDisplay.baseColor}
+          onChange={(value) => updateTypingDisplay({ baseColor: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Độ rõ chữ chưa gõ" description={d('Độ rõ của từng ký tự chưa gõ — áp như nhau ở câu đang luyện và các câu sắp tới.')}>
+        <SettingsSegmented
+          options={[
+            { value: 35 as const, label: '35%' },
+            { value: 50 as const, label: '50%' },
+            { value: 65 as const, label: '65%' },
+            { value: 80 as const, label: '80%' },
+          ]}
+          value={typingDisplay.pendingOpacity}
+          onChange={(value) => updateTypingDisplay({ pendingOpacity: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Độ đậm từ đang gõ" description={d('Độ đậm của từ đang gõ — giúp mắt bám theo vị trí gõ hiện tại.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'normal' as const, label: 'Thường' },
+            { value: 'medium' as const, label: 'Vừa' },
+            { value: 'bold' as const, label: 'Đậm' },
+          ]}
+          value={typingDisplay.activeWeight}
+          onChange={(value) => updateTypingDisplay({ activeWeight: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Độ rõ câu đã gõ" description={d('Độ rõ của các câu đã hoàn thành ở phía trên.')}>
+        <SettingsSegmented
+          options={[
+            { value: 30 as const, label: '30%' },
+            { value: 45 as const, label: '45%' },
+            { value: 60 as const, label: '60%' },
+            { value: 75 as const, label: '75%' },
+          ]}
+          value={typingDisplay.completedOpacity}
+          onChange={(value) => updateTypingDisplay({ completedOpacity: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Độ đậm chữ đã gõ" description={d('Độ đậm của phần chữ đã gõ xong — chỉ đổi đậm nhạt, màu đúng/sai giữ nguyên.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'normal' as const, label: 'Thường' },
+            { value: 'medium' as const, label: 'Vừa' },
+            { value: 'bold' as const, label: 'Đậm' },
+          ]}
+          value={typingDisplay.completedWeight}
+          onChange={(value) => updateTypingDisplay({ completedWeight: value })}
+        />
+      </SettingsField>
+    </>
+  );
+}
+
+/** Mục "Chế độ luyện tập" CHỈ gồm nhóm hành vi — tab Học tập của
+ *  modal Cài đặt dùng bản này (nhóm hiển thị gõ đã sang tab riêng). */
+export function PracticeBehaviorSection(props: SettingsBlockProps) {
+  const { variant = 'plain', descriptions = false } = props;
+  const d = (text: string) => (descriptions ? text : undefined);
+  return (
     <SettingsSection
       title="Chế độ luyện tập"
-      variant={sectionVariant}
+      variant={variant}
       description={d('Giá trị mặc định cho mỗi buổi luyện mới — chỉnh ngay trên trang luyện chỉ áp cho buổi hiện tại.')}
     >
-        <SettingsField label="Chế độ mặc định" description={d('Chế độ được chọn sẵn khi bạn mở một bài luyện.')}>
-          <SettingsSegmented
-            options={[
-              { value: 'follow' as PracticeMode, label: 'Gõ theo' },
-              { value: 'dictation' as PracticeMode, label: 'Nghe chép' },
-            ]}
-            value={settings.defaultMode}
-            onChange={(value) => onUpdate({ defaultMode: value })}
-          />
-        </SettingsField>
-        <SettingsToggleRow
-          label="Hiện bản dịch mặc định"
-          description={d('Hiện dòng dịch tiếng Việt dưới mỗi câu ngay khi bắt đầu buổi.')}
-          checked={settings.showTranslationDefault}
-          onChange={(checked) => onUpdate({ showTranslationDefault: checked })}
-        />
-        <SettingsToggleRow
-          label="Gợi ý khi di chuột (Nghe chép)"
-          description={d('Ở chế độ Nghe chép, di chuột lên một từ để xem gợi ý của từ đó.')}
-          checked={settings.allowHoverTipDefault}
-          onChange={(checked) => onUpdate({ allowHoverTipDefault: checked })}
-        />
-        <SettingsToggleRow
-          label="Kích hoạt âm thanh bàn phím"
-          description={d('Phát tiếng gõ phím mỗi khi bạn gõ trong buổi luyện.')}
-          checked={settings.keyboardSoundEnabled}
-          onChange={(checked) => onUpdate({ keyboardSoundEnabled: checked })}
-        />
-        {/* PM-01: công tắc "Gõ cả dấu câu" — user yêu cầu BẮT BUỘC có
-            mô tả chi tiết ngay dưới công tắc (khối chữ ngay sau đây),
-            vì tên công tắc trơ không nói được hệ quả lên điểm số.
-            Đợt bố cục 2026-10-26: khối luôn hiện rút còn tóm tắt 2
-            dòng; toàn văn 3 đoạn giữ nguyên trong "Tìm hiểu thêm"
-            thu/mở (mặc định đóng) — trước đây hộp luôn hiện ngốn
-            ~250px ở cả trang lẫn panel. */}
-        <SettingsToggleRow
-          label="Gõ cả dấu câu"
-          checked={settings.punctuationMode}
-          onChange={(checked) => onUpdate({ punctuationMode: checked })}
-        />
-        <div className="rounded-xl bg-white/[0.03] border border-white/5 px-4 py-3">
-          <p className="text-[13px] leading-relaxed text-white/55">
-            <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
-            dấu câu và số được điền sẵn — điểm chỉ tính phần chữ.{' '}
-            <span className="font-semibold text-white/85">Bật:</span>{' '}
-            bạn tự gõ cả dấu câu ở cuối từ, điểm khắt khe hơn.
-          </p>
-          <button
-            type="button"
-            onClick={() => setPunctHelpOpen((open) => !open)}
-            aria-expanded={punctHelpOpen}
-            className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
-          >
-            <span>Tìm hiểu thêm</span>
-            <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
-          </button>
-          {punctHelpOpen && (
-            <div className="space-y-2 text-[13px] leading-relaxed text-white/55">
-              <p>
-                <span className="font-semibold text-white/85">Tắt (mặc định):</span>{' '}
-                dấu câu và số được tự động điền sẵn — bạn chỉ cần gõ chữ cái và dấu cách.
-                Điểm chính xác chỉ tính trên phần chữ, không tính dấu câu.
-              </p>
-              <p>
-                <span className="font-semibold text-white/85">Bật:</span>{' '}
-                bạn phải tự gõ cả dấu câu ở cuối từ — dấu phẩy (,), dấu chấm (.),
-                dấu chấm hỏi (?), dấu chấm than (!), dấu hai chấm (:), dấu chấm phẩy
-                (;) và dấu ngoặc kép đóng (&quot;). Từ chỉ được tính đúng khi gõ đủ
-                cả dấu câu, nên điểm chính xác và tốc độ sẽ khắt khe hơn.
-              </p>
-              <p>
-                Số và ký hiệu như $, % vẫn được tự động điền ở cả hai chế độ.
-                Thay đổi áp dụng từ bài luyện tiếp theo — bài đang gõ dở vẫn giữ
-                chế độ cũ cho tới khi hoàn thành.
-              </p>
-            </div>
-          )}
-        </div>
+      <PracticeBehaviorControls {...props} />
+    </SettingsSection>
+  );
+}
 
+/** Mục "Hiển thị" gồm riêng nhóm hiển thị gõ — tab Hiển thị của
+ *  modal Cài đặt dùng bản này. */
+export function TypingDisplaySection(props: SettingsBlockProps) {
+  const { variant = 'plain' } = props;
+  return (
+    <SettingsSection title="Hiển thị" variant={variant}>
+      <TypingDisplayControls {...props} />
+    </SettingsSection>
+  );
+}
+
+/** Mục "Âm thanh" nguyên trạng (gói âm thanh theo kênh) — dùng độc
+ *  lập cho tab Âm thanh của modal và cho panel chỉnh nhanh. */
+export function AudioSettingsSection({ settings, onUpdate, variant = 'plain', descriptions = false }: SettingsBlockProps) {
+  const d = (text: string) => (descriptions ? text : undefined);
+  // Gói âm thanh: vùng "Chi tiết theo kênh" mặc định đóng cho gọn,
+  // mở ra mới thấy kênh phát âm từ / tiếng phím / hiệu ứng.
+  const [audioDetailsOpen, setAudioDetailsOpen] = useState(false);
+
+  return (
+    <SettingsSection
+      title="Âm thanh"
+      variant={variant}
+      description={d('Âm lượng và tốc độ mặc định; mức TỔNG nhân với từng kênh trong phần chi tiết bên dưới.')}
+    >
+      {/* Gói âm thanh theo kênh: TỔNG nhân với từng kênh bên dưới.
+          Kênh bài viết là hai control quen thuộc (âm lượng/tốc độ
+          mặc định cũ) — giữ nguyên field và vị trí, chỉ làm rõ nhãn. */}
+      <SettingsSliderRow
+        label={`Âm lượng tổng ${settings.masterVolume}%`}
+        description={d('Âm lượng chung, nhân với âm lượng của từng kênh.')}
+        value={settings.masterVolume}
+        min={0}
+        max={100}
+        step={1}
+        onChange={(value) => onUpdate({ masterVolume: value })}
+      />
+      <SettingsSliderRow
+        label={`Tốc độ tổng ${formatSpeed(settings.masterSpeed)}`}
+        description={d('Tốc độ chung, nhân với tốc độ của từng kênh.')}
+        value={settings.masterSpeed}
+        min={0.5}
+        max={2}
+        step={0.05}
+        onChange={(value) => onUpdate({ masterSpeed: value })}
+      />
+      <SettingsField label="Tốc độ bài viết" description={d('Tốc độ phát được chọn sẵn cho audio của bài luyện.')}>
+        <SettingsSegmented
+          options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
+          value={settings.defaultPlaybackSpeed}
+          onChange={(value) => onUpdate({ defaultPlaybackSpeed: value })}
+        />
+      </SettingsField>
+      <SettingsField label="Chế độ phát mặc định" description={d('Liền mạch phát liền hết bài; Tách câu dừng lại sau mỗi câu.')}>
+        <SettingsSegmented
+          options={[
+            { value: 'continuous' as const, label: 'Liền mạch' },
+            { value: 'segmented' as const, label: 'Tách câu' },
+          ]}
+          value={settings.audioModeDefault}
+          onChange={(value) => onUpdate({ audioModeDefault: value })}
+        />
+      </SettingsField>
+      <SettingsSliderRow
+        label={`Âm lượng bài viết ${settings.defaultVolume}%`}
+        description={d('Âm lượng riêng của audio bài luyện.')}
+        value={settings.defaultVolume}
+        min={0}
+        max={100}
+        step={1}
+        onChange={(value) => onUpdate({ defaultVolume: value })}
+      />
+      <SettingsToggleRow
+        label="Tự phát âm thanh khi chuyển câu"
+        description={d('Tự phát audio của câu mới ngay khi bạn chuyển câu.')}
+        checked={settings.autoPlayOnSegmentChange}
+        onChange={(checked) => onUpdate({ autoPlayOnSegmentChange: checked })}
+      />
+
+      <button
+        type="button"
+        onClick={() => setAudioDetailsOpen((open) => !open)}
+        aria-expanded={audioDetailsOpen}
+        className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+      >
+        <span>Chi tiết theo kênh</span>
+        <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${audioDetailsOpen ? 'rotate-180' : ''}`}>▾</span>
+      </button>
+
+      {audioDetailsOpen && (
+        <div className="space-y-5 rounded-xl border border-white/5 bg-white/[0.02] p-4">
+          <div className="space-y-4">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Phát âm từ</h4>
+            <SettingsSliderRow
+              label={`Âm lượng phát âm từ ${settings.wordVolume}%`}
+              description={d('Âm lượng khi nghe phát âm của từng từ.')}
+              value={settings.wordVolume}
+              min={0}
+              max={100}
+              step={1}
+              onChange={(value) => onUpdate({ wordVolume: value })}
+            />
+            <SettingsSliderRow
+              label={`Tốc độ phát âm từ ${formatSpeed(settings.wordSpeed)}`}
+              description={d('Tốc độ khi nghe phát âm của từng từ.')}
+              value={settings.wordSpeed}
+              min={0.5}
+              max={2}
+              step={0.05}
+              onChange={(value) => onUpdate({ wordSpeed: value })}
+            />
+          </div>
+
+          <div className="space-y-4 border-t border-white/5 pt-5">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Tiếng phím</h4>
+            <SettingsSliderRow
+              label={`Âm lượng tiếng phím ${settings.keyVolume}%`}
+              description={d('Âm lượng của tiếng gõ phím trong buổi luyện.')}
+              value={settings.keyVolume}
+              min={0}
+              max={100}
+              step={1}
+              onChange={(value) => onUpdate({ keyVolume: value })}
+            />
+            <KeySkinPicker settings={settings} onUpdate={onUpdate} />
+          </div>
+
+          <div className="space-y-4 border-t border-white/5 pt-5">
+            <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiệu ứng</h4>
+            <SettingsToggleRow
+              label="Âm hiệu ứng (báo gõ sai, chuông hoàn thành)"
+              checked={settings.effectsEnabled}
+              onChange={(checked) => onUpdate({ effectsEnabled: checked })}
+            />
+            <SettingsSliderRow
+              label={`Âm lượng hiệu ứng ${settings.effectsVolume}%`}
+              description={d('Âm lượng của âm báo gõ sai và chuông hoàn thành.')}
+              value={settings.effectsVolume}
+              min={0}
+              max={100}
+              step={1}
+              onChange={(value) => onUpdate({ effectsVolume: value })}
+            />
+          </div>
+        </div>
+      )}
+    </SettingsSection>
+  );
+}
+
+/** Mục "Phím tắt" nguyên trạng — dùng độc lập cho tab Phím tắt
+ *  của modal và cho panel chỉnh nhanh. */
+export function ShortcutsSettingsSection({ settings, onUpdate, variant = 'plain' }: SettingsBlockProps) {
+  return (
+    <SettingsSection title="Phím tắt" variant={variant}>
+      <ShortcutBindings settings={settings} onUpdate={onUpdate} />
+    </SettingsSection>
+  );
+}
+
+/**
+ * Bản một cột cho PANEL chỉnh nhanh ở trang Practice (SettingsPanel):
+ * Chế độ luyện tập ĐẦY ĐỦ (hành vi + nhóm hiển thị gõ ở cuối sau dải
+ * phân cách, giữ nhãn phụ "Hiển thị") → Âm thanh → Phím tắt. Thứ tự
+ * và nội dung giữ nguyên như trước đợt SETTINGS-MODAL — panel không
+ * đổi hành vi, chỉ chuyển sang lắp từ các khối dùng chung ở trên.
+ */
+export default function SettingsSections({ settings, onUpdate }: SettingsSectionsProps) {
+  return (
+    <div className="space-y-6">
+      <SettingsSection title="Chế độ luyện tập" variant="plain">
+        <PracticeBehaviorControls settings={settings} onUpdate={onUpdate} />
         {/* Đợt bố cục 2026-10-26: "Hiển thị" không còn là mục riêng
             mà nằm cuối mục này sau dải phân cách, giữ nhãn phụ "Hiển
             thị" để người dùng tìm theo thói quen cũ. Áp dụng cho cả
@@ -176,258 +465,11 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
             hoa-thường cố ý KHÔNG có ở đây (màu mang ý nghĩa). */}
         <div className="space-y-4 border-t border-white/5 pt-4">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiển thị</h4>
-          <SettingsField label="Cỡ chữ văn bản" description={d('Cỡ chữ của câu luyện trên trang luyện tập; dòng dịch tự to theo cùng nấc.')}>
-            <SettingsSegmented
-              options={[
-                { value: 'sm' as const, label: 'Nhỏ' },
-                { value: 'md' as const, label: 'Vừa' },
-                { value: 'lg' as const, label: 'Lớn' },
-                { value: 'xl' as const, label: 'Rất lớn' },
-              ]}
-              value={settings.fontSize}
-              onChange={(value) => onUpdate({ fontSize: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Kiểu chữ" description={d('Phông chữ của câu luyện trong vùng gõ.')}>
-            <SettingsSegmented
-              options={[
-                { value: 'georgia' as const, label: 'Georgia' },
-                { value: 'lora' as const, label: 'Lora' },
-                { value: 'sans' as const, label: 'Inter' },
-                { value: 'mono' as const, label: 'Mono' },
-              ]}
-              value={typingDisplay.font}
-              onChange={(value) => updateTypingDisplay({ font: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Màu chữ nền" description={d('Màu của phần chữ chưa mang trạng thái đúng/sai. Màu đúng, sai và cảnh báo hoa/thường luôn giữ nguyên để bạn đọc được phản hồi.')}>
-            <SettingsColorSwatches
-              options={[
-                { value: 'white' as const, label: 'Trắng', hex: '#FFFFFF' },
-                { value: 'warm' as const, label: 'Ấm', hex: '#F3EDE4' },
-                { value: 'silver' as const, label: 'Bạc', hex: '#CBD5E1' },
-                { value: 'ice' as const, label: 'Băng', hex: '#BAE6FD' },
-              ]}
-              value={typingDisplay.baseColor}
-              onChange={(value) => updateTypingDisplay({ baseColor: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Độ rõ chữ chưa gõ" description={d('Độ rõ của từng ký tự chưa gõ — áp như nhau ở câu đang luyện và các câu sắp tới.')}>
-            <SettingsSegmented
-              options={[
-                { value: 35 as const, label: '35%' },
-                { value: 50 as const, label: '50%' },
-                { value: 65 as const, label: '65%' },
-                { value: 80 as const, label: '80%' },
-              ]}
-              value={typingDisplay.pendingOpacity}
-              onChange={(value) => updateTypingDisplay({ pendingOpacity: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Độ đậm từ đang gõ" description={d('Độ đậm của từ đang gõ — giúp mắt bám theo vị trí gõ hiện tại.')}>
-            <SettingsSegmented
-              options={[
-                { value: 'normal' as const, label: 'Thường' },
-                { value: 'medium' as const, label: 'Vừa' },
-                { value: 'bold' as const, label: 'Đậm' },
-              ]}
-              value={typingDisplay.activeWeight}
-              onChange={(value) => updateTypingDisplay({ activeWeight: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Độ rõ câu đã gõ" description={d('Độ rõ của các câu đã hoàn thành ở phía trên.')}>
-            <SettingsSegmented
-              options={[
-                { value: 30 as const, label: '30%' },
-                { value: 45 as const, label: '45%' },
-                { value: 60 as const, label: '60%' },
-                { value: 75 as const, label: '75%' },
-              ]}
-              value={typingDisplay.completedOpacity}
-              onChange={(value) => updateTypingDisplay({ completedOpacity: value })}
-            />
-          </SettingsField>
-          <SettingsField label="Độ đậm chữ đã gõ" description={d('Độ đậm của phần chữ đã gõ xong — chỉ đổi đậm nhạt, màu đúng/sai giữ nguyên.')}>
-            <SettingsSegmented
-              options={[
-                { value: 'normal' as const, label: 'Thường' },
-                { value: 'medium' as const, label: 'Vừa' },
-                { value: 'bold' as const, label: 'Đậm' },
-              ]}
-              value={typingDisplay.completedWeight}
-              onChange={(value) => updateTypingDisplay({ completedWeight: value })}
-            />
-          </SettingsField>
+          <TypingDisplayControls settings={settings} onUpdate={onUpdate} />
         </div>
-    </SettingsSection>
-  );
-
-  const audioSection = (
-    <SettingsSection
-      title="Âm thanh"
-      variant={sectionVariant}
-      description={d('Âm lượng và tốc độ mặc định; mức TỔNG nhân với từng kênh trong phần chi tiết bên dưới.')}
-    >
-        {/* Gói âm thanh theo kênh: TỔNG nhân với từng kênh bên dưới.
-            Kênh bài viết là hai control quen thuộc (âm lượng/tốc độ
-            mặc định cũ) — giữ nguyên field và vị trí, chỉ làm rõ nhãn. */}
-        <SettingsSliderRow
-          label={`Âm lượng tổng ${settings.masterVolume}%`}
-          description={d('Âm lượng chung, nhân với âm lượng của từng kênh.')}
-          value={settings.masterVolume}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(value) => onUpdate({ masterVolume: value })}
-        />
-        <SettingsSliderRow
-          label={`Tốc độ tổng ${formatSpeed(settings.masterSpeed)}`}
-          description={d('Tốc độ chung, nhân với tốc độ của từng kênh.')}
-          value={settings.masterSpeed}
-          min={0.5}
-          max={2}
-          step={0.05}
-          onChange={(value) => onUpdate({ masterSpeed: value })}
-        />
-        <SettingsField label="Tốc độ bài viết" description={d('Tốc độ phát được chọn sẵn cho audio của bài luyện.')}>
-          <SettingsSegmented
-            options={SPEEDS.map((speed) => ({ value: speed, label: `${speed}x` }))}
-            value={settings.defaultPlaybackSpeed}
-            onChange={(value) => onUpdate({ defaultPlaybackSpeed: value })}
-          />
-        </SettingsField>
-        <SettingsField label="Chế độ phát mặc định" description={d('Liền mạch phát liền hết bài; Tách câu dừng lại sau mỗi câu.')}>
-          <SettingsSegmented
-            options={[
-              { value: 'continuous' as const, label: 'Liền mạch' },
-              { value: 'segmented' as const, label: 'Tách câu' },
-            ]}
-            value={settings.audioModeDefault}
-            onChange={(value) => onUpdate({ audioModeDefault: value })}
-          />
-        </SettingsField>
-        <SettingsSliderRow
-          label={`Âm lượng bài viết ${settings.defaultVolume}%`}
-          description={d('Âm lượng riêng của audio bài luyện.')}
-          value={settings.defaultVolume}
-          min={0}
-          max={100}
-          step={1}
-          onChange={(value) => onUpdate({ defaultVolume: value })}
-        />
-        <SettingsToggleRow
-          label="Tự phát âm thanh khi chuyển câu"
-          description={d('Tự phát audio của câu mới ngay khi bạn chuyển câu.')}
-          checked={settings.autoPlayOnSegmentChange}
-          onChange={(checked) => onUpdate({ autoPlayOnSegmentChange: checked })}
-        />
-
-        <button
-          type="button"
-          onClick={() => setAudioDetailsOpen((open) => !open)}
-          aria-expanded={audioDetailsOpen}
-          className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
-        >
-          <span>Chi tiết theo kênh</span>
-          <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${audioDetailsOpen ? 'rotate-180' : ''}`}>▾</span>
-        </button>
-
-        {audioDetailsOpen && (
-          <div className="space-y-5 rounded-xl border border-white/5 bg-white/[0.02] p-4">
-            <div className="space-y-4">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Phát âm từ</h4>
-              <SettingsSliderRow
-                label={`Âm lượng phát âm từ ${settings.wordVolume}%`}
-                description={d('Âm lượng khi nghe phát âm của từng từ.')}
-                value={settings.wordVolume}
-                min={0}
-                max={100}
-                step={1}
-                onChange={(value) => onUpdate({ wordVolume: value })}
-              />
-              <SettingsSliderRow
-                label={`Tốc độ phát âm từ ${formatSpeed(settings.wordSpeed)}`}
-                description={d('Tốc độ khi nghe phát âm của từng từ.')}
-                value={settings.wordSpeed}
-                min={0.5}
-                max={2}
-                step={0.05}
-                onChange={(value) => onUpdate({ wordSpeed: value })}
-              />
-            </div>
-
-            <div className="space-y-4 border-t border-white/5 pt-5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Tiếng phím</h4>
-              <SettingsSliderRow
-                label={`Âm lượng tiếng phím ${settings.keyVolume}%`}
-                description={d('Âm lượng của tiếng gõ phím trong buổi luyện.')}
-                value={settings.keyVolume}
-                min={0}
-                max={100}
-                step={1}
-                onChange={(value) => onUpdate({ keyVolume: value })}
-              />
-              <KeySkinPicker settings={settings} onUpdate={onUpdate} />
-            </div>
-
-            <div className="space-y-4 border-t border-white/5 pt-5">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiệu ứng</h4>
-              <SettingsToggleRow
-                label="Âm hiệu ứng (báo gõ sai, chuông hoàn thành)"
-                checked={settings.effectsEnabled}
-                onChange={(checked) => onUpdate({ effectsEnabled: checked })}
-              />
-              <SettingsSliderRow
-                label={`Âm lượng hiệu ứng ${settings.effectsVolume}%`}
-                description={d('Âm lượng của âm báo gõ sai và chuông hoàn thành.')}
-                value={settings.effectsVolume}
-                min={0}
-                max={100}
-                step={1}
-                onChange={(value) => onUpdate({ effectsVolume: value })}
-              />
-            </div>
-          </div>
-        )}
-    </SettingsSection>
-  );
-
-  const shortcutsSection = (
-    <SettingsSection title="Phím tắt" variant={sectionVariant}>
-      <ShortcutBindings settings={settings} onUpdate={onUpdate} />
-    </SettingsSection>
-  );
-
-  if (variant === 'page') {
-    // Hai cột ĐỘC LẬP: mỗi cột là một chồng thẻ, thẻ cao theo đúng nội
-    // dung của nó — không còn lưới theo hàng kéo thẻ ngắn cao bằng thẻ
-    // dài cùng hàng. Phân cột hướng cân bằng chiều cao: trái Luyện tập
-    // + Phím tắt; phải Âm thanh + Học từ vựng (trang truyền qua
-    // rightColumnExtra).
-    // Mobile (một cột): hai chồng cột "tan" bằng display:contents để
-    // bốn thẻ thành dãy phẳng một cột, order-* sắp lại đúng thứ tự
-    // thống nhất Luyện tập → Âm thanh → Phím tắt → Học từ vựng mà
-    // KHÔNG phải render hai bản (form Học từ vựng có trạng thái riêng,
-    // nhân đôi DOM sẽ lệch dữ liệu khi đổi kích thước màn hình).
-    return (
-      <div className="flex flex-col gap-4 lg:grid lg:grid-cols-2 lg:items-start">
-        <div className="contents lg:flex lg:flex-col lg:gap-4">
-          <div className="order-1">{practiceSection}</div>
-          <div className="order-3">{shortcutsSection}</div>
-        </div>
-        <div className="contents lg:flex lg:flex-col lg:gap-4">
-          <div className="order-2">{audioSection}</div>
-          <div className="order-4">{rightColumnExtra}</div>
-        </div>
-      </div>
-    );
-  }
-
-  return (
-    <div className="space-y-6">
-      {practiceSection}
-      {audioSection}
-      {shortcutsSection}
+      </SettingsSection>
+      <AudioSettingsSection settings={settings} onUpdate={onUpdate} />
+      <ShortcutsSettingsSection settings={settings} onUpdate={onUpdate} />
     </div>
   );
 }

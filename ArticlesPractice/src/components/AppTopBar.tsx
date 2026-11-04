@@ -1,5 +1,6 @@
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import FeedbackButton from './FeedbackDialog';
 
 /**
@@ -21,7 +22,7 @@ import FeedbackButton from './FeedbackDialog';
  * Bên trái: logo 🎧 + Articles Practice → '/'. Giữa: 6 mục nav
  * cùng thứ tự/nhãn/route với Sidebar, active theo TIỀN TỐ route
  * nhất quán Sidebar ('/' khớp '/' và '/practice/'). Bên phải: khối
- * tài khoản (avatar + tên → /settings) và nút Đăng xuất. Layout
+ * tài khoản (avatar + tên → mở modal Cài đặt) và nút Đăng xuất. Layout
  * này chỉ dùng khi đã đăng nhập, nhưng App vẫn render khung trong
  * lúc isLoading nên khối tài khoản hiện khung chờ pulse như
  * Sidebar thay vì chớp trạng thái sai.
@@ -58,6 +59,9 @@ export default function AppTopBar() {
   const account = useAuthStore((s) => s.account);
   const isAuthLoading = useAuthStore((s) => s.isLoading);
   const logout = useAuthStore((s) => s.logout);
+  // SETTINGS-MODAL (2026-11-04): khối tài khoản mở modal Cài đặt
+  // (tab Tài khoản) thay vì điều hướng sang trang /settings.
+  const openSettingsModal = useSettingsModalStore((s) => s.openModal);
 
   // Avatar của tài khoản là emoji do user chọn; rỗng/null thì dùng
   // avatar mặc định như Sidebar.
@@ -121,8 +125,8 @@ export default function AppTopBar() {
               <FeedbackButton />
               <button
                 type="button"
-                onClick={() => navigate('/settings')}
-                aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
+                onClick={() => openSettingsModal('account')}
+                aria-label="Mở Cài đặt để xem và chỉnh sửa hồ sơ"
                 className="flex min-h-[44px] items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
               >
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--accent-soft)]" aria-hidden="true">
