@@ -227,20 +227,30 @@ describe('PracticePage — phím tắt đã gán không bị engine gõ nuốt',
 });
 
 /**
- * Thu gọn chrome trang luyện (2026-11-04, user yêu cầu + hai lượt
- * phản hồi cùng ngày): hành động toggleChrome (mặc định F2) + MỘT
- * nút toggle fixed duy nhất. Khoá các khẳng định:
+ * Thu gọn chrome + rail trang luyện (2026-11-04, user yêu cầu +
+ * các lượt phản hồi cùng ngày): hành động toggleChrome (mặc định
+ * F2) + MỘT nút toggle fixed duy nhất cho chrome; rail có công
+ * tắc RIÊNG tách khỏi chrome (nút trên rail + hành động
+ * toggleRail, mặc định chưa gán). Khoá các khẳng định:
  *  7. Ban đầu: wrapper (vỏ shell) mở, rail phiên hiện, nút toggle
- *     ở trạng thái "Thu gọn thanh công cụ" với class fixed.
- *  8. F2 → thu gọn CÓ animation: wrapper KHÔNG rời DOM — vỏ shell
- *     về max-height 0; rail ở lại DOM nhưng trong suốt + không
- *     tương tác + aria-hidden; CÙNG MỘT nút toggle (cùng phần tử)
- *     chỉ lật aria-label sang "Hiện thanh công cụ"; ký tự không
- *     vào engine. F2 lần nữa → mọi thứ trở lại.
- *  9. Bấm nút toggle → thu gọn; bấm lại CHÍNH nút đó → mở ra
- *     (không còn chip riêng ở vị trí khác).
+ *     chrome ở trạng thái "Thu gọn thanh công cụ" với class fixed.
+ *  8. F2 → CHỈ thu gọn chrome, CÓ animation: wrapper KHÔNG rời
+ *     DOM — vỏ shell về max-height 0; CÙNG MỘT nút toggle (cùng
+ *     phần tử) chỉ lật aria-label sang "Hiện thanh công cụ"; ký
+ *     tự không vào engine. Rail VẪN HIỆN nguyên (đã tách riêng).
+ *     F2 lần nữa → chrome trở lại.
+ *  9. Bấm nút toggle chrome → thu gọn; bấm lại CHÍNH nút đó → mở
+ *     ra (không còn chip riêng ở vị trí khác); rail không đổi.
  * 10. Rail neo theo mép sân khấu đo thật: style left = right của
  *     <main> + 32 (jsdom đo mọi rect = 0 → left '32px').
+ * 11. Nút "Ẩn thanh phiên" ở góc trên-phải bên trong rail → rail
+ *     mờ ẩn (chrome còn nguyên), nút thay bằng mấu "Hiện thanh
+ *     phiên" ở đúng vị trí rail; bấm mấu → rail hiện lại.
+ * 12. toggleRail đã gán (F3) → ẩn/hiện rail độc lập, không lọt
+ *     ký tự vào engine, chrome không đổi.
+ * 13. Ô "Từ đã gõ sai": hơn 8 từ sai → MỌI từ đều có trong DOM,
+ *     vùng danh sách cao cố định + cuộn bên trong
+ *     (overflow-y-auto), chân ô ghi tổng số từ sai của phiên.
  */
 describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
   const toggleBtn = () =>
@@ -256,7 +266,7 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
     });
   }
 
-  it('F2 (mặc định) thu gọn có animation (shell max-height 0, rail mờ ẩn, cùng một nút lật nhãn); F2 lần nữa khôi phục', async () => {
+  it('F2 (mặc định) CHỈ thu gọn chrome có animation (shell max-height 0, cùng một nút lật nhãn); rail VẪN HIỆN; F2 lần nữa khôi phục', async () => {
     seedSettings({ shortcuts: shortcutsWith({}) });
     await mountPage();
 
@@ -278,11 +288,12 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
     // thu gọn), không cắt cảnh rời DOM như bản đầu.
     expect(shell()).not.toBeNull();
     expect((shell() as HTMLElement).style.maxHeight).toBe('0px');
-    // Rail ở lại DOM nhưng trong suốt + không tương tác + aria-hidden.
+    // Rail đã TÁCH RIÊNG (2026-11-04): F2 không động vào rail —
+    // rail vẫn hiện nguyên, không mờ ẩn, không aria-hidden.
     expect(rail()).not.toBeNull();
-    expect(rail()!.className).toContain('opacity-0');
-    expect(rail()!.className).toContain('pointer-events-none');
-    expect(rail()!.getAttribute('aria-hidden')).toBe('true');
+    expect(rail()!.className).not.toContain('opacity-0');
+    expect(rail()!.className).not.toContain('pointer-events-none');
+    expect(rail()!.getAttribute('aria-hidden')).toBeNull();
     // CÙNG MỘT nút toggle — cùng phần tử DOM, chỉ lật aria-label.
     const btnAfter = toggleBtn();
     expect(btnAfter).toBe(btnBefore);
@@ -296,12 +307,11 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
     expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
     expect(rail()).not.toBeNull();
     expect(rail()!.className).not.toContain('opacity-0');
-    expect(rail()!.getAttribute('aria-hidden')).toBeNull();
     expect(toggleBtn()).toBe(btnBefore);
     expect(toggleBtn()!.getAttribute('aria-label')).toBe('Thu gọn thanh công cụ');
   });
 
-  it('bấm nút toggle thu gọn, bấm lại chính nút đó mở ra', async () => {
+  it('bấm nút toggle chrome thu gọn, bấm lại chính nút đó mở ra; rail không đổi', async () => {
     seedSettings({ shortcuts: shortcutsWith({}) });
     await mountPage();
 
@@ -310,7 +320,7 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
 
     click(btn);
     expect((shell() as HTMLElement).style.maxHeight).toBe('0px');
-    expect(rail()!.className).toContain('opacity-0');
+    expect(rail()!.className).not.toContain('opacity-0');
     expect(toggleBtn()).toBe(btn);
     expect(btn.getAttribute('aria-label')).toBe('Hiện thanh công cụ');
 
@@ -318,5 +328,143 @@ describe('PracticePage — thu gọn chrome (toggleChrome)', () => {
     expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
     expect(rail()!.className).not.toContain('opacity-0');
     expect(btn.getAttribute('aria-label')).toBe('Thu gọn thanh công cụ');
+  });
+});
+
+describe('PracticePage — rail có công tắc riêng (toggleRail)', () => {
+  const rail = () => container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
+  const shell = () => container.querySelector('[data-chrome-shell]');
+  const railHideBtn = () => container.querySelector('button[aria-label="Ẩn thanh phiên"]');
+  const railShowBtn = () => container.querySelector('button[aria-label="Hiện thanh phiên"]');
+
+  function click(el: Element) {
+    act(() => {
+      (el as HTMLElement).click();
+    });
+  }
+
+  it('nút Ẩn trên rail → rail mờ ẩn, chrome còn nguyên; mấu Hiện ở đúng vị trí rail → mở lại', async () => {
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    await mountPage();
+
+    const railEl = rail() as HTMLElement;
+    expect(railEl).not.toBeNull();
+    expect(railEl.className).not.toContain('opacity-0');
+    // Ban đầu: có nút ẩn ở góc trên-phải BÊN TRONG rail (left =
+    // mép trái rail + 224 − 40, top = đỉnh rail + 8), chưa có mấu hiện.
+    const hideBtn = railHideBtn() as HTMLElement;
+    expect(hideBtn).not.toBeNull();
+    expect(railShowBtn()).toBeNull();
+    expect(parseInt(hideBtn.style.left, 10)).toBe(parseInt(railEl.style.left, 10) + 224 - 40);
+    expect(parseInt(hideBtn.style.top, 10)).toBe(parseInt(railEl.style.top, 10) + 8);
+
+    click(hideBtn);
+
+    // Rail ở lại DOM nhưng trong suốt + không tương tác + aria-hidden…
+    expect(rail()).not.toBeNull();
+    expect(rail()!.className).toContain('opacity-0');
+    expect(rail()!.className).toContain('pointer-events-none');
+    expect(rail()!.getAttribute('aria-hidden')).toBe('true');
+    // …trong khi chrome KHÔNG bị thu (công tắc độc lập).
+    expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
+    // Nút ẩn biến mất, mấu hiện đứng ĐÚNG vị trí rail (left/top của rail).
+    expect(railHideBtn()).toBeNull();
+    const showBtn = railShowBtn() as HTMLElement;
+    expect(showBtn).not.toBeNull();
+    expect(showBtn.style.left).toBe(railEl.style.left);
+    expect(showBtn.style.top).toBe(railEl.style.top);
+
+    click(showBtn);
+
+    expect(rail()!.className).not.toContain('opacity-0');
+    expect(rail()!.getAttribute('aria-hidden')).toBeNull();
+    expect(railShowBtn()).toBeNull();
+    expect(railHideBtn()).not.toBeNull();
+  });
+
+  it('toggleRail đã gán (F3) → ẩn/hiện rail độc lập, không lọt ký tự vào engine', async () => {
+    seedSettings({ shortcuts: shortcutsWith({ toggleRail: 'F3' }) });
+    await mountPage();
+
+    fireKey({ key: 'F3', code: 'F3' });
+
+    expect(rail()!.className).toContain('opacity-0');
+    expect(rail()!.getAttribute('aria-hidden')).toBe('true');
+    expect((shell() as HTMLElement).style.maxHeight).not.toBe('0px');
+    expect(wrongSpan()).toBeNull();
+    expect(correctSpan()).toBeNull();
+
+    fireKey({ key: 'F3', code: 'F3' });
+
+    expect(rail()!.className).not.toContain('opacity-0');
+    expect(rail()!.getAttribute('aria-hidden')).toBeNull();
+  });
+});
+
+describe('PracticePage — ô "Từ đã gõ sai" cuộn bên trong, không cắt cứng 8 từ', () => {
+  const LONG_ARTICLE = {
+    title: 'Bài kiểm tra từ sai',
+    audioUrl: '/api/audio/wrong-words-test.mp3',
+    difficulty: null,
+    segments: [
+      {
+        id: 'w1',
+        startTime: 0,
+        endTime: 30,
+        text: 'one two three four five six seven eight nine ten eleven',
+        translation: '',
+      },
+      { id: 'w2', startTime: 30, endTime: 35, text: 'tail end', translation: '' },
+    ],
+  };
+  const WORDS = ['one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+
+  function stubLongArticle() {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: unknown) => {
+        const url = String(input);
+        if (url.includes('/api/practice/') && !url.includes('/attempts')) {
+          const id = decodeURIComponent(url.split('/api/practice/')[1]);
+          return { ok: true, json: async () => ({ ...LONG_ARTICLE, id }) };
+        }
+        return { ok: true, json: async () => ({}) };
+      }),
+    );
+  }
+
+  function typeKey(ch: string) {
+    fireKey({ key: ch, code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}` });
+  }
+
+  /** Gõ sai ký tự đầu ('x') rồi gõ đúng phần còn lại + Space chốt từ sai. */
+  function typeWrongWord(word: string) {
+    typeKey('x');
+    for (const ch of word.slice(1)) typeKey(ch);
+    typeKey(' ');
+  }
+
+  it('10 từ sai → cả 10 từ trong DOM (không cắt ở 8), vùng danh sách cuộn trong ô, chân ô ghi tổng', async () => {
+    seedSettings({ shortcuts: shortcutsWith({}) });
+    stubLongArticle();
+    await mountPage();
+
+    for (const word of WORDS) typeWrongWord(word);
+
+    const list = container.querySelector('[data-wrong-words-scroll]');
+    expect(list).not.toBeNull();
+    // Cao cố định ~8 dòng + cuộn bên trong — thẻ không dài ra.
+    expect(list!.className).toContain('overflow-y-auto');
+    expect(list!.className).toContain('max-h-[12.625rem]');
+    // Mọi từ sai đều có mặt (bản cũ slice(-8) chỉ còn 8), gần
+    // nhất (ten) đứng đầu.
+    const items = Array.from(list!.querySelectorAll('li')).map((li) => li.textContent);
+    expect(items).toHaveLength(10);
+    expect(new Set(items)).toEqual(new Set(WORDS));
+    expect(items[0]).toBe('ten');
+    // Chân ô nói thật theo hành vi mới; dòng chữ cũ biến mất.
+    const aside = container.querySelector('aside[aria-label="Thông tin phiên luyện"]');
+    expect(aside!.textContent).toContain('tổng 10 từ sai trong phiên này');
+    expect(aside!.textContent).not.toContain('Tối đa 8 từ gần nhất');
   });
 });

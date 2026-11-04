@@ -18,6 +18,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { act } from 'react';
 import {
   DEFAULT_SHORTCUTS,
+  SHORTCUT_ACTIONS,
   chordFromEvent,
   findShortcutConflict,
   formatChord,
@@ -163,7 +164,18 @@ describe('settings — phím tắt', () => {
       // toggleChrome (2026-11-04) là hành động mới hoàn toàn nên
       // có mặc định ngay: F2.
       toggleChrome: 'F2',
+      // toggleRail (2026-11-04, tách rail khỏi chrome): mặc định
+      // chưa gán — rail có nút ẩn/hiện riêng trên chính rail.
+      toggleRail: null,
     });
+  });
+
+  it('toggleRail: mặc định null, bản lưu cũ chưa có khoá → null, có trong SHORTCUT_ACTIONS', () => {
+    expect(DEFAULT_SHORTCUTS.toggleRail).toBeNull();
+    expect(normalizeShortcuts({ replay: 'Tab' }).toggleRail).toBeNull();
+    expect(normalizeShortcuts({ toggleRail: 'F3' }).toggleRail).toBe('F3');
+    const action = SHORTCUT_ACTIONS.find((a) => a.id === 'toggleRail');
+    expect(action?.label).toBe('Ẩn/hiện thanh phiên bên phải');
   });
 
   it('toggleChrome: bản lưu cũ chưa có khoá → tự điền F2; F2 đã bị giữ thì về null', () => {

@@ -21,8 +21,9 @@ import type { KeySoundSkin } from '../types';
  *
  * Gói âm thanh theo kênh (2026-10-26): tiếng click dùng SKIN đã chọn
  * (`keySoundSkin`, mặc định 'mechanical' = hồ sơ click cũ) với gain
- * 0.5 × kênh phím; beep lỗi giữ nguyên hồ sơ cũ, gain 0.3 × kênh hiệu
- * ứng, và VẪN gác bởi `keyboardSoundEnabled` như trước (tắt tiếng phím
+ * 0.5 × kênh phím; beep lỗi là còi hai nhịp gắt (hồ sơ mới
+ * 2026-11-04 trong utils/keySound — beep sine cũ quá hiền), gain
+ * 0.5 × kênh hiệu ứng, và VẪN gác bởi `keyboardSoundEnabled` như trước (tắt tiếng phím
  * = tắt cả beep — hành vi cũ không đổi) cộng thêm công tắc hiệu ứng;
  * chuông hoàn thành bài (mới) chỉ gác bởi công tắc hiệu ứng. Mọi giá
  * trị đọc tươi từ store khi phát nên đổi cài đặt giữa buổi có hiệu lực
@@ -71,7 +72,10 @@ export function useKeyboardSound(_initialEnabled = true) {
     playBufferWithGain(ctx, keyBufferRef.current.buffer, 0.5 * keyGainScale(settings));
   }, [getContext]);
 
-  // Play error beep sound (legacy gate + effects channel)
+  // Play error beep sound (legacy gate + effects channel).
+  // Gain 0.5 (2026-11-04, cùng lượt đổi hồ sơ còi hai nhịp):
+  // hồ sơ cũ phát ở 0.3 nên dù đổi âm sắc vẫn nhỏ; 0.5 × kênh
+  // hiệu ứng để tiếng lỗi đủ nổi, vẫn tôn trọng mức user đặt.
   const playBeep = useCallback(() => {
     if (!enabledRef.current) return;
     const settings = useSettingsStore.getState().settings;
@@ -81,7 +85,7 @@ export function useKeyboardSound(_initialEnabled = true) {
     if (!beepBufferRef.current) {
       beepBufferRef.current = generateBeepBuffer(ctx);
     }
-    playBufferWithGain(ctx, beepBufferRef.current, 0.3 * effectsGainScale(settings));
+    playBufferWithGain(ctx, beepBufferRef.current, 0.5 * effectsGainScale(settings));
   }, [getContext]);
 
   // Play the soft completion chime (article finished; effects channel only)

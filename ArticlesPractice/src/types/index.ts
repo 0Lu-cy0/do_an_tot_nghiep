@@ -232,7 +232,7 @@ export type KeySoundSkin = 'laptop' | 'mechanical' | 'deep';
  * THẬT của trang luyện — xem utils/shortcuts.ts để biết vì sao các
  * phím gõ nội dung/engine không bao giờ nằm trong danh sách này.
  */
-export type ShortcutActionId = 'replay' | 'hint' | 'playPause' | 'prevSentence' | 'nextSentence' | 'toggleChrome';
+export type ShortcutActionId = 'replay' | 'hint' | 'playPause' | 'prevSentence' | 'nextSentence' | 'toggleChrome' | 'toggleRail';
 
 /**
  * Bảng gán phím tắt: mỗi hành động → MỘT tổ hợp đã chuẩn hoá

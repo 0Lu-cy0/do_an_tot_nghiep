@@ -94,18 +94,67 @@ export function generateKeyClickBuffer(ctx: AudioContext, skin: KeySoundSkin): A
   return buffer;
 }
 
-/** Beep lỗi — giữ NGUYÊN hồ sơ cũ (sin 440Hz, exp(−20t), 0.12s). */
+/**
+ * Beep lỗi — tiếng còi lỗi HAI NHỊP gắt (2026-11-04, user chốt:
+ * hồ sơ cũ sine 440Hz / 0.12s / biên độ 0.3 nghe "không đủ khó
+ * chịu", như một tiếng bíp thông báo hiền). Hồ sơ mới:
+ *  - Tổng ~0.21s, hai nhịp BẬT 0→0.085s và 0.115→0.21s, nghỉ
+ *    30ms giữa hai nhịp — nhịp đôi là thứ làm tiếng "báo lỗi"
+ *    khác hẳn tiếng bíp đơn.
+ *  - Mỗi nhịp: sóng vuông xấp xỉ bằng chuỗi Fourier (hài cơ bản
+ *    + hài 3 ×1/3 + hài 5 ×1/5) ở ~156Hz (mức 0.55) cộng một âm
+ *    nghịch tai ~220Hz (quãng tritone so với 156Hz, mức 0.3) —
+ *    âm sắc gắt + quãng nghịch là hai nguồn "khó chịu" chính.
+ *  - Envelope mỗi nhịp: attack ~3ms (tránh click đầu nhịp), tắt
+ *    NHẸ trong nhịp (exp(−1.2τ) — cuối nhịp còn ~90%, tiếng
+ *    "đứng" đủ lâu thay vì tắt dốc đứng như hồ sơ cũ), ngắt dứt
+ *    khoát ở cuối nhịp.
+ *  - Đỉnh tổng chuẩn hoá về ≤0.9: gắt tối đa mà không vỡ tiếng.
+ */
 export function generateBeepBuffer(ctx: AudioContext): AudioBuffer {
   const sampleRate = ctx.sampleRate;
-  const duration = 0.12;
+  const duration = 0.21;
   const length = Math.floor(sampleRate * duration);
   const buffer = ctx.createBuffer(1, length, sampleRate);
   const data = buffer.getChannelData(0);
 
+  // Hai nhịp BẬT [bắt đầu, kết thúc) theo giây; giữa hai nhịp là
+  // khoảng nghỉ im lặng hoàn toàn.
+  const pulses: ReadonlyArray<readonly [number, number]> = [
+    [0, 0.085],
+    [0.115, 0.21],
+  ];
+  const BASE_FREQ = 156;
+  const DISCORD_FREQ = 220;
+  const ATTACK_S = 0.003;
+
+  // Sóng vuông xấp xỉ bằng ba hài đầu của chuỗi Fourier của nó.
+  const squareish = (phase: number) =>
+    Math.sin(phase) + Math.sin(phase * 3) / 3 + Math.sin(phase * 5) / 5;
+
+  let peak = 0;
   for (let i = 0; i < length; i++) {
     const t = i / sampleRate;
-    const envelope = Math.exp(-t * 20) * 0.3;
-    data[i] = Math.sin(2 * Math.PI * 440 * t) * envelope;
+    let sample = 0;
+    for (const [start, end] of pulses) {
+      if (t < start || t >= end) continue;
+      const local = t - start;
+      const attack = Math.min(1, local / ATTACK_S);
+      const envelope = attack * Math.exp(-1.2 * local);
+      sample =
+        (0.55 * squareish(2 * Math.PI * BASE_FREQ * local) +
+          0.3 * Math.sin(2 * Math.PI * DISCORD_FREQ * local)) *
+        envelope;
+    }
+    data[i] = sample;
+    const abs = Math.abs(sample);
+    if (abs > peak) peak = abs;
+  }
+  // Chuẩn hoá đỉnh về đúng 0.9 nếu vượt — chỉ hạ xuống, không
+  // bao giờ khuếch đại thêm.
+  if (peak > 0.9) {
+    const scale = 0.9 / peak;
+    for (let i = 0; i < length; i++) data[i] *= scale;
   }
 
   return buffer;

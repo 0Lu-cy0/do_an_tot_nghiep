@@ -32,7 +32,12 @@ export const SHORTCUT_ACTIONS: ReadonlyArray<{
   {
     id: 'toggleChrome',
     label: 'Ẩn/hiện thanh trang luyện',
-    description: 'Thu gọn thanh công cụ và rail phiên để tập trung gõ; bấm lại (hoặc chip “Hiện thanh”) để mở lại.',
+    description: 'Thu gọn thanh công cụ phía trên để tập trung gõ; bấm lại để mở lại. Rail phiên có công tắc riêng (hành động kế tiếp).',
+  },
+  {
+    id: 'toggleRail',
+    label: 'Ẩn/hiện thanh phiên bên phải',
+    description: 'Thu gọn rail thông tin phiên ở mép phải (chỉ hiện khi màn hình đủ rộng); bấm lại để mở lại. Mặc định chưa gán — rail có sẵn nút ẩn/hiện riêng trên chính rail.',
   },
 ];
 
@@ -46,6 +51,9 @@ export const SHORTCUT_ACTION_IDS = SHORTCUT_ACTIONS.map((a) => a.id) as Shortcut
  * mới hoàn toàn nên không đụng hành vi cũ; bản lưu cũ chưa có khoá
  * này được normalizeShortcuts tự điền F2 (trừ khi F2 đã bị hành
  * động khác giữ — khi đó nó về null theo luật khử trùng).
+ * 'toggleRail' (2026-11-04, tách rail khỏi chrome) mặc định null:
+ * rail đã có nút ẩn/hiện riêng ngay trên rail, phím tắt là tuỳ
+ * chọn thêm cho ai muốn gán; bản lưu cũ thiếu khoá được điền null.
  */
 export const DEFAULT_SHORTCUTS: ShortcutMap = {
   replay: 'Tab',
@@ -54,6 +62,7 @@ export const DEFAULT_SHORTCUTS: ShortcutMap = {
   prevSentence: null,
   nextSentence: null,
   toggleChrome: 'F2',
+  toggleRail: null,
 };
 
 const MODIFIERS = ['Ctrl', 'Alt', 'Shift'] as const;

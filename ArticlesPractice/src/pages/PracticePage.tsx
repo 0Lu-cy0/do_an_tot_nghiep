@@ -415,12 +415,20 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const [showHint, setShowHint] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   // Thu gọn "chrome" trang luyện (2026-11-04, user yêu cầu): thu
-  // gọn cả wrapper sticky (header + toolbar + tiến độ) lẫn rail
-  // phiên để tập trung gõ — CÓ animation trượt thu/mở (vỏ shell
-  // max-height + rail mờ/trượt), không cắt cảnh đột ngột. Chỉ là
-  // trạng thái của phiên (không lưu cài đặt); hiệu lực thật là
-  // chromeHidden (màn kết quả luôn thắng) — xem khối đo bên dưới.
+  // gọn wrapper sticky (header + toolbar + tiến độ) để tập trung
+  // gõ — CÓ animation trượt thu/mở (vỏ shell max-height), không
+  // cắt cảnh đột ngột. Chỉ là trạng thái của phiên (không lưu cài
+  // đặt); hiệu lực thật là chromeHidden (màn kết quả luôn thắng)
+  // — xem khối đo bên dưới. Rail phiên KHÔNG còn thu theo chrome:
+  // nó có công tắc riêng railCollapsed ngay dưới (user yêu cầu
+  // tách riêng cùng ngày).
   const [chromeCollapsed, setChromeCollapsed] = useState(false);
+  // Thu gọn RAIL phiên — công tắc RIÊNG tách khỏi chrome
+  // (2026-11-04): nút ẩn/hiện nằm trên chính rail + hành động
+  // phím tắt toggleRail (mặc định chưa gán). Cũng chỉ là trạng
+  // thái của phiên, không lưu cài đặt; hiệu lực thật là
+  // railHidden — xem khối render của aside.
+  const [railCollapsed, setRailCollapsed] = useState(false);
   // Impl-11 (FE-05 phần trang): thông báo lỗi âm thanh từ useAudio.onError —
   // trước đây hook đã báo lỗi nhưng trang không nối nên lỗi bị im lặng.
   const [audioError, setAudioError] = useState<string | null>(null);
@@ -780,9 +788,20 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           // Thu gọn/mở lại chrome trang luyện (mặc định F2):
           // preventDefault để trình duyệt không cướp phím chức
           // năng cho việc khác. Hiệu lực hiển thị qua chromeHidden
-          // (màn kết quả luôn hiện wrapper như cũ).
+          // (màn kết quả luôn hiện wrapper như cũ). Từ lượt tách
+          // rail (2026-11-04) F2 CHỈ động vào chrome, không ẩn
+          // rail nữa.
           e.preventDefault();
           setChromeCollapsed((prev) => !prev);
+          break;
+        case 'toggleRail':
+          // Ẩn/hiện rail phiên — công tắc riêng tách khỏi chrome
+          // (mặc định chưa gán, user tự gán trong Cài đặt nếu
+          // muốn). Mọi guard ở đầu handler (panel Cài đặt đang
+          // mở, IME, focus ô nhập/dialog, chord hợp lệ) áp dụng
+          // y hệt toggleChrome vì dùng chung dispatcher này.
+          e.preventDefault();
+          setRailCollapsed((prev) => !prev);
           break;
       }
     };
@@ -853,6 +872,10 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // như cũ (điều hướng/nút làm lại nằm ở đó), nên cổng hiệu lực
   // là !stats.
   const chromeHidden = chromeCollapsed && !stats;
+  // Rail ẩn theo công tắc RIÊNG railCollapsed (tách khỏi chrome
+  // 2026-11-04): màn kết quả không render rail nên cổng !stats ở
+  // đây chỉ để đồng nhất cách tính hiệu lực với chromeHidden.
+  const railHidden = railCollapsed && !stats;
 
   // Chiều cao NỘI DUNG của wrapper sticky, đo qua scrollHeight
   // của chính wrapper (vỏ shell): scrollHeight luôn là chiều cao
@@ -892,9 +915,13 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     const parsed = parseFloat(raw);
     return Number.isFinite(parsed) && parsed > 0 ? parsed : 69;
   }, [navPosition]);
-  // Đỉnh rail: ngay dưới đáy wrapper + 1rem — khi thu gọn wrapper
-  // cao hiệu dụng 0 nên rail (đang mờ ẩn) neo ngay dưới offset
-  // dính; khi mở, rail trượt về dưới đáy nội dung đo thật.
+  // Đỉnh rail: ngay dưới đáy wrapper + 1rem — khi chrome thu gọn,
+  // wrapper cao hiệu dụng 0 nên rail neo ngay dưới offset dính;
+  // khi mở, rail trượt về dưới đáy nội dung đo thật. Đỉnh này
+  // KHÔNG phụ thuộc railCollapsed: rail ẩn tại chỗ bằng
+  // opacity/transform nên vị trí phải giữ nguyên để lúc mở lại
+  // rail về đúng chỗ cũ (và mấu "Hiện thanh phiên" đứng đúng vị
+  // trí rail).
   const railTopPx = headerOffsetPx + (chromeHidden ? 0 : chromeContentHeight) + 16;
 
   // Vị trí nút toggle thu gọn chrome: nút là MỘT phần tử fixed
@@ -979,8 +1006,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // second interval here (FE-06).
   const handleRestart = useCallback(() => {
     setStats(null);
-    // Buổi mới bắt đầu với chrome hiện đầy đủ như mặc định.
+    // Buổi mới bắt đầu với chrome + rail hiện đầy đủ như mặc định.
     setChromeCollapsed(false);
+    setRailCollapsed(false);
     // Buổi luyện mới: lần hoàn thành tiếp theo là một attempt mới.
     attemptRecordedRef.current = false;
     engine.reset();
@@ -1025,8 +1053,11 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // chính engine.segments (đúng/sai); từ đang gõ dở còn 'pending'
   // và từ bị bỏ qua 'skipped' không vào mẫu số độ chính xác — cùng
   // tinh thần cách tính accuracy của buổi. Từ đã gõ sai lấy từ
-  // wrongWordsSet (Set không giữ thứ tự tuyệt đối; danh sách hiển
-  // thị là 8 từ ở cuối tập, nhãn nói đúng mức đó).
+  // wrongWordsSet (Set giữ thứ tự chèn; danh sách hiển thị là
+  // tối đa 50 từ ở CUỐI tập, đảo ngược để gần nhất đứng trước —
+  // 50 chỉ là trần chống phình bộ nhớ của phiên dài, KHÔNG phải
+  // số dòng hiển thị: ô danh sách trong rail cao cố định ~8 dòng
+  // và cuộn bên trong, xem thẻ "Từ đã gõ sai" ở khối render).
   let correctWords = 0;
   let wrongWords = 0;
   for (const segment of engine.segments) {
@@ -1037,7 +1068,10 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   }
   const judgedWords = correctWords + wrongWords;
   const liveAccuracy = judgedWords > 0 ? Math.round((correctWords / judgedWords) * 100) : null;
-  const recentWrongWords = Array.from(engine.wrongWordsSet).slice(-8).reverse();
+  const recentWrongWords = Array.from(engine.wrongWordsSet).slice(-50).reverse();
+  // Tổng số từ sai phân biệt của cả phiên (chân ô "Từ đã gõ sai"
+  // dùng để nói thật khi danh sách dài hơn phần đang thấy).
+  const wrongWordsTotal = engine.wrongWordsSet.size;
 
   return (
     <div className={`app relative min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}`}>
@@ -1416,20 +1450,92 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           bề ngang viewport − 8px) thì ẨN rail hẳn thay vì đè
           chữ. Cổng class min-[1920px] giữ nguyên (nay viết
           ngược thành max-[1919px]:hidden để aside không rời
-          DOM khi thu gọn chrome — thu gọn bằng bộ transition
+          DOM khi thu gọn rail — thu gọn bằng bộ transition
           opacity/transform/visibility: mờ + trượt nhẹ sang
-          phải + invisible + pointer-events-none, đồng bộ cảm
-          giác thu gọn với vỏ shell của wrapper). Đã rà toàn bộ
+          phải + invisible + pointer-events-none). Từ lượt
+          tách công tắc (2026-11-04) tín hiệu ẩn là railHidden
+          (railCollapsed riêng), KHÔNG còn chromeHidden: F2/
+          chevron chỉ thu thanh trên, rail thu bằng nút riêng
+          ngay dưới đây. Đã rà toàn bộ
           tổ tiên: không phần tử nào tạo containing block cho
           fixed nên fixed neo viewport thật. Rail không nằm
           trong dòng chảy — không đẩy sân khấu; chỉ render
           trong phiên (chưa có stats). */}
+      {/* Nút ẩn/hiện RIÊNG của rail (2026-11-04, tách khỏi nút
+          chrome): cùng cổng render với aside (trong phiên + đo
+          được vị trí + đủ chỗ). Đang hiện → nút chevron-phải nhỏ
+          ở góc trên-phải BÊN TRONG rail (z-20, trên aside z-10);
+          đang ẩn → mấu chevron-trái ở đúng vị trí rail (mép trái
+          + đỉnh rail) để mở lại tại chỗ. Cùng hành động với phím
+          toggleRail (mặc định chưa gán). */}
+      {!stats && railFits && !railHidden && (
+        <button
+          type="button"
+          onClick={() => setRailCollapsed(true)}
+          aria-label="Ẩn thanh phiên"
+          title={
+            settings.shortcuts.toggleRail
+              ? `Ẩn thanh phiên (${formatChord(settings.shortcuts.toggleRail)})`
+              : 'Ẩn thanh phiên'
+          }
+          className="fixed z-20 shrink-0 w-8 h-8 inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white"
+          style={{
+            left: (railLeftPx ?? 0) + 224 - 40,
+            top: railTopPx + 8,
+          }}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m9 18 6-6-6-6" />
+          </svg>
+        </button>
+      )}
+      {!stats && railFits && railHidden && (
+        <button
+          type="button"
+          onClick={() => setRailCollapsed(false)}
+          aria-label="Hiện thanh phiên"
+          title={
+            settings.shortcuts.toggleRail
+              ? `Hiện thanh phiên (${formatChord(settings.shortcuts.toggleRail)})`
+              : 'Hiện thanh phiên'
+          }
+          className="fixed z-20 shrink-0 px-2 py-2 min-h-[40px] inline-flex items-center justify-center rounded-lg border border-white/10 bg-[var(--overlay)] backdrop-blur-sm text-white/55 shadow-lg motion-safe:transition motion-safe:duration-200 hover:bg-white/10 hover:text-white"
+          style={{
+            left: railLeftPx ?? undefined,
+            top: railTopPx,
+          }}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+          >
+            <path d="m15 18-6-6 6-6" />
+          </svg>
+        </button>
+      )}
       {!stats && railFits && (
         <aside
           aria-label="Thông tin phiên luyện"
-          aria-hidden={chromeHidden || undefined}
+          aria-hidden={railHidden || undefined}
           className={`fixed z-10 w-[14rem] overflow-y-auto max-[1919px]:hidden motion-safe:transition-[opacity,transform,visibility] motion-safe:duration-300 ${
-            chromeHidden
+            railHidden
               ? 'opacity-0 translate-x-3 invisible pointer-events-none'
               : 'opacity-100 translate-x-0 visible'
           }`}
@@ -1482,7 +1588,20 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Từ đã gõ sai
               </h2>
-              <ul className="mt-3 space-y-1.5">
+              {/* Chiều cao CỐ ĐỊNH ~8 dòng + cuộn bên trong
+                  (2026-11-04, user chốt): bản cũ cắt cứng 8 từ;
+                  nay giữ tới 50 từ nhưng ô không được dài ra —
+                  max-h = 8 dòng × 1.25rem (text-sm/line-height)
+                  + 7 khoảng × 0.375rem (space-y-1.5) = 12.625rem,
+                  đúng chiều cao ô lúc còn hiển thị 8 từ. Thanh
+                  trượt mảnh là style cuộn toàn cục ở index.css
+                  (scrollbar-width: thin + ::-webkit-scrollbar)
+                  nên chỉ cần overflow-y-auto. pr-1.5 để chữ
+                  không dính sát thanh trượt. */}
+              <ul
+                data-wrong-words-scroll=""
+                className="mt-3 max-h-[12.625rem] space-y-1.5 overflow-y-auto pr-1.5"
+              >
                 {recentWrongWords.map((word) => (
                   <li key={word} className="font-mono text-sm text-white/80">
                     {word}
@@ -1490,7 +1609,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 ))}
               </ul>
               <p className="mt-3 text-xs leading-relaxed text-white/40">
-                Tối đa 8 từ gần nhất trong phiên này.
+                {wrongWordsTotal > 8
+                  ? `Cuộn để xem thêm — tổng ${wrongWordsTotal} từ sai trong phiên này.`
+                  : 'Các từ đã gõ sai trong phiên này.'}
               </p>
             </div>
           )}
