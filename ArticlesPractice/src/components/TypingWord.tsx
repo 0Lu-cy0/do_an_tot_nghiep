@@ -17,7 +17,10 @@ interface TypingWordProps {
 }
 
 interface CharSegment {
-  type: 'correct' | 'wrong' | 'pending' | 'complete' | 'cursor';
+  // CASE-WARN: 'caseWarning' = đúng chữ nhưng lệch hoa/thường — cảnh báo
+  // vàng nhẹ, vẫn tính ĐÚNG (engine chấm không phân biệt hoa/thường),
+  // KHÔNG phải 'wrong'.
+  type: 'correct' | 'wrong' | 'pending' | 'complete' | 'cursor' | 'caseWarning';
   text: string;
 }
 
@@ -36,12 +39,17 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
     // user 2026-10-25: gõ chữ nào ở ký tự cuối của từ cuối câu cũng
     // không thấy báo sai, câu hoàn thành ngay).
     if (isSegmentCompleted && word.input.length > 0) {
-      let runType: 'complete' | 'wrong' | null = null;
+      let runType: 'complete' | 'wrong' | 'caseWarning' | null = null;
       let runText = '';
       for (let i = 0; i < word.word.length; i++) {
         const typed = word.input[i];
         const differs = typed !== undefined && typed.toLowerCase() !== word.word[i].toLowerCase();
-        const t = differs ? 'wrong' : 'complete';
+        // CASE-WARN: không differs (cùng chữ khi hạ thường) nhưng khác
+        // nguyên dạng → chỉ lệch hoa/thường: run cảnh báo vàng trên ký tự
+        // ĐÍCH (thông lệ của đường này), nằm lại sau khi đã gõ qua — vẫn
+        // tính đúng, không đánh dấu đỏ.
+        const caseDiffers = !differs && typed !== undefined && typed !== word.word[i];
+        const t = differs ? 'wrong' : caseDiffers ? 'caseWarning' : 'complete';
         if (t === runType) {
           runText += word.word[i];
         } else {
@@ -64,25 +72,32 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
       return result;
     }
 
-    // Full word typed and fully correct
-    if (word.input.length >= word.word.length) {
-      const isFullCorrect = word.input.toLowerCase() === word.word.toLowerCase();
-      if (isFullCorrect) {
-        result.push({ type: 'complete', text: word.input });
-        return result;
-      }
+    // Full word typed and fully correct — CASE-WARN: đường tắt một block
+    // 'complete' CHỈ dùng khi khớp TUYỆT ĐỐI cả hoa/thường. Đúng chữ mà
+    // lệch hoa/thường thì KHÔNG đi đường tắt: rơi xuống vòng per-char bên
+    // dưới để ký tự lệch hiện vàng (điểm vẫn tính đúng như cũ).
+    if (word.input.length >= word.word.length && word.input === word.word) {
+      result.push({ type: 'complete', text: word.input });
+      return result;
     }
 
     // Compare character by character
-    let currentType: 'correct' | 'wrong' | null = null;
+    let currentType: 'correct' | 'wrong' | 'caseWarning' | null = null;
     let currentText = '';
 
     for (let i = 0; i < word.input.length; i++) {
       const inputChar = word.input[i];
       const expectedChar = word.word[i];
-      const isRight = expectedChar && inputChar.toLowerCase() === expectedChar.toLowerCase();
+      const isRight = !!expectedChar && inputChar.toLowerCase() === expectedChar.toLowerCase();
 
-      const charType = isRight ? 'correct' : 'wrong';
+      // CASE-WARN: đúng chữ (isRight theo hạ thường) nhưng khác nguyên
+      // dạng → 'caseWarning' vàng nhẹ trên ký tự ĐÃ GÕ, vẫn tính đúng;
+      // chỉ sai hẳn (khác cả khi hạ thường) mới là 'wrong'.
+      const charType: 'correct' | 'wrong' | 'caseWarning' = !isRight
+        ? 'wrong'
+        : inputChar !== expectedChar
+          ? 'caseWarning'
+          : 'correct';
 
       if (charType === currentType) {
         currentText += inputChar;
@@ -196,11 +211,15 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
               : 'text-emerald-400/70'
             : seg.type === 'wrong'
               ? 'text-red-400 bg-red-400/10 rounded-sm'
-              : seg.type === 'complete'
-                ? ''
-                : isDictation && word.type === 'word'
-                  ? 'opacity-0'
-                  : 'opacity-35';
+              : seg.type === 'caseWarning'
+                ? // CASE-WARN: vàng nhẹ, KHÔNG nền — chỉ nhắc hoa/thường,
+                  // không doạ như lỗi đỏ; vẫn là ký tự tính đúng.
+                  'text-amber-300'
+                : seg.type === 'complete'
+                  ? ''
+                  : isDictation && word.type === 'word'
+                    ? 'opacity-0'
+                    : 'opacity-35';
 
         return (
           <span key={i} className={className}>
