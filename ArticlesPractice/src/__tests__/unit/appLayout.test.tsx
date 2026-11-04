@@ -2,12 +2,15 @@
 /**
  * Test bố cục đợt APP-LAYOUT 2026-10-26 (nới khung + cân cột):
  *
- *  1. LearnPage: 2 CỘT CHỦ thẳng hàng (user chốt 2026-10-27
- *     21:37, thay lưới bento Da-4 chặng 3): cột trái span 7 =
- *     Hôm nay → Nguồn từ → Bản đồ; cột phải span 5 = Đến hạn ôn
- *     → Cài đặt nhanh → Sổ từ → Thói quen; dưới lg các khối về
- *     một cột theo order 1–7. Lý do đổi: bento mỗi hàng một
- *     kiểu chia cột làm các mép thẻ lồi thụt, không thẳng hàng.
+ *  1. LearnPage: MỘT CỘT tập trung của đợt LEARN-LAYOUT
+ *     (user duyệt Cách 1, 2026-11-04 — thay hợp đồng 2 cột chủ
+ *     chốt 2026-10-27): thẻ hero "Hôm nay" đã gộp thông tin
+ *     Đến hạn ôn (xoá hẳn thẻ Đến hạn ôn độc lập + nút trùng)
+ *     → Sổ từ dạng dải ngang → hàng toggle 3 mục phụ (Nguồn
+ *     từ / Cài đặt nhanh / Tiến độ & thói quen) → vùng panel
+ *     luôn mount, inactive ẩn bằng `hidden`. Lý do đổi: gom
+ *     có logic — trang cũ dài, hai nút chính trùng hành động,
+ *     mục phụ chiếm mặt tiền thường trực.
  *  2. ListPage: lưới thẻ — bậc 2xl 4 cột của APP-LAYOUT đã được
  *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(280px,1fr)
  *     (vòng 2 thẻ gần vuông 2026-10-27 nâng từ 240px lên 280px)
@@ -83,7 +86,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('APP-LAYOUT — LearnPage cân cột', () => {
+describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useVocabStore.setState({
@@ -128,7 +131,7 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     });
   });
 
-  it('2 cột chủ: trái span 7 (Hôm nay/Nguồn từ/Bản đồ), phải span 5 (Đến hạn/Cài đặt/Sổ/Thói quen); order mobile 1–7', async () => {
+  it('một cột: hero gộp → Sổ từ → toggle + 3 panel; không còn thẻ Đến hạn ôn, lưới 2 cột chủ hay order-*', async () => {
     await mount(
       createElement(
         MemoryRouter,
@@ -143,49 +146,61 @@ describe('APP-LAYOUT — LearnPage cân cột', () => {
     await act(async () => {});
 
     const today = container.querySelector('section[aria-label="Hôm nay"]');
-    const due = container.querySelector('section[aria-label="Đến hạn ôn"]');
     const quick = container.querySelector('section[aria-label="Cài đặt nhanh"]');
     const source = container.querySelector('section[aria-label="Nguồn từ cho phiên mới"]');
     const books = container.querySelector('section[aria-label="Các sổ từ"]');
     const habits = container.querySelector('section[aria-label="Thói quen học"]');
     const progressMap = container.querySelector('section[aria-label="Bản đồ tiến độ"]');
     expect(today).not.toBeNull();
-    expect(due).not.toBeNull();
     expect(quick).not.toBeNull();
     expect(source).not.toBeNull();
     expect(books).not.toBeNull();
     expect(habits).not.toBeNull();
     expect(progressMap).not.toBeNull();
-    // Bất biến bố cục 2 cột chủ (user chốt 2026-10-27 21:37 thay
-    // bento Da-4 — test này trước đây khoá bento phẳng + span
-    // theo hàng; bố cục đó bị thay hợp lệ vì các mép thẻ không
-    // thẳng theo đường dọc nào): mỗi cột là một div chồng thẻ
-    // riêng, hai div là con của lưới 12 cột.
-    const leftCol = today!.parentElement;
-    const rightCol = due!.parentElement;
-    expect(leftCol).not.toBe(rightCol);
-    expect(source!.parentElement).toBe(leftCol);
-    expect(progressMap!.parentElement).toBe(leftCol);
-    expect(quick!.parentElement).toBe(rightCol);
-    expect(books!.parentElement).toBe(rightCol);
-    expect(habits!.parentElement).toBe(rightCol);
-    expect(leftCol!.className).toContain('lg:col-span-7');
-    expect(rightCol!.className).toContain('lg:col-span-5');
-    expect(leftCol!.parentElement).toBe(rightCol!.parentElement);
-    expect(leftCol!.parentElement!.className).toContain('lg:grid-cols-12');
-    // Khối không tự mang span nữa; thứ tự một cột ở <lg khoá
-    // bằng order: Hôm nay → Đến hạn → Nguồn từ → Cài đặt →
-    // Sổ từ → Thói quen → Bản đồ.
-    for (const s of [today, due, quick, source, books, habits, progressMap]) {
-      expect(s!.className).not.toContain('col-span');
+    // Thẻ "Đến hạn ôn" độc lập đã bị xoá hẳn — số từ đến hạn
+    // (fixture: 3) nay là chỉ số trong hero đã gộp.
+    expect(container.querySelector('section[aria-label="Đến hạn ôn"]')).toBeNull();
+    expect(today!.textContent).toContain('Đến hạn ôn hôm nay');
+    expect(today!.textContent).toContain('3 từ');
+
+    // Thứ tự DOM của một cột tập trung: Hôm nay → Sổ từ →
+    // Nguồn từ → Cài đặt nhanh → Bản đồ tiến độ → Thói quen.
+    const sections = [...container.querySelectorAll('section')];
+    const idx = (el: Element | null) => sections.indexOf(el as HTMLElement);
+    expect(idx(today)).toBeLessThan(idx(books));
+    expect(idx(books)).toBeLessThan(idx(source));
+    expect(idx(source)).toBeLessThan(idx(quick));
+    expect(idx(quick)).toBeLessThan(idx(progressMap));
+    expect(idx(progressMap)).toBeLessThan(idx(habits));
+
+    // Cấu trúc chồng: hero + Sổ từ là con trực tiếp của div một
+    // cột; ba section phụ nằm trong các panel #learn-panel-*
+    // thuộc cùng chồng đó (không còn div cột chủ span 7/5).
+    const stack = today!.parentElement;
+    expect(stack!.className).toContain('flex-col');
+    expect(stack!.className).not.toContain('lg:grid-cols-12');
+    expect(books!.parentElement).toBe(stack);
+    expect(source!.parentElement?.id).toBe('learn-panel-sources');
+    expect(quick!.parentElement?.id).toBe('learn-panel-quick');
+    expect(progressMap!.parentElement?.id).toBe('learn-panel-progress');
+    expect(habits!.parentElement?.id).toBe('learn-panel-progress');
+    expect(source!.parentElement!.parentElement).toBe(stack);
+    expect(quick!.parentElement!.parentElement).toBe(stack);
+    expect(progressMap!.parentElement!.parentElement).toBe(stack);
+    for (const s of sections) {
+      // Kiểm theo TOKEN class (không dùng toContain('order-')
+      // vì chuỗi đó nằm trong chính 'border-').
+      const tokens = s.className.split(/\s+/);
+      expect(tokens.some((t) => t.includes('col-span'))).toBe(false);
+      expect(tokens.some((t) => t.startsWith('order-'))).toBe(false);
     }
-    expect(today!.className).toContain('order-1');
-    expect(due!.className).toContain('order-2');
-    expect(source!.className).toContain('order-3');
-    expect(quick!.className).toContain('order-4');
-    expect(books!.className).toContain('order-5');
-    expect(habits!.className).toContain('order-6');
-    expect(progressMap!.className).toContain('order-7');
+
+    // Trạng thái panel theo fixture (chưa có phiên, chưa xong
+    // phiên hôm nay → sources TỰ MỞ; quick/progress đóng nhưng
+    // vẫn mount trong DOM).
+    expect(source!.parentElement!.className).not.toContain('hidden');
+    expect(quick!.parentElement!.className).toContain('hidden');
+    expect(progressMap!.parentElement!.className).toContain('hidden');
   });
 });
 

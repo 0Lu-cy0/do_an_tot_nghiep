@@ -211,7 +211,11 @@ describe('LearnPage — thẻ Hôm nay', () => {
     await renderLearn();
 
     expect(container.textContent).toContain('Có 3 từ bạn vừa tra đang chờ trong phiên');
-    expect(container.textContent).toContain('Từ ôn đến hạn');
+    // LEARN-LAYOUT: số ôn đến hạn nay là ô chỉ số "Đến hạn ôn
+    // hôm nay" trong thẻ hero đã gộp (thẻ "Đến hạn ôn" riêng đã
+    // bị xoá) — khẳng định nhãn mới + đúng giá trị dueCount = 5.
+    expect(container.textContent).toContain('Đến hạn ôn hôm nay');
+    expect(container.textContent).toContain('5 từ');
 
     const btn = findButton('Bắt đầu phiên học');
     await act(async () => {
@@ -253,6 +257,19 @@ describe('LearnPage — thẻ Hôm nay', () => {
 
     await renderLearn();
 
+    // LEARN-LAYOUT: Thói quen học nay nằm trong panel "Tiến độ &
+    // thói quen" — mở đúng toggle trước khi khẳng định nội dung.
+    const progressToggle = [...container.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-controls') === 'learn-panel-progress'
+    );
+    expect(progressToggle).toBeTruthy();
+    await act(async () => {
+      progressToggle!.click();
+    });
+    expect(
+      container.querySelector('#learn-panel-progress')?.classList.contains('hidden')
+    ).toBe(false);
+
     expect(container.textContent).toContain('4 ngày');
     expect(container.textContent).toContain('1 giờ');
     expect(container.textContent).toContain('5 phút');
@@ -273,6 +290,19 @@ describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
 
   it('hiện thanh theo cấp với đã gặp/đã thuộc + totals từ /progress', async () => {
     await renderLearn();
+
+    // LEARN-LAYOUT: Bản đồ tiến độ nay nằm trong panel "Tiến độ
+    // & thói quen" — mở đúng toggle trước khi khẳng định.
+    const progressToggle = [...container.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-controls') === 'learn-panel-progress'
+    );
+    expect(progressToggle).toBeTruthy();
+    await act(async () => {
+      progressToggle!.click();
+    });
+    expect(
+      container.querySelector('#learn-panel-progress')?.classList.contains('hidden')
+    ).toBe(false);
 
     expect(container.textContent).toContain('Bản đồ tiến độ');
     // Totals
@@ -296,6 +326,15 @@ describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
   it('cấp rỗng (total = 0) render không vỡ, không NaN', async () => {
     await renderLearn();
 
+    // LEARN-LAYOUT: mở panel "Tiến độ & thói quen" trước (như
+    // test totals phía trên) — các thanh cấp nằm trong panel đó.
+    const progressToggle = [...container.querySelectorAll('button')].find(
+      (b) => b.getAttribute('aria-controls') === 'learn-panel-progress'
+    );
+    await act(async () => {
+      progressToggle!.click();
+    });
+
     const barB2 = container.querySelector('[role="progressbar"][aria-label^="Cấp B2"]');
     expect(barB2).toBeTruthy();
     expect(barB2?.getAttribute('aria-valuemax')).toBe('0');
@@ -313,6 +352,13 @@ describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
     });
 
     await renderLearn();
+
+    // LEARN-LAYOUT: khối chọn nguồn nằm trong panel sources —
+    // fixture này chưa có phiên nên panel TỰ MỞ mặc định theo
+    // logic tự mở một lần; khoá trạng thái đó trước khi soi chip.
+    expect(
+      container.querySelector('#learn-panel-sources')?.classList.contains('hidden')
+    ).toBe(false);
 
     const group = container.querySelector('[role="group"][aria-label="Chọn cấp CEFR"]');
     expect(group).toBeTruthy();
@@ -333,7 +379,9 @@ describe('LearnPage — bản đồ tiến độ (đợt 4)', () => {
     await renderLearn();
 
     expect(container.textContent).toContain('Chưa có dữ liệu tiến độ.');
-    expect(container.textContent).toContain('Từ ôn đến hạn');
+    // LEARN-LAYOUT: ô chỉ số đến hạn của hero đã gộp vẫn hiện
+    // dù /progress lỗi (trước đây khẳng định chữ của thẻ riêng).
+    expect(container.textContent).toContain('Đến hạn ôn hôm nay');
   });
 });
 
@@ -351,6 +399,12 @@ describe('LearnPage — lớp thẻ kỳ thi (nguồn theo thẻ)', () => {
 
   it('hiện khối thẻ với đủ 4 chip kèm nhãn + số từ từ /tags', async () => {
     await renderLearn();
+
+    // LEARN-LAYOUT: khối thẻ nằm trong panel sources — fixture
+    // chưa có phiên nên panel TỰ MỞ mặc định (khoá trạng thái).
+    expect(
+      container.querySelector('#learn-panel-sources')?.classList.contains('hidden')
+    ).toBe(false);
 
     expect(container.textContent).toContain('Theo kỳ thi & chủ đề');
     const group = container.querySelector('[role="group"][aria-label="Chọn thẻ kỳ thi và chủ đề"]');
