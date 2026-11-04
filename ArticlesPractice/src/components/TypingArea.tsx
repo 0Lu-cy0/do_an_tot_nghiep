@@ -261,7 +261,7 @@ export default function TypingArea({
               đúng ý nghĩa "xem trộm" có chủ đích.) */}
           {showTranslation && segment.translation && (mode !== 'dictation' || isSegmentCompleted(si)) && (
             <div
-              className={`mt-1.5 text-[13px] leading-relaxed transition-all duration-500 ${
+              className={`mt-1.5 text-[15px] leading-relaxed transition-all duration-500 ${
                 isSegmentActive(si)
                   ? 'text-[color-mix(in_srgb,var(--accent)_60%,transparent)]'
                   : isSegmentCompleted(si)

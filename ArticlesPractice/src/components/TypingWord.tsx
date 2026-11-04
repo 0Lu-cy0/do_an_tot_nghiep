@@ -222,7 +222,7 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
                   ? ''
                   : isDictation && word.type === 'word'
                     ? 'opacity-0'
-                    : 'opacity-35';
+                    : 'opacity-50';
 
         return (
           <span key={i} className={className}>
