@@ -45,17 +45,20 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
         const typed = word.input[i];
         const differs = typed !== undefined && typed.toLowerCase() !== word.word[i].toLowerCase();
         // CASE-WARN: không differs (cùng chữ khi hạ thường) nhưng khác
-        // nguyên dạng → chỉ lệch hoa/thường: run cảnh báo vàng trên ký tự
-        // ĐÍCH (thông lệ của đường này), nằm lại sau khi đã gõ qua — vẫn
-        // tính đúng, không đánh dấu đỏ.
+        // nguyên dạng → chỉ lệch hoa/thường: run cảnh báo vàng, nằm lại
+        // sau khi đã gõ qua — vẫn tính đúng, không đánh dấu đỏ. Riêng
+        // run cảnh báo hiện ký tự ĐÃ GÕ (user chốt 4/11 sau khi xem
+        // live: giữ "bằng chứng" chữ thường đã gõ); hai run 'complete'
+        // và 'wrong' (lỗi thật) vẫn hiện ký tự ĐÍCH theo thông lệ C-02.
         const caseDiffers = !differs && typed !== undefined && typed !== word.word[i];
         const t = differs ? 'wrong' : caseDiffers ? 'caseWarning' : 'complete';
+        const displayChar = t === 'caseWarning' && typed !== undefined ? typed : word.word[i];
         if (t === runType) {
-          runText += word.word[i];
+          runText += displayChar;
         } else {
           if (runType !== null) result.push({ type: runType, text: runText });
           runType = t;
-          runText = word.word[i];
+          runText = displayChar;
         }
       }
       if (runType !== null) result.push({ type: runType, text: runText });

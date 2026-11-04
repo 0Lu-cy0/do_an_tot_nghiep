@@ -11,8 +11,9 @@
  *  1. per-char (đang gõ dở) — vàng trên ký tự ĐÃ GÕ;
  *  2. từ gõ đủ — đường tắt block 'complete' chỉ còn dùng khi khớp TUYỆT
  *     ĐỐI; lệch hoa/thường thì rơi xuống per-char để ký tự lệch hiện vàng;
- *  3. câu đã hoàn thành — run cảnh báo trên ký tự ĐÍCH, nằm lại sau khi
- *     đã gõ qua.
+ *  3. câu đã hoàn thành — run cảnh báo nằm lại sau khi gõ qua và hiện
+ *     ký tự ĐÃ GÕ (user chốt 4/11: giữ "bằng chứng" chữ thường đã gõ);
+ *     riêng run 'wrong'/'complete' vẫn hiện ký tự đích theo C-02.
  * Caret micro-feedback chỉ nhìn segment 'wrong' nên cảnh báo vàng KHÔNG
  * được kích hoạt rung/màu lỗi của caret.
  */
@@ -128,17 +129,18 @@ describe('TypingWord — cảnh báo hoa/thường (CASE-WARN)', () => {
     expect(blocks).toEqual(['h', 'ello']);
   });
 
-  it('câu đã hoàn thành: đích "Hello", input "hello" → cảnh báo còn nguyên trên ký tự đích "H"', () => {
+  it('câu đã hoàn thành: đích "Hello", input "hello" → cảnh báo còn nguyên trên ký tự ĐÃ GÕ "h" (user chốt 4/11)', () => {
     const el = renderWord(
       makeWord({ input: 'hello', status: 'correct' }),
       { isSegmentCompleted: true },
     );
 
-    // Đường này hiện văn bản ĐÍCH như thông lệ C-02
-    expect(el.textContent).toBe('Hello');
-    expect(amberSpans(el)).toEqual(['H']);
+    // Riêng run cảnh báo hiện chữ ĐÃ GÕ để giữ "bằng chứng" lệch
+    // hoa/thường; các run còn lại vẫn hiện văn bản đích theo C-02
+    expect(el.textContent).toBe('hello');
+    expect(amberSpans(el)).toEqual(['h']);
     expect(wrongSpans(el)).toEqual([]);
-    expect(childSegmentSpans(el).map(s => s.textContent ?? '')).toEqual(['H', 'ello']);
+    expect(childSegmentSpans(el).map(s => s.textContent ?? '')).toEqual(['h', 'ello']);
   });
 
   it('khớp tuyệt đối: đích "Hello", input "Hello" → hành vi cũ: một block complete duy nhất, không vàng', () => {
