@@ -203,15 +203,22 @@ export default function AudioPlayer({
         title="Nhấn hoặc dùng các phím Mũi Tên để tua"
       >
         <div className="w-full bg-white/10 rounded-full h-1.5 group-hover:h-2 group-focus-visible:h-2 transition-all overflow-hidden relative">
-          {/* Filled bar — đã phát: --accent đặc; chưa phát: bg-white/10 của rãnh (Da-3) */}
+          {/* Filled bar — đã phát: --accent đặc; chưa phát: bg-white/10 của rãnh (Da-3).
+              Quy tắc KHOÁ BƯỚC: fill và núm trượt dùng CÙNG một hiệu ứng trượt
+              tuyến tính 100ms (cùng duration + cùng timing function) nên hai
+              chỉ báo di chuyển như một và không bao giờ lệch nhau — lỗi gốc là
+              chỉ fill có transition 75ms còn núm bám progress trực tiếp, fill
+              vĩnh viễn chạy sau vị trí phát thật. CẤM để chỉ một trong hai có
+              transition. Khi đang kéo (isScrubbing) thì TẮT trượt ở cả hai để
+              thanh bám tay tức thì, thả ra mới trượt mượt trở lại. */}
           <div
-            className="h-full bg-[var(--accent)] rounded-full transition-[width] duration-75"
+            className={`h-full bg-[var(--accent)] rounded-full ${isScrubbing ? '' : 'transition-[width] duration-100 ease-linear'}`}
             style={{ width: `${progress * 100}%` }}
           />
         </div>
         {/* Thumb dot */}
         <div
-          className={`absolute w-3 h-3 rounded-full bg-white shadow-md group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity duration-150 pointer-events-none ${isScrubbing ? 'opacity-100' : 'opacity-0'}`}
+          className={`absolute w-3 h-3 rounded-full bg-white shadow-md group-hover:opacity-100 group-focus-visible:opacity-100 pointer-events-none ${isScrubbing ? 'opacity-100' : 'opacity-0 transition-[left,opacity] duration-100 ease-linear'}`}
           style={{ left: `calc(${progress * 100}% - 6px)`, boxShadow: '0 4px 6px -1px color-mix(in srgb, var(--accent) 50%, transparent), 0 2px 4px -2px color-mix(in srgb, var(--accent) 50%, transparent)' }}
         />
       </div>
