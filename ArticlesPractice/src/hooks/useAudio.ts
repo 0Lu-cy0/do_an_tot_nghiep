@@ -24,6 +24,21 @@ const resolveUrl = (url: string) => {
   return link.href;
 };
 
+// Phát nhạc dùng chung cho mọi call site. Khi pause() chen vào lúc play()
+// đang chờ (chuyển câu, bấm dừng nhanh, chạm biên câu...), trình duyệt huỷ
+// Promise của play() bằng AbortError — đó là hành vi bình thường của
+// HTMLAudioElement, KHÔNG phải lỗi phát nhạc, nên nuốt im lặng; nếu log cả
+// AbortError thì console bị spam và che mất lỗi thật. Các lỗi còn lại
+// (NotAllowedError do autoplay policy, lỗi nguồn...) vẫn log như FE-05.
+const playSafely = (audio: HTMLAudioElement) => {
+  audio.play().catch((err) => {
+    // So theo name thay vì instanceof DOMException để môi trường test
+    // (không có DOMException thật) vẫn nhận diện được.
+    if (err?.name === 'AbortError') return;
+    console.warn('[useAudio] play() bị từ chối:', err);
+  });
+};
+
 export function useAudio(options: UseAudioOptions = {}) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -310,9 +325,7 @@ export function useAudio(options: UseAudioOptions = {}) {
       }
       // FE-05: log play() failures (autoplay policy etc.) instead of
       // swallowing them completely.
-      audio.play().catch((err) => {
-        console.warn('[useAudio] play() bị từ chối:', err);
-      });
+      playSafely(audio);
     });
   }, [prepareSegment]);
 
@@ -321,9 +334,7 @@ export function useAudio(options: UseAudioOptions = {}) {
     const audio = audioRef.current;
     if (!audio || !audio.src) return;
     audio.currentTime = segStartRef.current;
-    audio.play().catch((err) => {
-      console.warn('[useAudio] play() bị từ chối:', err);
-    });
+    playSafely(audio);
   }, []);
 
   // Pause
@@ -378,9 +389,7 @@ export function useAudio(options: UseAudioOptions = {}) {
       if (segEndRef.current > 0 && audio.currentTime >= boundary) {
         audio.currentTime = segStartRef.current;
       }
-      audio.play().catch((err) => {
-        console.warn('[useAudio] play() bị từ chối:', err);
-      });
+      playSafely(audio);
     }
   }, []);
 
