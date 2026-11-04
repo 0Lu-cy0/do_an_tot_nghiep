@@ -52,7 +52,7 @@ const LEVEL_CHIPS_BASE: readonly BrowseLevel[] = ['A1', 'A2', 'B1', 'B2', 'C1'];
  * có tới 20 dòng nên KHÔNG preload từng audio lúc mount — tạo Audio
  * lười ở cú bấm đầu tiên của mỗi dòng.
  */
-function BrowsePronunciationButton({ audioUrl, word }: { audioUrl: string; word: string }) {
+function BrowsePronunciationButton({ audioUrl, audioGain, word }: { audioUrl: string; audioGain?: number; word: string }) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -65,7 +65,7 @@ function BrowsePronunciationButton({ audioUrl, word }: { audioUrl: string; word:
     }
     audio.pause();
     audio.currentTime = 0;
-    tuneWordAudio(audio);
+    tuneWordAudio(audio, audioGain);
     setIsPlaying(true);
     audio.onended = () => setIsPlaying(false);
     audio.onerror = () => setIsPlaying(false);
@@ -494,7 +494,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
                     <span className="font-mono text-[13px] text-emerald-400/80">{item.phonetic}</span>
                   )}
                 </button>
-                {item.audioUrl && <BrowsePronunciationButton audioUrl={item.audioUrl} word={item.word} />}
+                {item.audioUrl && <BrowsePronunciationButton audioUrl={item.audioUrl} audioGain={item.audioGain} word={item.word} />}
                 {item.meaningVi && (
                   <span className="min-w-0 text-sm text-white/70">{item.meaningVi}</span>
                 )}

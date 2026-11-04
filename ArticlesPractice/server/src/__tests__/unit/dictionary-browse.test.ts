@@ -372,10 +372,13 @@ describe('browseDictionaryWords — ánh xạ response', () => {
     expect(out.items).toEqual([
       {
         word: 'apple', phonetic: '/ˈæp.əl/', audioUrl: 'https://audio/apple.mp3',
+        // audioGain: môi trường test không có file gains -> 1 (nguyên mức).
+        audioGain: 1,
         meaningVi: 'quả táo', cefrLevel: 'A1', cefrSuggested: false, levelInherited: false,
       },
       {
         word: 'apply', phonetic: null, audioUrl: null,
+        audioGain: 1,
         meaningVi: null, cefrLevel: null, cefrSuggested: true, levelInherited: true,
       },
     ]);

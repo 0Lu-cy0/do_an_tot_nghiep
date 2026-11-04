@@ -117,6 +117,10 @@ export interface BrowseWordItem {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
+  /** Hệ số cân bằng âm lượng của audioUrl (server trả `audioGain`,
+   *  đợt cân bằng loudness 2026-11-04): 1 = nguyên mức, < 1 = hạ
+   *  xuống khi phát. Payload cũ thiếu -> chuẩn hoá về 1. */
+  audioGain: number;
   meaningVi: string | null;
   cefrLevel: BrowseLevel | null;
   cefrSuggested: boolean;
@@ -149,6 +153,13 @@ function asNullableString(value: unknown): string | null {
 
 function asCount(value: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
+}
+
+/** Hệ số cân bằng âm lượng: chỉ số hữu hạn thuộc (0, 1] mới có hiệu lực, còn lại -> 1. */
+function asGain(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1
+    ? value
+    : 1;
 }
 
 /**
@@ -199,6 +210,7 @@ export async function browseWords(params: BrowseParams): Promise<BrowseResult | 
         word: item.word,
         phonetic: asNullableString(item.phonetic),
         audioUrl: asNullableString(item.audioUrl ?? item.audio_url),
+        audioGain: asGain(item.audioGain ?? item.audio_gain),
         meaningVi: asNullableString(item.meaningVi ?? item.meaning_vi),
         cefrLevel: isBrowseLevel(levelRaw) ? levelRaw : null,
         cefrSuggested: (item.cefrSuggested ?? item.cefr_suggested) === true,

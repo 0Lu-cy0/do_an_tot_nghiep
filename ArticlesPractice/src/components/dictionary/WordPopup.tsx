@@ -145,7 +145,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
         audioRef.current = audio;
       }
       audio.currentTime = 0;
-      tuneWordAudio(audio);
+      tuneWordAudio(audio, data?.audio_gain);
       audio.play().catch(() => {});
     }
   };

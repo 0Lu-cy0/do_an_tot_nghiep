@@ -167,7 +167,7 @@ describe('Cache tra từ — lookupWord', () => {
     // rateLimitKey (profile/IP) của bất kỳ người dùng nào.
     expect(Object.keys(forB).sort()).toEqual(
       [
-        'word', 'phonetic', 'audioUrl', 'definitions', 'cached',
+        'word', 'phonetic', 'audioUrl', 'audioGain', 'definitions', 'cached',
         'cefrLevel', 'cefrSuggested', 'cefrBasis', 'levelInherited',
         'familyRoot', 'family', 'formOf', 'formAlternatives',
         'resolvedFrom', 'forms',

@@ -186,6 +186,11 @@ export interface WordLookupResult {
   word: string;
   phonetic: string | null;
   audio_url: string | null;
+  /** Hệ số cân bằng âm lượng của audio_url (server trả `audioGain`,
+   *  đợt cân bằng loudness 2026-11-04): 1 = nguyên mức, < 1 = bản thu
+   *  to hơn mặt bằng nên hạ xuống khi phát. Payload cũ thiếu trường
+   *  này -> chuẩn hoá về 1. */
+  audio_gain: number;
   cefr_level: CefrLevel | null;
   /** CEFR GĐ1: true = cấp ƯỚC LƯỢNG do máy gán, chưa đối chiếu danh
    *  sách chuẩn — badge phải hiển thị phân biệt (dấu ~ + tooltip). */

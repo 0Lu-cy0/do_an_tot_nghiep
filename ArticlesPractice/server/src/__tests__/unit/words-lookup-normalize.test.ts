@@ -84,6 +84,7 @@ function fakeResult(word: string): LookupResult {
     word,
     phonetic: `/${word}/`,
     audioUrl: null,
+    audioGain: 1,
     definitions: [
       { pos: 'noun', meaning_en: `${word} meaning`, meaning_vi: `nghĩa của ${word}`, example: null },
     ],

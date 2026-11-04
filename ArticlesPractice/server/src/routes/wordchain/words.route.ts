@@ -48,6 +48,10 @@ router.get('/lookup', optionalAuthenticateProfile, async (req: Request, res: Res
         word: result.word,
         phonetic: result.phonetic,
         audioUrl: result.audioUrl,
+        // Hệ số cân bằng âm lượng của audioUrl (đợt cân bằng loudness
+        // 2026-11-04) — cộng thêm cạnh audioUrl như các trường camelCase
+        // gốc; client cũ bỏ qua vẫn chạy.
+        audioGain: result.audioGain,
         definitions: result.definitions,
         cached: result.cached,
         // Trường bổ sung của bộ dữ liệu nạp sẵn (migration 014) — cộng thêm

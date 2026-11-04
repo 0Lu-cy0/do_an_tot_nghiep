@@ -123,7 +123,7 @@ export default function StudyTypingStage({
     if (!audioRef.current || audioRef.current.src !== audioUrl) {
       audioRef.current = new Audio(audioUrl);
     }
-    tuneWordAudio(audioRef.current);
+    tuneWordAudio(audioRef.current, item.card?.audioGain);
     audioRef.current.currentTime = 0;
     void audioRef.current.play().catch(() => {
       // Trình duyệt chặn tự phát: người học bấm nút nghe là phát được.

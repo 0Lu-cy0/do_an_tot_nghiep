@@ -35,6 +35,29 @@ for (const entry of readdirSync(srcDir)) {
 
 console.log(`[copy-sql] Đã copy ${copied} file .sql -> ${path.relative(serverRoot, destDir)}/`);
 
+// ─── Copy hệ số cân bằng âm lượng phát âm: src/data/*.json -> dist/data ───
+// src/data/audioGains.ts đọc audio-gains.json cạnh mã đã biên dịch
+// (dist/data ở production) giống hệt cách words.ts đọc cạnh dist/game.
+// File gains là TUỲ CHỌN (pipeline đo LUFS sinh ra sau, có thể chưa có
+// ở thời điểm build) — thiếu thì bỏ qua êm, server tự chạy với map rỗng.
+const gainsSrcDir = path.join(serverRoot, 'src', 'data');
+const gainsDestDir = path.join(serverRoot, 'dist', 'data');
+
+if (existsSync(gainsSrcDir)) {
+  let gainsCopied = 0;
+  for (const entry of readdirSync(gainsSrcDir)) {
+    const from = path.join(gainsSrcDir, entry);
+    if (entry.endsWith('.json') && statSync(from).isFile()) {
+      if (!existsSync(gainsDestDir)) {
+        mkdirSync(gainsDestDir, { recursive: true });
+      }
+      copyFileSync(from, path.join(gainsDestDir, entry));
+      gainsCopied += 1;
+    }
+  }
+  console.log(`[copy-sql] Đã copy ${gainsCopied} file dữ liệu gains -> ${path.relative(serverRoot, gainsDestDir)}/`);
+}
+
 // ─── Copy dữ liệu từ điển Word Chain: src/game/data/*.txt -> dist/game/data ───
 const gameSrcDir = path.join(serverRoot, 'src', 'game', 'data');
 const gameDestDir = path.join(serverRoot, 'dist', 'game', 'data');

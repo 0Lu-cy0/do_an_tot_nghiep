@@ -425,6 +425,7 @@ describe('HelpBubble — các mục trong panel', () => {
         word: 'resilient',
         phonetic: '/rɪˈzɪliənt/',
         audio_url: null,
+        audio_gain: 1,
         cefr_level: 'B2',
         cefr_suggested: false,
         cefr_basis: null,

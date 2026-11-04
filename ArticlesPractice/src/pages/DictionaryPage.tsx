@@ -40,10 +40,12 @@ import { primaryButtonClassName } from '../components/ui/Button';
 // đương tại đây thay vì sửa popup).
 interface PronunciationButtonProps {
   audioUrl: string;
+  /** Hệ số cân bằng âm lượng của audioUrl (payload tra từ); thiếu -> 1. */
+  audioGain?: number;
   label: string;
 }
 
-function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
+function PronunciationButton({ audioUrl, audioGain, label }: PronunciationButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -76,7 +78,7 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
 
     audio.pause();
     audio.currentTime = 0;
-    tuneWordAudio(audio);
+    tuneWordAudio(audio, audioGain);
     setIsPlaying(true);
 
     audio.onended = () => {
@@ -379,7 +381,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
           )}
           {result.audio_url ? (
             <div className="flex flex-wrap gap-2">
-              <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
+              <PronunciationButton audioUrl={result.audio_url} audioGain={result.audio_gain} label="Phát âm" />
             </div>
           ) : (
             // B8 (Đợt 3): từ chưa có audio thì nói rõ thay vì để nút

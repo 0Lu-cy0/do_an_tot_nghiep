@@ -59,6 +59,7 @@ vi.mock('../../routes/wordchain/dictionary', () => ({
       word,
       phonetic: null,
       audioUrl: null,
+      audioGain: 1,
       definitions: [{ pos: 'noun', meaning_en: 'a test word', meaning_vi: 'từ kiểm tra', example: null }],
       cached: true,
       cefrLevel: 'A2',

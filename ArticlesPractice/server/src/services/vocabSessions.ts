@@ -30,6 +30,7 @@ import {
 } from './vocabScheduler';
 import { WORD_TAG_KEYS, isWordTagKey } from './wordTags';
 import { ARTICLE_STOPWORDS } from './contentWords';
+import { audioGainFor } from '../data/audioGains';
 
 // ─── Ngày học + chuỗi dạng bài ──────────────────────────────
 
@@ -103,6 +104,10 @@ export interface WordCardPayload {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
+  /** Hệ số cân bằng âm lượng của audioUrl (đợt cân bằng loudness
+   *  2026-11-04, data/audioGains): 1 = nguyên mức, < 1 = hạ xuống
+   *  ngang mặt bằng chung. Trình phát nhân vào kênh phát âm từ. */
+  audioGain: number;
   definitions: any[];
   cefr_level: string | null;
   /** CEFR GĐ1: cờ cấp ước lượng để badge học từ hiển thị trung thực. */
@@ -143,6 +148,7 @@ export async function fetchWordCards(q: Queryable, words: string[]): Promise<Map
       word: row.word,
       phonetic: row.phonetic ?? null,
       audioUrl: row.audio_url ?? null,
+      audioGain: audioGainFor(row.audio_url ?? null),
       definitions: Array.isArray(row.definitions) ? row.definitions : [],
       cefr_level: row.cefr_level ?? null,
       cefr_suggested: row.cefr_suggested === true,

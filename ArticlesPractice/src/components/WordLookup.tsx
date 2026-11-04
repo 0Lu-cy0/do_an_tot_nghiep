@@ -20,10 +20,12 @@ interface WordLookupProps {
 
 interface PronunciationButtonProps {
   audioUrl: string;
+  /** Hệ số cân bằng âm lượng của audioUrl (payload tra từ); thiếu -> 1. */
+  audioGain?: number;
   label: string;
 }
 
-function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
+function PronunciationButton({ audioUrl, audioGain, label }: PronunciationButtonProps) {
   const [isPlaying, setIsPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
 
@@ -57,7 +59,7 @@ function PronunciationButton({ audioUrl, label }: PronunciationButtonProps) {
 
     audio.pause();
     audio.currentTime = 0;
-    tuneWordAudio(audio);
+    tuneWordAudio(audio, audioGain);
     setIsPlaying(true);
 
     audio.onended = () => {
@@ -351,7 +353,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
             )}
             {result.audio_url ? (
               <div className="mt-1 flex flex-wrap items-center gap-2">
-                <PronunciationButton audioUrl={result.audio_url} label="Phát âm" />
+                <PronunciationButton audioUrl={result.audio_url} audioGain={result.audio_gain} label="Phát âm" />
                 {/* Thanh trượt âm lượng phát âm từ ngay cạnh nút
                     Phát âm (user yêu cầu 2026-11-04): cùng khuôn
                     WordPopup, đọc/ghi ĐÚNG setting wordVolume qua

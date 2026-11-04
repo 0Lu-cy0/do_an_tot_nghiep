@@ -12,6 +12,7 @@ import {
   getWordTagsWithCounts,
   type WordTagWithCount,
 } from '../../services/wordTags';
+import { audioGainFor } from '../../data/audioGains';
 
 // ─── Rate Limiter (in-memory, per IP/userId) ───────────────
 
@@ -98,6 +99,11 @@ export interface LookupResult {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
+  // Hệ số cân bằng âm lượng của audio_url (đợt cân bằng loudness
+  // 2026-11-04): 1 = phát nguyên mức; nhỏ hơn 1 = bản thu này to hơn
+  // mặt bằng nên trình phát hạ xuống. Tính từ audio-gains.json phía
+  // server (data/audioGains) — URL không có trong map đo -> 1.
+  audioGain: number;
   definitions: WordDefinition[];
   cached: boolean;
   // ── Trường bổ sung từ bộ dữ liệu nạp sẵn (migration 014) ──
@@ -266,6 +272,7 @@ async function lookupCacheFull(word: string): Promise<LookupResult | null> {
     word: row.word,
     phonetic: row.phonetic,
     audioUrl: row.audio_url,
+    audioGain: audioGainFor(row.audio_url),
     definitions: row.definitions,
     cached: true,
     cefrLevel: row.cefr_level ?? null,
@@ -336,6 +343,7 @@ async function lookupCacheFromDb(word: string): Promise<LookupResult | null> {
     word: row.word,
     phonetic: row.phonetic,
     audioUrl: row.audio_url,
+    audioGain: audioGainFor(row.audio_url),
     definitions: row.definitions,
     cached: true,
     cefrLevel: null,
@@ -540,6 +548,8 @@ export interface DictionaryBrowseItem {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
+  /** Hệ số cân bằng âm lượng của audioUrl (như LookupResult.audioGain). */
+  audioGain: number;
   meaningVi: string | null;
   cefrLevel: string | null;
   cefrSuggested: boolean;
@@ -656,6 +666,7 @@ export async function browseDictionaryWords(raw: unknown): Promise<DictionaryBro
       word: r.word,
       phonetic: browseStringOrNull(r.phonetic),
       audioUrl: browseStringOrNull(r.audio_url),
+      audioGain: audioGainFor(browseStringOrNull(r.audio_url)),
       meaningVi: browseStringOrNull(r.meaning_vi),
       cefrLevel: browseStringOrNull(r.cefr_level),
       cefrSuggested: r.cefr_suggested === true,
@@ -1050,6 +1061,7 @@ export async function lookupWord(word: string, rateLimitKey: string): Promise<Lo
     word,
     phonetic: dictResult.phonetic,
     audioUrl: dictResult.audioUrl,
+    audioGain: audioGainFor(dictResult.audioUrl),
     definitions,
     cached: false,
     // Từ vừa lấy từ API ngoài không thuộc bộ dữ liệu nạp sẵn -> không có

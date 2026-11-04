@@ -38,7 +38,7 @@ export default function StudyIdentifyStage({
     if (!audioRef.current || audioRef.current.src !== card.audioUrl) {
       audioRef.current = new Audio(card.audioUrl);
     }
-    tuneWordAudio(audioRef.current);
+    tuneWordAudio(audioRef.current, card?.audioGain);
     audioRef.current.currentTime = 0;
     void audioRef.current.play().catch(() => {});
   };

@@ -121,6 +121,17 @@ function asBool(value: unknown): boolean {
   return value === true;
 }
 
+/**
+ * Hệ số cân bằng âm lượng từ payload: chỉ nhận số hữu hạn thuộc
+ * (0, 1] — ngoài miền đó (thiếu trường ở payload cũ, giá trị bẩn)
+ * đều hạ về 1 = phát nguyên mức, không bao giờ tắt/khuếch đại tiếng.
+ */
+function asGain(value: unknown): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1
+    ? value
+    : 1;
+}
+
 function normalizeDefinition(raw: unknown): WordDefinition | null {
   const rec = asRecord(raw);
   if (!rec) return null;
@@ -262,6 +273,7 @@ export function normalizeLookupResponse(
     word,
     phonetic: asString(rec.phonetic),
     audio_url: asString(rec.audio_url) ?? asString(rec.audioUrl),
+    audio_gain: asGain(rec.audioGain ?? rec.audio_gain),
     cefr_level: isCefrLevel(rec.cefr_level) ? rec.cefr_level : null,
     cefr_suggested: asBool(rec.cefr_suggested),
     cefr_basis: asString(rec.cefr_basis),

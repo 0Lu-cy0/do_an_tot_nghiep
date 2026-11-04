@@ -131,6 +131,9 @@ export interface VocabCard {
   word: string;
   phonetic: string | null;
   audioUrl: string | null;
+  /** Hệ số cân bằng âm lượng của audioUrl (server cộng thêm, đợt cân
+   *  bằng loudness 2026-11-04; bản cũ thiếu -> undefined = 1). */
+  audioGain?: number;
   definitions: WordDefinitionEntry[];
   cefr_level: string | null;
   /** CEFR GĐ1: cờ cấp ước lượng (server cộng thêm; bản cũ thiếu → undefined = chuẩn). */
