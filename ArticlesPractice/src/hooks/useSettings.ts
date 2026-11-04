@@ -1,10 +1,25 @@
 import { create } from 'zustand';
-import type { AppSettings } from '../types';
+import type { AppSettings, TypingDisplaySettings } from '../types';
 import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../utils/shortcuts';
 import { useNavPositionStore } from './useNavPosition';
 import { clearSidebarCollapsePreference } from './useSidebarPreference';
 
 const SETTINGS_KEY = 'app_settings';
+
+/**
+ * TYPING-DISPLAY: mặc định của bộ tuỳ chỉnh hiển thị luyện gõ — khớp
+ * đúng diện mạo live tại thời điểm ra mắt tính năng (Georgia, trắng,
+ * chưa gõ mờ 50%, từ đang gõ medium, câu đã gõ mờ 30%) để người dùng
+ * hiện hữu không thấy gì thay đổi cho tới khi tự chỉnh.
+ */
+export const DEFAULT_TYPING_DISPLAY: TypingDisplaySettings = {
+  font: 'georgia',
+  baseColor: 'white',
+  pendingOpacity: 50,
+  activeWeight: 'medium',
+  completedOpacity: 30,
+  completedWeight: 'normal',
+};
 
 export const DEFAULT_SETTINGS: AppSettings = {
   defaultPlaybackSpeed: 1,
@@ -15,6 +30,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   keyboardSoundEnabled: true,
   allowHoverTipDefault: false,
   fontSize: 'md',
+  typingDisplay: { ...DEFAULT_TYPING_DISPLAY },
   audioModeDefault: 'continuous',
   // PM-01: mặc định TẮT — giữ nguyên hành vi auto-skip dấu câu hiện hành.
   punctuationMode: false,
@@ -45,6 +61,13 @@ function loadInitialSettings(): AppSettings {
       // nguyên cục đã lưu (kể cả khi thiếu hành động/rác) → luôn
       // qua normalizeShortcuts để bảng gán đầy đủ + hợp lệ.
       merged.shortcuts = normalizeShortcuts(parsed.shortcuts);
+      // typingDisplay cũng là object lồng: bản đã lưu từ trước khi
+      // có bộ tuỳ chỉnh này (hoặc thiếu từng khoá) phải được lấp đủ
+      // mặc định, không lấy nguyên cục thiếu.
+      merged.typingDisplay = {
+        ...DEFAULT_TYPING_DISPLAY,
+        ...(parsed.typingDisplay ?? {}),
+      };
       return merged;
     }
   } catch {

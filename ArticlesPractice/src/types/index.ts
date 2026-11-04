@@ -240,6 +240,31 @@ export type ShortcutActionId = 'replay' | 'hint' | 'playPause' | 'prevSentence' 
  */
 export type ShortcutMap = Record<ShortcutActionId, string | null>;
 
+/**
+ * Bộ tuỳ chỉnh hiển thị luyện gõ (TYPING-DISPLAY, user duyệt Cách 1
+ * theo nấc 2026-11-04): chỉ áp cho vùng gõ ở trang Practice. Màu mang
+ * ý nghĩa (đúng/sai/cảnh báo hoa-thường) KHÔNG nằm trong bộ này — đổi
+ * các màu đó là phá hệ thống phản hồi.
+ */
+export type TypingDisplayFont = 'georgia' | 'lora' | 'sans' | 'mono';
+/** Màu chữ nền — phần chữ chưa mang trạng thái đúng/sai. */
+export type TypingDisplayBaseColor = 'white' | 'warm' | 'silver' | 'ice';
+/** Độ đậm theo nấc cho chữ ở các trạng thái gõ. */
+export type TypingDisplayWeight = 'normal' | 'medium' | 'bold';
+
+export interface TypingDisplaySettings {
+  font: TypingDisplayFont;
+  baseColor: TypingDisplayBaseColor;
+  /** Độ rõ (%) của ký tự chưa gõ + các câu sắp tới. */
+  pendingOpacity: 35 | 50 | 65 | 80;
+  /** Độ đậm của TỪ đang gõ. */
+  activeWeight: TypingDisplayWeight;
+  /** Độ rõ (%) của các câu đã gõ xong. */
+  completedOpacity: 30 | 45 | 60 | 75;
+  /** Độ đậm của chữ đã gõ. */
+  completedWeight: TypingDisplayWeight;
+}
+
 export interface AppSettings {
   defaultPlaybackSpeed: 0.75 | 1 | 1.25 | 1.5;
   defaultVolume: number;
@@ -248,7 +273,10 @@ export interface AppSettings {
   showTranslationDefault: boolean;
   keyboardSoundEnabled: boolean;
   allowHoverTipDefault: boolean;
-  fontSize: 'sm' | 'md' | 'lg';
+  fontSize: 'sm' | 'md' | 'lg' | 'xl';
+  /** TYPING-DISPLAY: tuỳ chỉnh hiển thị vùng luyện gõ (object lồng —
+   * khi nạp/tiêu thụ luôn merge phòng thủ với DEFAULT_TYPING_DISPLAY). */
+  typingDisplay: TypingDisplaySettings;
   audioModeDefault: 'continuous' | 'segmented';
   /** PM-01: công tắc "Gõ cả dấu câu" — bật thì dấu câu cuối từ phải gõ đủ. */
   punctuationMode: boolean;

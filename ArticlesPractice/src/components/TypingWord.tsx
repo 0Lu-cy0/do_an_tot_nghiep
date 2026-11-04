@@ -1,10 +1,17 @@
 import { useEffect, useMemo, useState } from 'react';
-import type { Word } from '../types';
+import type { TypingDisplaySettings, TypingDisplayWeight, Word } from '../types';
+import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
 
 interface TypingWordProps {
   word: Word;
   isActive: boolean;   // Is this the currently-being-typed word
   isDictation: boolean; // Hide the original text
+  /** TYPING-DISPLAY: các nấc hiển thị vùng gõ (độ rõ chưa gõ, độ đậm
+   * đang gõ/đã gõ) do TypingArea truyền xuống sau khi đã merge mặc
+   * định. Tuỳ chọn: không truyền thì dùng DEFAULT_TYPING_DISPLAY —
+   * diện mạo y hệt trước khi có bộ tuỳ chỉnh. Màu trạng thái
+   * (emerald/đỏ/amber) KHÔNG đi qua prop này và không đổi được. */
+  display?: TypingDisplaySettings;
   /** C-02: câu chứa từ này đã hoàn thành (đã sang câu tiếp) — render
    * sạch theo đúng văn bản gốc, không giữ chữ sai màu đỏ của lúc gõ. */
   isSegmentCompleted?: boolean;
@@ -24,7 +31,15 @@ interface CharSegment {
   text: string;
 }
 
-export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick }: TypingWordProps) {
+/** TYPING-DISPLAY: nấc độ đậm → class Tailwind. 'normal' là chuỗi
+ * rỗng (không thêm class) để mặc định giữ đúng diện mạo cũ. */
+const WEIGHT_CLASS: Record<TypingDisplayWeight, string> = {
+  normal: '',
+  medium: 'font-medium',
+  bold: 'font-bold',
+};
+
+export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY }: TypingWordProps) {
   const segments = useMemo((): CharSegment[] => {
     const result: CharSegment[] = [];
 
@@ -207,25 +222,53 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
           );
         }
 
+        // TYPING-DISPLAY: độ đậm theo trạng thái — TỪ đang gõ dùng
+        // activeWeight (áp cho toàn bộ run của từ, gồm cả phần chưa
+        // gõ của chính từ đó); chữ đã gõ (run 'correct' ở từ đã qua
+        // + run 'complete') dùng completedWeight. Màu trạng thái giữ
+        // nguyên tuyệt đối, chỉ đậm/nhạt thay đổi theo nấc.
+        const weightClass = isActive
+          ? WEIGHT_CLASS[display.activeWeight]
+          : seg.type === 'correct' || seg.type === 'complete'
+            ? WEIGHT_CLASS[display.completedWeight]
+            : '';
+        const withWeight = (base: string) =>
+          [base, weightClass].filter(Boolean).join(' ');
+
+        // TYPING-DISPLAY: run chưa gõ (pending) lấy độ rõ từ nấc
+        // pendingOpacity qua style inline (giá trị % tuỳ biến — tránh
+        // sinh class Tailwind động). Ngoại lệ tuyệt đối: pending của
+        // từ vựng ở chế độ nghe chép đã bị nhánh ẩn ký tự phía trên
+        // xử lý; nhánh opacity-0 ở đây là lớp gác cuối, KHÔNG bao giờ
+        // được thay bằng nấc (lộ đáp án nghe chép).
+        const isPendingRun = seg.type === 'pending';
+        const hideForDictation = isPendingRun && isDictation && word.type === 'word';
+
         const className =
           seg.type === 'correct'
-            ? isActive
-              ? 'text-emerald-400 font-medium'
-              : 'text-emerald-400/70'
+            ? withWeight(isActive ? 'text-emerald-400' : 'text-emerald-400/70')
             : seg.type === 'wrong'
-              ? 'text-red-400 bg-red-400/10 rounded-sm'
+              ? withWeight('text-red-400 bg-red-400/10 rounded-sm')
               : seg.type === 'caseWarning'
                 ? // CASE-WARN: vàng nhẹ, KHÔNG nền — chỉ nhắc hoa/thường,
                   // không doạ như lỗi đỏ; vẫn là ký tự tính đúng.
-                  'text-amber-300'
+                  withWeight('text-amber-300')
                 : seg.type === 'complete'
-                  ? ''
-                  : isDictation && word.type === 'word'
+                  ? weightClass
+                  : hideForDictation
                     ? 'opacity-0'
-                    : 'opacity-50';
+                    : weightClass;
 
         return (
-          <span key={i} className={className}>
+          <span
+            key={i}
+            className={className}
+            style={
+              isPendingRun && !hideForDictation
+                ? { opacity: display.pendingOpacity / 100 }
+                : undefined
+            }
+          >
             {seg.text}
           </span>
         );

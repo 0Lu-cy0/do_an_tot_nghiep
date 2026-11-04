@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { primaryButtonClassName } from './ui/Button';
-import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId } from '../types';
+import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId, TypingDisplaySettings } from '../types';
+import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
 import { keyGainScale } from '../utils/audioLevels';
 import { previewKeySkin } from '../utils/keySound';
 import {
@@ -30,10 +31,10 @@ import {
  *
  * Thứ tự khối theo tần suất sử dụng: Chế độ luyện tập (đổi hằng ngày) →
  * Âm thanh → Phím tắt — thống nhất ở cả trang và panel (đợt sắp xếp lại
- * bố cục 2026-10-26). "Hiển thị" (cỡ chữ) hiếm khi đổi và chỉ có đúng 1
- * điều khiển nên không còn là mục riêng: nó nằm ở cuối mục Chế độ luyện
- * tập sau dải phân cách. Mục Học từ vựng + Tài khoản (hiếm nhất) chỉ có
- * ở trang Cài đặt.
+ * bố cục 2026-10-26). "Hiển thị" (cỡ chữ + bộ tuỳ chỉnh hiển thị luyện
+ * gõ TYPING-DISPLAY 2026-11-04) không thành mục riêng: nó nằm ở cuối
+ * mục Chế độ luyện tập sau dải phân cách. Mục Học từ vựng + Tài khoản
+ * (hiếm nhất) chỉ có ở trang Cài đặt.
  */
 
 const SPEEDS: AppSettings['defaultPlaybackSpeed'][] = [0.75, 1, 1.25, 1.5];
@@ -70,6 +71,16 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
   // Đợt bố cục 2026-10-26: chi tiết giải thích "Gõ cả dấu câu" mặc
   // định thu gọn — phần luôn hiện chỉ còn tóm tắt 2 dòng (xem dưới).
   const [punctHelpOpen, setPunctHelpOpen] = useState(false);
+  // TYPING-DISPLAY: bộ tuỳ chỉnh hiển thị luyện gõ là object lồng —
+  // merge phòng thủ với mặc định trước khi đọc/ghi từng khoá, để cài
+  // đặt đã lưu thiếu khoá (hoặc chưa từng có) vẫn hiện đúng nấc và
+  // mỗi lần đổi chỉ ghi đè đúng khoá đó trên nền đã merge đủ.
+  const typingDisplay: TypingDisplaySettings = {
+    ...DEFAULT_TYPING_DISPLAY,
+    ...settings.typingDisplay,
+  };
+  const updateTypingDisplay = (partial: Partial<TypingDisplaySettings>) =>
+    onUpdate({ typingDisplay: { ...typingDisplay, ...partial } });
 
   const practiceSection = (
     <SettingsSection
@@ -156,22 +167,95 @@ export default function SettingsSections({ settings, onUpdate, variant = 'panel'
           )}
         </div>
 
-        {/* Đợt bố cục 2026-10-26: "Hiển thị" không còn là mục riêng —
-            mục đó chỉ có đúng 1 điều khiển (cỡ chữ) mà chiếm một thẻ
-            riêng, bị kéo cao theo thẻ bên cạnh. Cỡ chữ chuyển vào cuối
-            mục này sau dải phân cách, giữ nhãn phụ "Hiển thị" để người
-            dùng tìm theo thói quen cũ. Áp dụng cho cả trang và panel. */}
+        {/* Đợt bố cục 2026-10-26: "Hiển thị" không còn là mục riêng
+            mà nằm cuối mục này sau dải phân cách, giữ nhãn phụ "Hiển
+            thị" để người dùng tìm theo thói quen cũ. Áp dụng cho cả
+            trang và panel. TYPING-DISPLAY (2026-11-04): tiểu mục này
+            nay chứa thêm bộ tuỳ chỉnh hiển thị vùng gõ theo nấc —
+            mọi lựa chọn đều là nấc có sẵn, và màu đúng/sai/cảnh báo
+            hoa-thường cố ý KHÔNG có ở đây (màu mang ý nghĩa). */}
         <div className="space-y-4 border-t border-white/5 pt-4">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-white/40">Hiển thị</h4>
-          <SettingsField label="Cỡ chữ văn bản" description={d('Cỡ chữ của câu luyện trên trang luyện tập.')}>
+          <SettingsField label="Cỡ chữ văn bản" description={d('Cỡ chữ của câu luyện trên trang luyện tập; dòng dịch tự to theo cùng nấc.')}>
             <SettingsSegmented
               options={[
                 { value: 'sm' as const, label: 'Nhỏ' },
                 { value: 'md' as const, label: 'Vừa' },
                 { value: 'lg' as const, label: 'Lớn' },
+                { value: 'xl' as const, label: 'Rất lớn' },
               ]}
               value={settings.fontSize}
               onChange={(value) => onUpdate({ fontSize: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Kiểu chữ" description={d('Phông chữ của câu luyện trong vùng gõ.')}>
+            <SettingsSegmented
+              options={[
+                { value: 'georgia' as const, label: 'Georgia' },
+                { value: 'lora' as const, label: 'Lora' },
+                { value: 'sans' as const, label: 'Inter' },
+                { value: 'mono' as const, label: 'Mono' },
+              ]}
+              value={typingDisplay.font}
+              onChange={(value) => updateTypingDisplay({ font: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Màu chữ nền" description={d('Màu của phần chữ chưa mang trạng thái đúng/sai. Màu đúng, sai và cảnh báo hoa/thường luôn giữ nguyên để bạn đọc được phản hồi.')}>
+            <SettingsColorSwatches
+              options={[
+                { value: 'white' as const, label: 'Trắng', hex: '#FFFFFF' },
+                { value: 'warm' as const, label: 'Ấm', hex: '#F3EDE4' },
+                { value: 'silver' as const, label: 'Bạc', hex: '#CBD5E1' },
+                { value: 'ice' as const, label: 'Băng', hex: '#BAE6FD' },
+              ]}
+              value={typingDisplay.baseColor}
+              onChange={(value) => updateTypingDisplay({ baseColor: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Độ rõ chữ chưa gõ" description={d('Độ rõ của ký tự chưa gõ trong câu đang luyện và của các câu sắp tới.')}>
+            <SettingsSegmented
+              options={[
+                { value: 35 as const, label: '35%' },
+                { value: 50 as const, label: '50%' },
+                { value: 65 as const, label: '65%' },
+                { value: 80 as const, label: '80%' },
+              ]}
+              value={typingDisplay.pendingOpacity}
+              onChange={(value) => updateTypingDisplay({ pendingOpacity: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Độ đậm từ đang gõ" description={d('Độ đậm của từ đang gõ — giúp mắt bám theo vị trí gõ hiện tại.')}>
+            <SettingsSegmented
+              options={[
+                { value: 'normal' as const, label: 'Thường' },
+                { value: 'medium' as const, label: 'Vừa' },
+                { value: 'bold' as const, label: 'Đậm' },
+              ]}
+              value={typingDisplay.activeWeight}
+              onChange={(value) => updateTypingDisplay({ activeWeight: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Độ rõ câu đã gõ" description={d('Độ rõ của các câu đã hoàn thành ở phía trên.')}>
+            <SettingsSegmented
+              options={[
+                { value: 30 as const, label: '30%' },
+                { value: 45 as const, label: '45%' },
+                { value: 60 as const, label: '60%' },
+                { value: 75 as const, label: '75%' },
+              ]}
+              value={typingDisplay.completedOpacity}
+              onChange={(value) => updateTypingDisplay({ completedOpacity: value })}
+            />
+          </SettingsField>
+          <SettingsField label="Độ đậm chữ đã gõ" description={d('Độ đậm của phần chữ đã gõ xong — chỉ đổi đậm nhạt, màu đúng/sai giữ nguyên.')}>
+            <SettingsSegmented
+              options={[
+                { value: 'normal' as const, label: 'Thường' },
+                { value: 'medium' as const, label: 'Vừa' },
+                { value: 'bold' as const, label: 'Đậm' },
+              ]}
+              value={typingDisplay.completedWeight}
+              onChange={(value) => updateTypingDisplay({ completedWeight: value })}
             />
           </SettingsField>
         </div>
@@ -461,6 +545,46 @@ export function SettingsSegmented<T extends string | number>({
               : 'text-white/60 hover:text-white/80 hover:bg-white/5'
           }`}
         >
+          {option.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/**
+ * TYPING-DISPLAY: chọn màu theo mẫu — cùng khung/nền chọn như
+ * SettingsSegmented nhưng mỗi lựa chọn kèm một chấm màu thật (hex)
+ * để người dùng thấy màu trước khi chọn, thay vì chỉ đọc tên màu.
+ */
+export function SettingsColorSwatches<T extends string>({
+  options,
+  value,
+  onChange,
+}: {
+  options: { value: T; label: string; hex: string }[];
+  value: T;
+  onChange: (value: T) => void;
+}) {
+  return (
+    <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
+      {options.map((option) => (
+        <button
+          key={String(option.value)}
+          type="button"
+          onClick={() => onChange(option.value)}
+          aria-pressed={value === option.value}
+          className={`flex-1 px-2 py-2 min-h-[44px] text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 ${
+            value === option.value
+              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+              : 'text-white/60 hover:text-white/80 hover:bg-white/5'
+          }`}
+        >
+          <span
+            aria-hidden="true"
+            className="inline-block w-3.5 h-3.5 shrink-0 rounded-full border border-white/25"
+            style={{ backgroundColor: option.hex }}
+          />
           {option.label}
         </button>
       ))}

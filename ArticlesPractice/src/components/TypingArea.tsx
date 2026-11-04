@@ -1,6 +1,39 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { Segment, Word, PracticeMode } from '../types';
+import type {
+  AppSettings,
+  Segment,
+  TypingDisplayBaseColor,
+  TypingDisplayFont,
+  Word,
+  PracticeMode,
+} from '../types';
 import TypingWord from './TypingWord';
+import { useSettings, DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
+
+/** TYPING-DISPLAY: nấc kiểu chữ → font-family của div câu. Cả 4 phông
+ * đều đã được app nạp sẵn (Google Fonts ở index.css). */
+const SENTENCE_FONT_FAMILY: Record<TypingDisplayFont, string> = {
+  georgia: "'Georgia', 'Times New Roman', serif",
+  lora: "'Lora', Georgia, 'Times New Roman', serif",
+  sans: "'Inter', system-ui, sans-serif",
+  mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
+};
+
+/** TYPING-DISPLAY: mã hex của các màu chữ nền ngoài 'white' (trắng giữ
+ * nguyên class text-white cũ để mặc định không đổi một pixel). */
+const BASE_COLOR_HEX: Record<Exclude<TypingDisplayBaseColor, 'white'>, string> = {
+  warm: '#F3EDE4',
+  silver: '#CBD5E1',
+  ice: '#BAE6FD',
+};
+
+/** TYPING-DISPLAY: cỡ chữ nghĩa dịch tỉ lệ theo nấc cỡ chữ văn bản. */
+const TRANSLATION_FONT_SIZE: Record<AppSettings['fontSize'], number> = {
+  sm: 13,
+  md: 15,
+  lg: 17,
+  xl: 19,
+};
 
 /** Ngữ cảnh tra từ (TT-05): câu chứa từ vừa bấm, để PracticePage ghi
  * vết tra kèm đúng câu gốc. Cộng thêm thuần tuý vào chữ ký cũ. */
@@ -42,6 +75,12 @@ export default function TypingArea({
 }: TypingAreaProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const activeWordRef = useRef<HTMLSpanElement>(null);
+
+  // TYPING-DISPLAY: đọc bộ tuỳ chỉnh hiển thị từ store cài đặt dùng
+  // chung; merge phòng thủ với mặc định vì bản đã lưu có thể thiếu
+  // từng khoá (object lồng — cùng nguyên tắc normalize ở useSettings).
+  const { settings } = useSettings();
+  const display = { ...DEFAULT_TYPING_DISPLAY, ...settings.typingDisplay };
 
   // Auto-scroll to active word
   useEffect(() => {
@@ -149,13 +188,19 @@ export default function TypingArea({
         return (
         <div
           key={segment.id}
-          className={`segment mb-8 transition-all duration-500 ${
-            isSegmentCompleted(si)
-              ? 'opacity-30'
+          className="segment mb-8 transition-all duration-500"
+          // TYPING-DISPLAY: độ mờ wrapper theo trạng thái câu — đã
+          // xong theo completedOpacity, sắp tới theo pendingOpacity
+          // (cùng một nấc với ký tự chưa gõ trong TypingWord để hai
+          // lớp người dùng nhìn như một); câu đang gõ luôn rõ 100%
+          // vì là điểm nhìn. Style inline vì giá trị % tuỳ biến.
+          style={{
+            opacity: isSegmentCompleted(si)
+              ? display.completedOpacity / 100
               : isSegmentActive(si)
-                ? 'opacity-100'
-                : 'opacity-50'
-          }`}
+                ? 1
+                : display.pendingOpacity / 100,
+          }}
         >
           {/* Segment number indicator */}
           {isSegmentActive(si) && (
@@ -189,11 +234,30 @@ export default function TypingArea({
           )}
 
           {/* English text with typing words */}
+          {/* TYPING-DISPLAY: font theo nấc kiểu chữ (thay Georgia cứng);
+              màu chữ nền theo baseColor — 'white' giữ nguyên class cũ
+              (90% câu đang gõ / 60% câu còn lại), màu khác dùng
+              color-mix với cùng hai mức phần trăm như khuôn nghĩa
+              dịch. Màu trạng thái trong TypingWord không bị ảnh
+              hưởng vì có class màu riêng đè lên màu thừa hưởng này. */}
           <div
             className={`sentence leading-[2.6] tracking-wide ${
-              isSegmentActive(si) ? 'text-white/90' : 'text-white/60'
+              display.baseColor === 'white'
+                ? isSegmentActive(si)
+                  ? 'text-white/90'
+                  : 'text-white/60'
+                : ''
             }`}
-            style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
+            style={{
+              fontFamily: SENTENCE_FONT_FAMILY[display.font],
+              ...(display.baseColor !== 'white'
+                ? {
+                    color: `color-mix(in srgb, ${BASE_COLOR_HEX[display.baseColor]} ${
+                      isSegmentActive(si) ? 90 : 60
+                    }%, transparent)`,
+                  }
+                : {}),
+            }}
           >
             {segment.words.map((word: Word, wi: number) => {
               const active = isWordActive(si, wi);
@@ -220,6 +284,7 @@ export default function TypingArea({
                       isDictation={mode === 'dictation'}
                       isSegmentCompleted={isSegmentCompleted(si)}
                       caretDonePulse={active && caretDonePulse}
+                      display={display}
                       onClick={(w, e) => onWordClick(w, e, { segmentIndex: si, sentence: segment.text })}
                     />
                     {/* Active word bottom highlight */}
@@ -261,14 +326,19 @@ export default function TypingArea({
               đúng ý nghĩa "xem trộm" có chủ đích.) */}
           {showTranslation && segment.translation && (mode !== 'dictation' || isSegmentCompleted(si)) && (
             <div
-              className={`mt-1.5 text-[15px] leading-relaxed transition-all duration-500 ${
+              className={`mt-1.5 leading-relaxed transition-all duration-500 ${
                 isSegmentActive(si)
                   ? 'text-[color-mix(in_srgb,var(--accent)_60%,transparent)]'
                   : isSegmentCompleted(si)
                     ? 'text-[color-mix(in_srgb,var(--accent)_20%,transparent)]'
                     : 'text-[color-mix(in_srgb,var(--accent)_30%,transparent)]'
               }`}
-              style={{ fontFamily: "'Inter', sans-serif" }}
+              // TYPING-DISPLAY: cỡ dịch tỉ lệ theo nấc cỡ chữ văn bản
+              // (sm 13 · md 15 · lg 17 · xl 19px) thay cho 15px cứng.
+              style={{
+                fontFamily: "'Inter', sans-serif",
+                fontSize: TRANSLATION_FONT_SIZE[settings.fontSize],
+              }}
             >
               {segment.translation}
             </div>
