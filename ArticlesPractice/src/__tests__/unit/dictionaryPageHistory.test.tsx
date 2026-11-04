@@ -290,6 +290,20 @@ describe('DictionaryPage — đã đăng nhập', () => {
     expect(merges[0].body.items[0].count).toBe(2);
 
     expect(localStorage.getItem(DICTIONARY_HISTORY_STORAGE_KEY)).toBeNull();
+
+    // DICTIONARY-LAYOUT (2026-11-04): danh sách lịch sử không còn
+    // bung sẵn trên trang — nó nằm trong panel của toggle "Lịch sử
+    // tra từ". Mở đúng toggle trước rồi mới khẳng định nội dung như
+    // cũ (mọi khẳng định bên dưới giữ nguyên, không nới lỏng).
+    const historyToggle = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Lịch sử tra từ'),
+    );
+    expect(historyToggle).toBeTruthy();
+    await act(async () => {
+      historyToggle!.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
+    await flush();
+
     expect(container.textContent).toContain('Lịch sử tra từ');
     expect(container.textContent).toContain('journey');
     expect(container.textContent).toContain('hành trình (đã gộp)');

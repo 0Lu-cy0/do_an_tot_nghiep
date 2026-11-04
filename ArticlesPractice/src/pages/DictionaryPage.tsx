@@ -590,6 +590,15 @@ export default function DictionaryPage() {
 
   const [rootWord, setRootWord] = useState<string | null>(wordParam);
   const [searchNonce, setSearchNonce] = useState(0);
+
+  // DICTIONARY-LAYOUT (user duyệt Cách 1, 2026-11-04): ba mục phụ của
+  // trang (Duyệt / Từ điển của tôi / Lịch sử) thành toggle accordion
+  // trên cùng — mỗi lúc tối đa một panel mở, mặc định đóng hết để
+  // vùng chính (kết quả tra) là thứ đầu tiên đập vào mắt.
+  const [openPanel, setOpenPanel] = useState<'browse' | 'mine' | 'history' | null>(null);
+  // Neo vùng chính: sau mỗi lượt tra, cuộn kết quả vào tầm mắt (kể
+  // cả khi người dùng đang ở sâu trong panel vừa bị đóng).
+  const resultAnchorRef = useRef<HTMLDivElement | null>(null);
   const [query, setQuery] = useState(wordParam ?? '');
 
   const [suggestions, setSuggestions] = useState<WordSuggestion[]>([]);
@@ -609,6 +618,9 @@ export default function DictionaryPage() {
       setSuggestOpen(false);
       setHighlight(-1);
       setRootWord(q);
+      // Mọi nguồn tra đều đi qua đây → luôn đóng mọi panel phụ để
+      // kết quả là nội dung duy nhất ở vùng chính (DICTIONARY-LAYOUT).
+      setOpenPanel(null);
       setSearchNonce((n) => n + 1);
       setSearchParams({ word: q });
     },
@@ -621,9 +633,20 @@ export default function DictionaryPage() {
     if ((wordParam ?? '') !== (rootWord ?? '')) {
       setRootWord(wordParam);
       setQuery(wordParam ?? '');
+      setOpenPanel(null);
       lastSearchedRef.current = (wordParam ?? '').toLowerCase();
     }
   }, [wordParam, rootWord]);
+
+  // Sau mỗi lượt tra (rootWord/searchNonce đổi — gồm cả tra lại cùng
+  // một từ), cuộn vùng chính vào tầm mắt: panel vừa đóng làm trang
+  // co lên, không cuộn thì kết quả có thể nằm ngoài khung hình.
+  useEffect(() => {
+    if (!rootWord) return;
+    // Dấu ?. thứ hai: môi trường không có scrollIntoView (jsdom ở
+    // test, trình duyệt rất cũ) thì bỏ qua thay vì ném lỗi effect.
+    resultAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+  }, [rootWord, searchNonce]);
 
   // Gợi ý theo tiền tố, debounce 200ms; seq chống phản hồi cũ về muộn
   // ghi đè danh sách của tiền tố mới hơn.
@@ -775,33 +798,123 @@ export default function DictionaryPage() {
             </div>
           </form>
 
+          {/* DICTIONARY-LAYOUT (2026-11-04, user duyệt Cách 1):
+              ba mục phụ gói thành hàng toggle ngay dưới ô tra, kết
+              quả tra là vùng chính duy nhất. Các panel LUÔN mount —
+              panel không active bọc `hidden` (tiền lệ SettingsModal)
+              để giữ trạng thái nội bộ (lọc/trang của Duyệt, danh
+              sách/chi tiết của Từ điển của tôi, kiểu sắp xếp của
+              Lịch sử) và không nạp lại dữ liệu khi đóng/mở. */}
+
+          {/* Dải chip "Đã tra gần đây": lối tra lại một chạm mà
+              không cần mở panel Lịch sử; ẩn khi panel Lịch sử đang
+              mở (nội dung đã có đầy đủ trong panel). */}
+          {history.items.length > 0 && openPanel !== 'history' && (
+            <div
+              className="mb-4 flex items-center gap-2 overflow-x-auto whitespace-nowrap pb-1"
+              aria-label="Đã tra gần đây"
+            >
+              <span className="shrink-0 text-xs font-medium uppercase tracking-wide text-white/40">
+                Đã tra gần đây:
+              </span>
+              {history.items.slice(0, 10).map((item) => (
+                <button
+                  key={item.word}
+                  type="button"
+                  onClick={() => runSearch(item.word)}
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  <span>{item.word}</span>
+                  {isCefrLevel(item.cefr) && <CefrBadge level={item.cefr} size="mini" />}
+                </button>
+              ))}
+            </div>
+          )}
+
+          {/* Hàng toggle accordion: bấm nút đang mở thì đóng, bấm
+              nút khác thì chuyển panel. */}
+          <div
+            className="mb-6 flex flex-wrap items-center gap-2"
+            role="group"
+            aria-label="Các mục phụ của trang Từ điển"
+          >
+            {(
+              [
+                { key: 'browse', label: 'Duyệt theo cấp độ', badge: null },
+                { key: 'mine', label: 'Từ điển của tôi', badge: null },
+                {
+                  key: 'history',
+                  label: 'Lịch sử tra từ',
+                  badge: history.items.length > 0 ? history.items.length : null,
+                },
+              ] as const
+            ).map(({ key, label, badge }) => {
+              const open = openPanel === key;
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  aria-expanded={open}
+                  aria-pressed={open}
+                  aria-controls={`dictionary-panel-${key}`}
+                  onClick={() => setOpenPanel(open ? null : key)}
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                    open
+                      ? 'border-transparent bg-[var(--accent-soft)] text-[var(--accent)]'
+                      : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'
+                  }`}
+                >
+                  <span>{label}</span>
+                  {badge !== null && (
+                    <span className="rounded-full bg-white/10 px-1.5 py-px text-[11px] font-semibold leading-tight">
+                      {badge}
+                    </span>
+                  )}
+                  <svg
+                    className={`h-4 w-4 shrink-0 transition-transform ${open ? 'rotate-180' : ''}`}
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                  </svg>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Vùng panel — ngay dưới hàng toggle. */}
           {/* Khối duyệt theo cấp độ (DICTIONARY-BROWSE-DESIGN mục 5):
-              nằm ngay dưới form tra từ, tự chứa trạng thái lọc của
-              nó; bấm một dòng → tra ở khối kết quả phía dưới qua
-              runSearch, khách bấm "+ Học từ" → điểm chạm duy nhất
-              handleGuestSaveAttempt. */}
-          <DictionaryBrowse
-            onSearchWord={runSearch}
-            onGuestSaveAttempt={handleGuestSaveAttempt}
-          />
-
-          {/* Mục "Từ điển của tôi" (MY-DICTIONARY): danh sách từ cá
-              nhân ngay dưới khối Duyệt — khách thấy thẻ mời đăng
-              nhập (không gọi API), người dùng thấy danh sách của
-              mình + chi tiết tại chỗ; bấm một từ trong chi tiết tra
-              ở khối kết quả phía dưới qua runSearch như khối Duyệt. */}
-          <MyDictionary onSearchWord={runSearch} />
-
-          {rootWord ? (
-            <DictionaryResult
-              key={`${rootWord}#${searchNonce}`}
-              rootWord={rootWord}
+              tự chứa trạng thái lọc của nó; bấm một dòng → runSearch
+              đóng panel và tra ở vùng chính; khách bấm "+ Học từ" →
+              điểm chạm duy nhất handleGuestSaveAttempt. */}
+          <div
+            id="dictionary-panel-browse"
+            className={openPanel === 'browse' ? 'mb-6' : 'hidden'}
+          >
+            <DictionaryBrowse
               onSearchWord={runSearch}
-              onLookupSuccess={history.record}
               onGuestSaveAttempt={handleGuestSaveAttempt}
-              historyItems={history.items}
             />
-          ) : (
+          </div>
+
+          {/* Mục "Từ điển của tôi" (MY-DICTIONARY): khách thấy thẻ
+              mời đăng nhập (không gọi API), người dùng thấy danh
+              sách của mình + chi tiết tại chỗ; bấm một từ trong chi
+              tiết tra ở vùng chính qua runSearch như khối Duyệt. */}
+          <div
+            id="dictionary-panel-mine"
+            className={openPanel === 'mine' ? 'mb-6' : 'hidden'}
+          >
+            <MyDictionary onSearchWord={runSearch} />
+          </div>
+
+          <div
+            id="dictionary-panel-history"
+            className={openPanel === 'history' ? 'mb-6' : 'hidden'}
+          >
             <DictionaryHistory
               items={history.items}
               sort={history.sort}
@@ -810,7 +923,41 @@ export default function DictionaryPage() {
               onSearchWord={runSearch}
               onClear={history.clear}
             />
-          )}
+          </div>
+
+          {/* Vùng chính — neo cuộn tới sau mỗi lượt tra. Đang mở
+              panel mà chưa tra thì để trống (panel là nội dung chính
+              lúc đó); chưa tra + không mở panel: chưa có lịch sử thì
+              hiện khối Lịch sử trạng thái trống (chip từ mẫu), đã có
+              lịch sử thì một dòng gợi ý gọn. */}
+          <div ref={resultAnchorRef} className="scroll-mt-24">
+            {rootWord ? (
+              <DictionaryResult
+                key={`${rootWord}#${searchNonce}`}
+                rootWord={rootWord}
+                onSearchWord={runSearch}
+                onLookupSuccess={history.record}
+                onGuestSaveAttempt={handleGuestSaveAttempt}
+                historyItems={history.items}
+              />
+            ) : openPanel === null ? (
+              history.items.length === 0 ? (
+                <DictionaryHistory
+                  items={history.items}
+                  sort={history.sort}
+                  onSortChange={history.setSort}
+                  isLoggedIn={history.isLoggedIn}
+                  onSearchWord={runSearch}
+                  onClear={history.clear}
+                />
+              ) : (
+                <p className="rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-sm text-white/60">
+                  Chọn một từ trong Đã tra gần đây, mở Lịch sử, hoặc nhập từ mới ở ô trên để tra
+                  nghĩa.
+                </p>
+              )
+            ) : null}
+          </div>
         </div>
       </main>
     </div>
