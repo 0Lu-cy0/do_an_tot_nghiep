@@ -15,8 +15,11 @@
  *     phiên mở, chưa xong phiên hôm nay); có phiên đang mở hoặc
  *     đã xong phiên hôm nay thì giữ đóng; thao tác thủ công của
  *     người dùng sau đó không bị ghi đè.
- *  4. Sổ từ thành dải ngang (grid-cols-2 sm:grid-cols-4) ngay
- *     dưới hero, luôn hiện đủ 4 ô.
+ *  4. Sổ từ luôn hiện đủ 4 ô — bổ sung 23:25: ở ≥lg Sổ từ nằm
+ *     trong CỘT HÔNG PHẢI (khung lg:col-span-4 + sticky top-24,
+ *     ô xếp lg:grid-cols-2), cột chính (hero) là lg:col-span-8;
+ *     dưới lg thứ tự DOM/thị giác là Hôm nay → Sổ từ → toggle
+ *     và lưới ô là grid-cols-2 sm:grid-cols-4 lg:grid-cols-2.
  *
  * Khuôn mock/fixture dùng lại của learnPage.test.ts (mock service
  * vocab ở tầng API + store thật).
@@ -250,7 +253,7 @@ describe('LearnPage — LEARN-LAYOUT hero gộp + toggle', () => {
       expect(toggleButton(label).getAttribute('aria-expanded')).toBe('false');
     }
 
-    // Sổ từ: dải ngang luôn hiện, đủ 4 ô kèm số đếm.
+    // Sổ từ: luôn hiện, đủ 4 ô kèm số đếm.
     const books = container.querySelector('section[aria-label="Các sổ từ"]');
     expect(books).not.toBeNull();
     expect(books!.closest('.hidden')).toBeNull();
@@ -262,7 +265,28 @@ describe('LearnPage — LEARN-LAYOUT hero gộp + toggle', () => {
     expect(books!.textContent).toContain('5');
     expect(books!.textContent).toContain('3');
     const grid = books!.querySelector('.grid');
-    expect(grid?.className).toContain('sm:grid-cols-4');
+    const gridTokens = (grid?.className ?? '').split(/\s+/);
+    expect(gridTokens).toContain('grid-cols-2');
+    expect(gridTokens).toContain('sm:grid-cols-4');
+    expect(gridTokens).toContain('lg:grid-cols-2');
+
+    // Bổ sung 23:25: Sổ từ nằm trong cột hông phải sticky, cột
+    // chính (hero) chiếm 8/12 ở ≥lg.
+    const rail = books!.parentElement;
+    expect(rail).not.toBeNull();
+    const railTokens = (rail?.className ?? '').split(/\s+/);
+    expect(railTokens).toContain('lg:col-span-4');
+    expect(railTokens).toContain('lg:col-start-9');
+    expect(railTokens).toContain('lg:sticky');
+    expect(railTokens).toContain('lg:top-24');
+    expect((hero!.className ?? '').split(/\s+/)).toContain('lg:col-span-8');
+
+    // Thứ tự DOM (= thứ tự hiển thị dưới lg): Hôm nay → Sổ từ →
+    // panel Nguồn từ.
+    const sections = [...container.querySelectorAll('section')];
+    const source = container.querySelector('section[aria-label="Nguồn từ cho phiên mới"]');
+    expect(sections.indexOf(hero as HTMLElement)).toBeLessThan(sections.indexOf(books as HTMLElement));
+    expect(sections.indexOf(books as HTMLElement)).toBeLessThan(sections.indexOf(source as HTMLElement));
   });
 
   it('chưa có phiên + chưa xong phiên hôm nay: panel Nguồn từ TỰ MỞ, hero hiện đủ 2 ô chỉ số', async () => {

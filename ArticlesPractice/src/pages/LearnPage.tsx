@@ -13,10 +13,11 @@ import type { SessionSources, VocabBook } from '../services/vocab';
  * nhanh (PUT /settings), tóm tắt các sổ và khối thói quen học
  * (GET /stats). Đợt 4 thêm khối bản đồ tiến độ theo cấp
  * (GET /progress). Tiến độ học sống ở server — trang này chỉ đọc.
- * Đợt LEARN-LAYOUT (2026-11-04): bố cục một cột tập trung — thẻ
- * hero "Hôm nay" gộp luôn thông tin Đến hạn ôn (xoá thẻ trùng),
- * Sổ từ thành dải ngang, ba mục phụ (Nguồn từ / Cài đặt nhanh /
- * Tiến độ & thói quen) gói vào hàng toggle accordion.
+ * Đợt LEARN-LAYOUT (2026-11-04): thẻ hero "Hôm nay" gộp luôn
+ * thông tin Đến hạn ôn (xoá thẻ trùng), ba mục phụ (Nguồn từ /
+ * Cài đặt nhanh / Tiến độ & thói quen) gói vào hàng toggle
+ * accordion. Bổ sung 23:25 cùng ngày: Sổ từ chuyển sang cột
+ * hông phải sticky ở ≥lg (dưới lg vẫn là dải ngang dưới hero).
  */
 
 // Cấp học liệu thật chỉ A1–C1: dataset không có từ C2, nên khối chọn
@@ -187,19 +188,25 @@ export default function LearnPage() {
         )}
 
         {/* Bố cục LEARN-LAYOUT (user duyệt Cách 1, 2026-11-04,
-            thay lưới 2 cột chủ chốt 27/10): MỘT cột tập trung —
-            thẻ hero "Hôm nay" đã gộp thông tin Đến hạn ôn (số từ
-            đến hạn là thông tin trong hero, không còn thẻ riêng
-            với nút trùng hành động) → Sổ từ dạng dải ngang → hàng
-            toggle 3 mục phụ → vùng panel. Các panel LUÔN mount,
-            panel không active bọc `hidden` (tiền lệ
+            thay lưới 2 cột chủ chốt 27/10): thẻ hero "Hôm nay" đã
+            gộp thông tin Đến hạn ôn (số từ đến hạn là thông tin
+            trong hero, không còn thẻ riêng với nút trùng hành
+            động) → hàng toggle 3 mục phụ → vùng panel. Các panel
+            LUÔN mount, panel không active bọc `hidden` (tiền lệ
             DICTIONARY-LAYOUT) để giữ trạng thái nội bộ. Panel
             Nguồn từ tự mở một lần khi sắp bắt đầu phiên chính
-            (xem autoPanelDoneRef ở trên). */}
-        <div className="flex flex-col gap-4">
+            (xem autoPanelDoneRef ở trên).
+            BỔ SUNG 23:25 (user duyệt Cách 1 qua thẻ): Sổ từ dời
+            sang CỘT HÔNG PHẢI — ở ≥lg vùng nội dung là lưới 12
+            cột: cột chính trái 8 cột (hero → toggle → panel),
+            cột hông phải 4 cột chứa thẻ Sổ từ sticky top-24 bám
+            theo khi cuộn (mở panel dài vẫn liếc thấy số từ).
+            Dưới lg quay về một cột, thứ tự DOM giữ nguyên:
+            Hôm nay → Sổ từ → toggle → panel. */}
+        <div className="flex flex-col gap-4 lg:grid lg:grid-cols-12">
           <section
             aria-label="Hôm nay"
-            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-8"
           >
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">Hôm nay</h2>
 
@@ -307,7 +314,12 @@ export default function LearnPage() {
             )}
           </section>
 
-          {/* ── Các sổ từ — dải ngang ngay dưới hero ──────── */}
+          {/* ── Các sổ từ — cột hông phải sticky ở ≥lg; dưới
+              lg là dải ngang ngay dưới hero. Khung hông chiếm
+              cột 9–12 và bắc qua cả 3 hàng của cột chính (hero /
+              toggle / panel) để sticky có quãng bám khi cuộn;
+              self-start giữ chiều cao thẻ đúng nội dung. ── */}
+          <div className="lg:col-span-4 lg:col-start-9 lg:row-span-3 lg:row-start-1 lg:self-start lg:sticky lg:top-24">
           <section
             aria-label="Các sổ từ"
             className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6"
@@ -323,7 +335,7 @@ export default function LearnPage() {
                 Mở sổ từ →
               </Link>
             </div>
-            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-2">
               {bookCards.map((card) => (
                 <Link
                   key={card.book}
@@ -341,11 +353,12 @@ export default function LearnPage() {
                 ))}
             </div>
           </section>
+          </div>
 
           {/* Hàng toggle accordion: bấm nút đang mở thì đóng, bấm
               nút khác thì chuyển panel (khuôn DICTIONARY-LAYOUT). */}
           <div
-            className="flex flex-wrap items-center gap-2"
+            className="flex flex-wrap items-center gap-2 lg:col-span-8"
             role="group"
             aria-label="Các mục phụ của trang Học từ"
           >
@@ -390,7 +403,7 @@ export default function LearnPage() {
           {/* Vùng panel — ngay dưới hàng toggle. */}
           <div
             id="learn-panel-sources"
-            className={openPanel === 'sources' ? '' : 'hidden'}
+            className={`lg:col-span-8 ${openPanel === 'sources' ? '' : 'hidden'}`}
           >
             <section
               aria-label="Nguồn từ cho phiên mới"
@@ -504,7 +517,7 @@ export default function LearnPage() {
 
           <div
             id="learn-panel-quick"
-            className={openPanel === 'quick' ? '' : 'hidden'}
+            className={`lg:col-span-8 ${openPanel === 'quick' ? '' : 'hidden'}`}
           >
             <section
               aria-label="Cài đặt nhanh"
@@ -574,7 +587,7 @@ export default function LearnPage() {
 
           <div
             id="learn-panel-progress"
-            className={openPanel === 'progress' ? 'flex flex-col gap-4' : 'hidden'}
+            className={`lg:col-span-8 ${openPanel === 'progress' ? 'flex flex-col gap-4' : 'hidden'}`}
           >
             {/* ── Bản đồ tiến độ theo cấp (đợt 4) ─────────── */}
             <section

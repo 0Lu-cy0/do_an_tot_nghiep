@@ -2,15 +2,19 @@
 /**
  * Test bố cục đợt APP-LAYOUT 2026-10-26 (nới khung + cân cột):
  *
- *  1. LearnPage: MỘT CỘT tập trung của đợt LEARN-LAYOUT
- *     (user duyệt Cách 1, 2026-11-04 — thay hợp đồng 2 cột chủ
- *     chốt 2026-10-27): thẻ hero "Hôm nay" đã gộp thông tin
- *     Đến hạn ôn (xoá hẳn thẻ Đến hạn ôn độc lập + nút trùng)
- *     → Sổ từ dạng dải ngang → hàng toggle 3 mục phụ (Nguồn
- *     từ / Cài đặt nhanh / Tiến độ & thói quen) → vùng panel
- *     luôn mount, inactive ẩn bằng `hidden`. Lý do đổi: gom
- *     có logic — trang cũ dài, hai nút chính trùng hành động,
- *     mục phụ chiếm mặt tiền thường trực.
+ *  1. LearnPage: bố cục của đợt LEARN-LAYOUT (user duyệt
+ *     Cách 1, 2026-11-04 — thay hợp đồng 2 cột chủ chốt
+ *     2026-10-27): thẻ hero "Hôm nay" đã gộp thông tin Đến
+ *     hạn ôn (xoá hẳn thẻ Đến hạn ôn độc lập + nút trùng)
+ *     → hàng toggle 3 mục phụ (Nguồn từ / Cài đặt nhanh /
+ *     Tiến độ & thói quen) → vùng panel luôn mount, inactive
+ *     ẩn bằng `hidden`. Lý do đổi: gom có logic — trang cũ
+ *     dài, hai nút chính trùng hành động, mục phụ chiếm mặt
+ *     tiền thường trực. Bổ sung 23:25 cùng ngày (user duyệt
+ *     Cách 1): ở ≥lg vùng nội dung là lưới cột chính 8/12 +
+ *     cột hông phải 4/12 chứa Sổ từ trong khung sticky
+ *     top-24; dưới lg là một cột theo thứ tự DOM Hôm nay →
+ *     Sổ từ → toggle → panel.
  *  2. ListPage: lưới thẻ — bậc 2xl 4 cột của APP-LAYOUT đã được
  *     Da-4 chặng 1 (7.3b) thay bằng auto-fill minmax(280px,1fr)
  *     (vòng 2 thẻ gần vuông 2026-10-27 nâng từ 240px lên 280px)
@@ -86,7 +90,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
+describe('LEARN-LAYOUT — LearnPage cột chính + cột hông Sổ từ', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useVocabStore.setState({
@@ -131,7 +135,7 @@ describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
     });
   });
 
-  it('một cột: hero gộp → Sổ từ → toggle + 3 panel; không còn thẻ Đến hạn ôn, lưới 2 cột chủ hay order-*', async () => {
+  it('hero gộp → Sổ từ trong khung hông sticky → toggle + 3 panel; không còn thẻ Đến hạn ôn, cột chủ span 7/5 hay order-*', async () => {
     await mount(
       createElement(
         MemoryRouter,
@@ -163,7 +167,7 @@ describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
     expect(today!.textContent).toContain('Đến hạn ôn hôm nay');
     expect(today!.textContent).toContain('3 từ');
 
-    // Thứ tự DOM của một cột tập trung: Hôm nay → Sổ từ →
+    // Thứ tự DOM (thứ tự hiển thị ở mobile): Hôm nay → Sổ từ →
     // Nguồn từ → Cài đặt nhanh → Bản đồ tiến độ → Thói quen.
     const sections = [...container.querySelectorAll('section')];
     const idx = (el: Element | null) => sections.indexOf(el as HTMLElement);
@@ -173,13 +177,28 @@ describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
     expect(idx(quick)).toBeLessThan(idx(progressMap));
     expect(idx(progressMap)).toBeLessThan(idx(habits));
 
-    // Cấu trúc chồng: hero + Sổ từ là con trực tiếp của div một
-    // cột; ba section phụ nằm trong các panel #learn-panel-*
-    // thuộc cùng chồng đó (không còn div cột chủ span 7/5).
+    // Cấu trúc vùng nội dung: ở mobile là flex một cột; ở ≥lg
+    // là lưới 12 cột gồm CỘT CHÍNH 8/12 (hero là con trực tiếp,
+    // mang lg:col-span-8) + CỘT HÔNG 4/12 — khác lưới 2 cột chủ
+    // 27/10 ở chỗ không còn div cột chủ span 7/5 và Sổ từ không
+    // nằm trong cột chính mà trong khung hông riêng.
     const stack = today!.parentElement;
     expect(stack!.className).toContain('flex-col');
-    expect(stack!.className).not.toContain('lg:grid-cols-12');
-    expect(books!.parentElement).toBe(stack);
+    expect(stack!.className).toContain('lg:grid-cols-12');
+    expect((today!.className ?? '').split(/\s+/)).toContain('lg:col-span-8');
+
+    // Sổ từ nằm trong khung cột hông sticky (con trực tiếp của
+    // vùng nội dung, bắc sang cột 9–12), không còn là con trực
+    // tiếp dạng dải ngang của cột chính.
+    const rail = books!.parentElement;
+    expect(rail).not.toBe(stack);
+    expect(rail!.parentElement).toBe(stack);
+    const railTokens = (rail?.className ?? '').split(/\s+/);
+    expect(railTokens).toContain('lg:col-span-4');
+    expect(railTokens).toContain('lg:col-start-9');
+    expect(railTokens).toContain('lg:sticky');
+    expect(railTokens).toContain('lg:top-24');
+
     expect(source!.parentElement?.id).toBe('learn-panel-sources');
     expect(quick!.parentElement?.id).toBe('learn-panel-quick');
     expect(progressMap!.parentElement?.id).toBe('learn-panel-progress');
@@ -189,9 +208,13 @@ describe('LEARN-LAYOUT — LearnPage một cột tập trung', () => {
     expect(progressMap!.parentElement!.parentElement).toBe(stack);
     for (const s of sections) {
       // Kiểm theo TOKEN class (không dùng toContain('order-')
-      // vì chuỗi đó nằm trong chính 'border-').
+      // vì chuỗi đó nằm trong chính 'border-'). Hợp đồng mới
+      // cấm span 7/5 của 2 cột chủ cũ và order-*; span 8 của
+      // cột chính hiện tại là hợp lệ nên không cấm col-span
+      // nói chung nữa.
       const tokens = s.className.split(/\s+/);
-      expect(tokens.some((t) => t.includes('col-span'))).toBe(false);
+      expect(tokens).not.toContain('lg:col-span-7');
+      expect(tokens).not.toContain('lg:col-span-5');
       expect(tokens.some((t) => t.startsWith('order-'))).toBe(false);
     }
 
