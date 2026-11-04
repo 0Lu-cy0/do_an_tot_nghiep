@@ -14,10 +14,11 @@ import { useRef, useState } from 'react';
 import { useEffect } from 'react';
 import { useNavigationViewEffects, useWordNavigation } from '../../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './DictionaryExtras';
-import { hasVisibleFamily } from '../../utils/dictionaryLookup';
+import { buildGlossSummary, hasVisibleFamily } from '../../utils/dictionaryLookup';
 import { tuneWordAudio } from '../../utils/wordAudio';
 import { getWordSaved, setWordSaved } from '../../services/vocab';
 import { useAuthStore } from '../../stores/useAuthStore';
+import { useSettingsStore } from '../../hooks/useSettings';
 import { glossFromDefinitions, recordDictionaryLookup } from '../../services/dictionaryHistory';
 
 interface WordPopupProps {
@@ -49,6 +50,15 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
 
   const { status, result } = nav;
   const data = status === 'success' ? result : null;
+  // Âm lượng phát âm từ TẠI ĐIỂM DÙNG (user yêu cầu 2026-11-04):
+  // đọc/ghi ĐÚNG setting wordVolume của trang Cài đặt qua
+  // useSettingsStore — một nguồn sự thật hai chiều (chỉnh ở thẻ thì
+  // Cài đặt đổi theo và ngược lại). tuneWordAudio đọc settings tươi
+  // mỗi lần phát nên trượt xong bấm Phát âm là nghe mức mới ngay.
+  const wordVolume = useSettingsStore((s) => s.settings.wordVolume);
+  const updateSettings = useSettingsStore((s) => s.updateSettings);
+  // Dòng nghĩa tóm tắt cạnh phiên âm ở header (user chốt 2026-11-04).
+  const glossSummary = data ? buildGlossSummary(data.definitions) : null;
   const isLoggedIn = useAuthStore((s) => s.account !== null);
 
   // B8 (Đợt 3 chương trình 7/11): popup trong game cũng ghi LỊCH SỬ
@@ -179,7 +189,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                 ←
               </button>
             )}
-            <div aria-live="polite" className="flex min-w-0 items-center gap-2">
+            <div aria-live="polite" className="flex min-w-0 flex-wrap items-center gap-2">
               <h3
                 ref={titleRef}
                 tabIndex={-1}
@@ -198,6 +208,16 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
               {data?.phonetic && (
                 <span className="truncate text-xs text-gray-400">{data.phonetic}</span>
               )}
+              {/* Nghĩa tóm tắt CÙNG DÒNG với phiên âm (user chốt
+                  2026-11-04): ngăn bằng "·", màu emerald như nghĩa
+                  tiếng Việt ở các mục định nghĩa; dài thì xuống dòng
+                  mềm nhờ flex-wrap của hàng tiêu đề. */}
+              {glossSummary && (
+                <span className="min-w-0 text-xs text-emerald-400/80">
+                  {data?.phonetic ? '· ' : ''}
+                  {glossSummary}
+                </span>
+              )}
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-1">
@@ -206,11 +226,55 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                 🔊
               </button>
             )}
+            {/* B8 + user chốt 2026-11-04: nút LƯU là ngôi sao ngay ở
+                dòng tiêu đề (trước nút đóng) thay vì cuối thẻ — bấm
+                lưu/bỏ lưu tại chỗ, khỏi cuộn xuống. ĐÚNG cơ chế cũ
+                (handleToggleSaved qua services/vocab favorite) và
+                đúng điều kiện hiện như trước: chỉ khi tra thành công. */}
+            {status === 'success' && data && (
+              <button
+                onClick={handleToggleSaved}
+                disabled={saving}
+                aria-pressed={saved}
+                aria-label={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
+                title={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
+                className={`flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-60 ${
+                  saved ? 'text-amber-300' : 'text-gray-300'
+                }`}
+              >
+                {saving ? (
+                  <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-500" />
+                ) : (
+                  <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+                )}
+              </button>
+            )}
             <button onClick={onClose} aria-label="Đóng tra từ" className="flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/10">
               ✕
             </button>
           </div>
         </div>
+
+        {/* Dải âm lượng phát âm từ ngay dưới tiêu đề (user yêu cầu
+            2026-11-04): hàng tiêu đề không còn chỗ cạnh nút 🔊 nên
+            slider nằm ở dải riêng sát dưới, chỉ hiện khi từ có audio.
+            Kiểu dáng thu nhỏ theo SettingsSliderRow của Cài đặt. */}
+        {status === 'success' && data?.audio_url && (
+          <div className="flex items-center gap-2 border-b border-white/5 px-4 py-1.5">
+            <span aria-hidden="true" className="text-xs">🔊</span>
+            <input
+              type="range"
+              min={0}
+              max={100}
+              step={1}
+              value={wordVolume}
+              aria-label="Âm lượng phát âm từ"
+              onChange={(e) => updateSettings({ wordVolume: Number(e.target.value) })}
+              className="h-1 w-[100px] cursor-pointer appearance-none rounded-full bg-white/10 accent-[var(--accent)]"
+            />
+            <span className="text-xs tabular-nums text-gray-400">{wordVolume}%</span>
+          </div>
+        )}
 
         {showTimerRunningNotice && (
           <p className="border-b border-white/5 px-4 py-2 text-xs text-amber-300">
@@ -247,9 +311,9 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                   {def.meaning_vi && (
                     <p className="text-sm text-emerald-400/80">🇻🇳 {def.meaning_vi}</p>
                   )}
-                  {def.example && (
-                    <p className="text-xs italic text-gray-400">"{def.example}"</p>
-                  )}
+                  {/* Ví dụ KHÔNG hiện ở thẻ nhanh (user chốt
+                      2026-11-04) — chỉ thuộc về trang Từ điển chi
+                      tiết (DictionaryPage tự render, không đổi). */}
                 </div>
               ))}
 
@@ -263,22 +327,8 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
 
               <FormsChips forms={data.forms} />
 
-              {/* B8: Lưu từ vào sổ — cùng cơ chế/nút như popup bài
-                  luyện (WordLookup): ghi qua /api/vocab favorite,
-                  trạng thái hiển thị lấy từ response sau khi ghi. */}
-              <button
-                onClick={handleToggleSaved}
-                disabled={saving}
-                aria-pressed={saved}
-                className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border px-4 py-2 text-sm font-medium transition-colors disabled:opacity-60 ${
-                  saved
-                    ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
-                    : 'border-white/10 bg-white/5 text-gray-200 hover:border-white/20 hover:bg-white/10'
-                }`}
-              >
-                <span aria-hidden="true">{saved ? '★' : '☆'}</span>
-                <span>{saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}</span>
-              </button>
+              {/* Nút Lưu đã chuyển lên ngôi sao ở dòng tiêu đề
+                  (user chốt 2026-11-04) — không còn khối cuối thẻ. */}
             </div>
           )}
 

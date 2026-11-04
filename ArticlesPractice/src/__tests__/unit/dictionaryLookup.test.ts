@@ -1,5 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
+  abbreviatePos,
+  buildGlossSummary,
   CEFR_BADGE_CLASSES,
   cefrBadgeAriaLabel,
   cefrBadgeTooltip,
@@ -8,6 +10,7 @@ import {
   hasVisibleFamily,
   normalizeLookupResponse,
   normalizeLookupToken,
+  POS_ABBREVIATIONS,
 } from '../../utils/dictionaryLookup';
 import type { WordFamilyInfo } from '../../types';
 
@@ -317,5 +320,48 @@ describe('normalizeLookupToken — chuẩn hoá token bấm-từ-bài (Đội 7)
     expect(normalizeLookupToken('123')).toBeNull();
     expect(normalizeLookupToken('')).toBeNull();
     expect(normalizeLookupToken('   ')).toBeNull();
+  });
+});
+
+describe('buildGlossSummary — nghĩa tóm tắt 1 dòng cạnh phiên âm (2026-11-04)', () => {
+  it('mỗi loại từ lấy cụm nghĩa đầu của định nghĩa đầu tiên, nối bằng ", "', () => {
+    expect(
+      buildGlossSummary([
+        { pos: 'verb', meaning_vi: 'chạy; điều hành' },
+        { pos: 'noun', meaning_vi: 'cuộc chạy bộ; lượt chạy' },
+        // Định nghĩa thứ hai cùng loại từ không chen vào.
+        { pos: 'verb', meaning_vi: 'vận hành' },
+      ]),
+    ).toBe('v. chạy, n. cuộc chạy bộ');
+  });
+
+  it('loại từ không có nghĩa tiếng Việt bị bỏ qua; tối đa 3 nhóm', () => {
+    expect(
+      buildGlossSummary([
+        { pos: 'adjective', meaning_vi: null },
+        { pos: 'noun', meaning_vi: 'cái bàn' },
+        { pos: 'verb', meaning_vi: 'đặt' },
+        { pos: 'adverb', meaning_vi: 'nhanh' },
+        { pos: 'pronoun', meaning_vi: 'nó' },
+      ]),
+    ).toBe('n. cái bàn, v. đặt, adv. nhanh');
+  });
+
+  it('không nhóm nào có nghĩa tiếng Việt → null; pos rỗng bị bỏ qua', () => {
+    expect(
+      buildGlossSummary([
+        { pos: 'noun', meaning_vi: null },
+        { pos: '', meaning_vi: 'lạ' },
+      ]),
+    ).toBeNull();
+    expect(buildGlossSummary([])).toBeNull();
+  });
+
+  it('viết tắt: bảng chuẩn + loại lạ rút gọn từ đầu tiên (tối đa 4 ký tự)', () => {
+    expect(POS_ABBREVIATIONS.noun).toBe('n.');
+    expect(abbreviatePos('Adjective')).toBe('adj.');
+    expect(abbreviatePos('modal verb')).toBe('aux.');
+    expect(abbreviatePos('numeral')).toBe('nume.');
+    expect(abbreviatePos('prefix')).toBe('pref.');
   });
 });

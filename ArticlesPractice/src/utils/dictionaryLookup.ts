@@ -318,6 +318,66 @@ export interface FamilyView {
   canCollapse: boolean;
 }
 
+// ========================
+// Nghĩa tóm tắt 1 dòng cạnh phiên âm
+// ========================
+
+/**
+ * Bảng viết tắt loại từ cho dòng NGHĨA TÓM TẮT cạnh phiên âm
+ * (user chốt 2026-11-04): người dùng nắm nghĩa thông dụng ngay ở
+ * dòng phiên âm mà không phải cuộn xuống từng mục định nghĩa.
+ * Dùng chung cho cả hai thẻ tra từ (WordPopup + WordLookup).
+ */
+export const POS_ABBREVIATIONS: Record<string, string> = {
+  noun: 'n.',
+  verb: 'v.',
+  adjective: 'adj.',
+  adverb: 'adv.',
+  pronoun: 'pron.',
+  preposition: 'prep.',
+  conjunction: 'conj.',
+  interjection: 'interj.',
+  determiner: 'det.',
+  article: 'art.',
+  modal: 'aux.',
+  auxiliary: 'aux.',
+  'modal verb': 'aux.',
+  'auxiliary verb': 'aux.',
+};
+
+export function abbreviatePos(pos: string): string {
+  const key = pos.trim().toLowerCase();
+  const known = POS_ABBREVIATIONS[key];
+  if (known) return known;
+  // Loại lạ ngoài bảng: rút gọn từ đầu tiên (tối đa 4 ký tự) + dấu chấm.
+  const firstWord = key.split(/\s+/)[0] ?? key;
+  return firstWord.length > 4 ? `${firstWord.slice(0, 4)}.` : `${firstWord}.`;
+}
+
+/**
+ * Nghĩa tóm tắt 1 dòng: với mỗi loại từ (theo thứ tự xuất hiện), lấy
+ * nghĩa tiếng Việt của ĐỊNH NGHĨA ĐẦU TIÊN của loại đó, tách theo ';'
+ * lấy cụm đầu. Loại từ không có nghĩa tiếng Việt → bỏ qua. Tối đa 3
+ * nhóm, nối bằng ", ". Không nhóm nào có nghĩa → null (không hiện).
+ * Ví dụ: "v. chạy, n. cuộc chạy bộ".
+ */
+export function buildGlossSummary(
+  definitions: Array<{ pos: string; meaning_vi: string | null }>,
+): string | null {
+  const seenPos = new Set<string>();
+  const parts: string[] = [];
+  for (const def of definitions) {
+    const posKey = (def.pos ?? '').trim().toLowerCase();
+    if (!posKey || seenPos.has(posKey)) continue;
+    seenPos.add(posKey);
+    const firstGloss = def.meaning_vi?.split(';')[0]?.trim();
+    if (!firstGloss) continue;
+    parts.push(`${abbreviatePos(def.pos)} ${firstGloss}`);
+    if (parts.length >= 3) break;
+  }
+  return parts.length > 0 ? parts.join(', ') : null;
+}
+
 export function familyView(family: WordFamilyInfo, expanded: boolean): FamilyView {
   const cap = expanded ? FAMILY_MAX_RENDER : FAMILY_INITIAL_COUNT;
   const shown = family.members.slice(0, cap);
