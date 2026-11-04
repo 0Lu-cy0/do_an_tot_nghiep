@@ -6,6 +6,7 @@ import { useDictionaryHistory } from '../hooks/useDictionaryHistory';
 import { useAuthStore } from '../stores/useAuthStore';
 import DictionaryHistory from '../components/dictionary/DictionaryHistory';
 import DictionaryBrowse from '../components/dictionary/DictionaryBrowse';
+import MyDictionary from '../components/dictionary/MyDictionary';
 import {
   CefrBadge,
   FamilySection,
@@ -688,6 +689,13 @@ export default function DictionaryPage() {
             onSearchWord={runSearch}
             onGuestSaveAttempt={handleGuestSaveAttempt}
           />
+
+          {/* Mục "Từ điển của tôi" (MY-DICTIONARY): danh sách từ cá
+              nhân ngay dưới khối Duyệt — khách thấy thẻ mời đăng
+              nhập (không gọi API), người dùng thấy danh sách của
+              mình + chi tiết tại chỗ; bấm một từ trong chi tiết tra
+              ở khối kết quả phía dưới qua runSearch như khối Duyệt. */}
+          <MyDictionary onSearchWord={runSearch} />
 
           {rootWord ? (
             <DictionaryResult

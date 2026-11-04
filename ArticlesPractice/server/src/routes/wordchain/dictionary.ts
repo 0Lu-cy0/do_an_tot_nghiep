@@ -737,6 +737,55 @@ export async function browseDictionaryWords(raw: unknown): Promise<DictionaryBro
   };
 }
 
+/** Trần từ xử lý trong một lượt resolve cả tập (MY-DICTIONARY). */
+export const BROWSE_FILTER_MAX_WORDS = 20000;
+
+/**
+ * MY-DICTIONARY (2026-11-04): resolve TOÀN BỘ headword khớp cùng
+ * một bộ lọc browse — nền cho "thêm cả tập đã lọc vào từ điển của
+ * tôi". Dùng LẠI buildBrowseFilter + normalizeBrowseParams của
+ * browse (không viết lại điều kiện nào: rổ chuẩn/thẻ/cấp/tiền
+ * tố/audio y hệt trang duyệt) nên tập resolve luôn khớp đúng tập
+ * người học đang nhìn. Khác browse: không cursor/limit trang,
+ * không facet/total cache — thay vào đó một COUNT thẳng (matched,
+ * số từ khớp toàn bộ lọc) + danh sách word sắp ASC trần `cap`
+ * (mặc định 20.000 theo hợp đồng from-filter). Tham số sai → ném
+ * lỗi statusCode 422 + code VALIDATION_ERROR như browseDictionaryWords.
+ */
+export async function resolveBrowseFilterHeadwords(
+  raw: unknown,
+  cap: number = BROWSE_FILTER_MAX_WORDS,
+): Promise<{ words: string[]; matched: number }> {
+  const norm = normalizeBrowseParams(raw);
+  if (!norm.ok) {
+    const err = new Error(norm.error) as Error & { statusCode?: number; code?: string };
+    err.statusCode = 422;
+    err.code = 'VALIDATION_ERROR';
+    throw err;
+  }
+  const params = norm.params;
+  const capped = Math.max(1, Math.floor(cap) || 1);
+
+  const countFilter = buildBrowseFilter(params, { includeLevel: true });
+  const countRes = await pool.query(
+    `SELECT COUNT(*)::int AS n FROM word_definitions wd${countFilter.whereSql}`,
+    countFilter.values,
+  );
+  const matched = Number(countRes.rows?.[0]?.n ?? 0) || 0;
+
+  const wordFilter = buildBrowseFilter(params, { includeLevel: true });
+  const wordRes = await pool.query(
+    `SELECT wd.word FROM word_definitions wd${wordFilter.whereSql}
+      ORDER BY wd.word ASC
+      LIMIT $${wordFilter.values.length + 1}`,
+    [...wordFilter.values, capped],
+  );
+  const words: string[] = (Array.isArray(wordRes.rows) ? wordRes.rows : [])
+    .map((r: any) => r?.word)
+    .filter((w: unknown): w is string => typeof w === 'string' && w !== '');
+  return { words, matched };
+}
+
 // ─── Inflected-form resolution (word_forms) ─────────────────
 
 /**

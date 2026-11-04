@@ -239,12 +239,13 @@ export async function getToday(profileId: string): Promise<VocabServiceResult> {
     // nó là lượt luyện thêm theo mẫu lỗi, không phải phiên chính —
     // tính vào sẽ báo sai "đã hoàn thành phiên hôm nay" ở trang
     // Học từ trong khi người học chưa hề học phiên chính. Phiên ôn
-    // từ ván Nối Từ (kind 'wordchain_review') cùng bản chất lượt
-    // thêm nên cũng bị loại khỏi bộ đếm này.
+    // từ ván Nối Từ (kind 'wordchain_review') và phiên học theo
+    // danh sách cá nhân (kind 'word_list', MY-DICTIONARY) cùng
+    // bản chất lượt thêm nên cũng bị loại khỏi bộ đếm này.
     const todayRes = await pool.query(
       `SELECT id, status FROM vocab_study_sessions
         WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
-          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review')
+          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review', 'word_list')
         ORDER BY completed_at DESC
         LIMIT 1`,
       [profileId, today]
@@ -543,6 +544,14 @@ interface SessionSources {
    * chuỗi hợp lệ, trim, thường hoá, khử trùng giữ thứ tự, trần 10).
    */
   wordchainReview?: { words: string[] };
+  /**
+   * Nguồn học theo danh sách cá nhân (MY-DICTIONARY, 2026-11-04):
+   * id của word_lists thuộc chính profile — server tự đọc items
+   * của danh sách (client không gửi từ), đúng khuôn
+   * diagnosisPattern. Loại trừ lẫn nhau với diagnosisPattern
+   * (validateSessionBody chặn 422 khi gửi cả hai).
+   */
+  wordListId?: string;
 }
 
 function validateSessionBody(
@@ -654,6 +663,23 @@ function validateSessionBody(
       if (cleaned.length >= 10) break;
     }
     sources.wordchainReview = { words: cleaned };
+  }
+  if (s.wordListId !== undefined && s.wordListId !== null) {
+    // Chỉ validate HÌNH THỨC (UUID) như diagnosisPattern; tồn
+    // tại/thuộc sở hữu/rỗng được kiểm tra trong transaction của
+    // createSession (cần đọc word_lists của chính profile).
+    if (typeof s.wordListId !== 'string' || !UUID_RE.test(s.wordListId)) {
+      return { valid: false, error: 'wordListId phải là UUID của danh sách từ' };
+    }
+    sources.wordListId = s.wordListId;
+  }
+  if (sources.wordListId && sources.diagnosisPattern) {
+    // Hai nguồn "server tự đọc danh sách từ của profile" không
+    // thể trộn trong một phiên — FE chỉ gửi một trong hai.
+    return {
+      valid: false,
+      error: 'Không thể dùng đồng thời diagnosisPattern và wordListId — chỉ chọn một nguồn cho phiên',
+    };
   }
   return { valid: true, sources };
 }
@@ -855,7 +881,7 @@ async function pickFamilyWords(
  * mục B4). Đơn vị học của toàn hệ thống TT-01 là lemma nên thẻ
  * drill cũng neo vào lemma.
  */
-async function mapWordsToHeadwords(q: Queryable, words: string[]): Promise<string[]> {
+export async function mapWordsToHeadwords(q: Queryable, words: string[]): Promise<string[]> {
   if (words.length === 0) return [];
   const directRes = await q.query(
     `SELECT word FROM word_definitions WHERE word = ANY($1::text[])`,
@@ -1093,16 +1119,129 @@ export async function createSession(profileId: string, body: unknown): Promise<V
       return { status: 201, body: await buildSessionPayload(pool, reviewRow) };
     }
 
+    // ── Đường học theo danh sách cá nhân (MY-DICTIONARY) ──────
+    // Đúng khuôn diagnosisPattern: server tự đọc items của
+    // word_lists thuộc CHÍNH profile (client chỉ gửi wordListId)
+    // — danh sách lạ/không phải của mình → 422 VALIDATION_ERROR
+    // như khuôn drill (không lộ tồn tại của người khác); danh
+    // sách rỗng → 422. Phiên không trừ liều (quota = 0 cả hai),
+    // không qua trộn gói; bất biến một-phiên-mở đã xử lý ở trên.
+    // Item tái dùng item_kind 'drill' như đường wordchainReview
+    // (CHECK của vocab_session_items không có kind riêng cho
+    // nguồn này và đợt này không đổi schema); danh tính phiên
+    // sống ở source_config: kind 'word_list' + source 'word_list'
+    // + listId/listName để FE đối chiếu và để bộ đếm "phiên
+    // hoàn thành hôm nay" loại trừ (không trừ liều ngày).
+    // Chọn tối đa 20 từ theo ưu tiên: (1) đã đến hạn ôn theo
+    // FSRS (due_at <= now, chưa MASTERED — hạn cũ nhất trước);
+    // (2) chưa học (chưa có dòng user_vocabularies) theo thứ tự
+    // thêm vào; (3) còn lại theo thứ tự thêm vào.
+    if (sources.wordListId) {
+      const listRes = await client.query(
+        `SELECT id, name FROM word_lists WHERE id = $1 AND profile_id = $2`,
+        [sources.wordListId, profileId]
+      );
+      if (listRes.rows.length === 0) {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Không tìm thấy danh sách từ để học');
+      }
+      const listRow = listRes.rows[0];
+
+      const itemsRes = await client.query(
+        `SELECT word FROM word_list_items
+          WHERE list_id = $1
+          ORDER BY added_at ASC, word ASC`,
+        [listRow.id]
+      );
+      const listWords: string[] = itemsRes.rows
+        .map((r: any) => r.word)
+        .filter((w: unknown): w is string => typeof w === 'string' && w !== '');
+      if (listWords.length === 0) {
+        await client.query('ROLLBACK');
+        return errorResult(422, 'VALIDATION_ERROR', 'Danh sách chưa có từ nào');
+      }
+
+      const dueRes = await client.query(
+        `SELECT word FROM user_vocabularies
+          WHERE profile_id = $1 AND word = ANY($2::text[])
+            AND due_at IS NOT NULL AND due_at <= now()
+            AND learning_state <> 'MASTERED'
+          ORDER BY due_at ASC`,
+        [profileId, listWords]
+      );
+      const dueWords: string[] = dueRes.rows.map((r: any) => r.word as string);
+      const learnedRes = await client.query(
+        `SELECT word FROM user_vocabularies
+          WHERE profile_id = $1 AND word = ANY($2::text[])`,
+        [profileId, listWords]
+      );
+      const learnedSet = new Set<string>(learnedRes.rows.map((r: any) => r.word as string));
+
+      const pickedListWords: string[] = [];
+      const pickedSet = new Set<string>();
+      const pushWord = (w: string) => {
+        if (!pickedSet.has(w) && pickedListWords.length < 20) {
+          pickedSet.add(w);
+          pickedListWords.push(w);
+        }
+      };
+      for (const w of dueWords) pushWord(w);
+      for (const w of listWords) {
+        if (!learnedSet.has(w)) pushWord(w);
+      }
+      for (const w of listWords) pushWord(w);
+
+      const listSessionId = uuidv4();
+      const listSourceConfig = {
+        cefrLevels: sources.cefrLevels ?? settings.cefrLevels,
+        articleIds: sources.articleIds ?? null,
+        includeLookup: sources.includeLookup,
+        includeFamilyOf: sources.includeFamilyOf ?? null,
+        tags: sources.tags ?? null,
+        supplementary: false,
+        kind: 'word_list',
+        source: 'word_list',
+        listId: listRow.id,
+        listName: listRow.name,
+      };
+      await client.query(
+        `INSERT INTO vocab_study_sessions
+           (id, profile_id, study_date, status, new_quota, review_quota, source_config, current_position, total_items)
+         VALUES ($1, $2, $3::date, 'in_progress', 0, 0, $4, 0, $5)`,
+        [listSessionId, profileId, today, JSON.stringify(listSourceConfig), pickedListWords.length]
+      );
+      for (let idx = 0; idx < pickedListWords.length; idx++) {
+        await client.query(
+          `INSERT INTO vocab_session_items
+             (id, session_id, profile_id, word, item_kind, position, stage, status, sentence, article_id)
+           VALUES ($1, $2, $3, $4, 'drill', $5, 'follow', $6, NULL, NULL)`,
+          [
+            uuidv4(),
+            listSessionId,
+            profileId,
+            pickedListWords[idx],
+            idx,
+            idx === 0 ? 'in_progress' : 'pending',
+          ]
+        );
+      }
+      await client.query('COMMIT');
+
+      const listSessionRow = await loadSessionRow(pool, listSessionId);
+      return { status: 201, body: await buildSessionPayload(pool, listSessionRow) };
+    }
+
     // Đã hoàn thành một phiên hôm nay → phiên phụ: liều mới = 0,
     // chỉ nhận từ đến hạn mới + lookup mới (mục 4.1). Phiên DRILL
     // của TT-02 bị loại khỏi bộ đếm này: hoàn thành một lượt luyện
     // mẫu lỗi không được biến phiên chính kế tiếp thành phiên phụ
     // (đó chính là "trừ liều ngày" mà thiết kế cấm). Phiên ôn từ
-    // ván Nối Từ (kind 'wordchain_review') cùng lý do đó.
+    // ván Nối Từ (kind 'wordchain_review') và phiên học theo
+    // danh sách cá nhân (kind 'word_list') cùng lý do đó.
     const completedRes = await client.query(
       `SELECT COUNT(*)::int AS n FROM vocab_study_sessions
         WHERE profile_id = $1 AND study_date = $2::date AND status = 'completed'
-          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review')`,
+          AND COALESCE(source_config ->> 'kind', '') NOT IN ('error_drill', 'wordchain_review', 'word_list')`,
       [profileId, today]
     );
     const isSupplementary = (completedRes.rows[0].n as number) > 0;

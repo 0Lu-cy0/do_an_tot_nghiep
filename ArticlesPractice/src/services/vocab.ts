@@ -188,6 +188,11 @@ export interface VocabSessionSourceConfig {
   diagnosisId?: string;
   patternIndex?: number;
   patternCode?: string;
+  /** Nguồn "học theo danh sách cá nhân" (MY-DICTIONARY): server ghi
+   *  source 'word_list' kèm listId/listName của danh sách nguồn. */
+  source?: string;
+  listId?: string;
+  listName?: string;
   supplementary?: boolean;
   /** Ôn bù ngày trống (2026-10-26): phiên được lắp từ kho từ đã
    *  học vì hôm nay không còn từ đến hạn/từ mới. */
@@ -224,6 +229,13 @@ export interface SessionSources {
    * client không gửi từ thô.
    */
   diagnosisPattern?: { diagnosisId: string; patternIndex: number };
+  /**
+   * Nguồn "học theo danh sách cá nhân" (MY-DICTIONARY): server tự
+   * đọc items của danh sách thuộc profile (client không gửi từ),
+   * loại trừ lẫn nhau với diagnosisPattern, không trừ liều ngày —
+   * cùng khuôn nguồn drill của TT-02.
+   */
+  wordListId?: string;
   /**
    * Nguồn ôn từ ván Nối Từ (cầu nối FSRS): client gửi từ thô đã
    * chọn ở màn tổng kết ván (từ bị chặn trước, NOT_LEMMA đã thay

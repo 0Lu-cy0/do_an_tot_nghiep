@@ -351,5 +351,13 @@ export async function runMigrations(): Promise<void> {
   const jobResumeSourceSql = readMigration('046_job_resume_source.sql');
   await pool.query(jobResumeSourceSql);
 
+  // Migration 047: Từ điển của tôi (MY-DICTIONARY) — 2 bảng mới
+  // word_lists / word_list_items cho danh sách từ cá nhân (thêm
+  // từng từ + thêm cả tập đã lọc, học qua nguồn phiên
+  // sources.wordListId); chỉ thêm bảng mới, idempotent:
+  // CREATE TABLE/INDEX IF NOT EXISTS
+  const wordListsSql = readMigration('047_word_lists.sql');
+  await pool.query(wordListsSql);
+
   console.log('[DB] Migrations applied');
 }

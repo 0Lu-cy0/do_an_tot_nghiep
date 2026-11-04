@@ -27,6 +27,12 @@ import {
   type BrowseWordItem,
 } from '../../services/dictionary';
 import { getWords, setWordSaved } from '../../services/vocab';
+import {
+  addFilterToList,
+  WordListApiError,
+  type WordListSummary,
+} from '../../services/wordLists';
+import WordListPicker from './WordListPicker';
 import { useAuthStore } from '../../stores/useAuthStore';
 import { isCefrLevel } from '../../utils/dictionaryLookup';
 import { tuneWordAudio } from '../../utils/wordAudio';
@@ -258,6 +264,47 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
     };
   }, [isLoggedIn]);
 
+  // Thêm CẢ TẬP đã lọc vào "Từ điển của tôi" (MY-DICTIONARY): mở
+  // bộ chọn danh sách, rồi gọi from-filter với ĐÚNG bộ lọc đang
+  // hiển thị ở thời điểm bấm chọn (server dùng lại logic lọc của
+  // browse). Chỉ người đã đăng nhập mới thấy nút — khách ẩn hẳn.
+  const [listPickerOpen, setListPickerOpen] = useState(false);
+  const [addingFilter, setAddingFilter] = useState(false);
+  const [filterNotice, setFilterNotice] = useState<
+    { kind: 'ok' | 'error'; text: string } | null
+  >(null);
+
+  const handleAddFilterToList = useCallback(
+    async (list: WordListSummary) => {
+      setAddingFilter(true);
+      setFilterNotice(null);
+      try {
+        const result = await addFilterToList(list.id, {
+          level,
+          tag,
+          q: debouncedQuery || undefined,
+          hasAudio,
+          includeEstimated,
+        });
+        setFilterNotice({
+          kind: 'ok',
+          text: `Đã thêm ${result.added.toLocaleString('vi-VN')} từ vào danh sách “${list.name}” (tập lọc khớp ${result.matched.toLocaleString('vi-VN')} từ; danh sách nay có ${result.total.toLocaleString('vi-VN')} từ).`,
+        });
+      } catch (err) {
+        setFilterNotice({
+          kind: 'error',
+          text:
+            err instanceof WordListApiError
+              ? err.message
+              : 'Không thêm được tập này vào danh sách. Hãy thử lại.',
+        });
+      } finally {
+        setAddingFilter(false);
+      }
+    },
+    [level, tag, debouncedQuery, hasAudio, includeEstimated],
+  );
+
   const [savingWords, setSavingWords] = useState<ReadonlySet<string>>(new Set());
 
   const handleToggleSaved = useCallback(
@@ -389,12 +436,35 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           <span aria-hidden="true">🔊</span>
           <span>Có audio</span>
         </button>
+        {isLoggedIn && (
+          <button
+            type="button"
+            onClick={() => setListPickerOpen(true)}
+            disabled={addingFilter}
+            className={`${chipBaseClass} border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[var(--accent-soft)] font-medium text-white hover:border-[var(--accent)] disabled:opacity-60 sm:ml-auto`}
+          >
+            <span aria-hidden="true">＋</span>
+            <span>{addingFilter ? 'Đang thêm tập…' : 'Thêm tập này vào từ điển của tôi'}</span>
+          </button>
+        )}
       </div>
       {tag !== null && (
         <p className="mt-2 text-xs text-white/45">
           Đang lọc theo thẻ: thẻ là danh sách đã tuyển sẵn và đã gồm cả các từ có cấp ước
           lượng (huy hiệu ~), nên công tắc “Gồm cả cấp ước lượng” không áp dụng khi đang
           chọn thẻ.
+        </p>
+      )}
+
+      {/* Kết quả lượt thêm-tập gần nhất vào "Từ điển của tôi" */}
+      {filterNotice && (
+        <p
+          className={`mt-3 text-sm ${
+            filterNotice.kind === 'error' ? 'text-red-300/90' : 'text-emerald-300/90'
+          }`}
+          role={filterNotice.kind === 'error' ? 'alert' : 'status'}
+        >
+          {filterNotice.text}
         </p>
       )}
 
@@ -547,6 +617,14 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
             </button>
           </div>
         </div>
+      )}
+
+      {listPickerOpen && (
+        <WordListPicker
+          title="Thêm tập đã lọc vào danh sách"
+          onSelect={(list) => void handleAddFilterToList(list)}
+          onClose={() => setListPickerOpen(false)}
+        />
       )}
     </section>
   );

@@ -36,6 +36,7 @@ export type AuthPromptFeature =
   | 'stats'
   | 'wordchain'
   | 'dictionary-save'
+  | 'word-lists'
   | 'free-article-limit'
   | 'library-sample'
   | 'practice-extras'
@@ -55,6 +56,10 @@ const FEATURE_COPY: Record<AuthPromptFeature, FeatureCopy> = {
   'dictionary-save': {
     name: 'lưu từ vào sổ học',
     detail: 'Từ đã lưu sẽ vào sổ từ và được nhắc ôn theo lịch thông minh.',
+  },
+  'word-lists': {
+    name: 'Từ điển của tôi',
+    detail: 'Tự gom từ thành danh sách riêng — thêm từng từ hoặc cả tập đã lọc — và học theo lịch ôn thông minh.',
   },
   'free-article-limit': {
     name: 'tạo thêm bài học',

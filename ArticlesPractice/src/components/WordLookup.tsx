@@ -5,6 +5,12 @@ import { buildGlossSummary, hasVisibleFamily } from '../utils/dictionaryLookup';
 import { tuneWordAudio } from '../utils/wordAudio';
 import { useSettingsStore } from '../hooks/useSettings';
 import { recordLookup, setWordSaved, type LookupContext } from '../services/vocab';
+import {
+  addWordToList,
+  WordListApiError,
+  type WordListSummary,
+} from '../services/wordLists';
+import WordListPicker from './dictionary/WordListPicker';
 import { useAuthStore } from '../stores/useAuthStore';
 import { glossFromDefinitions, recordDictionaryLookup } from '../services/dictionaryHistory';
 
@@ -175,6 +181,49 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
     savedTouchedRef.current = false;
   }, [resultWord]);
 
+  // "＋ Từ điển của tôi" (MY-DICTIONARY): mở bộ chọn danh sách phủ
+  // ngay trong khung popup (biến thể inline — modal giữa màn hình
+  // bị backdrop-filter của chính popup bóp méo), chọn xong thì thêm
+  // từ hiện tại qua services/wordLists và hiện phản hồi tại chỗ.
+  // Đổi từ (điều hướng họ từ) thì đóng picker + xoá phản hồi cũ.
+  const [listPickerOpen, setListPickerOpen] = useState(false);
+  const listPickerOpenRef = useRef(false);
+  listPickerOpenRef.current = listPickerOpen;
+  const [listFeedback, setListFeedback] = useState<
+    { kind: 'ok' | 'info' | 'error'; text: string } | null
+  >(null);
+  useEffect(() => {
+    setListPickerOpen(false);
+    setListFeedback(null);
+  }, [resultWord]);
+
+  const handleAddToList = async (list: WordListSummary) => {
+    if (!resultWord) return;
+    setListFeedback({ kind: 'info', text: `Đang thêm vào danh sách “${list.name}”…` });
+    try {
+      const added = await addWordToList(list.id, resultWord);
+      setListFeedback(
+        added.added
+          ? {
+              kind: 'ok',
+              text: `Đã thêm “${added.word ?? resultWord}” vào danh sách “${list.name}”.`,
+            }
+          : {
+              kind: 'info',
+              text: `“${added.word ?? resultWord}” đã có trong danh sách “${list.name}” rồi.`,
+            },
+      );
+    } catch (err) {
+      setListFeedback({
+        kind: 'error',
+        text:
+          err instanceof WordListApiError
+            ? err.message
+            : 'Không thêm được từ vào danh sách. Hãy thử lại.',
+      });
+    }
+  };
+
   const handleToggleSaved = async () => {
     if (!resultWord || saving) return;
     savedTouchedRef.current = true;
@@ -184,11 +233,18 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
     setSaving(false);
   };
 
-  // Close on Escape — đóng hẳn popup bất kể ngăn xếp điều hướng sâu bao nhiêu
+  // Close on Escape — đóng hẳn popup bất kể ngăn xếp điều hướng sâu bao nhiêu.
+  // Ngoại lệ: bộ chọn danh sách đang phủ trong popup thì Escape chỉ
+  // đóng bộ chọn (handler này đăng ký TRƯỚC handler của picker nên
+  // phải tự nhường tại đây, stopPropagation chặn picker nhận tiếp).
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
+        if (listPickerOpenRef.current) {
+          setListPickerOpen(false);
+          return;
+        }
         onClose();
       }
     };
@@ -271,6 +327,21 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
+          {/* MY-DICTIONARY: nút nhỏ "＋ Từ điển của tôi" ngay cạnh
+              sao DX-03 (cùng điều kiện hiện: tra thành công) — chỉ
+              khi đã đăng nhập (danh sách cá nhân cần tài khoản;
+              khách thì ẩn hẳn như nút thêm-tập ở khối Duyệt). Mở bộ
+              chọn danh sách phủ trong khung popup. */}
+          {status === 'success' && result && isLoggedIn && (
+            <button
+              onClick={() => setListPickerOpen(true)}
+              aria-label="Thêm vào từ điển của tôi"
+              title="Thêm vào từ điển của tôi"
+              className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-2.5 text-xs text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            >
+              ＋ Từ điển của tôi
+            </button>
+          )}
           {/* DX-03 + user chốt 2026-11-04: nút LƯU là ngôi sao ngay
               ở dòng tiêu đề (trước nút đóng) thay vì cuối thẻ — cùng
               khuôn WordPopup. ĐÚNG cơ chế cũ (handleToggleSaved qua
@@ -331,6 +402,22 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
 
         {status === 'success' && result && (
           <div className="space-y-3">
+            {/* Phản hồi của hành động thêm vào "Từ điển của tôi" */}
+            {listFeedback && (
+              <p
+                className={`text-sm ${
+                  listFeedback.kind === 'error'
+                    ? 'text-red-300/90'
+                    : listFeedback.kind === 'ok'
+                      ? 'text-emerald-300/90'
+                      : 'text-white/65'
+                }`}
+                role={listFeedback.kind === 'error' ? 'alert' : 'status'}
+              >
+                {listFeedback.text}
+              </p>
+            )}
+
             {result.form_of && (
               <FormBanner formOf={result.form_of} onNavigate={nav.navigate} />
             )}
@@ -420,6 +507,16 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
           </div>
         )}
       </div>
+
+      {/* Bộ chọn danh sách phủ kín khung popup (biến thể inline) */}
+      {listPickerOpen && (
+        <WordListPicker
+          variant="inline"
+          title="Thêm vào danh sách"
+          onSelect={(list) => void handleAddToList(list)}
+          onClose={() => setListPickerOpen(false)}
+        />
+      )}
     </div>
   );
 }

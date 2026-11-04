@@ -32,14 +32,33 @@ vi.mock('../../services/vocab', () => ({
   setWordSaved: vi.fn(async () => true),
 }));
 
+vi.mock('../../services/wordLists', () => ({
+  getWordLists: vi.fn(async () => []),
+  createWordList: vi.fn(),
+  addFilterToList: vi.fn(async () => ({ added: 0, matched: 0, total: 0 })),
+  WordListApiError: class WordListApiError extends Error {
+    status: number;
+    code: string;
+    constructor(status: number, code: string, message: string) {
+      super(message);
+      this.name = 'WordListApiError';
+      this.status = status;
+      this.code = code;
+    }
+  },
+}));
+
 import DictionaryBrowse from '../../components/dictionary/DictionaryBrowse';
 import { browseWords, type BrowseResult } from '../../services/dictionary';
 import { getWords, setWordSaved, type VocabWordsPage } from '../../services/vocab';
+import { addFilterToList, getWordLists } from '../../services/wordLists';
 import { useAuthStore } from '../../stores/useAuthStore';
 
 const browseMock = vi.mocked(browseWords);
 const getWordsMock = vi.mocked(getWords);
 const setWordSavedMock = vi.mocked(setWordSaved);
+const getWordListsMock = vi.mocked(getWordLists);
+const addFilterToListMock = vi.mocked(addFilterToList);
 
 function makeResult(overrides: Partial<BrowseResult> = {}): BrowseResult {
   return {
@@ -153,6 +172,18 @@ beforeEach(() => {
   getWordsMock.mockResolvedValue({ items: [], total: 0, page: 1, pageSize: 100 });
   setWordSavedMock.mockReset();
   setWordSavedMock.mockResolvedValue(true);
+  getWordListsMock.mockReset();
+  getWordListsMock.mockResolvedValue([
+    {
+      id: 'list-1',
+      name: 'Từ vựng IELTS',
+      wordCount: 8,
+      createdAt: '2026-11-01T00:00:00.000Z',
+      updatedAt: '2026-11-03T00:00:00.000Z',
+    },
+  ]);
+  addFilterToListMock.mockReset();
+  addFilterToListMock.mockResolvedValue({ added: 5, matched: 8, total: 13 });
   asGuest();
 });
 
@@ -335,5 +366,34 @@ describe('DictionaryBrowse — nút Học từ', () => {
       (b) => b.textContent?.trim() === 'Đã lưu ✓',
     );
     expect(savedButtons).toHaveLength(2);
+  });
+});
+
+describe('DictionaryBrowse — thêm tập vào Từ điển của tôi (MY-DICTIONARY)', () => {
+  it('khách: KHÔNG hiện nút thêm tập', async () => {
+    asGuest();
+    await renderBrowse();
+    expect(container.textContent).not.toContain('Thêm tập này vào từ điển của tôi');
+  });
+
+  it('đã đăng nhập: chọn danh sách → addFilterToList với ĐÚNG bộ lọc đang hiển thị + báo kết quả', async () => {
+    asLoggedIn();
+    await renderBrowse();
+    // Đặt bộ lọc: cấp B1 + Có audio.
+    await click(buttonContaining('B1'));
+    await click(buttonContaining('Có audio'));
+
+    await click(buttonContaining('Thêm tập này vào từ điển của tôi'));
+    // Bộ chọn danh sách mở và nạp danh sách của user.
+    expect(getWordListsMock).toHaveBeenCalled();
+    await click(buttonContaining('Từ vựng IELTS'));
+
+    expect(addFilterToListMock).toHaveBeenCalledTimes(1);
+    expect(addFilterToListMock).toHaveBeenCalledWith(
+      'list-1',
+      expect.objectContaining({ level: 'B1', hasAudio: true, tag: null }),
+    );
+    expect(container.textContent).toContain('Đã thêm 5 từ vào danh sách “Từ vựng IELTS”');
+    expect(container.textContent).toContain('danh sách nay có 13 từ');
   });
 });
