@@ -1164,20 +1164,32 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
       {/* Da-4 chặng 8 (7.4) + nới sân khấu theo DailyDictation
           (user, 2026-10-27): RAIL PHẢI thông tin phiên — chỉ hiện
-          khi khoảng trống mỗi bên sân khấu ≥200px. Hình học mới ở
-          ≥lg: sân khấu dùng --container-content (80rem) và nằm giữa;
-          rail rộng 14rem neo right ở 50%−56rem → mép trái rail ở
-          50%+42rem, cách mép phải sân khấu (50%+40rem) đúng 32px,
-          mép phải rail ở 50%+56rem. Ở viewport 1920px, offset phải
-          còn 4rem nên rail nằm gọn trong lề phải, không đè sân khấu
-          và không tràn trang; vì vậy cổng vẫn là min-[1920px].
-          Rail là absolute theo div gốc (đã thêm relative), KHÔNG
-          nằm trong dòng chảy — không bao giờ đẩy hay trùm sân khấu;
-          chỉ render trong phiên (chưa có stats). */}
+          khi khoảng trống mỗi bên sân khấu ≥200px, cổng giữ nguyên
+          min-[1920px]. Hình học dự định: sân khấu dùng
+          --container-content (80rem) và nằm giữa; rail rộng 14rem,
+          mép phải ở tâm viewport +56rem → mép trái ở +42rem, cách
+          mép phải sân khấu (+40rem) đúng 32px.
+          Vá 2026-11-04 (user báo trên live kèm ảnh): bản cũ dùng
+          absolute neo theo div gốc của trang — nhưng div gốc nằm
+          trong cột nội dung BÊN CẠNH Sidebar của app shell nên bị
+          lệch trái và hẹp hơn viewport, khiến right tính theo div
+          gốc đẩy rail tràn qua mép phải viewport (cột giá trị bị
+          cắt cụt); absolute + top 15rem cũng làm rail nằm chết ở
+          đầu trang khi cuộn. Nay rail là FIXED neo theo VIEWPORT:
+          right = max(1rem, 50%−56rem) giữ đúng hình học dự định
+          và không bao giờ sát mép hơn 1rem; top ngay dưới header
+          theo --header-h như ContextRail nên rail BÁM THEO khi
+          cuộn; max-h + overflow-y-auto để rail không đè thanh
+          player cố định ở đáy khi viewport thấp. Đã rà toàn bộ tổ
+          tiên (App shell, main, div gốc): không phần tử nào có
+          transform/filter/backdrop-filter/will-change tạo
+          containing block cho fixed, nên fixed neo viewport thật.
+          Rail không nằm trong dòng chảy — không bao giờ đẩy hay
+          trùm sân khấu; chỉ render trong phiên (chưa có stats). */}
       {!stats && (
         <aside
           aria-label="Thông tin phiên luyện"
-          className="absolute right-[calc(50%-56rem)] top-[15rem] z-10 hidden w-[14rem] min-[1920px]:block"
+          className="fixed right-[max(1rem,calc(50%-56rem))] top-[calc(var(--header-h)+1rem)] z-10 hidden w-[14rem] min-[1920px]:block max-h-[calc(100dvh-var(--header-h)-8rem)] overflow-y-auto"
         >
           <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-4">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
