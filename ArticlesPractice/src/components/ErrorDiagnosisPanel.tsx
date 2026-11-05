@@ -404,11 +404,11 @@ function DiagnosisView({
         </p>
       )}
 
-      <div className="space-y-3">
+      <div className="grid gap-3 xl:grid-cols-2">
         {diagnosis.patterns.map((pattern, idx) => (
           <article
             key={`${pattern.code}-${idx}`}
-            className="rounded-xl border border-white/10 bg-[var(--surface)] p-5"
+            className="flex flex-col rounded-xl border border-white/10 bg-[var(--surface)] p-5"
           >
             <h3 className="mb-1.5 font-semibold text-white">{pattern.title}</h3>
             <p className="mb-3 text-sm leading-relaxed text-white/60">
@@ -431,20 +431,25 @@ function DiagnosisView({
               </div>
             )}
 
-            <p className="mb-4 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[color-mix(in_srgb,var(--accent)_80%,white)]">
-              💡 {pattern.action}
-            </p>
+            {/* STATS-DASHBOARD: khối action + nút drill gom vào
+                div mt-auto ở cuối thẻ flex-col để chân các thẻ
+                trong cùng hàng lưới thẳng hàng nhau. */}
+            <div className="mt-auto space-y-4">
+              <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[color-mix(in_srgb,var(--accent)_80%,white)]">
+                💡 {pattern.action}
+              </p>
 
-            {pattern.drillWords.length >= 3 && (
-              <button
-                type="button"
-                onClick={() => onDrill(idx)}
-                disabled={drillLocked}
-                className={SECONDARY_BUTTON_CLASS}
-              >
-                {drillBusyIndex === idx ? 'Đang tạo lượt luyện…' : 'Luyện 5 phút mẫu này'}
-              </button>
-            )}
+              {pattern.drillWords.length >= 3 && (
+                <button
+                  type="button"
+                  onClick={() => onDrill(idx)}
+                  disabled={drillLocked}
+                  className={SECONDARY_BUTTON_CLASS}
+                >
+                  {drillBusyIndex === idx ? 'Đang tạo lượt luyện…' : 'Luyện 5 phút mẫu này'}
+                </button>
+              )}
+            </div>
           </article>
         ))}
       </div>

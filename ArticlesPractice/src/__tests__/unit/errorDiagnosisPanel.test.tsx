@@ -234,6 +234,25 @@ describe('ErrorDiagnosisPanel — 7 trạng thái (TT-02 đợt 4)', () => {
     expect(text()).not.toContain('Đã có dữ liệu luyện mới');
   });
 
+  it('5a) STATS-DASHBOARD: container mẫu lỗi là lưới grid + xl:grid-cols-2, thẻ mẫu flex-col có khối chân mt-auto', async () => {
+    getMock.mockResolvedValue(readyState(makeDiagnosis()));
+    mount();
+    await flush();
+    const articles = [...container.querySelectorAll('article')];
+    expect(articles.length).toBeGreaterThan(0);
+    const grid = articles[0].parentElement as HTMLElement;
+    const tokens = (grid.className ?? '').split(/\s+/);
+    expect(tokens).toContain('grid');
+    expect(tokens).toContain('xl:grid-cols-2');
+    // Thẻ mẫu flex-col và khối action + nút drill nằm trong div mt-auto cuối thẻ.
+    const cardTokens = (articles[0].className ?? '').split(/\s+/);
+    expect(cardTokens).toContain('flex');
+    expect(cardTokens).toContain('flex-col');
+    const footer = articles[0].querySelector('.mt-auto');
+    expect(footer).not.toBeNull();
+    expect(footer!.textContent).toContain('Mỗi ngày gõ chậm 10 câu quá khứ');
+  });
+
   it('5b) nguồn rules → meta ghi "phân tích tự động"; cửa sổ 28 ngày ghi "4 tuần"', async () => {
     getMock.mockResolvedValue(
       readyState(makeDiagnosis({ source: 'rules', promptVersion: null, windowDays: 28 }))

@@ -61,6 +61,15 @@ export default function StatsPage() {
   // — giữ hành vi live (panel hiện ngay từ buổi đầu, chốt cũ của
   // user); đợt này chỉ thêm khả năng thu gọn cho đỡ dài trang.
   const [aiOpen, setAiOpen] = useState(true);
+  // STATS-DASHBOARD (2026-11-05): khối Bài tập báo hiện diện
+  // qua onVisibilityChange — có phiên bài tập thì cột phải
+  // hiện và cột AI thu về span 8; không có thì cột phải ẩn
+  // (khối vẫn mount để fetch) và cột AI span 12.
+  const [hasExercises, setHasExercises] = useState(false);
+
+  const handleExercisesVisibility = useCallback((visible: boolean) => {
+    setHasExercises(visible);
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -112,9 +121,10 @@ export default function StatsPage() {
 
         {loadState === 'loading' && (
           <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
-            {/* Skeleton theo bố cục STATS-LAYOUT: một thẻ dải chỉ
-                số (8 ô) + một khối panel bên dưới — trang không
-                nhảy bố cục khi số liệu về. */}
+            {/* Skeleton theo bố cục STATS-DASHBOARD: một thẻ dải
+                chỉ số (8 ô) + lưới 2 cột bên dưới (cột trái span 8
+                khối panel + cột phải span 4 khối ngắn hơn) — trang
+                không nhảy bố cục khi số liệu về. */}
             <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
               <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
                 {Array.from({ length: 8 }).map((_, i) => (
@@ -125,10 +135,16 @@ export default function StatsPage() {
                 ))}
               </div>
             </div>
-            <div className="mt-4 rounded-2xl border border-white/10 bg-[var(--surface)] p-6">
-              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
-              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
-              <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+            <div className="mt-4 grid items-start gap-4 lg:grid-cols-12">
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-8">
+                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
+                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
+                <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-4">
+                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-32 mb-3" />
+                <div className="skeleton-shimmer h-16 rounded-xl bg-white/10" />
+              </div>
             </div>
           </div>
         )}
@@ -222,26 +238,32 @@ export default function StatsPage() {
               )}
             </div>
 
-            {/* Panel AI thu/mở được (STATS-LAYOUT): khi MỞ, panel
-                giữ ô neo DIỆN TÍCH CỐ ĐỊNH ở ≥lg (h-[30rem]) như
-                cũ — các trạng thái của panel render BÊN TRONG ô,
-                nội dung dài cuộn nội bộ; nút chevron ở góc
-                trên-phải của wrapper để thu gọn. Khi ĐÓNG, panel
-                VẪN MOUNT nhưng bọc `hidden` (tiền lệ
+            {/* STATS-DASHBOARD (2026-11-05, user duyệt Cách A):
+                dưới dải chỉ số là MỘT lưới dashboard 12 cột —
+                cột trái là panel AI (span 8 khi có khối Bài tập,
+                span 12 khi không), cột phải là khối Bài tập
+                (span 4, bám cuộn ở ≥lg như cột Sổ từ của
+                LEARN-LAYOUT). Panel AI KHÔNG còn ô neo chiều cao
+                cố định: chảy tự nhiên trong cột, không cuộn nội
+                bộ. Cơ chế thu/mở aiOpen giữ nguyên: khi ĐÓNG
+                panel VẪN MOUNT nhưng bọc `hidden` (tiền lệ
                 SettingsModal / LEARN-LAYOUT — giữ trạng thái và
                 fetch của panel), thay bằng một thanh nút một
-                dòng; panel tự có h2 "AI nhận xét lỗi gõ" nhưng
-                đang hidden nên trên màn hình chỉ thấy một. Panel
+                dòng; nút chevron ở góc trên-phải khi mở. Panel
                 tự fetch riêng; lỗi của nó không ảnh hưởng thống
-                kê này. Không sửa nội bộ ErrorDiagnosisPanel. */}
-            <div className="relative mt-4">
-              <div className={aiOpen ? undefined : 'hidden'}>
-                <div className="lg:h-[30rem] lg:overflow-y-auto lg:rounded-2xl">
-                  <div className="[&>section]:mb-0">
-                    <ErrorDiagnosisPanel />
+                kê này. Dưới lg lưới về 1 cột: AI trước, Bài tập
+                sau như dòng chảy cũ. */}
+            <div className="mt-4 grid items-start gap-4 lg:grid-cols-12">
+              <div
+                className={`relative ${hasExercises ? 'lg:col-span-8' : 'lg:col-span-12'}`}
+              >
+                <div className={aiOpen ? undefined : 'hidden'}>
+                  <div data-testid="ai-panel-wrap">
+                    <div className="[&>section]:mb-0">
+                      <ErrorDiagnosisPanel />
+                    </div>
                   </div>
                 </div>
-              </div>
               {aiOpen ? (
                 <button
                   type="button"
@@ -286,17 +308,35 @@ export default function StatsPage() {
                   </span>
                 </button>
               )}
+              </div>
+
+              {/* Cột phải của lưới dashboard: khối Bài tập LUÔN
+                  mount để tự fetch; cột bọc `hidden` khi khối
+                  báo chưa có phiên bài tập nào (hasExercises =
+                  false — khối tự ẩn như thiết kế gốc), khi đó
+                  cột AI ở trên span 12. `[&>section]:mt-0` trung
+                  hoà mt-6 mặc định của section Bài tập —
+                  khoảng cách do gap-4 của lưới đảm nhiệm. */}
+              <div
+                className={`lg:col-span-4 lg:sticky lg:top-24 [&>section]:mt-0 ${
+                  hasExercises ? '' : 'hidden'
+                }`}
+              >
+                <ExerciseStatsBlock onVisibilityChange={handleExercisesVisibility} />
+              </div>
             </div>
           </>
         )}
 
-        {/* Gói bài tập 2 (2026-10-26): khối Bài tập tự fetch và
-            tự ẩn khi tài khoản chưa có phiên bài tập nào đã lưu
-            — đặt ngoài cả hai nhánh nội dung để tài khoản có
-            bài tập nhưng chưa có buổi luyện vẫn thấy được khối
-            của mình; tài khoản trống hẳn thì khối không hiện,
-            màn trống chung ở trên giữ nguyên như user đã chốt. */}
-        {loadState === 'success' && summary && <ExerciseStatsBlock />}
+        {/* Gói bài tập 2 (2026-10-26): nhánh isEmpty (chưa buổi
+            luyện nào) giữ render khối Bài tập ĐỘC LẬP dưới thẻ
+            trống như hiện tại — không callback, tự ẩn khi chưa
+            có phiên bài tập — để tài khoản có bài tập nhưng
+            chưa có buổi luyện vẫn thấy được khối của mình;
+            tài khoản trống hẳn thì khối không hiện, màn trống
+            chung ở trên giữ nguyên như user đã chốt. Nhánh
+            !isEmpty đã render khối này trong lưới dashboard. */}
+        {loadState === 'success' && summary && isEmpty && <ExerciseStatsBlock />}
       </main>
     </div>
   );

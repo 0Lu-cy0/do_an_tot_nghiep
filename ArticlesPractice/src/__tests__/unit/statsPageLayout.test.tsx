@@ -16,6 +16,12 @@
  * fixture, mọi endpoint còn lại (panel AI, khối Bài tập) trả
  * 404 — panel vào trạng thái lỗi nhưng vẫn mount, khối Bài
  * tập tự ẩn; cả hai đều ngoài phạm vi đợt này.
+ *
+ * Bổ sung STATS-DASHBOARD (2026-11-05, Cách A): dưới dải chỉ
+ * số là lưới dashboard lg:grid-cols-12 — cột AI span 8 + cột
+ * Bài tập span 4 bám cuộn khi có phiên bài tập (test d);
+ * không có phiên bài tập thì cột phải ẩn và cột AI span 12
+ * (test e). Ô neo lg:h-[30rem] đã bỏ.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -93,12 +99,12 @@ function stripCard(): HTMLElement {
   return grid.parentElement as HTMLElement;
 }
 
-/** Ô neo của panel AI (giữ diện tích cố định ở ≥lg). */
+/** Khung bọc panel AI (STATS-DASHBOARD: bám data-testid ổn
+ *  định thay cho class ô neo chiều cao cũ lg:h-[30rem] — ô neo
+ *  đã bị bỏ, panel chảy tự nhiên trong cột trái của lưới). */
 function panelAnchor(): HTMLElement {
-  const anchor = [...container.querySelectorAll('div')].find((d) =>
-    (d.className ?? '').includes('lg:h-[30rem]'),
-  );
-  if (!anchor) throw new Error('Không thấy ô neo panel AI');
+  const anchor = container.querySelector('[data-testid="ai-panel-wrap"]');
+  if (!anchor) throw new Error('Không thấy khung bọc panel AI');
   return anchor as HTMLElement;
 }
 
@@ -111,6 +117,17 @@ function collapseButton(): HTMLButtonElement | null {
   return container.querySelector('button[aria-label="Thu gọn panel AI nhận xét"]');
 }
 
+function classTokens(el: Element): string[] {
+  return (el.className ?? '').split(/\s+/);
+}
+
+/** Cột AI trong lưới dashboard: khung panel → div bọc hidden → cột. */
+function aiColumn(): HTMLElement {
+  const col = panelAnchor().parentElement?.parentElement;
+  if (!col) throw new Error('Không thấy cột AI trong lưới dashboard');
+  return col as HTMLElement;
+}
+
 function stripButton(): HTMLButtonElement | null {
   return (
     ([...container.querySelectorAll('button')].find((b) =>
@@ -119,7 +136,20 @@ function stripButton(): HTMLButtonElement | null {
   );
 }
 
+/** Fixture khối Bài tập cho test lưới dashboard: null = endpoint
+ *  bài tập trả 404 như mock mặc định (khối tự ẩn). */
+let exerciseStatsPayload: Record<string, unknown> | null = null;
+
+const EXERCISE_STATS = {
+  sessions: 2,
+  totalQuestions: 10,
+  correctAnswers: 9,
+  accuracy: 90,
+  byKind: { 'word-order': { total: 10, correct: 9 } },
+};
+
 beforeEach(() => {
+  exerciseStatsPayload = null;
   vi.stubGlobal(
     'fetch',
     vi.fn(async (input: unknown) => {
@@ -129,6 +159,13 @@ beforeEach(() => {
           ok: true,
           status: 200,
           json: async () => SUMMARY,
+        } as Response;
+      }
+      if (url.includes('/api/practice/stats/exercises') && exerciseStatsPayload) {
+        return {
+          ok: true,
+          status: 200,
+          json: async () => exerciseStatsPayload,
         } as Response;
       }
       return { ok: false, status: 404, json: async () => ({}) } as Response;
@@ -196,5 +233,35 @@ describe('StatsPage — STATS-LAYOUT dải chỉ số hợp nhất + panel AI th
     expect(panelAnchor().querySelector('section')).not.toBeNull();
     expect(collapseButton()).not.toBeNull();
     expect(stripButton()).toBeNull();
+  });
+
+  it('(d) có phiên bài tập: section Bài tập nằm trong cột lg:col-span-4 cùng lưới lg:grid-cols-12 với cột AI lg:col-span-8', async () => {
+    exerciseStatsPayload = EXERCISE_STATS;
+    await renderStats();
+
+    const section = container.querySelector('section[aria-label="Thống kê bài tập"]');
+    expect(section).not.toBeNull();
+
+    // Cột phải bọc section: span 4 + bám cuộn ở ≥lg.
+    const rightCol = section!.parentElement as HTMLElement;
+    expect(classTokens(rightCol)).toContain('lg:col-span-4');
+    expect(classTokens(rightCol)).toContain('lg:sticky');
+    expect(classTokens(rightCol)).toContain('lg:top-24');
+    expect(rightCol.classList.contains('hidden')).toBe(false);
+
+    // Cùng một lưới dashboard 12 cột với cột trái.
+    const grid = rightCol.parentElement as HTMLElement;
+    expect(classTokens(grid)).toContain('grid');
+    expect(classTokens(grid)).toContain('lg:grid-cols-12');
+    expect(grid.contains(aiColumn())).toBe(true);
+    expect(classTokens(aiColumn())).toContain('lg:col-span-8');
+  });
+
+  it('(e) không có phiên bài tập (404): không có section Bài tập và cột AI là lg:col-span-12', async () => {
+    await renderStats();
+
+    expect(container.querySelector('section[aria-label="Thống kê bài tập"]')).toBeNull();
+    expect(classTokens(aiColumn())).toContain('lg:col-span-12');
+    expect(classTokens(aiColumn())).not.toContain('lg:col-span-8');
   });
 });

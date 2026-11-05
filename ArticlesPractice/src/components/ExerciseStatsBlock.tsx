@@ -11,7 +11,7 @@
  * trống (user đã chốt cách này cho các khối phụ của trang).
  */
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface ExerciseKindStats {
   total: number;
@@ -56,8 +56,27 @@ function accuracyColorClass(accuracy: number): string {
   return 'text-red-400';
 }
 
-export default function ExerciseStatsBlock() {
+export default function ExerciseStatsBlock({
+  onVisibilityChange,
+}: {
+  /** STATS-DASHBOARD: báo cho trang biết khối có hiện diện
+   *  hay không (sessions >= 1) để trang chia lại lưới 2 cột.
+   *  Tuỳ chọn — render không prop vẫn hoạt động như cũ. */
+  onVisibilityChange?: (visible: boolean) => void;
+} = {}) {
   const [stats, setStats] = useState<ExerciseStats | null>(null);
+
+  // Giữ callback trong ref: effect báo hiện diện chỉ chạy theo
+  // `stats`, không phụ thuộc danh tính callback → không vòng
+  // lặp render khi trang truyền callback mới mỗi lần render.
+  const visibilityCallbackRef = useRef(onVisibilityChange);
+  useEffect(() => {
+    visibilityCallbackRef.current = onVisibilityChange;
+  });
+
+  useEffect(() => {
+    visibilityCallbackRef.current?.(stats !== null && stats.sessions >= 1);
+  }, [stats]);
 
   useEffect(() => {
     let cancelled = false;
