@@ -57,6 +57,10 @@ export default function StatsPage() {
   const [loadState, setLoadState] = useState<LoadState>('loading');
   const [summary, setSummary] = useState<StatsSummary | null>(null);
   const [reloadKey, setReloadKey] = useState(0);
+  // STATS-LAYOUT (2026-11-05): panel AI thu/mở được. Mặc định MỞ
+  // — giữ hành vi live (panel hiện ngay từ buổi đầu, chốt cũ của
+  // user); đợt này chỉ thêm khả năng thu gọn cho đỡ dài trang.
+  const [aiOpen, setAiOpen] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -108,34 +112,23 @@ export default function StatsPage() {
 
         {loadState === 'loading' && (
           <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
-            {/* Skeleton theo đúng lưới bento ở dưới (Da-4 chặng 2):
-                4 ô KPI + ô neo + 4 ô breakdown — trang không nhảy
-                bố cục khi số liệu về. */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={`kpi-${i}`}
-                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3"
-                >
-                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mb-3" />
-                  <div className="skeleton-shimmer h-9 rounded bg-white/10 w-24" />
-                </div>
-              ))}
-              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 sm:col-span-2 lg:col-span-12">
-                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
-                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
-                <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+            {/* Skeleton theo bố cục STATS-LAYOUT: một thẻ dải chỉ
+                số (8 ô) + một khối panel bên dưới — trang không
+                nhảy bố cục khi số liệu về. */}
+            <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, i) => (
+                  <div key={`metric-${i}`}>
+                    <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mb-3" />
+                    <div className="skeleton-shimmer h-9 rounded bg-white/10 w-24" />
+                  </div>
+                ))}
               </div>
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div
-                  key={`bd-${i}`}
-                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3"
-                >
-                  <div className="skeleton-shimmer h-6 rounded bg-white/10 w-8 mb-2" />
-                  <div className="skeleton-shimmer h-8 rounded bg-white/10 w-16 mb-2" />
-                  <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20" />
-                </div>
-              ))}
+            </div>
+            <div className="mt-4 rounded-2xl border border-white/10 bg-[var(--surface)] p-6">
+              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
+              <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
+              <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
             </div>
           </div>
         )}
@@ -175,72 +168,124 @@ export default function StatsPage() {
 
         {loadState === 'success' && summary && !isEmpty && (
           <>
-            {/* Da-4 chặng 2 (7.3f): lưới BENTO 12 cột ở ≥lg, gap
-                16px duy nhất (H1) — thay banner ngang + hàng thẻ
-                rời của APP-LAYOUT. Thứ tự: dải KPI (4 ô span 3) →
-                hàng neo (panel AI) → hàng breakdown (4 ô span 3).
-                Tổng 9 ô trong lưới. Mọi số đều từ summary thật;
-                endpoint không trả delta kỳ trước và không có
-                trục thời gian của người dùng ở client → KPI không
-                có delta, ô "Hoạt động 7 ngày" không dựng, panel
-                AI chiếm trọn hàng neo (span 12) đúng luật 7.3f.
-                Mỗi nhãn chỉ xuất hiện đúng một lần (giữ bất biến
-                của test APP-LAYOUT: không số nào hiện trùng). */}
-            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
-              <BentoKpi
-                label="Buổi đã luyện"
-                value={formatNumber(summary.totalAttempts)}
-              />
-              <BentoKpi
-                label="Độ chính xác trung bình"
-                value={formatPercent(summary.averageAccuracy)}
-                valueClass={accuracyColor}
-                sub={lastPracticed ? `Lần luyện gần nhất: ${lastPracticed}` : undefined}
-              />
-              <BentoKpi
-                label="Tốc độ trung bình"
-                value={`${formatNumber(Math.round(summary.averageWpm))} WPM`}
-              />
-              <BentoKpi
-                label="Tổng thời gian luyện"
-                value={formatTotalDuration(summary.totalDurationSeconds)}
-              />
+            {/* STATS-LAYOUT (2026-11-05, user duyệt Cách 1): gom
+                theo khuôn DICTIONARY-LAYOUT / LEARN-LAYOUT. Tám
+                chỉ số của CÙNG một hoạt động luyện gõ — trước đây
+                bị lưới bento xẻ làm hai hàng quanh panel AI rất
+                dài — nay nằm trong MỘT thẻ dải chỉ số duy nhất ở
+                đầu trang; "Lần luyện gần nhất" xuống dòng chân
+                thẻ. Panel AI thành khối thu/mở được ngay dưới
+                dải. Mỗi nhãn vẫn chỉ xuất hiện đúng một lần (giữ
+                bất biến của test bố cục: không số nào hiện trùng). */}
+            <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
+                <StatsMetric
+                  label="Buổi đã luyện"
+                  value={formatNumber(summary.totalAttempts)}
+                />
+                <StatsMetric
+                  label="Độ chính xác trung bình"
+                  value={formatPercent(summary.averageAccuracy)}
+                  valueClass={accuracyColor}
+                />
+                <StatsMetric
+                  label="Tốc độ trung bình"
+                  value={`${formatNumber(Math.round(summary.averageWpm))} WPM`}
+                />
+                <StatsMetric
+                  label="Tổng thời gian luyện"
+                  value={formatTotalDuration(summary.totalDurationSeconds)}
+                />
+                <StatsMetric
+                  label="Bài đã luyện"
+                  value={formatNumber(summary.articlesPracticed)}
+                />
+                <StatsMetric
+                  label="Tổng từ đã gõ"
+                  value={formatNumber(summary.totalWords)}
+                />
+                <StatsMetric
+                  label="Từ đúng"
+                  value={formatNumber(summary.correctWords)}
+                  valueClass="text-emerald-400"
+                />
+                <StatsMetric
+                  label="Từ sai"
+                  value={formatNumber(summary.wrongWords)}
+                  valueClass={summary.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
+                />
+              </div>
+              {lastPracticed && (
+                <div className="mt-4 border-t border-white/5 pt-3 text-xs text-white/40">
+                  Lần luyện gần nhất: {lastPracticed}
+                </div>
+              )}
+            </div>
 
-              {/* Hàng neo: ô panel AI giữ DIỆN TÍCH CỐ ĐỊNH ở ≥lg
-                  (h-[30rem]) trong mọi trạng thái của panel — các
-                  trạng thái (tải/chưa đủ dữ liệu/đang sinh/có chẩn
-                  đoán/lỗi) render BÊN TRONG ô, nội dung dài cuộn
-                  nội bộ, lưới không bao giờ sắp xếp lại (luật ô
-                  neo 7.3f). Panel tự fetch riêng; lỗi của nó không
-                  ảnh hưởng thống kê này. */}
-              <div className="sm:col-span-2 lg:col-span-12 lg:h-[30rem] lg:overflow-y-auto lg:rounded-2xl">
-                <div className="[&>section]:mb-0">
-                  <ErrorDiagnosisPanel />
+            {/* Panel AI thu/mở được (STATS-LAYOUT): khi MỞ, panel
+                giữ ô neo DIỆN TÍCH CỐ ĐỊNH ở ≥lg (h-[30rem]) như
+                cũ — các trạng thái của panel render BÊN TRONG ô,
+                nội dung dài cuộn nội bộ; nút chevron ở góc
+                trên-phải của wrapper để thu gọn. Khi ĐÓNG, panel
+                VẪN MOUNT nhưng bọc `hidden` (tiền lệ
+                SettingsModal / LEARN-LAYOUT — giữ trạng thái và
+                fetch của panel), thay bằng một thanh nút một
+                dòng; panel tự có h2 "AI nhận xét lỗi gõ" nhưng
+                đang hidden nên trên màn hình chỉ thấy một. Panel
+                tự fetch riêng; lỗi của nó không ảnh hưởng thống
+                kê này. Không sửa nội bộ ErrorDiagnosisPanel. */}
+            <div className="relative mt-4">
+              <div className={aiOpen ? undefined : 'hidden'}>
+                <div className="lg:h-[30rem] lg:overflow-y-auto lg:rounded-2xl">
+                  <div className="[&>section]:mb-0">
+                    <ErrorDiagnosisPanel />
+                  </div>
                 </div>
               </div>
-
-              <BentoBreakdown
-                label="Bài đã luyện"
-                value={formatNumber(summary.articlesPracticed)}
-                icon="📚"
-              />
-              <BentoBreakdown
-                label="Tổng từ đã gõ"
-                value={formatNumber(summary.totalWords)}
-                icon="📝"
-              />
-              <BentoBreakdown
-                label="Từ đúng"
-                value={formatNumber(summary.correctWords)}
-                icon="✅"
-                valueClass="text-emerald-400"
-              />
-              <BentoBreakdown
-                label="Từ sai"
-                value={formatNumber(summary.wrongWords)}
-                icon="❌"
-                valueClass={summary.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
-              />
+              {aiOpen ? (
+                <button
+                  type="button"
+                  onClick={() => setAiOpen(false)}
+                  aria-label="Thu gọn panel AI nhận xét"
+                  aria-expanded="true"
+                  className="absolute right-3 top-3 z-10 flex h-9 w-9 items-center justify-center rounded-lg border border-white/10 bg-white/5 text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  <svg
+                    className="h-4 w-4"
+                    fill="none"
+                    viewBox="0 0 24 24"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  >
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 15l7-7 7 7" />
+                  </svg>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setAiOpen(true)}
+                  aria-expanded="false"
+                  className="flex w-full items-center justify-between rounded-2xl border border-white/10 bg-[var(--surface)] px-5 py-4 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                >
+                  <span className="font-display text-base font-bold text-white">
+                    AI nhận xét lỗi gõ
+                  </span>
+                  <span className="flex items-center gap-2 text-xs text-white/40">
+                    Đã thu gọn — bấm để xem chẩn đoán
+                    <svg
+                      className="h-4 w-4 shrink-0"
+                      fill="none"
+                      viewBox="0 0 24 24"
+                      stroke="currentColor"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    >
+                      <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                    </svg>
+                  </span>
+                </button>
+              )}
             </div>
           </>
         )}
@@ -257,51 +302,25 @@ export default function StatsPage() {
   );
 }
 
-/** Ô KPI ở dải đầu của lưới bento (Da-4 chặng 2, 7.3f): nhãn +
- *  số lớn font-display; `sub` là dòng phụ thật (lần luyện gần
- *  nhất ở ô độ chính xác). valueClass giữ hệ màu trạng thái của
- *  độ chính xác như trước đợt (emerald/amber/red theo ngưỡng). */
-function BentoKpi({
+/** Một ô chỉ số trong dải hợp nhất (STATS-LAYOUT): nhãn nhỏ
+ *  viết hoa + số lớn font-display. valueClass giữ hệ màu trạng
+ *  thái như trước đợt (độ chính xác theo ngưỡng emerald/amber/
+ *  red; Từ đúng emerald; Từ sai đỏ khi > 0, 0 thì emerald). */
+function StatsMetric({
   label,
   value,
   valueClass = 'text-white',
-  sub,
 }: {
   label: string;
   value: string;
   valueClass?: string;
-  sub?: string;
 }) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-3">
+    <div>
       <div className="text-xs uppercase tracking-wider text-white/50">{label}</div>
-      <div className={`mt-2 font-display text-3xl font-bold ${valueClass}`}>{value}</div>
-      {sub && <div className="mt-1 text-xs text-white/40">{sub}</div>}
-    </div>
-  );
-}
-
-/** Ô breakdown ở hàng cuối của lưới bento (Da-4 chặng 2, 7.3f):
- *  một ô đúng một ý; màu số của Từ đúng/Từ sai là màu trạng thái,
- *  giữ nguyên như trước đợt. */
-function BentoBreakdown({
-  label,
-  value,
-  icon,
-  valueClass = 'text-white',
-}: {
-  label: string;
-  value: string;
-  icon: string;
-  valueClass?: string;
-}) {
-  return (
-    <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 text-center lg:col-span-3">
-      <div className="text-xl mb-1" aria-hidden="true">
-        {icon}
+      <div className={`mt-2 font-display text-2xl font-bold sm:text-3xl ${valueClass}`}>
+        {value}
       </div>
-      <div className={`font-display text-2xl font-bold ${valueClass}`}>{value}</div>
-      <div className="mt-1 text-xs text-white/50">{label}</div>
     </div>
   );
 }

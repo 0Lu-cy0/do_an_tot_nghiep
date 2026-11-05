@@ -23,8 +23,9 @@
  *     bằng mt-auto và mọi thẻ (kể cả "chưa học") đều có vùng
  *     trạng thái dự trữ min-h — khoá phần LỚP BỐ CỤC, logic tiến
  *     trình từ API do listPageProgressStatus.test.tsx khoá riêng.
- *  3. StatsPage: lưới bento (Da-4 chặng 2, 7.3f thay banner
- *     ngang APP-LAYOUT): các số tổng quan nằm trong các ô bento
+ *  3. StatsPage: dải chỉ số hợp nhất (STATS-LAYOUT
+ *     2026-11-05, user duyệt Cách 1 — thay lưới bento Da-4
+ *     chặng 2): cả 8 số tổng quan nằm trong CÙNG một thẻ dải
  *     và mỗi nhãn vẫn chỉ xuất hiện ĐÚNG một lần trên trang
  *     (không số nào hiện trùng hai lần).
  */
@@ -307,7 +308,7 @@ describe('APP-LAYOUT — ListPage lưới + thẻ đều nhau', () => {
   });
 });
 
-describe('APP-LAYOUT — StatsPage banner hàng ngang', () => {
+describe('STATS-LAYOUT — StatsPage dải chỉ số hợp nhất', () => {
   beforeEach(() => {
     vi.stubGlobal(
       'fetch',
@@ -335,7 +336,7 @@ describe('APP-LAYOUT — StatsPage banner hàng ngang', () => {
     );
   });
 
-  it('4 số tổng quan nằm trong banner độ chính xác và không trùng lặp ở hàng thẻ cũ', async () => {
+  it('4 số tổng quan nằm trong cùng thẻ dải với độ chính xác và không trùng lặp trên trang', async () => {
     await mount(
       createElement(MemoryRouter, null, createElement(StatsPage)),
     );
