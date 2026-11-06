@@ -477,10 +477,21 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
             )}
           </div>
 
-          {/* Cột danh sách từ (desktop) — nút × ở header ẩn hẳn panel
-              (không render), mở lại bằng nút "Danh sách từ" ở thanh tiến độ. */}
-          {!listHidden && (
-            <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface)] p-4 lg:block" aria-label="Danh sách từ trong phiên">
+          {/* Cột danh sách từ (desktop) — panel LUÔN mount, đóng/mở bằng
+              chuyển động ở wrapper: nút × thu chiều ngang về 0 + mờ dần
+              trong 300ms (-ml-6 triệt tiêu gap-6 để cột chính trượt về
+              giữa), mở lại bằng nút "Danh sách từ" ở thanh tiến độ.
+              visibility nằm trong transition nên panel chỉ ẩn hẳn (và rời
+              khỏi thứ tự Tab) khi đã thu xong; aside giữ w-80 cố định để
+              nội dung không bị bóp chữ trong lúc wrapper thu hẹp. */}
+          <div
+            className={`sticky top-24 hidden shrink-0 overflow-hidden transition-[width,margin-left,opacity,visibility] duration-300 ease-in-out motion-reduce:transition-none lg:block ${
+              listHidden
+                ? 'invisible -ml-6 w-0 opacity-0 pointer-events-none'
+                : 'visible w-80 opacity-100'
+            }`}
+          >
+            <aside className="max-h-[calc(100vh-8rem)] w-80 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface)] p-4" aria-label="Danh sách từ trong phiên">
               <div className="mb-2 flex items-center justify-between gap-2 px-1">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                   Từ trong phiên ({sortedItems.length})
@@ -499,7 +510,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 Bấm một từ để xem nhanh — vị trí học không thay đổi.
               </p>
             </aside>
-          )}
+          </div>
         </div>
       </main>
 

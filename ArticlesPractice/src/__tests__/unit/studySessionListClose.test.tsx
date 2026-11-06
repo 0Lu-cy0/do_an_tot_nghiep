@@ -1,13 +1,16 @@
 // @vitest-environment jsdom
 /**
- * Test đợt SESSION-LIST-CLOSE — nút × đóng panel "Từ trong phiên" trên
- * desktop (StudySession) và mở lại bằng nút "Danh sách từ":
- * - Ban đầu panel (aside) có trong DOM, có nút × aria-label
- *   "Ẩn danh sách từ"; nút "Danh sách từ" ở thanh tiến độ mang lg:hidden
- *   (chỉ dùng cho lớp phủ mobile).
- * - Bấm × → panel biến mất khỏi DOM (không render), nút "Danh sách từ"
- *   mất lg:hidden để hiện trên desktop làm nút mở lại.
- * - Bấm "Danh sách từ" → panel xuất hiện lại.
+ * Test đợt SESSION-LIST-CLOSE + SESSION-LIST-MOTION — nút × đóng panel
+ * "Từ trong phiên" trên desktop (StudySession) và mở lại bằng nút
+ * "Danh sách từ". Panel LUÔN mount; đóng/mở bằng chuyển động ở wrapper
+ * (cha trực tiếp của aside):
+ * - Ban đầu aside có trong DOM, wrapper mang w-80 (không invisible/w-0),
+ *   có nút × aria-label "Ẩn danh sách từ"; nút "Danh sách từ" ở thanh
+ *   tiến độ mang lg:hidden (chỉ dùng cho lớp phủ mobile).
+ * - Bấm × → aside VẪN trong DOM nhưng wrapper mang w-0 + invisible +
+ *   pointer-events-none (thu về 0 + mờ dần), nút "Danh sách từ" mất
+ *   lg:hidden để hiện trên desktop làm nút mở lại.
+ * - Bấm "Danh sách từ" → wrapper trở lại w-80, hết invisible/w-0.
  * - Khoá luôn việc gỡ SESSION-WORD-MARKS: từ done có wrongTimes > 0 vẫn
  *   hiện '✓' như cũ, không có dấu '✗' ở đâu trong phiên.
  * API vocab được mock ở tầng service + seed store trực tiếp, theo đúng
@@ -137,6 +140,13 @@ function asideEl(): Element | null {
   return container.querySelector('aside[aria-label="Danh sách từ trong phiên"]');
 }
 
+/** Wrapper đảm nhiệm chuyển động thu/mở panel = cha trực tiếp của aside desktop. */
+function wrapperEl(): Element {
+  const aside = asideEl();
+  if (!aside?.parentElement) throw new Error('Không tìm thấy wrapper của panel Từ trong phiên');
+  return aside.parentElement;
+}
+
 function closePanelButton(): HTMLButtonElement {
   const btn = container.querySelector('button[aria-label="Ẩn danh sách từ"]');
   if (!btn) throw new Error('Không tìm thấy nút × ẩn danh sách từ');
@@ -160,11 +170,15 @@ function rowButton(word: string): HTMLButtonElement {
   return btn as HTMLButtonElement;
 }
 
-describe('StudySession — đóng/mở panel Từ trong phiên (SESSION-LIST-CLOSE)', () => {
-  it('ban đầu: panel hiện trong DOM, có nút × "Ẩn danh sách từ", nút ở thanh tiến độ còn lg:hidden', async () => {
+describe('StudySession — đóng/mở panel Từ trong phiên (SESSION-LIST-CLOSE + MOTION)', () => {
+  it('ban đầu: panel hiện trong DOM, wrapper mở (w-80, không invisible/w-0), có nút ×, nút ở thanh tiến độ còn lg:hidden', async () => {
     await renderSession();
 
     expect(asideEl()).not.toBeNull();
+    const wrapperClass = wrapperEl().className;
+    expect(wrapperClass).toContain('w-80');
+    expect(wrapperClass).not.toContain('invisible');
+    expect(wrapperClass).not.toContain('w-0');
     expect(container.querySelector('button[aria-label="Ẩn danh sách từ"]')).not.toBeNull();
     expect(headerListButton().className).toContain('lg:hidden');
   });
@@ -179,13 +193,17 @@ describe('StudySession — đóng/mở panel Từ trong phiên (SESSION-LIST-CLO
     expect(container.textContent).not.toContain('✗');
   });
 
-  it('bấm × → panel biến mất khỏi DOM; nút "Danh sách từ" mất lg:hidden; bấm nút đó → panel hiện lại', async () => {
+  it('bấm × → aside vẫn mount nhưng wrapper thu đóng (w-0 + invisible + pointer-events-none); nút "Danh sách từ" mất lg:hidden; bấm nút đó → wrapper mở lại w-80', async () => {
     await renderSession();
 
     await act(async () => {
       closePanelButton().dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(asideEl()).toBeNull();
+    expect(asideEl()).not.toBeNull();
+    const closedClass = wrapperEl().className;
+    expect(closedClass).toContain('w-0');
+    expect(closedClass).toContain('invisible');
+    expect(closedClass).toContain('pointer-events-none');
 
     const reopenBtn = headerListButton();
     expect(reopenBtn.className).not.toContain('lg:hidden');
@@ -194,6 +212,10 @@ describe('StudySession — đóng/mở panel Từ trong phiên (SESSION-LIST-CLO
       reopenBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(asideEl()).not.toBeNull();
+    const openClass = wrapperEl().className;
+    expect(openClass).toContain('w-80');
+    expect(openClass).not.toContain('invisible');
+    expect(openClass).not.toContain('w-0');
     expect(container.querySelector('button[aria-label="Ẩn danh sách từ"]')).not.toBeNull();
   });
 });
