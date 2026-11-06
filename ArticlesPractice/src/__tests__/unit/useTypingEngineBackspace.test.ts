@@ -47,6 +47,7 @@ let engine: Engine;
 let completedStats: Stats | null;
 let onWrongKey: ReturnType<typeof vi.fn>;
 let onCorrectKey: ReturnType<typeof vi.fn>;
+let onNeutralKey: ReturnType<typeof vi.fn>;
 let articleSeq = 0;
 
 function makeSegments(texts: string[]): Segment[] {
@@ -64,6 +65,7 @@ function mountEngine(texts: string[]) {
   completedStats = null;
   onWrongKey = vi.fn();
   onCorrectKey = vi.fn();
+  onNeutralKey = vi.fn();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -77,6 +79,7 @@ function mountEngine(texts: string[]) {
       onSegmentChange: vi.fn(),
       onCorrectKey,
       onWrongKey,
+      onNeutralKey,
     });
     return null;
   }
@@ -292,5 +295,46 @@ describe('BS-01 — hành vi cũ đúng ý đồ phải giữ nguyên', () => {
     expect(completedStats?.totalWords).toBe(3);
     expect(completedStats?.correctWords).toBe(3);
     expect(completedStats?.wrongWords).toBe(0);
+  });
+});
+
+describe('KEY-SOUND-GAPS — Backspace phát tiếng phím trung tính (user báo 2026-11-06)', () => {
+  it('mỗi lần Backspace gọi onNeutralKey đúng 1 lần — không lẫn onCorrectKey/onWrongKey', () => {
+    mountEngine(['That is why.']);
+    typeText('Th');
+    onNeutralKey.mockClear();
+    onCorrectKey.mockClear();
+    onWrongKey.mockClear();
+
+    press(BS);
+    expect(onNeutralKey).toHaveBeenCalledTimes(1);
+    press(BS);
+    expect(onNeutralKey).toHaveBeenCalledTimes(2);
+    expect(onCorrectKey).not.toHaveBeenCalled();
+    expect(onWrongKey).not.toHaveBeenCalled();
+  });
+
+  it('Backspace ở đầu bài (chưa có gì để xoá) vẫn phát đúng 1 lần, trạng thái không đổi', () => {
+    mountEngine(['That is why.']);
+
+    press(BS);
+    expect(onNeutralKey).toHaveBeenCalledTimes(1);
+    expect(engine.wordIndex).toBe(0);
+    expect(engine.charIndex).toBe(0);
+    expect(wordAt(0, 0).input).toBe('');
+  });
+
+  it('phiên đã kết thúc (isEnd): Backspace KHÔNG gọi onNeutralKey', () => {
+    mountEngine(['That is why.']);
+    typeText('That');
+    press(' ');
+    typeText('is');
+    press(' ');
+    typeText('why');
+    expect(engine.isEnd).toBe(true);
+
+    onNeutralKey.mockClear();
+    press(BS);
+    expect(onNeutralKey).not.toHaveBeenCalled();
   });
 });

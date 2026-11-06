@@ -116,6 +116,9 @@ export default function StudyTypingStage({
     onComplete: handleDone,
     onCorrectKey: playKeySound,
     onWrongKey: handleWrongKey,
+    // KEY-SOUND-GAPS: Backspace + Space/dấu phẩy ở input rỗng cũng
+    // có tiếng click phím như trang Practice (chung engine).
+    onNeutralKey: playKeySound,
   });
 
   const playAudio = useCallback(() => {

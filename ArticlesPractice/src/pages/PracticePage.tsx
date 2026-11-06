@@ -655,6 +655,10 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     onComplete: handleComplete,
     onCorrectKey: () => keyboardSound.playKeySound(),
     onWrongKey: () => keyboardSound.playBeep(),
+    // KEY-SOUND-GAPS: Backspace + Space/dấu phẩy ở input rỗng cũng
+    // phát tiếng click phím (playKeySound tự gác bởi công tắc tiếng
+    // phím như mọi tiếng click khác).
+    onNeutralKey: () => keyboardSound.playKeySound(),
     isReservedChord,
     onProgressSaved: handleProgressSaved,
   });

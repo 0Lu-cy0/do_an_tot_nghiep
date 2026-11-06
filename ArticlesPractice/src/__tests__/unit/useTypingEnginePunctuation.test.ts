@@ -36,6 +36,7 @@ let engine: Engine;
 let completedStats: Stats | null;
 let onWrongKey: ReturnType<typeof vi.fn>;
 let onCorrectKey: ReturnType<typeof vi.fn>;
+let onNeutralKey: ReturnType<typeof vi.fn>;
 let articleSeq = 0;
 
 function makeSegments(texts: string[]): Segment[] {
@@ -53,6 +54,7 @@ function mountEngine(texts: string[], opts: { punctuationMode?: boolean; article
   completedStats = null;
   onWrongKey = vi.fn();
   onCorrectKey = vi.fn();
+  onNeutralKey = vi.fn();
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
@@ -67,6 +69,7 @@ function mountEngine(texts: string[], opts: { punctuationMode?: boolean; article
       onSegmentChange: vi.fn(),
       onCorrectKey,
       onWrongKey,
+      onNeutralKey,
     });
     return null;
   }
@@ -261,6 +264,29 @@ describe('PM-01 hệ quả phụ — Space/dấu phẩy ở đầu từ mới l�
     expect(onWrongKey).toHaveBeenCalled();
     // Vẫn phải bấm Space mới đi tiếp được
     expect(engine.isSpace).toBe(true);
+  });
+});
+
+describe('KEY-SOUND-GAPS — Space/dấu phẩy ở input rỗng có tiếng phím trung tính (user báo 2026-11-06)', () => {
+  it.each([false, true])('punctuationMode=%s: Space ở đầu từ trống → onNeutralKey 1 lần, onCorrect/onWrong 0 lần, state không đổi', (punctuationMode) => {
+    mountEngine([SENTENCE], { punctuationMode });
+
+    press(' ');
+    expect(onNeutralKey).toHaveBeenCalledTimes(1);
+    expect(onCorrectKey).not.toHaveBeenCalled();
+    expect(onWrongKey).not.toHaveBeenCalled();
+    expect(engine.wordIndex).toBe(0);
+    expect(engine.charIndex).toBe(0);
+    expect(engine.currentWord?.input).toBe('');
+    expect(engine.isSpace).toBe(false);
+
+    // Dấu phẩy ở input vẫn rỗng: thêm đúng 1 tiếng nữa, state vẫn nguyên.
+    press(',');
+    expect(onNeutralKey).toHaveBeenCalledTimes(2);
+    expect(onCorrectKey).not.toHaveBeenCalled();
+    expect(onWrongKey).not.toHaveBeenCalled();
+    expect(engine.charIndex).toBe(0);
+    expect(engine.currentWord?.input).toBe('');
   });
 });
 

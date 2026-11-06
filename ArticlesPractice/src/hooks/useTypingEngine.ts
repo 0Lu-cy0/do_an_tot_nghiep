@@ -17,6 +17,15 @@ interface TypingEngineOptions {
   onCorrectKey?: () => void;
   onWrongKey?: () => void;
   /**
+   * KEY-SOUND-GAPS (2026-11-06): kênh "phím trung tính" — phím vật
+   * lý được ấn trong phiên đang chạy nhưng không đúng cũng không
+   * sai: Backspace và Space/dấu phẩy ở input rỗng (nhánh PM-01).
+   * Trước đây hai phím này im lặng hẳn, làm gãy cảm giác gõ (user
+   * báo: xoá ký tự mà không có tiếng phím). Consumer nối vào tiếng
+   * click phím thường; engine chỉ gọi, không đổi điểm/trạng thái.
+   */
+  onNeutralKey?: () => void;
+  /**
    * Vá 2026-10-26 (sau kiểm chứng trực quan đợt phím tắt tự sửa):
    * trang sở hữu engine khai báo các tổ hợp phím ĐÃ ĐƯỢC NGƯỜI DÙNG
    * GÁN cho hành động điều khiển của trang (bảng phím tắt tự sửa).
@@ -65,7 +74,7 @@ function wordHadError(word: Word): boolean {
 }
 
 export function useTypingEngine(options: TypingEngineOptions) {
-  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, isReservedChord, onProgressSaved } = options;
+  const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, onNeutralKey, isReservedChord, onProgressSaved } = options;
   const punctuationOn = punctuationMode ?? false;
 
   const [state, setState] = useState<TypingState>({
@@ -426,6 +435,9 @@ export function useTypingEngine(options: TypingEngineOptions) {
     // của Đội 19 (từ đã đầy nhưng chưa chốt — input cũng đầy): cả hai
     // trạng thái đó giữ nguyên hành vi cũ.
     if ((key === ' ' || key === ',') && currentWord.input.length === 0) {
+      // KEY-SOUND-GAPS: vẫn là phím vật lý được ấn giữa phiên —
+      // phát tiếng click trung tính, ngoài ra giữ nguyên no-op.
+      onNeutralKey?.();
       return;
     }
 
@@ -606,7 +618,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     } else {
       onCorrectKey?.();
     }
-  }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, saveCurrentProgress, finalizeWord, commit]);
+  }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, onNeutralKey, saveCurrentProgress, finalizeWord, commit]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     // FE-04: never steal keys from other UI or the OS/browser.
@@ -682,6 +694,13 @@ export function useTypingEngine(options: TypingEngineOptions) {
   const handleBackspace = useCallback(() => {
     const prev = stateRef.current;
     if (prev.isEnd) return;
+
+    // KEY-SOUND-GAPS: Backspace là phím thật được ấn giữa phiên —
+    // phát tiếng click trung tính ngay tại đây (sau chốt isEnd),
+    // kể cả khi lần ấn này không xoá được ký tự nào, cho nhất quán
+    // với cảm giác phím vật lý. Thuần âm thanh, logic xoá bên dưới
+    // không đổi.
+    onNeutralKey?.();
 
     const newSegments = [...prev.segments];
     let si = prev.segmentIndex;
@@ -777,7 +796,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       charIndex: ci,
       isSpace,
     });
-  }, [commit, unfinalizeWord]);
+  }, [commit, unfinalizeWord, onNeutralKey]);
 
   const handleBackspaceRef = useRef(handleBackspace);
   handleBackspaceRef.current = handleBackspace;
