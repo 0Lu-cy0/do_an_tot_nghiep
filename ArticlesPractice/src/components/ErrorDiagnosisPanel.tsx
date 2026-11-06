@@ -372,6 +372,11 @@ function DiagnosisView({
   onGoOpenSession: (sessionId: string) => void;
 }) {
   const drillLocked = drillBusyIndex !== null || generating;
+  // STATS-ROWS (2026-11-06): mẫu lỗi thành DÒNG accordion — dòng
+  // đầu mở sẵn (openIndex = 0); mở dòng khác thì dòng cũ tự đóng;
+  // bấm dòng đang mở thì đóng hẳn (null). User chốt qua thẻ lựa
+  // chọn thay cho lưới 2 cột của STATS-DASHBOARD.
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
   return (
     <div>
       <p className="mb-4 text-[15px] leading-relaxed text-white/85">{diagnosis.summary}</p>
@@ -404,54 +409,95 @@ function DiagnosisView({
         </p>
       )}
 
-      <div className="grid gap-3 xl:grid-cols-2">
-        {diagnosis.patterns.map((pattern, idx) => (
-          <article
-            key={`${pattern.code}-${idx}`}
-            className="flex flex-col rounded-xl border border-white/10 bg-[var(--surface)] p-5"
-          >
-            <h3 className="mb-1.5 font-semibold text-white">{pattern.title}</h3>
-            <p className="mb-3 text-sm leading-relaxed text-white/60">
-              {pattern.description}
-            </p>
-
-            {pattern.evidence.length > 0 && (
-              <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Từ bằng chứng">
-                {pattern.evidence.map((ev) => (
-                  <span
-                    key={ev.word}
-                    className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-xs text-white/75"
-                  >
-                    {ev.typedSample && ev.typedSample !== ev.word
-                      ? `${ev.word} → ${ev.typedSample}`
-                      : ev.word}
-                    {' · '}sai {ev.occurrences} lần
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* STATS-DASHBOARD: khối action + nút drill gom vào
-                div mt-auto ở cuối thẻ flex-col để chân các thẻ
-                trong cùng hàng lưới thẳng hàng nhau. */}
-            <div className="mt-auto space-y-4">
-              <p className="rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[color-mix(in_srgb,var(--accent)_80%,white)]">
-                💡 {pattern.action}
-              </p>
-
-              {pattern.drillWords.length >= 3 && (
-                <button
-                  type="button"
-                  onClick={() => onDrill(idx)}
-                  disabled={drillLocked}
-                  className={SECONDARY_BUTTON_CLASS}
+      <div className="space-y-3">
+        {diagnosis.patterns.map((pattern, idx) => {
+          const isOpen = openIndex === idx;
+          const totalOccurrences = pattern.evidence.reduce(
+            (sum, ev) => sum + ev.occurrences,
+            0
+          );
+          const detailId = `diagnosis-pattern-detail-${idx}`;
+          return (
+            <article
+              key={`${pattern.code}-${idx}`}
+              className="rounded-xl border border-white/10 bg-[var(--surface)]"
+            >
+              {/* Đầu dòng luôn hiện: nút full-width — trái là tiêu
+                  đề + dòng phụ tóm tắt lượt sai, phải là chevron
+                  mở rộng (xoay 180° khi đang mở). */}
+              <button
+                type="button"
+                onClick={() => setOpenIndex(isOpen ? null : idx)}
+                aria-expanded={isOpen}
+                aria-controls={detailId}
+                className="flex w-full items-start justify-between gap-3 px-5 py-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              >
+                <span className="min-w-0">
+                  <span className="block font-semibold text-white">{pattern.title}</span>
+                  {pattern.evidence.length > 0 && (
+                    <span className="mt-0.5 block text-xs text-white/40">
+                      {totalOccurrences} lượt sai · {pattern.evidence.length} từ
+                    </span>
+                  )}
+                </span>
+                <svg
+                  className={`mt-1 h-4 w-4 shrink-0 text-white/50 transition-transform ${
+                    isOpen ? 'rotate-180' : ''
+                  }`}
+                  fill="none"
+                  viewBox="0 0 24 24"
+                  stroke="currentColor"
+                  strokeWidth={2}
+                  aria-hidden="true"
                 >
-                  {drillBusyIndex === idx ? 'Đang tạo lượt luyện…' : 'Luyện 5 phút mẫu này'}
-                </button>
+                  <path strokeLinecap="round" strokeLinejoin="round" d="M19 9l-7 7-7-7" />
+                </svg>
+              </button>
+
+              {/* Chi tiết chỉ render khi dòng đang mở — đúng nội
+                  dung thẻ gốc: mô tả, chip bằng chứng, dải lời
+                  khuyên, nút drill. */}
+              {isOpen && (
+                <div id={detailId} className="px-5 pb-5">
+                  <p className="mb-3 text-sm leading-relaxed text-white/60">
+                    {pattern.description}
+                  </p>
+
+                  {pattern.evidence.length > 0 && (
+                    <div className="mb-3 flex flex-wrap gap-1.5" aria-label="Từ bằng chứng">
+                      {pattern.evidence.map((ev) => (
+                        <span
+                          key={ev.word}
+                          className="rounded-full border border-white/10 bg-white/5 px-2.5 py-1 font-mono text-xs text-white/75"
+                        >
+                          {ev.typedSample && ev.typedSample !== ev.word
+                            ? `${ev.word} → ${ev.typedSample}`
+                            : ev.word}
+                          {' · '}sai {ev.occurrences} lần
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  <p className="mb-4 rounded-lg bg-[var(--accent-soft)] px-3 py-2 text-sm text-[color-mix(in_srgb,var(--accent)_80%,white)]">
+                    💡 {pattern.action}
+                  </p>
+
+                  {pattern.drillWords.length >= 3 && (
+                    <button
+                      type="button"
+                      onClick={() => onDrill(idx)}
+                      disabled={drillLocked}
+                      className={SECONDARY_BUTTON_CLASS}
+                    >
+                      {drillBusyIndex === idx ? 'Đang tạo lượt luyện…' : 'Luyện 5 phút mẫu này'}
+                    </button>
+                  )}
+                </div>
               )}
-            </div>
-          </article>
-        ))}
+            </article>
+          );
+        })}
       </div>
 
       {blockedBySessionId && (

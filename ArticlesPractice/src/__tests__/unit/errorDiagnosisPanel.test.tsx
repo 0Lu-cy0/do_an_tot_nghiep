@@ -234,23 +234,40 @@ describe('ErrorDiagnosisPanel — 7 trạng thái (TT-02 đợt 4)', () => {
     expect(text()).not.toContain('Đã có dữ liệu luyện mới');
   });
 
-  it('5a) STATS-DASHBOARD: container mẫu lỗi là lưới grid + xl:grid-cols-2, thẻ mẫu flex-col có khối chân mt-auto', async () => {
+  it('5a) STATS-ROWS: mẫu lỗi là dòng accordion — dòng đầu mở sẵn, mở dòng khác đóng dòng cũ, bấm lại dòng đang mở đóng hẳn', async () => {
     getMock.mockResolvedValue(readyState(makeDiagnosis()));
     mount();
     await flush();
-    const articles = [...container.querySelectorAll('article')];
-    expect(articles.length).toBeGreaterThan(0);
-    const grid = articles[0].parentElement as HTMLElement;
-    const tokens = (grid.className ?? '').split(/\s+/);
-    expect(tokens).toContain('grid');
-    expect(tokens).toContain('xl:grid-cols-2');
-    // Thẻ mẫu flex-col và khối action + nút drill nằm trong div mt-auto cuối thẻ.
-    const cardTokens = (articles[0].className ?? '').split(/\s+/);
-    expect(cardTokens).toContain('flex');
-    expect(cardTokens).toContain('flex-col');
-    const footer = articles[0].querySelector('.mt-auto');
-    expect(footer).not.toBeNull();
-    expect(footer!.textContent).toContain('Mỗi ngày gõ chậm 10 câu quá khứ');
+    const DESC_0 = 'Bạn gõ thiếu đuôi -ed ở phần lớn động từ quá khứ có quy tắc.';
+    const DESC_1 = 'Một số từ có chữ đôi bị gõ thiếu một chữ.';
+    const headerOf = (title: string) => findButton(title);
+
+    // (a) Mặc định: mẫu 0 mở (aria-expanded=true, mô tả có mặt),
+    // mẫu 1 đóng (mô tả KHÔNG render dù tiêu đề vẫn hiện ở đầu
+    // dòng); dòng phụ của mẫu 0 tóm tắt đúng 7+5 = 12 lượt sai.
+    expect(headerOf('Hay bỏ -ed ở thì quá khứ')!.getAttribute('aria-expanded')).toBe('true');
+    expect(headerOf('Hay thiếu chữ đôi')!.getAttribute('aria-expanded')).toBe('false');
+    expect(text()).toContain(DESC_0);
+    expect(text()).not.toContain(DESC_1);
+    expect(headerOf('Hay bỏ -ed ở thì quá khứ')!.textContent).toContain('12 lượt sai');
+
+    // (b) Bấm đầu dòng mẫu 1 → mẫu 1 mở, mẫu 0 tự đóng: mô tả và
+    // nút drill của mẫu 0 biến mất khỏi DOM.
+    clickButton('Hay thiếu chữ đôi');
+    await flush();
+    expect(headerOf('Hay thiếu chữ đôi')!.getAttribute('aria-expanded')).toBe('true');
+    expect(headerOf('Hay bỏ -ed ở thì quá khứ')!.getAttribute('aria-expanded')).toBe('false');
+    expect(text()).toContain(DESC_1);
+    expect(text()).not.toContain(DESC_0);
+    expect(findButton('Luyện 5 phút mẫu này')).toBeUndefined();
+
+    // (c) Bấm lại đầu dòng mẫu 1 đang mở → đóng hẳn, cả hai chi
+    // tiết cùng vắng.
+    clickButton('Hay thiếu chữ đôi');
+    await flush();
+    expect(headerOf('Hay thiếu chữ đôi')!.getAttribute('aria-expanded')).toBe('false');
+    expect(text()).not.toContain(DESC_0);
+    expect(text()).not.toContain(DESC_1);
   });
 
   it('5b) nguồn rules → meta ghi "phân tích tự động"; cửa sổ 28 ngày ghi "4 tuần"', async () => {
