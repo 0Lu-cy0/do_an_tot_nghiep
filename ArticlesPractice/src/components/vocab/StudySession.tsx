@@ -116,6 +116,9 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
   const [confirmExit, setConfirmExit] = useState(false);
   const [listOpen, setListOpen] = useState(false);
+  // SESSION-LIST-CLOSE: ẩn hẳn cột danh sách từ trên desktop bằng nút ×
+  // ở header của panel; mở lại bằng nút "Danh sách từ" ở thanh tiến độ.
+  const [listHidden, setListHidden] = useState(false);
   const [viewing, setViewing] = useState<VocabSessionItem | null>(null);
 
   useEffect(() => {
@@ -327,8 +330,13 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 <span className="text-white/55">Số lần sai: {totalWrongLive}</span>
                 <button
                   type="button"
-                  onClick={() => setListOpen(true)}
-                  className="ml-auto inline-flex min-h-[44px] items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/10 lg:hidden"
+                  onClick={() => {
+                    // Mobile: mở lớp phủ. Desktop: lớp phủ vốn ẩn (lg:hidden)
+                    // nên tác dụng thật là hiện lại panel khi đang bị ẩn.
+                    setListOpen(true);
+                    setListHidden(false);
+                  }}
+                  className={`ml-auto inline-flex min-h-[44px] items-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/75 transition-colors hover:bg-white/10${listHidden ? '' : ' lg:hidden'}`}
                 >
                   Danh sách từ
                 </button>
@@ -469,16 +477,29 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
             )}
           </div>
 
-          {/* Cột danh sách từ (desktop) */}
-          <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface)] p-4 lg:block" aria-label="Danh sách từ trong phiên">
-            <h2 className="mb-2 px-1 text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-              Từ trong phiên ({sortedItems.length})
-            </h2>
-            <WordListRows items={sortedItems} currentId={current?.id ?? null} onView={setViewing} />
-            <p className="mt-2 px-1 text-xs text-white/35">
-              Bấm một từ để xem nhanh — vị trí học không thay đổi.
-            </p>
-          </aside>
+          {/* Cột danh sách từ (desktop) — nút × ở header ẩn hẳn panel
+              (không render), mở lại bằng nút "Danh sách từ" ở thanh tiến độ. */}
+          {!listHidden && (
+            <aside className="sticky top-24 hidden max-h-[calc(100vh-8rem)] w-80 shrink-0 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface)] p-4 lg:block" aria-label="Danh sách từ trong phiên">
+              <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                  Từ trong phiên ({sortedItems.length})
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => setListHidden(true)}
+                  aria-label="Ẩn danh sách từ"
+                  className="-mr-1 -mt-1 flex h-10 w-10 shrink-0 items-center justify-center rounded-lg text-xl text-white/70 transition-colors hover:bg-white/10 hover:text-white"
+                >
+                  ×
+                </button>
+              </div>
+              <WordListRows items={sortedItems} currentId={current?.id ?? null} onView={setViewing} />
+              <p className="mt-2 px-1 text-xs text-white/35">
+                Bấm một từ để xem nhanh — vị trí học không thay đổi.
+              </p>
+            </aside>
+          )}
         </div>
       </main>
 
