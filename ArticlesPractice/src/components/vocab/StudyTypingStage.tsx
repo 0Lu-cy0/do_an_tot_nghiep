@@ -194,7 +194,9 @@ export default function StudyTypingStage({
       <div
         className="mt-6 text-center"
         style={{ fontFamily: "'Georgia', 'Times New Roman', serif" }}
-        aria-label={`Gõ từ ${item.word}`}
+        // HIDDEN-WORD-LEAK: stage ẩn mặt chữ (listen/spell) thì aria-label
+        // KHÔNG được chứa đáp án — trình đọc màn hình sẽ đọc to nguyên từ.
+        aria-label={isDictation ? 'Gõ từ tiếng Anh' : `Gõ từ ${item.word}`}
       >
         <div className="leading-[2.2] tracking-wide text-white/90" style={{ fontSize: '2rem' }}>
           {parsedWords.map((w, wi) => {

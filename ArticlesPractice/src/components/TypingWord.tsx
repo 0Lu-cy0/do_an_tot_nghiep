@@ -170,7 +170,16 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
   }, [isActive, hasWrong, wrongSignature]);
 
   const isCompleted = word.input.length >= word.word.length;
-  const canClick = word.type === 'word';
+  // HIDDEN-WORD-LEAK: ở chế độ ẨN mặt chữ (isDictation — Nghe chép ở
+  // trang Practice; listen/spell ở Học từ) mà từ CHƯA gõ xong thì đáp án
+  // đang bị giấu có chủ đích (chữ chưa gõ vẽ thành gạch dưới) — nhưng
+  // tooltip "Bấm để tra từ: <nguyên từ>" + click tra từ lại lộ trọn đáp
+  // án khi chưa gõ chữ nào. Siết ngay tại canClick: cả ba bề mặt (title,
+  // onClick, class cursor-pointer/hover) đều suy ra từ biến này nên chỉ
+  // cần chặn ở đây. Từ đã gõ xong (isCompleted) hoặc ngoài chế độ ẩn
+  // chữ → tra từ bình thường như cũ.
+  const targetHidden = Boolean(isDictation) && !isCompleted;
+  const canClick = word.type === 'word' && !targetHidden;
 
   // P1-7 (Đợt 3): từ KHÔNG còn là tab-stop (đã gỡ role="button"/tabIndex
   // và handler Enter/Space đi kèm). Lý do dứt điểm xung đột phím Tab:
