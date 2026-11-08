@@ -1601,25 +1601,27 @@ describe('migration 023 — self_rating đã lưu + duration_ms cộng dồn (it
     expect(state.logs[0]).toMatchObject({ grade: 3, wrong_times: 5 });
   });
 
-  it('durationMs cộng dồn qua 3 stage và hiện trong payload GET; chặn trên 30 phút/stage', async () => {
+  it('durationMs cộng dồn qua 3 stage và hiện trong payload GET; vượt trần 30 phút/stage thì kẹp về trần', async () => {
     setSettings({ new_per_day: 1 });
     seedCard(state, { word: 'dog', learning_state: 'REVIEWING', reps: 1, due_at: daysFromNow(-1) });
     const session = await createSessionOk();
     const item = session.items[0];
 
-    // Vượt chặn trên 30 phút/stage hoặc âm → 422, stage không đổi
-    expect((await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, durationMs: 1800001 })).status).toBe(422);
+    // Âm → vẫn 422, stage không đổi
     expect((await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, durationMs: -5 })).status).toBe(422);
 
-    await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, durationMs: 1500 });
+    // Vượt trần (người học treo phiên quá lâu rồi làm tiếp): KHÔNG từ
+    // chối nữa — kết quả được nhận, thời lượng kẹp về đúng trần.
+    const over = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0, durationMs: 1800001 });
+    expect(over.status).toBe(200);
     await submit(session.id, item.id, { stage: 'listen', wrongTimes: 0, durationMs: 2500 });
     const r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0, durationMs: 3500 });
     expect(r.body.item.status).toBe('done');
 
-    expect(sessionItems(state, session.id)[0].duration_ms).toBe(7500);
+    expect(sessionItems(state, session.id)[0].duration_ms).toBe(1806000);
     const view = await call('get', '/sessions/:id', { params: { id: session.id } });
     expect(view.status).toBe(200);
-    expect(view.body.items[0].durationMs).toBe(7500);
+    expect(view.body.items[0].durationMs).toBe(1806000);
   });
 });
 

@@ -285,7 +285,14 @@ export const useVocabStore = create<VocabState>((set, get) => ({
     const stage = item.stage;
     // Hợp đồng identify: không đếm phím — wrongTimes luôn 0.
     const wrongTimes = stage === 'identify' ? 0 : stageWrong;
-    const durationMs = stageStartedAt ? Math.max(0, Date.now() - stageStartedAt) : 0;
+    // Kẹp tại trần 30 phút của server: thời lượng đo bằng đồng hồ treo
+    // (Date.now() trừ mốc bắt đầu stage) gồm cả lúc người học treo
+    // phiên; không kẹp thì lượt nộp bị server từ chối oan. Server cũng
+    // kẹp lại ở đầu vào — đây là lớp bảo vệ tại nguồn để số liệu cục
+    // bộ khớp với số liệu đã lưu.
+    const durationMs = stageStartedAt
+      ? Math.min(1800000, Math.max(0, Date.now() - stageStartedAt))
+      : 0;
 
     set({ submitting: true, error: null });
     try {

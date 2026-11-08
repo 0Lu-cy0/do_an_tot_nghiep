@@ -166,6 +166,23 @@ describe('submitStage — máy trạng thái stage', () => {
     expect(state.feedback).toBeNull();
   });
 
+  it('treo stage quá 30 phút: durationMs gửi đi được kẹp về trần 1800000', async () => {
+    useVocabStore.getState().applySessionPayload(makePayload([makeItem()]));
+    // Giả lập người học treo phiên hơn 30 phút mới nộp kết quả:
+    useVocabStore.setState({ stageStartedAt: Date.now() - 2 * 3600000 });
+
+    api.submitItemResult.mockResolvedValue({
+      item: { id: 'item-1', word: 'simmer', status: 'in_progress', stage: 'listen', wrongTimes: 0 },
+      session: { doneItems: 0, totalItems: 1, currentPosition: 0, status: 'in_progress' },
+      nextItemId: 'item-1',
+    });
+
+    await useVocabStore.getState().submitStage();
+
+    const [, , body] = api.submitItemResult.mock.calls[0];
+    expect(body.durationMs).toBe(1800000);
+  });
+
   it('identify: LUÔN gửi wrongTimes=0 kèm selfRating dù bộ đếm có rác; feedback lấy từ grade server trả', async () => {
     useVocabStore.getState().applySessionPayload(
       makePayload([makeItem({ stage: 'identify', wrongTimes: 2 })])

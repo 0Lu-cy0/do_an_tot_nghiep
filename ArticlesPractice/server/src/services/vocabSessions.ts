@@ -1600,12 +1600,16 @@ export async function submitItemResult(
   }
   let durationMs: number | null = null;
   if (b.durationMs !== undefined && b.durationMs !== null) {
-    // Chặn trên 30 phút/stage: đủ rộng cho một dạng bài thật, chặn
-    // dữ liệu rác làm phình thống kê thời lượng học (migration 023).
-    if (!Number.isInteger(b.durationMs) || (b.durationMs as number) < 0 || (b.durationMs as number) > 1800000) {
-      return errorResult(422, 'VALIDATION_ERROR', 'durationMs phải là số nguyên từ 0 đến 1800000');
+    // Trần 30 phút/stage: đủ rộng cho một dạng bài thật, chặn dữ liệu
+    // rác làm phình thống kê thời lượng học (migration 023). Giá trị
+    // vượt trần — thường do người học treo phiên quá lâu rồi quay lại
+    // làm tiếp — được KẸP về trần thay vì từ chối: từ chối ở đây sẽ
+    // làm mất kết quả của một stage đã hoàn thành chỉ vì số liệu thời
+    // lượng (lỗi người dùng gặp trên live, ghi nhận 2026-11-09).
+    if (!Number.isInteger(b.durationMs) || (b.durationMs as number) < 0) {
+      return errorResult(422, 'VALIDATION_ERROR', 'durationMs phải là số nguyên không âm');
     }
-    durationMs = b.durationMs as number;
+    durationMs = Math.min(b.durationMs as number, 1800000);
   }
   if (selfRating !== null && b.stage !== 'identify') {
     return errorResult(422, 'VALIDATION_ERROR', 'selfRating chỉ dùng ở dạng bài identify');
