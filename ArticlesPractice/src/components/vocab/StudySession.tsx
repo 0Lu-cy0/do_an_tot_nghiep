@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import { primaryButtonClassName } from '../ui/Button';
@@ -110,6 +110,9 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
   const resumeSession = useVocabStore((s) => s.resumeSession);
   const noteWrongKey = useVocabStore((s) => s.noteWrongKey);
   const submitStage = useVocabStore((s) => s.submitStage);
+  const finishStage = useVocabStore((s) => s.finishStage);
+  const settings = useVocabStore((s) => s.settings);
+  const loadSettings = useVocabStore((s) => s.loadSettings);
   const abandon = useVocabStore((s) => s.abandon);
   const dismissFeedback = useVocabStore((s) => s.dismissFeedback);
   const loadToday = useVocabStore((s) => s.loadToday);
@@ -127,11 +130,102 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
     }
   }, [sessionId, resumeSession]);
 
+  // Nhịp dừng cần cấu hình học — vào thẳng màn phiên (không qua
+  // trang Học từ, nơi vẫn tự nạp) thì tự nạp để tuỳ chọn áp đúng.
+  useEffect(() => {
+    if (useVocabStore.getState().settings == null) {
+      void loadSettings();
+    }
+  }, [loadSettings]);
+
   const sortedItems = useMemo(
     () => [...items].sort((a, b) => a.position - b.position),
     [items]
   );
   const current = session?.status === 'in_progress' ? pickCurrentItem(sortedItems) : null;
+
+  // ── ADVANCE-PAUSE: nhịp dừng sau khi gõ xong một bước gõ ─────
+  // Gõ xong một bước gõ, thay vì nộp kết quả ngay như trước, trang
+  // đóng băng mốc kết thúc (store.finishStage — durationMs không
+  // tính thời gian chờ) rồi chờ theo cấu hình: tự chuyển sau
+  // advanceDelayMs, hoặc đứng yên chờ bấm "Tiếp tục"/Enter/Space
+  // khi advanceManual. Chế độ "ngay lập tức" (delay 0, không
+  // manual) giữ nguyên hành vi cũ. Bước identify không qua đây.
+  const advanceDelayMs = settings?.advanceDelayMs ?? 1000;
+  const advanceManual = settings?.advanceManual === true;
+  const [pendingAdvance, setPendingAdvance] = useState(false);
+  const advanceTimerRef = useRef<number | null>(null);
+  // Khoá item-stage hiện tại (cùng công thức key của StudyCard) để
+  // timer/listener của nhịp chờ chỉ sống trong đúng stage đó.
+  const stageKey = current
+    ? `${current.id}-${current.stage}-${current.isRetry ? 'retry' : 'main'}`
+    : null;
+  const stageKeyRef = useRef(stageKey);
+  stageKeyRef.current = stageKey;
+
+  const clearAdvanceTimer = useCallback(() => {
+    if (advanceTimerRef.current != null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+  }, []);
+
+  // Chuyển tiếp sau nhịp dừng (hết giờ chờ tự động hoặc bấm tay).
+  const proceedAdvance = useCallback(() => {
+    clearAdvanceTimer();
+    setPendingAdvance(false);
+    void submitStage();
+  }, [clearAdvanceTimer, submitStage]);
+
+  const handleTypingDone = useCallback(() => {
+    if (!advanceManual && advanceDelayMs === 0) {
+      void submitStage();
+      return;
+    }
+    finishStage();
+    setPendingAdvance(true);
+    if (!advanceManual) {
+      clearAdvanceTimer();
+      const keyAtSchedule = stageKeyRef.current;
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null;
+        // Stage đã đổi trong lúc chờ (hầu như không xảy ra) thì
+        // không nộp hộ kết quả của stage cũ.
+        if (stageKeyRef.current !== keyAtSchedule) return;
+        setPendingAdvance(false);
+        void submitStage();
+      }, advanceDelayMs);
+    }
+  }, [advanceManual, advanceDelayMs, clearAdvanceTimer, finishStage, submitStage]);
+
+  // Đổi item-stage: dọn nhịp chờ của stage trước (timer + trạng
+  // thái chờ). Unmount cũng chạy qua cleanup này.
+  useEffect(() => {
+    return () => {
+      clearAdvanceTimer();
+      setPendingAdvance(false);
+    };
+  }, [stageKey, clearAdvanceTimer]);
+
+  // Chế độ bấm tay: Enter/Space chuyển tiếp khi đang chờ. Bỏ qua
+  // khi đang gõ trong ô nhập, và khi focus đang ở một nút khác —
+  // lúc đó phím phải kích hoạt chính nút đó như hành vi mặc định
+  // của trình duyệt (nút "Tiếp tục" đang focus cũng tự chạy
+  // proceedAdvance qua click, tránh hai lệnh chuyển một nhịp).
+  useEffect(() => {
+    if (!pendingAdvance || !advanceManual) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== 'Enter' && e.key !== ' ') return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (target?.closest?.('button') != null) return;
+      e.preventDefault();
+      proceedAdvance();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [pendingAdvance, advanceManual, proceedAdvance]);
   const doneCount = sortedItems.filter((i) => i.status === 'done' || i.status === 'skipped').length;
   const totalWrongLive =
     sortedItems.reduce((sum, i) => sum + i.wrongTimes, 0) + (current ? stageWrong : 0);
@@ -467,12 +561,31 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 sessionId={session.id}
                 submitting={submitting}
                 onWrongKey={noteWrongKey}
-                onTypingDone={() => void submitStage()}
+                onTypingDone={handleTypingDone}
                 onIdentifySubmit={(rating) => void submitStage({ selfRating: rating })}
               />
             ) : (
               <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center text-sm text-white/60">
                 Đang chốt phiên học…
+              </div>
+            )}
+
+            {/* ADVANCE-PAUSE: chế độ bấm tay — nút chuyển tiếp hiện
+                ngay dưới thẻ học trong lúc chờ; Enter/Space cũng
+                chuyển được (listener ở trên). Chế độ tự động không
+                hiện gì, chỉ chờ hết độ trễ đã cấu hình. */}
+            {pendingAdvance && advanceManual && current && (
+              <div className="mt-4 text-center">
+                <button
+                  type="button"
+                  onClick={proceedAdvance}
+                  className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-2.5 text-sm font-semibold ${primaryButtonClassName}`}
+                >
+                  Tiếp tục
+                </button>
+                <p className="mt-2 text-xs text-white/40">
+                  Đã gõ xong bước này — bấm Tiếp tục hoặc phím Enter để sang bước tiếp theo.
+                </p>
               </div>
             )}
           </div>

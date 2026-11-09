@@ -17,6 +17,8 @@ import {
   DEFAULT_VOCAB_SETTINGS,
   type VocabSettings,
 } from '../services/vocab';
+import { useVocabStore } from '../stores/useVocabStore';
+import AdvancePauseSelect from './vocab/AdvancePauseSelect';
 
 /**
  * P1-8: Khối cài đặt luyện tập DÙNG CHUNG cho modal Cài đặt
@@ -960,6 +962,9 @@ export function VocabSettingsSection() {
     try {
       const saved = await updateVocabSettings({ ...DEFAULT_VOCAB_SETTINGS });
       setDraft(saved);
+      // Bộ mặc định gồm cả hai trường nhịp dừng (1000/false) —
+      // đồng bộ store để select nhịp dừng hiện đúng sau đặt lại.
+      void useVocabStore.getState().loadSettings();
       setResetState('success');
     } catch {
       setResetState('error');
@@ -1000,8 +1005,24 @@ export function VocabSettingsSection() {
     setFieldError(null);
     setSaveState('saving');
     try {
-      const saved = await updateVocabSettings(draft);
+      // ADVANCE-PAUSE: hai trường nhịp dừng do AdvancePauseSelect
+      // sửa trực tiếp qua useVocabStore (lưu ngay, không nằm trong
+      // draft của thẻ này) — lấy giá trị store mới nhất đè vào
+      // payload, nếu không nút Lưu sẽ ghi ngược giá trị draft cũ
+      // (từ lúc mở thẻ) lên server, huỷ lựa chọn người dùng vừa đổi.
+      const storeSettings = useVocabStore.getState().settings;
+      const payload = storeSettings
+        ? {
+            ...draft,
+            advanceDelayMs: storeSettings.advanceDelayMs,
+            advanceManual: storeSettings.advanceManual,
+          }
+        : draft;
+      const saved = await updateVocabSettings(payload);
       setDraft(saved);
+      // Đồng bộ lại store để các bề mặt đọc settings từ store
+      // (select nhịp dừng, panel Cài đặt nhanh) khớp bản vừa lưu.
+      void useVocabStore.getState().loadSettings();
       setSaveState('success');
     } catch {
       setSaveState('error');
@@ -1071,6 +1092,19 @@ export function VocabSettingsSection() {
             hệ thống tự lắp một buổi ôn (tối đa bằng liều ngày) chọn ngẫu nhiên từ
             những từ bạn đã học, để ngày trống không bị phí. Buổi ôn bù vẫn được
             tính vào lịch ôn như ôn sớm bình thường.
+          </p>
+
+          {/* ADVANCE-PAUSE (2026-11-09): nhịp dừng sau khi gõ xong
+              một bước gõ trong phiên học. Điều khiển này lưu NGAY
+              qua useVocabStore (không qua draft + nút Lưu của thẻ)
+              nên handleSave bên dưới lấy giá trị store mới nhất
+              cho hai trường này — xem ghi chú ở đó. */}
+          <AdvancePauseSelect />
+          <p className="-mt-2 text-[13px] leading-relaxed text-white/50">
+            Sau khi bạn gõ xong một bước (gõ theo, nghe chép, chép chính tả),
+            trang dừng lại một nhịp rồi mới chuyển bước — hoặc đứng yên chờ
+            bạn bấm Tiếp tục nếu chọn bấm tay. Thời gian dừng không tính vào
+            thời lượng học của bước đó.
           </p>
           </div>
 

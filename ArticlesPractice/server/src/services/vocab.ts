@@ -53,7 +53,22 @@ export interface VocabSettings {
    *  server lắp một buổi ôn ngẫu nhiên từ kho từ ĐÃ HỌC thay vì trả
    *  409 EMPTY_PACKAGE. Mặc định false — giữ hành vi cũ. */
   fillReviewEnabled: boolean;
+  /** Nhịp dừng sau khi gõ xong một bước gõ (ADVANCE-PAUSE,
+   *  2026-11-09): độ trễ (ms) trước khi tự chuyển sang bước/từ
+   *  tiếp theo, thuộc {0, 500, 1000, 1500, 2000}; 0 = chuyển
+   *  ngay như hành vi cũ. Mặc định 1000. */
+  advanceDelayMs: number;
+  /** Nhịp dừng — chế độ bấm tay: true thì sau khi gõ xong đứng
+   *  yên chờ người học bấm "Tiếp tục" (hoặc Enter/Space) mới
+   *  chuyển, bỏ qua advanceDelayMs. Mặc định false. */
+  advanceManual: boolean;
 }
+
+/** Tập độ trễ nhịp dừng hợp lệ (ms) + mặc định khi giá trị lưu
+ *  trong DB nằm ngoài tập (dòng cũ/hỏng) — khớp hợp đồng validate
+ *  ở validateSettingsPatch. */
+export const ADVANCE_DELAY_VALUES = [0, 500, 1000, 1500, 2000] as const;
+export const ADVANCE_DELAY_DEFAULT = 1000;
 
 const CEFR_LEVELS = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2'] as const;
 
@@ -70,6 +85,12 @@ export function rowToSettings(row: any): VocabSettings {
         ? row.current_level
         : null,
     fillReviewEnabled: row.fill_review_enabled === true,
+    // Nhịp dừng: giá trị DB ngoài tập cho phép (hoặc chưa có cột
+    // ở dòng cũ) → rơi về mặc định 1000 thay vì để lọt số lạ lên FE.
+    advanceDelayMs: (ADVANCE_DELAY_VALUES as readonly number[]).includes(row.advance_delay_ms)
+      ? row.advance_delay_ms
+      : ADVANCE_DELAY_DEFAULT,
+    advanceManual: row.advance_manual === true,
   };
 }
 
@@ -85,7 +106,7 @@ export async function getSettings(profileId: string): Promise<VocabServiceResult
       [profileId]
     );
     const result = await pool.query(
-      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled
+      `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled, advance_delay_ms, advance_manual
          FROM vocab_study_settings WHERE profile_id = $1`,
       [profileId]
     );
@@ -170,6 +191,25 @@ export function validateSettingsPatch(body: unknown): SettingsPatchResult {
     }
     patch.fillReviewEnabled = b.fillReviewEnabled;
   }
+  // Nhịp dừng sau khi gõ xong (ADVANCE-PAUSE): độ trễ chỉ nhận
+  // đúng các mốc FE đưa ra — giá trị lạ (vd 750) → 422 thay vì
+  // âm thầm làm tròn, để lỗi cấu hình lộ ra ngay.
+  if (b.advanceDelayMs !== undefined) {
+    if (
+      !Number.isInteger(b.advanceDelayMs) ||
+      !(ADVANCE_DELAY_VALUES as readonly number[]).includes(b.advanceDelayMs as number)
+    ) {
+      return { valid: false, error: 'advanceDelayMs phải là một trong các giá trị 0, 500, 1000, 1500, 2000 (mili-giây)' };
+    }
+    patch.advanceDelayMs = b.advanceDelayMs as number;
+  }
+  // Chế độ bấm tay: chỉ nhận boolean thật như fillReviewEnabled.
+  if (b.advanceManual !== undefined) {
+    if (typeof b.advanceManual !== 'boolean') {
+      return { valid: false, error: 'advanceManual phải là true hoặc false' };
+    }
+    patch.advanceManual = b.advanceManual;
+  }
 
   return { valid: true, patch };
 }
@@ -197,6 +237,8 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
       cefrLevels: cb.cefrLevels,
       currentLevel: cb.currentLevel ?? null,
       fillReviewEnabled: cb.fillReviewEnabled === true,
+      advanceDelayMs: cb.advanceDelayMs,
+      advanceManual: cb.advanceManual === true,
     };
     const merged: VocabSettings = { ...current, ...validated.patch };
 
@@ -208,7 +250,8 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
       `UPDATE vocab_study_settings
           SET new_per_day = $2, review_ratio = $3, easy_max_wrong = $4,
               good_max_wrong = $5, hard_max_wrong = $6, cefr_levels = $7,
-              current_level = $8, fill_review_enabled = $9, updated_at = now()
+              current_level = $8, fill_review_enabled = $9,
+              advance_delay_ms = $10, advance_manual = $11, updated_at = now()
         WHERE profile_id = $1`,
       [
         profileId,
@@ -220,6 +263,8 @@ export async function updateSettings(profileId: string, body: unknown): Promise<
         merged.cefrLevels,
         merged.currentLevel,
         merged.fillReviewEnabled,
+        merged.advanceDelayMs,
+        merged.advanceManual,
       ]
     );
     const effective = await getEffectiveLevel(profileId);
@@ -246,7 +291,7 @@ export async function ensureSettingsRow(queryable: Queryable, profileId: string)
     [profileId]
   );
   const result = await queryable.query(
-    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled
+    `SELECT new_per_day, review_ratio, easy_max_wrong, good_max_wrong, hard_max_wrong, cefr_levels, current_level, fill_review_enabled, advance_delay_ms, advance_manual
        FROM vocab_study_settings WHERE profile_id = $1`,
     [profileId]
   );

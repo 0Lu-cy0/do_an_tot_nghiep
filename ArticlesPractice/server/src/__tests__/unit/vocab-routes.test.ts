@@ -330,6 +330,10 @@ describe('GET /api/vocab/settings', () => {
       levelSource: 'default',
       // Ôn bù ngày trống (2026-10-26): trường mới, mặc định false.
       fillReviewEnabled: false,
+      // Nhịp dừng sau khi gõ xong (ADVANCE-PAUSE, 2026-11-09):
+      // mặc định 1000ms, không bấm tay.
+      advanceDelayMs: 1000,
+      advanceManual: false,
     });
     expect(state.settings.has(PROF)).toBe(true);
   });
@@ -366,6 +370,8 @@ describe('PUT /api/vocab/settings', () => {
       effectiveLevel: 'A2',
       levelSource: 'default',
       fillReviewEnabled: false,
+      advanceDelayMs: 1000,
+      advanceManual: false,
     });
 
     const res2 = makeRes();

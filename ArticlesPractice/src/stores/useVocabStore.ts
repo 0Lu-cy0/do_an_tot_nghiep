@@ -117,6 +117,10 @@ interface VocabState {
   /** Số lần gõ sai của stage hiện tại do client đếm (chỉ stage gõ dùng). */
   stageWrong: number;
   stageStartedAt: number | null;
+  /** Mốc gõ XONG stage gõ hiện tại (ADVANCE-PAUSE): finishStage
+   *  đóng băng mốc này để durationMs không tính thời gian dừng
+   *  chờ nhịp chuyển bước; null = stage chưa gõ xong. */
+  stageEndedAt: number | null;
   feedback: StageFeedback | null;
   submitting: boolean;
   loading: boolean;
@@ -133,6 +137,7 @@ interface VocabState {
   resumeSession: (sessionId: string) => Promise<VocabSessionPayload | null>;
   applySessionPayload: (payload: VocabSessionPayload) => void;
   noteWrongKey: () => void;
+  finishStage: () => void;
   submitStage: (opts?: { selfRating?: SelfRating | null }) => Promise<SubmitResultResponse | null>;
   complete: () => Promise<boolean>;
   abandon: () => Promise<boolean>;
@@ -145,6 +150,7 @@ const initialSessionState = {
   items: [] as VocabSessionItem[],
   stageWrong: 0,
   stageStartedAt: null as number | null,
+  stageEndedAt: null as number | null,
   feedback: null as StageFeedback | null,
   submitting: false,
   error: null as string | null,
@@ -239,6 +245,7 @@ export const useVocabStore = create<VocabState>((set, get) => ({
       items: payload.items,
       stageWrong: 0,
       stageStartedAt: Date.now(),
+      stageEndedAt: null,
       feedback: null,
       error: null,
     });
@@ -273,11 +280,28 @@ export const useVocabStore = create<VocabState>((set, get) => ({
   },
 
   noteWrongKey: () => {
+    // Stage đã gõ xong (đang dừng chờ nhịp chuyển) thì phím gõ
+    // thêm không còn là lỗi của stage nữa — bỏ qua, không đếm.
+    if (get().stageEndedAt != null) return;
     set((s) => ({ stageWrong: s.stageWrong + 1 }));
   },
 
+  // Đóng băng mốc gõ xong của stage gõ hiện tại (ADVANCE-PAUSE):
+  // StudySession gọi thay cho submitStage ngay khi engine báo
+  // hoàn thành, rồi mới nộp kết quả sau nhịp dừng đã cấu hình.
+  // Chỉ tác dụng khi: có item hiện tại, stage KHÔNG phải
+  // identify (vốn nộp ngay bằng nút tự đánh giá), stage chưa
+  // từng đóng băng, và không đang nộp dở. Idempotent theo thiết kế.
+  finishStage: () => {
+    const { items, stageEndedAt, submitting } = get();
+    if (stageEndedAt != null || submitting) return;
+    const item = pickCurrentItem(items);
+    if (!item || item.stage === 'identify') return;
+    set({ stageEndedAt: Date.now() });
+  },
+
   submitStage: async (opts) => {
-    const { session, items, stageWrong, stageStartedAt, submitting } = get();
+    const { session, items, stageWrong, stageStartedAt, stageEndedAt, submitting } = get();
     if (!session || submitting) return null;
     const item = pickCurrentItem(items);
     if (!item) return null;
@@ -286,12 +310,16 @@ export const useVocabStore = create<VocabState>((set, get) => ({
     // Hợp đồng identify: không đếm phím — wrongTimes luôn 0.
     const wrongTimes = stage === 'identify' ? 0 : stageWrong;
     // Kẹp tại trần 30 phút của server: thời lượng đo bằng đồng hồ treo
-    // (Date.now() trừ mốc bắt đầu stage) gồm cả lúc người học treo
+    // (mốc kết thúc trừ mốc bắt đầu stage) gồm cả lúc người học treo
     // phiên; không kẹp thì lượt nộp bị server từ chối oan. Server cũng
     // kẹp lại ở đầu vào — đây là lớp bảo vệ tại nguồn để số liệu cục
     // bộ khớp với số liệu đã lưu.
+    // ADVANCE-PAUSE: mốc kết thúc là stageEndedAt (đóng băng lúc gõ
+    // xong) khi có — thời gian dừng chờ nhịp chuyển bước (kể cả chờ
+    // bấm tay bao lâu) KHÔNG tính vào thời lượng stage; chưa đóng
+    // băng (đường nộp ngay/identify) thì tính tới hiện tại như cũ.
     const durationMs = stageStartedAt
-      ? Math.min(1800000, Math.max(0, Date.now() - stageStartedAt))
+      ? Math.min(1800000, Math.max(0, (stageEndedAt ?? Date.now()) - stageStartedAt))
       : 0;
 
     set({ submitting: true, error: null });
@@ -350,7 +378,7 @@ export const useVocabStore = create<VocabState>((set, get) => ({
         await get().complete();
       }
 
-      set({ stageWrong: 0, stageStartedAt: Date.now() });
+      set({ stageWrong: 0, stageStartedAt: Date.now(), stageEndedAt: null });
       return res;
     } catch (err) {
       set({ error: errorMessage(err, 'Không nộp được kết quả') });

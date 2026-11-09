@@ -74,6 +74,10 @@ function createFakeQuery(state: FakeState) {
         hard_max_wrong: params[5],
         cefr_levels: params[6],
         current_level: params[7],
+        fill_review_enabled: params[8],
+        // ADVANCE-PAUSE: hai cột nhịp dừng là tham số 10 + 11.
+        advance_delay_ms: params[9],
+        advance_manual: params[10],
       });
       return { rows: [] };
     }
@@ -149,10 +153,12 @@ function authReq(overrides: Record<string, unknown> = {}): Request {
 }
 
 let vocabRouter: any;
+let rowToSettings: typeof import('../../services/vocab').rowToSettings;
 let state: FakeState;
 
 beforeAll(async () => {
   vocabRouter = (await import('../../routes/vocab.route')).default;
+  rowToSettings = (await import('../../services/vocab')).rowToSettings;
 });
 
 beforeEach(() => {
@@ -184,6 +190,9 @@ describe('TT-04 — settings currentLevel', () => {
       levelSource: 'default',
       // Ôn bù ngày trống (2026-10-26): trường mới, mặc định false.
       fillReviewEnabled: false,
+      // Nhịp dừng sau khi gõ xong (ADVANCE-PAUSE, 2026-11-09).
+      advanceDelayMs: 1000,
+      advanceManual: false,
     });
   });
 
@@ -278,5 +287,109 @@ describe('TT-04 — settings currentLevel', () => {
       currentLevel: 'B1',
       levelSource: 'declared',
     });
+  });
+});
+
+// ═══════════════════════════════════════════════════════════════
+// ADVANCE-PAUSE — nhịp dừng sau khi gõ xong (2026-11-09)
+// ═══════════════════════════════════════════════════════════════
+
+describe('ADVANCE-PAUSE — settings advanceDelayMs / advanceManual', () => {
+  it.each([0, 500, 1000, 1500, 2000])(
+    'PUT advanceDelayMs = %i (hợp lệ) → 200 và bền qua GET lại',
+    async (delay) => {
+      const res = makeRes();
+      await invokeRoute(
+        vocabRouter, 'put', '/settings',
+        authReq({ body: { advanceDelayMs: delay } }),
+        res
+      );
+      expect(statusOf(res)).toBe(200);
+      expect(bodyOf(res)).toMatchObject({ advanceDelayMs: delay });
+
+      const res2 = makeRes();
+      await invokeRoute(vocabRouter, 'get', '/settings', authReq(), res2);
+      expect(bodyOf(res2)).toMatchObject({ advanceDelayMs: delay });
+    }
+  );
+
+  it.each([
+    [{ advanceDelayMs: 750 }, 'mốc lạ giữa khoảng'],
+    [{ advanceDelayMs: -500 }, 'âm'],
+    [{ advanceDelayMs: 1000.5 }, 'không nguyên'],
+    [{ advanceDelayMs: '1000' }, 'chuỗi'],
+  ] as Array<[Record<string, unknown>, string]>)(
+    'PUT body %o → 422 VALIDATION_ERROR (%s) và không ghi',
+    async (body) => {
+      const res = makeRes();
+      await invokeRoute(vocabRouter, 'put', '/settings', authReq({ body }), res);
+
+      expect(statusOf(res)).toBe(422);
+      expect(bodyOf(res).error.code).toBe('VALIDATION_ERROR');
+      expect(state.settings.get(PROF)?.advance_delay_ms).toBeUndefined();
+    }
+  );
+
+  it('PUT advanceManual = true → 200 và bền qua GET lại', async () => {
+    const res = makeRes();
+    await invokeRoute(
+      vocabRouter, 'put', '/settings',
+      authReq({ body: { advanceManual: true, advanceDelayMs: 2000 } }),
+      res
+    );
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res)).toMatchObject({ advanceManual: true, advanceDelayMs: 2000 });
+
+    const res2 = makeRes();
+    await invokeRoute(vocabRouter, 'get', '/settings', authReq(), res2);
+    expect(bodyOf(res2)).toMatchObject({ advanceManual: true, advanceDelayMs: 2000 });
+  });
+
+  it.each([
+    [{ advanceManual: 'true' }, 'chuỗi'],
+    [{ advanceManual: 1 }, 'số'],
+    [{ advanceManual: null }, 'null'],
+  ] as Array<[Record<string, unknown>, string]>)(
+    'PUT body %o → 422 VALIDATION_ERROR (%s) và không ghi',
+    async (body) => {
+      const res = makeRes();
+      await invokeRoute(vocabRouter, 'put', '/settings', authReq({ body }), res);
+
+      expect(statusOf(res)).toBe(422);
+      expect(bodyOf(res).error.code).toBe('VALIDATION_ERROR');
+      expect(state.settings.get(PROF)?.advance_manual).toBeUndefined();
+    }
+  );
+
+  it('rowToSettings: ánh xạ hai cột nhịp dừng + fallback 1000 khi giá trị DB ngoài tập', () => {
+    const baseRow = {
+      new_per_day: 15,
+      review_ratio: 2,
+      easy_max_wrong: 0,
+      good_max_wrong: 3,
+      hard_max_wrong: 6,
+      cefr_levels: ['A1'],
+      current_level: null,
+      fill_review_enabled: false,
+    };
+    expect(
+      rowToSettings({ ...baseRow, advance_delay_ms: 2000, advance_manual: true })
+    ).toMatchObject({ advanceDelayMs: 2000, advanceManual: true });
+    expect(
+      rowToSettings({ ...baseRow, advance_delay_ms: 0, advance_manual: false })
+    ).toMatchObject({ advanceDelayMs: 0, advanceManual: false });
+    // Giá trị lạ trong DB (dòng cũ/hỏng) → mặc định 1000, không lọt lên FE.
+    expect(
+      rowToSettings({ ...baseRow, advance_delay_ms: 750, advance_manual: false })
+    ).toMatchObject({ advanceDelayMs: 1000 });
+    // Thiếu hẳn hai cột (dòng trước migration 048) → mặc định 1000/false.
+    expect(rowToSettings({ ...baseRow })).toMatchObject({
+      advanceDelayMs: 1000,
+      advanceManual: false,
+    });
+    // advance_manual chỉ true khi đúng boolean true (số 1 không tính).
+    expect(
+      rowToSettings({ ...baseRow, advance_delay_ms: 500, advance_manual: 1 })
+    ).toMatchObject({ advanceDelayMs: 500, advanceManual: false });
   });
 });

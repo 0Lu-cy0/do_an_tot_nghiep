@@ -97,6 +97,7 @@ beforeEach(() => {
     items: [],
     stageWrong: 0,
     stageStartedAt: null,
+    stageEndedAt: null,
     feedback: null,
     submitting: false,
     loading: false,
@@ -269,6 +270,87 @@ describe('submitStage — máy trạng thái stage', () => {
     expect(state.error).toBe('mất mạng');
     expect(state.items[0].status).toBe('in_progress');
     expect(state.submitting).toBe(false);
+  });
+});
+
+describe('finishStage — nhịp dừng sau khi gõ xong (ADVANCE-PAUSE)', () => {
+  it('durationMs ĐÓNG BĂNG tại mốc finishStage: treo 10 phút chờ bấm tay rồi nộp vẫn chỉ tính tới lúc gõ xong', async () => {
+    vi.useFakeTimers();
+    try {
+      const base = new Date('2026-11-09T08:00:00.000Z').getTime();
+      vi.setSystemTime(base);
+      useVocabStore.getState().applySessionPayload(makePayload([makeItem()]));
+
+      // Gõ trong 3 giây rồi xong bước:
+      vi.advanceTimersByTime(3000);
+      useVocabStore.getState().finishStage();
+      expect(useVocabStore.getState().stageEndedAt).toBe(base + 3000);
+
+      // Treo thêm 10 phút (chế độ bấm tay chờ người học quay lại):
+      vi.advanceTimersByTime(10 * 60 * 1000);
+
+      api.submitItemResult.mockResolvedValue({
+        item: { id: 'item-1', word: 'simmer', status: 'in_progress', stage: 'listen', wrongTimes: 0 },
+        session: { doneItems: 0, totalItems: 1, currentPosition: 0, status: 'in_progress' },
+        nextItemId: 'item-1',
+      });
+      await useVocabStore.getState().submitStage();
+
+      const [, , body] = api.submitItemResult.mock.calls[0];
+      expect(body.durationMs).toBe(3000);
+      // Nộp xong thì mốc đóng băng được reset cho stage kế tiếp.
+      expect(useVocabStore.getState().stageEndedAt).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('phím gõ sai SAU khi finishStage không còn tăng bộ đếm (và wrongTimes nộp đi là số đếm trước khi xong)', async () => {
+    useVocabStore.getState().applySessionPayload(makePayload([makeItem()]));
+    useVocabStore.getState().noteWrongKey();
+    useVocabStore.getState().noteWrongKey();
+    useVocabStore.getState().finishStage();
+    useVocabStore.getState().noteWrongKey();
+    useVocabStore.getState().noteWrongKey();
+    expect(useVocabStore.getState().stageWrong).toBe(2);
+
+    api.submitItemResult.mockResolvedValue({
+      item: { id: 'item-1', word: 'simmer', status: 'in_progress', stage: 'listen', wrongTimes: 2 },
+      session: { doneItems: 0, totalItems: 1, currentPosition: 0, status: 'in_progress' },
+      nextItemId: 'item-1',
+    });
+    await useVocabStore.getState().submitStage();
+    const [, , body] = api.submitItemResult.mock.calls[0];
+    expect(body.wrongTimes).toBe(2);
+  });
+
+  it('finishStage idempotent: gọi hai lần, mốc đóng băng giữ lần đầu', () => {
+    vi.useFakeTimers();
+    try {
+      const base = new Date('2026-11-09T08:00:00.000Z').getTime();
+      vi.setSystemTime(base);
+      useVocabStore.getState().applySessionPayload(makePayload([makeItem()]));
+      vi.advanceTimersByTime(1000);
+      useVocabStore.getState().finishStage();
+      vi.advanceTimersByTime(5000);
+      useVocabStore.getState().finishStage();
+      expect(useVocabStore.getState().stageEndedAt).toBe(base + 1000);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('finishStage KHÔNG tác dụng với stage identify (vốn nộp bằng nút tự đánh giá)', () => {
+    useVocabStore.getState().applySessionPayload(
+      makePayload([makeItem({ stage: 'identify' })])
+    );
+    useVocabStore.getState().finishStage();
+    expect(useVocabStore.getState().stageEndedAt).toBeNull();
+  });
+
+  it('finishStage khi không có phiên/item thì không làm gì', () => {
+    useVocabStore.getState().finishStage();
+    expect(useVocabStore.getState().stageEndedAt).toBeNull();
   });
 });
 

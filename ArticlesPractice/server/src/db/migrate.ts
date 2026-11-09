@@ -359,5 +359,14 @@ export async function runMigrations(): Promise<void> {
   const wordListsSql = readMigration('047_word_lists.sql');
   await pool.query(wordListsSql);
 
+  // Migration 048: Nhịp dừng sau khi gõ xong trong phiên Học từ
+  // (ADVANCE-PAUSE) — vocab_study_settings.advance_delay_ms
+  // (độ trễ tự chuyển thuộc {0,500,1000,1500,2000}, mặc định
+  // 1000) + advance_manual (chờ bấm tay mới chuyển, mặc định
+  // false); chỉ cộng cột, không backfill; idempotent: DO block
+  // + ADD COLUMN IF NOT EXISTS như 030
+  const advancePauseSql = readMigration('048_advance_pause_setting.sql');
+  await pool.query(advancePauseSql);
+
   console.log('[DB] Migrations applied');
 }

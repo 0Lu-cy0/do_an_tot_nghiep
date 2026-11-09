@@ -48,6 +48,14 @@ export interface VocabSettings {
    *  thay vì báo "chưa có từ nào để học". Optional như currentLevel;
    *  server luôn trả về trong GET/PUT settings. */
   fillReviewEnabled?: boolean;
+  /** Nhịp dừng sau khi gõ xong (ADVANCE-PAUSE, 2026-11-09): độ
+   *  trễ (ms) trước khi tự chuyển bước/từ tiếp theo, thuộc
+   *  {0, 500, 1000, 1500, 2000}; 0 = chuyển ngay. Optional như
+   *  fillReviewEnabled; server luôn trả về trong GET/PUT settings. */
+  advanceDelayMs?: number;
+  /** Nhịp dừng — chế độ bấm tay: true thì gõ xong đứng yên chờ
+   *  bấm "Tiếp tục" (hoặc Enter/Space) mới chuyển. */
+  advanceManual?: boolean;
   /** TT-04: cấp hiệu lực sau cơ chế lai ba tầng + nguồn của nó —
    *  chỉ để hiển thị, server tính lại ở mọi lời gọi. */
   effectiveLevel?: string;
@@ -64,6 +72,8 @@ export interface VocabSettings {
  *   có DEFAULT → NULL (chưa khai báo).
  * - server/src/db/030_fill_review_setting.sql: fill_review_enabled
  *   DEFAULT false.
+ * - server/src/db/048_advance_pause_setting.sql: advance_delay_ms
+ *   DEFAULT 1000, advance_manual DEFAULT false.
  * Nút "Khôi phục mặc định" của thẻ Học từ vựng (B13) PUT đúng bộ
  * này qua /api/vocab/settings; effectiveLevel/levelSource là trường
  * server tự tính nên không nằm trong payload đặt lại.
@@ -77,6 +87,8 @@ export const DEFAULT_VOCAB_SETTINGS: VocabSettings = {
   cefrLevels: ['A1', 'A2', 'B1', 'B2', 'C1'],
   currentLevel: null,
   fillReviewEnabled: false,
+  advanceDelayMs: 1000,
+  advanceManual: false,
 };
 
 export interface VocabToday {

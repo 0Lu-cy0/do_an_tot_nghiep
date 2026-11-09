@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { primaryButtonClassName } from '../components/ui/Button';
 import { useVocabStore } from '../stores/useVocabStore';
+import AdvancePauseSelect from '../components/vocab/AdvancePauseSelect';
 import { formatStudyMs, weekdayLabel } from '../utils/studyTime';
 import type { SessionSources, VocabBook } from '../services/vocab';
 
@@ -577,6 +578,10 @@ export default function LearnPage() {
                     ))}
                   </div>
                 </div>
+                {/* ADVANCE-PAUSE (2026-11-09): nhịp dừng sau khi gõ
+                    xong một bước — cùng component với mục Học từ
+                    vựng trong Cài đặt. */}
+                <AdvancePauseSelect />
                 <p className="text-xs text-white/40">
                   Trần từ ôn = liều từ mới × tỉ lệ. Bản đầy đủ (kèm ngưỡng chấm hạng) nằm ở
                   trang Cài đặt, mục Học từ vựng.
