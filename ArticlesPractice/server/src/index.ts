@@ -297,6 +297,36 @@ app.get('/health', (_req, res) => {
   });
 });
 
+// ─── Frontend tĩnh (deploy một nguồn, vd Railway) ─────────────
+// Khi image đóng gói kèm bản build frontend ở thư mục public/ cạnh dist/
+// (xem Dockerfile đa tầng), server phục vụ luôn giao diện trên cùng origin:
+// API giữ nguyên, file tĩnh + SPA fallback cho mọi đường còn lại.
+// CSP helmet ở trên là cho API JSON (default-src 'none') nên response
+// tĩnh phải ghi đè bằng CSP của web app (tương đương bản ở vercel.json,
+// connect-src trỏ về chính origin đang phục vụ). Khi không có
+// public/index.html (deploy tách Vercel + backend như trước) khối này
+// tự tắt và hành vi cũ giữ nguyên.
+const publicDir = path.join(__dirname, '..', 'public');
+if (fs.existsSync(path.join(publicDir, 'index.html'))) {
+  app.use((req, res, next) => {
+    if (req.path.startsWith('/api/') || req.path.startsWith('/socket.io/') || req.path === '/health') {
+      return next();
+    }
+    const host = req.headers.host;
+    res.setHeader(
+      'Content-Security-Policy',
+      "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+        "img-src 'self' data: blob: https://i.ytimg.com; media-src 'self' blob: https://upload.wikimedia.org https://*.r2.cloudflarestorage.com; " +
+        `connect-src 'self'${host ? ` wss://${host}` : ''}; font-src 'self' data: https://fonts.gstatic.com; object-src 'none'; base-uri 'self'; frame-ancestors 'none'`,
+    );
+    next();
+  });
+  app.use(express.static(publicDir));
+  app.get(/^\/(?!api(?:\/|$)|socket\.io(?:\/|$)|health(?:\/|$)).*/, (_req, res) => {
+    res.sendFile(path.join(publicDir, 'index.html'));
+  });
+}
+
 // 404 handler
 app.use((_req, res) => {
   res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Không tìm thấy đường dẫn API' } });

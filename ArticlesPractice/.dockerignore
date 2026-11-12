@@ -1,12 +1,13 @@
-# Build context frontend là gốc ArticlesPractice/ — loại phần backend
-# và rác build để context nhẹ và không rò rỉ .env vào image.
-node_modules
-dist
+# Build context là gốc ArticlesPractice/ (Dockerfile đa tầng ở
+# server/Dockerfile build cả FE lẫn BE từ context này) — loại rác
+# build và file bí mật ở cả hai tầng, giữ nguyên cây nguồn.
+**/node_modules
+**/dist
 dist-ssr
-server
-.git
+server/temp
 .env
 .env.*
 !.env.example
 *.log
 *.local
+.git
