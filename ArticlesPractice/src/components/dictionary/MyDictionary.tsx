@@ -20,6 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
 import { CefrBadge } from './DictionaryExtras';
 import { useAuthPrompt } from '../authprompt/AuthPrompt';
 import { useAuthStore } from '../../stores/useAuthStore';
@@ -37,6 +38,7 @@ import {
   type WordListSummary,
   type WordListWord,
 } from '../../services/wordLists';
+import { useAutoAnimateSafe } from '../../hooks/useAutoAnimateSafe';
 import { isCefrLevel } from '../../utils/dictionaryLookup';
 import { tuneWordAudio } from '../../utils/wordAudio';
 import { primaryButtonClassName } from '../ui/Button';
@@ -117,7 +119,7 @@ function StudyNotice({ study }: { study: StudyControls }) {
           <button
             type="button"
             onClick={() => study.goOpenSession(study.blockedSessionId!)}
-            className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Vào phiên đang mở
           </button>
@@ -192,7 +194,7 @@ function WordRowPronunciationButton({ word }: { word: WordListWord }) {
 }
 
 const secondaryButtonClassName =
-  'inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50';
+  'inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-50';
 
 // ========================
 // Chi tiết một danh sách
@@ -226,8 +228,6 @@ function WordListDetail({
   const [wordsError, setWordsError] = useState<string | null>(null);
   const [wordCount, setWordCount] = useState(list.wordCount);
 
-  const [feedback, setFeedback] = useState<{ kind: 'ok' | 'info' | 'error'; text: string } | null>(null);
-
   // Đổi tên tại chỗ.
   const [renaming, setRenaming] = useState(false);
   const [nameInput, setNameInput] = useState(list.name);
@@ -247,6 +247,11 @@ function WordListDetail({
   const suggestSeqRef = useRef(0);
 
   const [removingWord, setRemovingWord] = useState<string | null>(null);
+
+  // ĐỢT 2 — BIG UPDATE (bản thử 2026-11-13): AutoAnimate cho danh
+  // sách từ của tập — thêm/gỡ từ trượt nhẹ thay vì nhảy cứng. Qua
+  // hook gác cổng WAAPI nên môi trường không có WAAPI đứng yên.
+  const wordsListRef = useAutoAnimateSafe<HTMLUListElement>();
 
   const reloadWords = useCallback(async () => {
     setLoadingWords(true);
@@ -304,13 +309,11 @@ function WordListDetail({
       setWords((prev) => [...prev, ...page.words]);
       setNextCursor(page.nextCursor);
     } catch (err) {
-      setFeedback({
-        kind: 'error',
-        text:
-          err instanceof WordListApiError
-            ? err.message
-            : 'Không tải thêm được. Hãy thử lại.',
-      });
+      toast.error(
+        err instanceof WordListApiError
+          ? err.message
+          : 'Không tải thêm được. Hãy thử lại.',
+      );
     } finally {
       setLoadingMore(false);
     }
@@ -321,34 +324,25 @@ function WordListDetail({
       const word = raw.trim();
       if (!word || adding) return;
       setAdding(true);
-      setFeedback(null);
       setSuggestOpen(false);
       try {
         const result = await addWordToList(list.id, word);
         if (result.added) {
-          setFeedback({
-            kind: 'ok',
-            text: `Đã thêm “${result.word ?? word}” vào danh sách.`,
-          });
+          toast.success(`Đã thêm “${result.word ?? word}” vào danh sách.`);
           setWordCount((c) => c + 1);
           setAddInput('');
           setSuggestions([]);
           await reloadWords();
           onListsChanged();
         } else {
-          setFeedback({
-            kind: 'info',
-            text: `“${result.word ?? word}” đã có trong danh sách rồi.`,
-          });
+          toast.info(`“${result.word ?? word}” đã có trong danh sách rồi.`);
         }
       } catch (err) {
-        setFeedback({
-          kind: 'error',
-          text:
-            err instanceof WordListApiError
-              ? err.message
-              : 'Không thêm được từ này. Hãy thử lại.',
-        });
+        toast.error(
+          err instanceof WordListApiError
+            ? err.message
+            : 'Không thêm được từ này. Hãy thử lại.',
+        );
       } finally {
         setAdding(false);
       }
@@ -360,20 +354,17 @@ function WordListDetail({
     async (word: string) => {
       if (removingWord) return;
       setRemovingWord(word);
-      setFeedback(null);
       try {
         await removeWordFromList(list.id, word);
         setWords((prev) => prev.filter((item) => item.word !== word));
         setWordCount((c) => Math.max(0, c - 1));
         onListsChanged();
       } catch (err) {
-        setFeedback({
-          kind: 'error',
-          text:
-            err instanceof WordListApiError
-              ? err.message
-              : 'Không gỡ được từ này. Hãy thử lại.',
-        });
+        toast.error(
+          err instanceof WordListApiError
+            ? err.message
+            : 'Không gỡ được từ này. Hãy thử lại.',
+        );
       } finally {
         setRemovingWord(null);
       }
@@ -430,7 +421,7 @@ function WordListDetail({
       <button
         type="button"
         onClick={onBack}
-        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-white/70 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+        className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 py-2 text-sm text-white/70 transition-colors hover:bg-white/5 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
       >
         <span aria-hidden="true">←</span>
         <span>Tất cả danh sách</span>
@@ -447,7 +438,7 @@ function WordListDetail({
             onClick={() => void study.start(list)}
             disabled={studyBusy || wordCount === 0}
             title={wordCount === 0 ? 'Danh sách chưa có từ nào' : undefined}
-            className={`inline-flex min-h-[44px] items-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
+            className={`inline-flex min-h-[44px] items-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
           >
             {studyBusy ? 'Đang tạo phiên…' : 'Học danh sách này'}
           </button>
@@ -487,7 +478,7 @@ function WordListDetail({
               autoComplete="off"
               autoCapitalize="none"
               spellCheck={false}
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             />
             {suggestOpen && suggestions.length > 0 && (
               <ul
@@ -523,21 +514,6 @@ function WordListDetail({
         </div>
       </form>
 
-      {feedback && (
-        <p
-          className={`mt-3 text-sm ${
-            feedback.kind === 'error'
-              ? 'text-red-300/90'
-              : feedback.kind === 'ok'
-                ? 'text-emerald-300/90'
-                : 'text-white/65'
-          }`}
-          role={feedback.kind === 'error' ? 'alert' : 'status'}
-        >
-          {feedback.text}
-        </p>
-      )}
-
       {/* Danh sách từ dạng hàng */}
       {loadingWords && (
         <div className="flex items-center gap-2.5 py-6 text-white/70" aria-live="polite">
@@ -563,14 +539,14 @@ function WordListDetail({
       )}
 
       {!loadingWords && !wordsError && words.length > 0 && (
-        <ul className="mt-2 divide-y divide-white/5">
+        <ul ref={wordsListRef} className="mt-2 divide-y divide-white/5">
           {words.map((item) => (
             <li key={item.word} className="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5">
               <button
                 type="button"
                 onClick={() => onSearchWord(item.word)}
                 aria-label={`Tra từ ${item.word}`}
-                className="flex min-h-[40px] min-w-0 items-baseline gap-2 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="flex min-h-[40px] min-w-0 items-baseline gap-2 rounded-md text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <span className="font-mono text-[15px] font-semibold text-white hover:text-[var(--accent)]">
                   {item.word}
@@ -587,7 +563,7 @@ function WordListDetail({
                 onClick={() => void handleRemoveWord(item.word)}
                 disabled={removingWord !== null}
                 aria-label={`Gỡ từ ${item.word} khỏi danh sách`}
-                className="ml-auto inline-flex min-h-[40px] shrink-0 items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/70 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60"
+                className="ml-auto inline-flex min-h-[40px] shrink-0 items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/70 transition-colors hover:border-red-400/40 hover:bg-red-500/10 hover:text-red-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60"
               >
                 {removingWord === item.word ? 'Đang gỡ…' : 'Gỡ'}
               </button>
@@ -624,7 +600,7 @@ function WordListDetail({
                 onChange={(e) => setNameInput(e.target.value)}
                 maxLength={60}
                 autoComplete="off"
-                className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               />
               {renameError && (
                 <p className="mt-2 text-sm text-red-300/90" role="alert">
@@ -635,7 +611,7 @@ function WordListDetail({
             <button
               type="submit"
               disabled={renameBusy || nameInput.trim() === ''}
-              className={`inline-flex min-h-[44px] items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
+              className={`inline-flex min-h-[44px] items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
             >
               {renameBusy ? 'Đang lưu…' : 'Lưu tên'}
             </button>
@@ -668,7 +644,7 @@ function WordListDetail({
               type="button"
               onClick={() => void handleDelete()}
               disabled={deleting}
-              className={`inline-flex min-h-[40px] items-center rounded-lg border px-4 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${
+              className={`inline-flex min-h-[40px] items-center rounded-lg border px-4 py-2 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${
                 deleteArmed
                   ? 'border-red-400/60 bg-red-500/20 font-semibold text-red-200 hover:bg-red-500/30'
                   : 'border-white/10 bg-white/5 text-white/70 hover:border-red-400/40 hover:text-red-300'
@@ -790,7 +766,7 @@ function LoggedInMyDictionary({ onSearchWord }: { onSearchWord: (word: string) =
               setCreateError(null);
             }}
             aria-expanded={createOpen}
-            className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+            className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
           >
             ＋ Tạo danh sách
           </button>
@@ -811,7 +787,7 @@ function LoggedInMyDictionary({ onSearchWord }: { onSearchWord: (word: string) =
               placeholder="Tên danh sách, ví dụ: Từ vựng IELTS"
               maxLength={60}
               autoComplete="off"
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             />
             {createError && (
               <p className="mt-2 text-sm text-red-300/90" role="alert">
@@ -822,7 +798,7 @@ function LoggedInMyDictionary({ onSearchWord }: { onSearchWord: (word: string) =
           <button
             type="submit"
             disabled={creating || createName.trim() === ''}
-            className={`inline-flex min-h-[44px] items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
+            className={`inline-flex min-h-[44px] items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
           >
             {creating ? 'Đang tạo…' : 'Tạo danh sách'}
           </button>
@@ -900,14 +876,14 @@ function LoggedInMyDictionary({ onSearchWord }: { onSearchWord: (word: string) =
                       onClick={() => void study.start(list)}
                       disabled={study.busyId === list.id || list.wordCount === 0}
                       title={list.wordCount === 0 ? 'Danh sách chưa có từ nào' : undefined}
-                      className={`inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
+                      className={`inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg px-3 py-2 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
                     >
                       {study.busyId === list.id ? 'Đang tạo phiên…' : 'Học'}
                     </button>
                     <button
                       type="button"
                       onClick={() => setSelectedId(list.id)}
-                      className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                      className="inline-flex min-h-[40px] flex-1 items-center justify-center rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                     >
                       Mở
                     </button>
@@ -953,7 +929,7 @@ export default function MyDictionary({ onSearchWord }: MyDictionaryProps) {
           <button
             type="button"
             onClick={() => openAuthPrompt('word-lists')}
-            className={`mt-4 inline-flex min-h-[44px] items-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+            className={`mt-4 inline-flex min-h-[44px] items-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
           >
             Đăng nhập để tạo từ điển riêng
           </button>

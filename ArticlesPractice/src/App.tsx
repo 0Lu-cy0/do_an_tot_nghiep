@@ -1,29 +1,18 @@
-import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
-import { useState, useEffect } from 'react';
-import ListPage from './pages/ListPage';
-import GuestHomePage from './pages/GuestHomePage';
-import CreatePage from './pages/CreatePage';
-import PracticePage from './pages/PracticePage';
-import LearnPage from './pages/LearnPage';
-import WordBookPage from './pages/WordBookPage';
-import DictionaryPage from './pages/DictionaryPage';
-import StudySessionPage from './pages/StudySessionPage';
-import StatsPage from './pages/StatsPage';
-import SettingsPage from './pages/SettingsPage';
+import {
+  Navigate,
+  Outlet,
+  RouterProvider,
+  createBrowserRouter,
+  useLocation,
+  type RouteObject,
+} from 'react-router-dom';
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { Toaster } from 'sonner';
+import MotionRoot from './components/ui/MotionRoot';
 import SettingsModal from './components/SettingsModal';
-import WordChainPage from './pages/WordChainPage';
-import LoginPage from './pages/auth/LoginPage';
-import RegisterPage from './pages/auth/RegisterPage';
-import ForgotPasswordPage from './pages/auth/ForgotPasswordPage';
-import ResetPasswordPage from './pages/auth/ResetPasswordPage';
 import Sidebar from './components/Sidebar';
 import GuestTopBar from './components/GuestTopBar';
 import AppTopBar from './components/AppTopBar';
-import GuestLibraryPage from './pages/GuestLibraryPage';
-import LearnPreview from './pages/previews/LearnPreview';
-import StatsPreview from './pages/previews/StatsPreview';
-import WordChainPreview from './pages/previews/WordChainPreview';
-import ChallengeGuestGate from './pages/previews/ChallengeGuestGate';
 import { AuthPromptProvider } from './components/authprompt/AuthPrompt';
 import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
@@ -33,6 +22,32 @@ import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
 import { useNavPosition } from './hooks/useNavPosition';
 import { useAuthStore } from './stores/useAuthStore';
+
+// ĐỢT 0 — BIG UPDATE (bản thử 2026-11-13): tách code theo trang.
+// Mọi page của route nạp lười qua React.lazy để bundle tách chunk
+// theo trang thay vì một cục; một <Suspense> duy nhất bọc bảng
+// route bên dưới với fallback là màn chờ toàn trang sẵn có của app
+// (AuthLoadingScreen). Cấu trúc route, guard và hành vi không đổi.
+const ListPage = lazy(() => import('./pages/ListPage'));
+const GuestHomePage = lazy(() => import('./pages/GuestHomePage'));
+const CreatePage = lazy(() => import('./pages/CreatePage'));
+const PracticePage = lazy(() => import('./pages/PracticePage'));
+const LearnPage = lazy(() => import('./pages/LearnPage'));
+const WordBookPage = lazy(() => import('./pages/WordBookPage'));
+const DictionaryPage = lazy(() => import('./pages/DictionaryPage'));
+const StudySessionPage = lazy(() => import('./pages/StudySessionPage'));
+const StatsPage = lazy(() => import('./pages/StatsPage'));
+const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const WordChainPage = lazy(() => import('./pages/WordChainPage'));
+const LoginPage = lazy(() => import('./pages/auth/LoginPage'));
+const RegisterPage = lazy(() => import('./pages/auth/RegisterPage'));
+const ForgotPasswordPage = lazy(() => import('./pages/auth/ForgotPasswordPage'));
+const ResetPasswordPage = lazy(() => import('./pages/auth/ResetPasswordPage'));
+const GuestLibraryPage = lazy(() => import('./pages/GuestLibraryPage'));
+const LearnPreview = lazy(() => import('./pages/previews/LearnPreview'));
+const StatsPreview = lazy(() => import('./pages/previews/StatsPreview'));
+const WordChainPreview = lazy(() => import('./pages/previews/WordChainPreview'));
+const ChallengeGuestGate = lazy(() => import('./pages/previews/ChallengeGuestGate'));
 
 const GUEST_CLEANUP_FLAG = 'app:guestCleanupV1';
 const LEGACY_GUEST_STORAGE_KEYS = [
@@ -126,74 +141,21 @@ function AppLayout() {
 
   const isAuthRoute = AUTH_ROUTES.has(location.pathname);
 
-  // Bảng route dùng chung cho cả hai biến thể layout bên dưới.
-  // Chính sách truy cập (đợt TRẢI NGHIỆM KHÁCH 2026-10-26): khách
+  // ĐỢT 2 — BIG UPDATE (bản thử 2026-11-13): bảng route khai bằng
+  // route objects của data router (appRoutes ở cuối file); layout
+  // này chỉ còn đặt <Outlet/> vào ĐÚNG vị trí <Routes> cũ, vẫn bọc
+  // trong cùng một <Suspense> fallback AuthLoadingScreen của đợt 0
+  // nên tách code theo trang và màn chờ tải trang không đổi.
+  // Chính sách truy cập giữ nguyên như khai trong appRoutes: khách
   // vào trang chủ giới thiệu, thư viện khách /articles, từ điển,
   // tạo 1 bài free (/create) và luyện bài của mình
   // (/practice/:articleId — server là trọng tài sở hữu, bài của
   // người khác → 404); /learn, /stats, /word-chain cho khách xem
   // BẢN XEM TRƯỚC dữ liệu mẫu; các route còn lại giữ RequireAuth.
   const routes = (
-    <Routes>
-      <Route path="/" element={<HomeRoute />} />
-      <Route path="/articles" element={<ArticlesRoute />} />
-      <Route path="/create" element={<CreatePage />} />
-      <Route path="/practice/:articleId" element={<PracticePage />} />
-      <Route
-        path="/learn"
-        element={<PreviewGate real={<LearnPage />} preview={<LearnPreview />} />}
-      />
-      <Route
-        path="/learn/words"
-        element={
-          <RequireAuth>
-            <WordBookPage />
-          </RequireAuth>
-        }
-      />
-      {/* Từ điển MỞ CHO KHÁCH (user duyệt 2026-10-26): tra từ là dữ
-          liệu chung; lịch sử của khách lưu local, đăng nhập thì lưu
-          tài khoản. Mọi route khác giữ nguyên RequireAuth. */}
-      <Route path="/dictionary" element={<DictionaryPage />} />
-      <Route
-        path="/learn/session/:sessionId"
-        element={
-          <RequireAuth>
-            <StudySessionPage />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/stats"
-        element={<PreviewGate real={<StatsPage />} preview={<StatsPreview />} />}
-      />
-      <Route
-        path="/settings"
-        element={
-          <RequireAuth>
-            <SettingsPage />
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/word-chain"
-        element={<PreviewGate real={<WordChainPage />} preview={<WordChainPreview />} />}
-      />
-      {/* Đợt 2 (Mục 7): link thách đấu bất đồng bộ — bọc PreviewGate
-          như /word-chain: tài khoản vào thẳng WordChainPage với ý
-          định thử thách (id trong route), khách thấy bản mời công
-          khai ChallengeGuestGate rồi đăng nhập qua AuthPrompt. */}
-      <Route
-        path="/word-chain/challenge/:id"
-        element={<PreviewGate real={<WordChainPage />} preview={<ChallengeGuestGate />} />}
-      />
-      {/* Auth routes */}
-      <Route path="/login" element={<LoginPage />} />
-      <Route path="/register" element={<RegisterPage />} />
-      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-      <Route path="/reset-password" element={<ResetPasswordPage />} />
-      <Route path="*" element={<Navigate to="/" replace />} />
-    </Routes>
+    <Suspense fallback={<AuthLoadingScreen message="Đang tải trang…" />}>
+      <Outlet />
+    </Suspense>
   );
 
   // Layout tối giản cho nhóm route xác thực: không sidebar, không lề
@@ -293,7 +255,12 @@ function AppLayout() {
   );
 }
 
-export default function App() {
+/**
+ * Gốc của cây route (element của route cha không đường dẫn trong
+ * appRoutes): layout theo biến thể + modal Cài đặt + toast — đúng
+ * ba thứ App() cũ render, không đổi thứ tự hay điều kiện.
+ */
+function AppRoot() {
   return (
     <>
       <AppLayout />
@@ -301,6 +268,118 @@ export default function App() {
           gốc App, trong cây router — mọi lối vào mở qua
           useSettingsModalStore; đóng thì không render gì. */}
       <SettingsModal />
+      {/* ĐỢT 1 — BIG UPDATE (bản thử 2026-11-13): toast Sonner gắn
+          MỘT lần ở gốc App cho MỌI biến thể layout (auth/khách/top/
+          dọc). Kiểu dáng theo bản sắc hướng C: nền --surface-raised,
+          chữ --text/Inter, bo góc --radius; icon thành công nhuộm
+          --accent và icon lỗi nhuộm --state-error bằng khối
+          [data-sonner-toast] tối thiểu trong index.css. Vị trí
+          bottom-right: không che sân khấu gõ (giữa màn) cũng không
+          đè ContextRail phải ở chiều cao đọc chính; richColors tắt
+          để không lệch hệ màu của app. */}
+      <Toaster
+        position="bottom-right"
+        theme="dark"
+        richColors={false}
+        style={
+          {
+            '--normal-bg': 'var(--surface-raised)',
+            '--normal-border': 'rgba(255, 255, 255, 0.12)',
+            '--normal-text': 'var(--text)',
+            '--border-radius': 'var(--radius)',
+          } as React.CSSProperties
+        }
+      />
     </>
+  );
+}
+
+/**
+ * ĐỢT 2 — BIG UPDATE (bản thử 2026-11-13): bảng route dạng OBJECTS
+ * cho data router — ánh xạ 1-1 với <Routes> cũ (cùng đường dẫn,
+ * cùng element, cùng guard), route cha không đường dẫn mang
+ * AppRoot để layout/modal/toast bọc mọi trang như trước. Giữ
+ * React.lazy của đợt 0 trong element (KHÔNG dùng route.lazy) để
+ * hành vi Suspense và cách kiểm thử render trang không đổi.
+ * Export để kiểm thử dựng createMemoryRouter trên cùng bảng này.
+ */
+export const appRoutes: RouteObject[] = [
+  {
+    element: <AppRoot />,
+    children: [
+      { path: '/', element: <HomeRoute /> },
+      { path: '/articles', element: <ArticlesRoute /> },
+      { path: '/create', element: <CreatePage /> },
+      { path: '/practice/:articleId', element: <PracticePage /> },
+      {
+        path: '/learn',
+        element: <PreviewGate real={<LearnPage />} preview={<LearnPreview />} />,
+      },
+      {
+        path: '/learn/words',
+        element: (
+          <RequireAuth>
+            <WordBookPage />
+          </RequireAuth>
+        ),
+      },
+      // Từ điển MỞ CHO KHÁCH (user duyệt 2026-10-26): tra từ là dữ
+      // liệu chung; lịch sử của khách lưu local, đăng nhập thì lưu
+      // tài khoản. Mọi route khác giữ nguyên RequireAuth.
+      { path: '/dictionary', element: <DictionaryPage /> },
+      {
+        path: '/learn/session/:sessionId',
+        element: (
+          <RequireAuth>
+            <StudySessionPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/stats',
+        element: <PreviewGate real={<StatsPage />} preview={<StatsPreview />} />,
+      },
+      {
+        path: '/settings',
+        element: (
+          <RequireAuth>
+            <SettingsPage />
+          </RequireAuth>
+        ),
+      },
+      {
+        path: '/word-chain',
+        element: <PreviewGate real={<WordChainPage />} preview={<WordChainPreview />} />,
+      },
+      // Đợt 2 (Mục 7): link thách đấu bất đồng bộ — bọc PreviewGate
+      // như /word-chain: tài khoản vào thẳng WordChainPage với ý
+      // định thử thách (id trong route), khách thấy bản mời công
+      // khai ChallengeGuestGate rồi đăng nhập qua AuthPrompt.
+      {
+        path: '/word-chain/challenge/:id',
+        element: <PreviewGate real={<WordChainPage />} preview={<ChallengeGuestGate />} />,
+      },
+      // Auth routes
+      { path: '/login', element: <LoginPage /> },
+      { path: '/register', element: <RegisterPage /> },
+      { path: '/forgot-password', element: <ForgotPasswordPage /> },
+      { path: '/reset-password', element: <ResetPasswordPage /> },
+      { path: '*', element: <Navigate to="/" replace /> },
+    ],
+  },
+];
+
+/**
+ * App: dựng data router MỘT lần (createBrowserRouter) và render
+ * qua RouterProvider, bọc MotionRoot ở ngoài cùng. Data router là
+ * nền bắt buộc để bật View Transitions trên các Link/NavLink và
+ * navigate(..., { viewTransition: true }) ở thanh điều hướng.
+ */
+export default function App() {
+  const [router] = useState(() => createBrowserRouter(appRoutes));
+  return (
+    <MotionRoot>
+      <RouterProvider router={router} />
+    </MotionRoot>
   );
 }

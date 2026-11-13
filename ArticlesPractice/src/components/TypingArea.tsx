@@ -227,7 +227,7 @@ export default function TypingArea({
               <button
                 type="button"
                 onClick={() => onJumpToSegment(si)}
-                className="px-2 py-1 min-h-[28px] text-[11px] font-semibold rounded-md border border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10 transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="px-2 py-1 min-h-[28px] text-[11px] font-semibold rounded-md border border-white/10 bg-white/5 text-white/50 hover:text-white hover:bg-white/10 transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 title="Quay lại câu này để nghe và gõ lại — tiến độ đã lưu của bạn không đổi"
                 aria-label={`Quay lại câu ${si + 1} để gõ lại`}
               >
@@ -315,7 +315,7 @@ export default function TypingArea({
                       {active && (isSpace || charIndex >= word.word.length) && (
                         <>
                           <span className="absolute bottom-[2px] left-[1px] right-[1px] h-[2px] bg-white/20 rounded-full" />
-                          <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-[var(--caret)] rounded-sm animate-blink" />
+                          <span className="space-cursor absolute bottom-0 left-[2px] w-[0.35em] h-[6px] border-b-2 border-l-[1.5px] border-r-[1.5px] border-[var(--caret)] rounded-xs animate-blink" />
                         </>
                       )}
                     </span>

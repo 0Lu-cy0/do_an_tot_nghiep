@@ -27,7 +27,7 @@ const DELAY_OPTIONS: Array<{ value: string; label: string }> = [
 ];
 
 const selectClassName =
-  'px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all disabled:opacity-40 [&>option]:bg-[var(--surface-raised)]';
+  'px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all disabled:opacity-40 [&>option]:bg-[var(--surface-raised)]';
 
 export default function AdvancePauseSelect() {
   const settings = useVocabStore((s) => s.settings);

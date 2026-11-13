@@ -284,8 +284,16 @@ describe('Component — Mục 2/4 hiển thị', () => {
     expect(el.textContent).toContain('Bot săn chữ khó');
     expect(el.textContent).toContain('chữ ít đường nối tiếp');
 
+    // ĐỢT 3 — BIG UPDATE: công tắc nay là Base UI Switch — nó
+    // uỷ quyền bật/tắt cho input checkbox ẩn đi kèm (click vào
+    // nút được chuyển tiếp tới input). jsdom không chạy
+    // activation behavior cho click chuyển tiếp đó nên test bấm
+    // thẳng vào input ẩn của công tắc; khẳng định về store giữ
+    // nguyên.
+    const switchInput = toggle?.parentElement?.querySelector('input[type="checkbox"]');
+    expect(switchInput, 'phải có input ẩn của công tắc').toBeDefined();
     act(() => {
-      toggle?.click();
+      (switchInput as HTMLInputElement).click();
     });
     expect(useWordChainStore.getState().roomBotHunter).toBe(true);
 

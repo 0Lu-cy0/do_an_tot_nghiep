@@ -104,7 +104,10 @@ async function click(el: Element) {
 }
 
 function buttonByText(text: string): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll('button')).find(
+  // ĐỢT 3 — BIG UPDATE: hộp thoại dùng Base UI Dialog (Portal bắt
+  // buộc) — nút trong hộp thoại render ở cuối <body>, nên quét cả
+  // document thay vì chỉ container của test như trước.
+  const btn = Array.from(document.querySelectorAll('button')).find(
     (b) => b.textContent?.trim() === text,
   );
   expect(btn, `không thấy nút "${text}"`).toBeTruthy();
@@ -112,7 +115,14 @@ function buttonByText(text: string): HTMLButtonElement {
 }
 
 function dialog(): HTMLElement | null {
-  return container.querySelector('[role="dialog"]');
+  return document.querySelector('[role="dialog"]');
+}
+
+// ĐỢT 2 — BIG UPDATE: đóng hộp thoại nay có thoát cảnh Motion
+// 120ms (AnimatePresence giữ DOM cho tới khi thoát xong) — chờ hộp
+// thoại rời DOM thật thay vì khẳng định biến mất tức thì như trước.
+async function expectDialogGone() {
+  await vi.waitFor(() => expect(dialog()).toBeNull(), { timeout: 3000, interval: 50 });
 }
 
 beforeEach(() => {
@@ -157,23 +167,30 @@ describe('AuthPrompt — đóng đủ 3 cách + trả focus', () => {
     await click(opener);
     expect(dialog()).not.toBeNull();
 
-    const closeBtn = container.querySelector('button[aria-label="Đóng"]');
+    const closeBtn = document.querySelector('button[aria-label="Đóng"]');
     expect(closeBtn).not.toBeNull();
     await click(closeBtn!);
-    expect(dialog()).toBeNull();
+    await expectDialogGone();
     expect(document.activeElement).toBe(opener);
   });
 
   it('đóng bằng bấm nền mờ', async () => {
     await renderHarness('/learn');
     await click(buttonByText('Mở hộp thoại'));
-    const dlg = dialog()!;
-    const overlay = dlg.parentElement!;
+    expect(dialog()).not.toBeNull();
+    // ĐỢT 3: nền mờ nay là phần tử Backdrop riêng của Base UI
+    // Dialog (data-testid trên Backdrop) — cơ chế dismiss của
+    // Base UI chốt ở pointerup ngoài popup, nên mô phỏng đủ bộ
+    // pointerdown → pointerup → click như cú bấm thật.
+    const backdrop = document.querySelector('[data-testid="auth-prompt-backdrop"]')!;
+    expect(backdrop).not.toBeNull();
     await act(async () => {
-      overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await flush(2);
-    expect(dialog()).toBeNull();
+    await expectDialogGone();
   });
 
   it('đóng bằng phím Escape', async () => {
@@ -184,7 +201,7 @@ describe('AuthPrompt — đóng đủ 3 cách + trả focus', () => {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     await flush(2);
-    expect(dialog()).toBeNull();
+    await expectDialogGone();
   });
 });
 

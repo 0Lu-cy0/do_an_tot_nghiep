@@ -478,7 +478,7 @@ function PracticeMockup() {
 
       {/* Hàng phát audio */}
       <div className="flex items-center gap-3 px-5 py-4" aria-hidden="true">
-        <span className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full bg-white/5 text-white">
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/5 text-white">
           <svg className="ml-0.5 h-4 w-4 text-gray-300" fill="currentColor" viewBox="0 0 20 20">
             <path d="M4 4l12 6-12 6V4z" />
           </svg>
@@ -493,14 +493,14 @@ function PracticeMockup() {
             <span>2:15</span>
           </div>
         </div>
-        <span className="flex min-h-[44px] flex-shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
+        <span className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
           <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
             <path strokeLinecap="round" strokeLinejoin="round" d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" />
             <path strokeLinecap="round" strokeLinejoin="round" d="M1 4v6h6" />
           </svg>
           Nghe lại câu
         </span>
-        <span className="flex-shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
+        <span className="shrink-0 rounded-lg border border-white/10 bg-white/5 px-2.5 py-2 text-xs font-semibold text-gray-300">
           1x
         </span>
       </div>
@@ -527,7 +527,7 @@ function PracticeMockup() {
           <span className="text-emerald-400">English</span>{' '}
           <span>
             <span className="text-emerald-400">ev</span>
-            <span className="rounded-sm bg-red-400/10 text-red-400">e</span>
+            <span className="rounded-xs bg-red-400/10 text-red-400">e</span>
             <span className="text-white/40">ry</span>
           </span>{' '}
           <span className="relative inline-block">

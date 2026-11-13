@@ -110,10 +110,10 @@ export default function ArticleExportButtons({
   const isSmall = size === 'sm';
   const isXs = size === 'xs';
   const buttonClassName = isXs
-    ? 'inline-flex h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+    ? 'inline-flex h-10 items-center gap-1 whitespace-nowrap rounded-lg border border-white/10 bg-white/5 px-2 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
     : isSmall
-      ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
-      : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
+      ? 'inline-flex min-h-[36px] items-center gap-1.5 rounded-lg border border-white/10 bg-white/5 px-2.5 py-1.5 text-xs font-semibold text-white/70 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]'
+      : 'inline-flex min-h-[40px] items-center gap-2 rounded-lg border border-white/10 bg-white/5 px-3.5 py-2 text-sm font-semibold text-white/80 transition-colors hover:bg-white/10 hover:text-white disabled:cursor-not-allowed disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
   const renderButton = (format: ExportFormat, fullLabel: string, shortLabel: string) => {
     const isLoading = loadingFormat === format;
@@ -128,12 +128,12 @@ export default function ArticleExportButtons({
       >
         {isLoading ? (
           <span
-            className="h-3.5 w-3.5 flex-shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-[var(--accent)]"
+            className="h-3.5 w-3.5 shrink-0 animate-spin rounded-full border-2 border-white/20 border-t-[var(--accent)]"
             aria-hidden="true"
           />
         ) : (
           <svg
-            className="h-4 w-4 flex-shrink-0"
+            className="h-4 w-4 shrink-0"
             fill="none"
             stroke="currentColor"
             viewBox="0 0 24 24"

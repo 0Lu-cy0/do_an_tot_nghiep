@@ -64,6 +64,14 @@ vi.mock('../../services/dictionary', async (importOriginal) => {
   return { ...original, searchWordSuggestions: vi.fn(async () => []) };
 });
 
+// ĐỢT 1 — BIG UPDATE: phản hồi thêm/gỡ từ của chi tiết danh sách
+// nay là toast Sonner (không còn dòng feedback nội tuyến) — mock
+// module để assert đúng câu chữ của từng lời gọi toast.
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+
+import { toast } from 'sonner';
 import MyDictionary from '../../components/dictionary/MyDictionary';
 import WordListPicker from '../../components/dictionary/WordListPicker';
 import {
@@ -215,6 +223,9 @@ beforeEach(() => {
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.error).mockReset();
+  vi.mocked(toast.info).mockReset();
   navigateMock.mockReset();
   getWordListsMock.mockReset();
   getWordListsMock.mockResolvedValue([LIST_A, LIST_B]);
@@ -363,7 +374,7 @@ describe('MyDictionary — chi tiết danh sách', () => {
     });
     await flush();
     expect(addWordToListMock).toHaveBeenCalledWith('list-1', 'resilient');
-    expect(container.textContent).toContain('Đã thêm “resilient” vào danh sách.');
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Đã thêm “resilient” vào danh sách.');
   });
 
   it('thêm từ đã có: phản hồi "đã có trong danh sách"', async () => {
@@ -376,7 +387,7 @@ describe('MyDictionary — chi tiết danh sách', () => {
     });
     await flush();
     expect(addWordToListMock).toHaveBeenCalledWith('list-1', 'apple');
-    expect(container.textContent).toContain('“apple” đã có trong danh sách rồi.');
+    expect(vi.mocked(toast.info)).toHaveBeenCalledWith('“apple” đã có trong danh sách rồi.');
   });
 
   it('đổi tên: renameWordList và tiêu đề cập nhật', async () => {
@@ -443,17 +454,25 @@ describe('WordListPicker', () => {
     return { onSelect, onClose };
   }
 
+  // ĐỢT 3 — BIG UPDATE: biến thể modal của WordListPicker nay là
+  // Base UI Dialog (Portal bắt buộc) — nội dung render ở cuối
+  // <body>, nên hai test này truy vấn qua document thay vì
+  // container của test; mọi khẳng định giữ nguyên.
   it('chọn danh sách có sẵn → onSelect(list) + onClose', async () => {
     const { onSelect, onClose } = await renderPicker();
-    expect(container.textContent).toContain('Từ vựng IELTS');
-    await click(buttonContaining('Từ vựng IELTS'));
+    expect(document.body.textContent).toContain('Từ vựng IELTS');
+    const pickButton = Array.from(document.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Từ vựng IELTS'),
+    );
+    if (!pickButton) throw new Error('Không thấy nút danh sách "Từ vựng IELTS"');
+    await click(pickButton as HTMLButtonElement);
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ id: 'list-1' }));
     expect(onClose).toHaveBeenCalled();
   });
 
   it('tạo mới tại chỗ → createWordList rồi onSelect danh sách mới', async () => {
     const { onSelect } = await renderPicker();
-    const input = container.querySelector('#word-list-picker-new-name') as HTMLInputElement;
+    const input = document.querySelector('#word-list-picker-new-name') as HTMLInputElement;
     await typeInto(input, 'Danh sách mới toanh');
     const form = input.closest('form')!;
     await act(async () => {

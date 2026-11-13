@@ -1,4 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { Radio } from '@base-ui/react/radio';
+import { RadioGroup } from '@base-ui/react/radio-group';
+import { toast } from 'sonner';
 import { primaryButtonClassName } from './ui/Button';
 import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId, TypingDisplaySettings } from '../types';
 import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
@@ -131,7 +134,7 @@ function PracticeBehaviorControls({ settings, onUpdate, descriptions = false }: 
           type="button"
           onClick={() => setPunctHelpOpen((open) => !open)}
           aria-expanded={punctHelpOpen}
-          className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+          className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           <span>Tìm hiểu thêm</span>
           <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -369,7 +372,7 @@ export function AudioSettingsSection({ settings, onUpdate, variant = 'plain', de
         type="button"
         onClick={() => setAudioDetailsOpen((open) => !open)}
         aria-expanded={audioDetailsOpen}
-        className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+        className="flex w-full items-center justify-between gap-4 min-h-[44px] rounded-xl border border-white/10 bg-white/[0.03] px-4 py-2.5 text-sm font-medium text-white/75 transition-colors hover:bg-white/[0.06] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
       >
         <span>Chi tiết theo kênh</span>
         <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${audioDetailsOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -553,7 +556,7 @@ export function SettingsToggleRow({
       <button
         type="button"
         onClick={() => onChange(!checked)}
-        className={`relative inline-flex shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
+        className={`relative inline-flex shrink-0 w-11 h-6 rounded-full p-0.5 transition-colors duration-200 cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]
           ${checked ? 'bg-[var(--accent)]' : 'bg-white/10'}`}
         aria-pressed={checked}
         aria-label={label}
@@ -712,7 +715,16 @@ function KeySkinPicker({
   return (
     <div>
       <div className="text-sm text-white/70 mb-2">Kiểu tiếng gõ phím</div>
-      <div role="radiogroup" aria-label="Kiểu tiếng gõ phím" className="space-y-2">
+      {/* ĐỢT 3 — BIG UPDATE: nhóm radio chuyển sang Base UI
+          RadioGroup/Radio (roving tabindex + phím mũi tên +
+          aria-checked do Base UI lo; Radio.Indicator thay cho
+          chấm tròn render có điều kiện). Hình giữ nguyên. */}
+      <RadioGroup
+        value={selected}
+        onValueChange={(value) => handleSelect(value as KeySkinChoice)}
+        aria-label="Kiểu tiếng gõ phím"
+        className="space-y-2"
+      >
         {KEY_SKIN_OPTIONS.map((option) => {
           const isSelected = selected === option.value;
           return (
@@ -722,12 +734,10 @@ function KeySkinPicker({
                 isSelected ? 'border-[color-mix(in_srgb,var(--accent)_50%,transparent)] bg-[var(--accent-soft)]' : 'border-white/10 bg-white/[0.03]'
               }`}
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={isSelected}
-                onClick={() => handleSelect(option.value)}
-                className="flex flex-1 items-center gap-3 min-h-[44px] text-left cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
+              <Radio.Root
+                value={option.value}
+                render={<button type="button" />}
+                className="flex flex-1 items-center gap-3 min-h-[44px] text-left cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
               >
                 <span
                   aria-hidden="true"
@@ -735,18 +745,18 @@ function KeySkinPicker({
                     isSelected ? 'border-[var(--accent)]' : 'border-white/30'
                   }`}
                 >
-                  {isSelected && <span className="h-2 w-2 rounded-full bg-[var(--accent)]" />}
+                  <Radio.Indicator className="h-2 w-2 rounded-full bg-[var(--accent)]" />
                 </span>
                 <span className={`text-sm ${isSelected ? 'text-[var(--accent)] font-medium' : 'text-white/65'}`}>
                   {option.label}
                 </span>
-              </button>
+              </Radio.Root>
               {option.value !== 'off' && (
                 <button
                   type="button"
                   onClick={() => previewKeySkin(option.value as KeySoundSkin, keyGainScale(settings))}
                   aria-label={`Nghe thử tiếng ${option.label}`}
-                  className="shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                  className="shrink-0 min-h-[44px] rounded-lg px-3 py-2 text-xs font-medium text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                 >
                   🔊 Nghe thử
                 </button>
@@ -754,7 +764,7 @@ function KeySkinPicker({
             </div>
           );
         })}
-      </div>
+      </RadioGroup>
     </div>
   );
 }
@@ -836,7 +846,7 @@ function ShortcutBindings({
                   }}
                   aria-label={`Đổi phím tắt cho ${action.label}`}
                   aria-pressed={capturing}
-                  className={`min-h-[44px] min-w-[104px] rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
+                  className={`min-h-[44px] min-w-[104px] rounded-lg border px-3 py-2 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
                     capturing
                       ? 'border-amber-400/60 bg-amber-500/10 font-medium text-amber-200'
                       : chord
@@ -851,7 +861,7 @@ function ShortcutBindings({
                     type="button"
                     onClick={() => setCapturingId(null)}
                     aria-label="Huỷ đổi phím tắt"
-                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/50 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                   >
                     ✕
                   </button>
@@ -862,7 +872,7 @@ function ShortcutBindings({
                       onUpdate({ shortcuts: { ...settings.shortcuts, [action.id]: null } })
                     }
                     aria-label={`Bỏ gán phím tắt ${action.label}`}
-                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                    className="flex min-h-[44px] w-9 items-center justify-center rounded-lg text-white/40 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                   >
                     ✕
                   </button>
@@ -891,7 +901,7 @@ function ShortcutBindings({
             setCaptureError(null);
             setCapturingId(null);
           }}
-          className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+          className="min-h-[44px] rounded-lg border border-white/15 bg-white/5 px-4 py-2 text-sm font-medium text-white/75 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           Khôi phục mặc định
         </button>
@@ -916,11 +926,14 @@ export function VocabSettingsSection() {
   const [draft, setDraft] = useState<VocabSettings | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [fieldError, setFieldError] = useState<string | null>(null);
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
+  // ĐỢT 1 — BIG UPDATE: kết quả Lưu/Đặt lại của thẻ này báo qua
+  // toast Sonner — saveState/resetState chỉ còn giữ trạng thái bận
+  // của từng nút (trước đây còn kiêm chip thông báo cạnh nút).
+  const [saveState, setSaveState] = useState<'idle' | 'saving'>('idle');
   // B13: trạng thái của nút đặt lại RIÊNG của thẻ này (reset cấu
   // hình học phía server) — tách khỏi saveState của nút Lưu vì hai
   // hành động khác phạm vi và khác thông báo xác nhận.
-  const [resetState, setResetState] = useState<'idle' | 'resetting' | 'success' | 'error'>('idle');
+  const [resetState, setResetState] = useState<'idle' | 'resetting'>('idle');
 
   useEffect(() => {
     let cancelled = false;
@@ -965,9 +978,11 @@ export function VocabSettingsSection() {
       // Bộ mặc định gồm cả hai trường nhịp dừng (1000/false) —
       // đồng bộ store để select nhịp dừng hiện đúng sau đặt lại.
       void useVocabStore.getState().loadSettings();
-      setResetState('success');
+      setResetState('idle');
+      toast.success('Đã đặt lại cấu hình học từ vựng về mặc định.');
     } catch {
-      setResetState('error');
+      setResetState('idle');
+      toast.error('Đặt lại thất bại. Vui lòng thử lại.');
     }
   };
 
@@ -1023,14 +1038,16 @@ export function VocabSettingsSection() {
       // Đồng bộ lại store để các bề mặt đọc settings từ store
       // (select nhịp dừng, panel Cài đặt nhanh) khớp bản vừa lưu.
       void useVocabStore.getState().loadSettings();
-      setSaveState('success');
+      setSaveState('idle');
+      toast.success('Đã lưu cấu hình học.');
     } catch {
-      setSaveState('error');
+      setSaveState('idle');
+      toast.error('Lưu thất bại. Vui lòng thử lại.');
     }
   };
 
   const numberInputClass =
-    'w-24 px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent';
+    'w-24 px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white text-sm focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent';
 
   return (
     <SettingsSection title="Học từ vựng" variant="card">
@@ -1235,18 +1252,6 @@ export function VocabSettingsSection() {
             >
               {saveState === 'saving' ? 'Đang lưu...' : 'Lưu cấu hình học'}
             </button>
-            <div aria-live="polite">
-              {saveState === 'success' && (
-                <span className="inline-block rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
-                  Đã lưu cấu hình học.
-                </span>
-              )}
-              {saveState === 'error' && (
-                <span className="inline-block rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                  Lưu thất bại. Vui lòng thử lại.
-                </span>
-              )}
-            </div>
           </div>
 
           {/* B13: khối đặt lại RIÊNG của thẻ Học từ vựng ở chân thẻ.
@@ -1268,18 +1273,6 @@ export function VocabSettingsSection() {
               <span className="text-xs leading-relaxed text-white/40">
                 Đặt lại liều/ngày, tỉ lệ ôn, ngưỡng sai, cấp CEFR, trình độ và ôn bù về mặc định.
               </span>
-              <div aria-live="polite">
-                {resetState === 'success' && (
-                  <span className="inline-block rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
-                    Đã đặt lại cấu hình học từ vựng về mặc định.
-                  </span>
-                )}
-                {resetState === 'error' && (
-                  <span className="inline-block rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-2 text-sm text-red-300">
-                    Đặt lại thất bại. Vui lòng thử lại.
-                  </span>
-                )}
-              </div>
             </div>
           </div>
         </>

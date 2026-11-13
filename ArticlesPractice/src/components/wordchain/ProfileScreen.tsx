@@ -178,7 +178,7 @@ export default function ProfileScreen() {
           <button
             type="button"
             onClick={() => useSettingsModalStore.getState().openModal('account')}
-            className="text-[var(--wc-accent-text-soft)] underline underline-offset-2 rounded-sm transition-colors hover:text-[var(--wc-accent-text)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wc-accent-text)] cursor-pointer"
+            className="text-[var(--wc-accent-text-soft)] underline underline-offset-2 rounded-xs transition-colors hover:text-[var(--wc-accent-text)] focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--wc-accent-text)] cursor-pointer"
           >
             Cài đặt
           </button>

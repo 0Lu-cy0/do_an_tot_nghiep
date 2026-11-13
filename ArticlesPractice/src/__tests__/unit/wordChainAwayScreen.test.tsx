@@ -113,7 +113,7 @@ function renderGame(overrides: Record<string, any> = {}) {
 
 function findCard(el: HTMLElement, displayName: string) {
   return Array.from(el.querySelectorAll('div')).find(
-    (d) => typeof d.className === 'string' && d.className.includes('flex-shrink-0') && d.textContent?.includes(displayName),
+    (d) => typeof d.className === 'string' && d.className.includes('shrink-0') && d.textContent?.includes(displayName),
   );
 }
 

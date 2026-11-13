@@ -33,7 +33,7 @@ function FeatureCard({
       </div>
       <Link
         to={cta.to}
-        className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
+        className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
       >
         {cta.label} →
       </Link>
@@ -66,7 +66,7 @@ function StepCard({
    số này chỉ còn giữ phần bố cục/kích thước riêng của trang chủ
    khách, không còn định nghĩa màu/mép riêng. */
 const primaryButtonClassName =
-  `inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${sharedPrimaryButtonClassName}`;
+  `inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${sharedPrimaryButtonClassName}`;
 
 export default function GuestHomePage() {
   return (

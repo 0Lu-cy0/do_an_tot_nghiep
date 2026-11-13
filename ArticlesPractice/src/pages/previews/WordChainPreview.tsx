@@ -67,7 +67,7 @@ export default function WordChainPreview() {
               <button
                 type="button"
                 onClick={() => openAuthPrompt('wordchain')}
-                className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 Chơi Nối Từ
               </button>

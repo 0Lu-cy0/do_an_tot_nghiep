@@ -12,6 +12,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import VisxProgressBar from './stats/VisxProgressBar';
 
 interface ExerciseKindStats {
   total: number;
@@ -156,19 +157,16 @@ export default function ExerciseStatsBlock({
                   </span>
                 </span>
               </div>
-              <div
-                className="h-1.5 overflow-hidden rounded-full bg-white/10"
-                role="progressbar"
-                aria-label={`Độ chính xác ${row.title}`}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-valuenow={Math.round(pct)}
-              >
-                <div
-                  className="h-full rounded-full bg-[var(--accent)]"
-                  style={{ width: `${Math.round(pct)}%` }}
-                />
-              </div>
+              {/* ĐỢT 4 BIG UPDATE: thanh tiến độ vẽ bằng visx
+                  (VisxProgressBar) thay div thủ công — cùng %
+                  đã làm tròn, cùng role/aria như cũ. */}
+              <VisxProgressBar
+                percent={Math.round(pct)}
+                ariaLabel={`Độ chính xác ${row.title}`}
+                valueMin={0}
+                valueMax={100}
+                valueNow={Math.round(pct)}
+              />
             </li>
           );
         })}

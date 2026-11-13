@@ -247,7 +247,7 @@ export default function WordChainPage() {
             onClick={() => setMobileOpen(true)}
             aria-label="Mở menu điều hướng"
             aria-expanded={mobileOpen}
-            className="w-10 h-10 -ml-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--wc-accent)]"
+            className="w-10 h-10 -ml-2 rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white flex items-center justify-center transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--wc-accent)]"
           >
             <IconMenu className="w-5 h-5" />
           </button>

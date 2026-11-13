@@ -50,9 +50,9 @@ import { VocabApiError } from '../services/vocab';
 import { primaryButtonClassName } from './ui/Button';
 
 const PRIMARY_BUTTON_CLASS =
-  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
+  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
 const SECONDARY_BUTTON_CLASS =
-  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
+  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
 
 type Phase =
   | 'loading'
@@ -566,7 +566,7 @@ function AnsweringView({
           const isWrongChoice = isAnswered && isChosen && question.correct === false;
           const disabled = isAnswered || pendingChoice !== null;
           let className =
-            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
           if (!isAnswered && pendingChoice === idx) {
             // Đang chọn (đã bấm, chờ server chấm) → dạng MỀM SELECTED (Da-3).
             className += ' border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]';

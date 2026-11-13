@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { ArrowLeft, Menu } from 'lucide-react';
 
 import { useSidebar } from '../hooks/useSidebarContext';
 import Button from './ui/Button';
@@ -32,7 +33,7 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
               aria-label="Mở menu điều hướng"
               aria-expanded={mobileOpen}
             >
-              ☰
+              <Menu size={20} />
             </Button>
           )}
           {showBackButton && (
@@ -43,7 +44,7 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
               title="Quay lại"
               aria-label="Quay lại"
             >
-              ←
+              <ArrowLeft size={20} />
             </Button>
           )}
           {/* P0-9: chữ tiêu đề chỉ là nhãn trang, không phải liên kết —
@@ -71,7 +72,7 @@ export default function AppHeader({ title, showBackButton = false, rightContent,
             </div>
           </div>
         </div>
-        {rightContent && <div className="flex items-center gap-2 flex-shrink-0">{rightContent}</div>}
+        {rightContent && <div className="flex items-center gap-2 shrink-0">{rightContent}</div>}
       </div>
     </header>
   );

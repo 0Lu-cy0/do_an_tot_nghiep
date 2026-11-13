@@ -17,7 +17,9 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Switch } from '@base-ui/react/switch';
 import { useSearchParams } from 'react-router-dom';
+import { Check, Pause, Plus, Volume2 } from 'lucide-react';
 import { CefrBadge } from './DictionaryExtras';
 import {
   browseWords,
@@ -93,7 +95,7 @@ function BrowsePronunciationButton({ audioUrl, audioGain, word }: { audioUrl: st
       }`}
     >
       <span className={isPlaying ? 'animate-pulse' : ''} aria-hidden="true">
-        {isPlaying ? '⏸️' : '🔊'}
+        {isPlaying ? <Pause size={14} /> : <Volume2 size={14} />}
       </span>
       <span>Nghe</span>
     </button>
@@ -348,7 +350,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
   const rangeEnd = pageIndex * PAGE_LIMIT + items.length;
 
   const chipBaseClass =
-    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
+    'inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
   const chipIdleClass = 'border-white/10 bg-white/5 text-white/80 hover:border-white/20 hover:bg-white/10 hover:text-white';
   const chipActiveClass =
     'border-[var(--accent)] bg-[var(--accent)] font-semibold text-[var(--on-accent)] shadow-[inset_0_-3px_0_var(--accent-lip)]';
@@ -397,13 +399,15 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           hiệu hoá + ghi chú thay vì để người dùng bấm mà không đổi
           kết quả. Bỏ chọn thẻ là công tắc sống lại với giá trị cũ. */}
       <div className="mt-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          role="switch"
-          aria-checked={includeEstimated}
+        {/* ĐỢT 3 — BIG UPDATE: công tắc chuyển sang Base UI Switch
+            (role/aria-checked/bàn phím do Base UI lo; chip + núm
+            giữ nguyên class theo state như cũ). */}
+        <Switch.Root
+          render={<button type="button" />}
+          checked={includeEstimated}
           disabled={tag !== null}
-          onClick={() => {
-            setIncludeEstimated((v) => !v);
+          onCheckedChange={(checked) => {
+            setIncludeEstimated(checked);
             resetPaging();
           }}
           className={`${chipBaseClass} ${includeEstimated ? chipActiveClass : chipIdleClass} ${
@@ -416,14 +420,14 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
               includeEstimated ? 'bg-black/25' : 'bg-white/15'
             }`}
           >
-            <span
+            <Switch.Thumb
               className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${
                 includeEstimated ? 'left-[18px]' : 'left-0.5'
               }`}
             />
           </span>
           <span>Gồm cả cấp ước lượng</span>
-        </button>
+        </Switch.Root>
         <button
           type="button"
           aria-pressed={hasAudio}
@@ -433,7 +437,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           }}
           className={`${chipBaseClass} ${hasAudio ? chipActiveClass : chipIdleClass}`}
         >
-          <span aria-hidden="true">🔊</span>
+          <Volume2 size={14} aria-hidden="true" />
           <span>Có audio</span>
         </button>
         {isLoggedIn && (
@@ -443,7 +447,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
             disabled={addingFilter}
             className={`${chipBaseClass} border-[color-mix(in_srgb,var(--accent)_45%,transparent)] bg-[var(--accent-soft)] font-medium text-white hover:border-[var(--accent)] disabled:opacity-60 sm:ml-auto`}
           >
-            <span aria-hidden="true">＋</span>
+            <Plus size={14} aria-hidden="true" />
             <span>{addingFilter ? 'Đang thêm tập…' : 'Thêm tập này vào từ điển của tôi'}</span>
           </button>
         )}
@@ -509,7 +513,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           autoComplete="off"
           autoCapitalize="none"
           spellCheck={false}
-          className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:max-w-sm"
+          className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:max-w-sm"
         />
       </div>
 
@@ -527,7 +531,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
           <button
             type="button"
             onClick={() => setReloadNonce((n) => n + 1)}
-            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Thử lại
           </button>
@@ -555,7 +559,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
                   type="button"
                   onClick={() => onSearchWord(item.word)}
                   aria-label={`Tra từ ${item.word}`}
-                  className="flex min-h-[40px] min-w-0 items-baseline gap-2 rounded-md text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="flex min-h-[40px] min-w-0 items-baseline gap-2 rounded-md text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="font-mono text-[15px] font-semibold text-white hover:text-[var(--accent)]">
                     {item.word}
@@ -574,13 +578,23 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
                   onClick={() => void handleToggleSaved(item.word)}
                   disabled={saving}
                   aria-pressed={isLoggedIn ? saved : undefined}
-                  className={`ml-auto inline-flex min-h-[40px] shrink-0 items-center rounded-full border px-3.5 py-1.5 text-sm transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${
+                  className={`ml-auto inline-flex min-h-[40px] shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${
                     saved
                       ? 'border-emerald-400/40 bg-emerald-500/15 font-medium text-emerald-300 hover:bg-emerald-500/25'
                       : 'border-white/10 bg-white/5 text-white/85 hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)]'
                   }`}
                 >
-                  {saving ? 'Đang lưu…' : saved && isLoggedIn ? 'Đã lưu ✓' : '+ Học từ'}
+                  {saving ? (
+                    'Đang lưu…'
+                  ) : saved && isLoggedIn ? (
+                    <>
+                      Đã lưu <Check size={14} aria-hidden="true" />
+                    </>
+                  ) : (
+                    <>
+                      <Plus size={14} aria-hidden="true" /> Học từ
+                    </>
+                  )}
                 </button>
               </li>
             );
@@ -599,7 +613,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
               type="button"
               disabled={pageIndex === 0}
               onClick={() => setPageIndex((i) => Math.max(0, i - 1))}
-              className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               ← Trang trước
             </button>
@@ -611,7 +625,7 @@ export default function DictionaryBrowse({ onSearchWord, onGuestSaveAttempt }: D
                 setCursorStack((stack) => [...stack.slice(0, pageIndex + 1), data.nextCursor]);
                 setPageIndex((i) => i + 1);
               }}
-              className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40"
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Trang sau →
             </button>

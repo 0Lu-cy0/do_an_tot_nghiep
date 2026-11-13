@@ -459,7 +459,7 @@ function TitleField({
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={`w-full px-4 py-3 rounded-xl bg-[var(--surface-raised)] border text-white placeholder-gray-500
-          focus:outline-none focus:ring-2 focus:ring-[var(--ring)] transition-all
+          focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] transition-all
           ${error ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
       />
       {error ? (
@@ -1295,7 +1295,7 @@ export default function CreatePage() {
                 {guestSession?.articleId && (
                   <Link
                     to={`/practice/${guestSession.articleId}`}
-                    className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                    className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                   >
                     Đi tới bài miễn phí của bạn
                   </Link>
@@ -1303,7 +1303,7 @@ export default function CreatePage() {
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('free-article-limit')}
-                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   Tạo thêm bài
                 </button>
@@ -1336,7 +1336,7 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('file')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'file'
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
@@ -1347,7 +1347,7 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('url')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'url'
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
@@ -1358,7 +1358,7 @@ export default function CreatePage() {
                 <button
                   onClick={() => handleModeSwitch('document')}
                   className={`flex-1 py-2 px-4 rounded-lg text-sm font-medium transition-all duration-200
-                    focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                    focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     inputMode === 'document'
                       ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'text-gray-400 hover:text-white'
@@ -1400,7 +1400,7 @@ export default function CreatePage() {
                           onKeyDown={handleDropzoneKeyDown}
                           className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
                             cursor-pointer transition-all duration-200
-                            focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
+                            focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
                             ${isDragOver
                               ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                               : errors.file
@@ -1426,7 +1426,7 @@ export default function CreatePage() {
                         </div>
                       ) : (
                         <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--surface-raised)] border border-white/10">
-                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center flex-shrink-0">
+                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center shrink-0">
                             <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M9 19V6l12-3v13M9 19c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zm12-3c0 1.105-1.343 2-3 2s-3-.895-3-2 1.343-2 3-2 3 .895 3 2zM9 10l12-3" />
@@ -1442,7 +1442,7 @@ export default function CreatePage() {
                               handleRemoveFile();
                             }}
                             className="w-8 h-8 rounded-lg bg-white/5 hover:bg-red-500/20 flex items-center justify-center
-                              text-gray-400 hover:text-red-400 transition-all flex-shrink-0"
+                              text-gray-400 hover:text-red-400 transition-all shrink-0"
                             title="Xóa tệp"
                           >
                             ✕
@@ -1496,7 +1496,7 @@ export default function CreatePage() {
                           placeholder="Dán liên kết video (YouTube, TikTok, Facebook...) hoặc URL âm thanh trực tiếp"
                           className="flex-1 bg-[var(--surface-raised)] border border-white/10 rounded-xl px-4 py-3
                                      text-white placeholder-gray-500 text-sm
-                                     focus:outline-none focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--ring)]
+                                     focus:outline-hidden focus:border-[var(--accent)] focus:ring-1 focus:ring-[var(--ring)]
                                      hover:border-white/20 transition-all"
                         />
                         <button
@@ -1505,7 +1505,7 @@ export default function CreatePage() {
                           className="px-4 py-3 bg-white/10 hover:bg-white/15 border border-white/10
                                      rounded-xl text-white text-sm font-medium transition-all duration-200
                                      disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap
-                                     focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                                     focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                         >
                           {isFetchingInfo ? (
                             <span className="flex items-center gap-2">
@@ -1533,7 +1533,7 @@ export default function CreatePage() {
                           <img
                             src={urlMetadata.thumbnail}
                             alt="Ảnh thu nhỏ"
-                            className="w-24 h-16 object-cover rounded-lg flex-shrink-0"
+                            className="w-24 h-16 object-cover rounded-lg shrink-0"
                           />
                         )}
                         <div className="flex flex-col justify-center gap-1 min-w-0">
@@ -1595,7 +1595,7 @@ export default function CreatePage() {
                           onKeyDown={handleDocDropzoneKeyDown}
                           className={`flex flex-col items-center justify-center px-6 py-10 rounded-xl border-2 border-dashed
                             cursor-pointer transition-all duration-200
-                            focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
+                            focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] focus-visible:border-[var(--accent)]
                             ${isDocDragOver
                               ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
                               : errors.file
@@ -1621,7 +1621,7 @@ export default function CreatePage() {
                         </div>
                       ) : (
                         <div className="flex items-center gap-3 px-4 py-3 rounded-xl bg-[var(--surface-raised)] border border-white/10">
-                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center flex-shrink-0">
+                          <div className="w-10 h-10 rounded-lg bg-[var(--accent-soft)] flex items-center justify-center shrink-0">
                             <svg className="w-5 h-5 text-[var(--accent)]" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true">
                               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5}
                                 d="M9 12h6m-6 4h6M9 8h1m4-5H7a2 2 0 00-2 2v14a2 2 0 002 2h10a2 2 0 002-2V8l-5-5z" />
@@ -1637,8 +1637,8 @@ export default function CreatePage() {
                               handleRemoveDocFile();
                             }}
                             className="w-8 h-8 rounded-lg bg-white/5 hover:bg-red-500/20 flex items-center justify-center
-                              text-gray-400 hover:text-red-400 transition-all flex-shrink-0
-                              focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                              text-gray-400 hover:text-red-400 transition-all shrink-0
+                              focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-400"
                             title="Xóa tệp"
                             aria-label="Xóa tệp văn bản đã chọn"
                           >
@@ -1682,7 +1682,7 @@ export default function CreatePage() {
                     onClick={handleSubmit}
                     className={`w-full py-3 px-6 rounded-xl font-semibold
                       disabled:opacity-50 disabled:cursor-not-allowed
-                      focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
+                      focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]
                       focus-visible:ring-offset-2 focus-visible:ring-offset-[var(--bg)] ${primaryButtonClassName}`}
                   >
                     Tạo bài luyện tập
@@ -1708,7 +1708,7 @@ export default function CreatePage() {
                   <ol className="mt-3 space-y-2">
                     {stageListForMode(inputMode).map((stage, i) => (
                       <li key={stage} className="flex items-start gap-2.5 text-sm text-gray-300">
-                        <span className="mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full bg-white/5 text-[10px] font-semibold text-gray-400">
+                        <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-white/5 text-[10px] font-semibold text-gray-400">
                           {i + 1}
                         </span>
                         <span>{STAGE_LABELS[stage]}</span>
@@ -1774,7 +1774,7 @@ export default function CreatePage() {
                   </div>
                   <Link
                     to={`/practice/${latestArticle.id}`}
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 self-start rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:self-center"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 self-start rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:self-center"
                   >
                     Mở bài này
                     <span aria-hidden="true">→</span>
@@ -1831,7 +1831,7 @@ export default function CreatePage() {
                     className="mt-5 w-full py-2.5 px-6 rounded-xl font-medium text-gray-200
                       bg-white/5 hover:bg-red-500/20 hover:text-red-300 border border-white/10
                       transition-all duration-200
-                      focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400"
+                      focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-400"
                   >
                     Huỷ tải lên
                   </button>
@@ -1940,7 +1940,7 @@ export default function CreatePage() {
                       return (
                         <li key={stage} className="flex items-start gap-3">
                           <span
-                            className={`mt-0.5 flex h-5 w-5 flex-shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
+                            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-[10px] font-semibold ${
                               state === 'done'
                                 ? 'bg-emerald-500/20 text-emerald-300'
                                 : state === 'current'

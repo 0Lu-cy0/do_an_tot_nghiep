@@ -189,8 +189,8 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
   // vẫn nguyên bằng click chuột — không tính năng nào cần focus từng từ.
   return (
     <span
-      className={`typing-word rounded-sm ${isCompleted ? 'is-completed' : 'is-pending'} ${isActive ? 'is-active' : ''} ${
-        canClick ? 'cursor-pointer hover:bg-white/10 rounded-sm transition-colors' : ''
+      className={`typing-word rounded-xs ${isCompleted ? 'is-completed' : 'is-pending'} ${isActive ? 'is-active' : ''} ${
+        canClick ? 'cursor-pointer hover:bg-white/10 rounded-xs transition-colors' : ''
       }`}
       // C-06 (Đợt C): tooltip nói rõ từ bấm được để tra — trước đây
       // điểm vào tra từ chỉ có cursor/hover mờ, người dùng không
@@ -257,7 +257,7 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
           seg.type === 'correct'
             ? withWeight(isActive ? 'text-emerald-400' : 'text-emerald-400/70')
             : seg.type === 'wrong'
-              ? withWeight('text-red-400 bg-red-400/10 rounded-sm')
+              ? withWeight('text-red-400 bg-red-400/10 rounded-xs')
               : seg.type === 'caseWarning'
                 ? // CASE-WARN: vàng nhẹ, KHÔNG nền — chỉ nhắc hoa/thường,
                   // không doạ như lỗi đỏ; vẫn là ký tự tính đúng.

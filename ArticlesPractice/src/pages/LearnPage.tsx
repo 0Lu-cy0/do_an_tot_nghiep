@@ -379,7 +379,7 @@ export default function LearnPage() {
                   aria-pressed={open}
                   aria-controls={`learn-panel-${key}`}
                   onClick={() => setOpenPanel(open ? null : key)}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     open
                       ? 'border-transparent bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'

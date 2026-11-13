@@ -169,7 +169,12 @@ function addToListButton(): HTMLButtonElement | null {
 }
 
 function pickerDialog(): HTMLElement | null {
-  return container.querySelector('[role="dialog"][aria-label="Thêm vào danh sách"]');
+  // ĐỢT 3 — BIG UPDATE: bộ chọn danh sách (biến thể modal) nay là
+  // Base UI Dialog — render qua Portal ở cuối <body> và mang tên
+  // truy cập qua Dialog.Title (aria-labelledby) thay cho
+  // aria-label cũ; trong các luồng test này nó là hộp thoại duy
+  // nhất đang mở nên truy vấn theo role trên document là đủ.
+  return document.querySelector('[role="dialog"]');
 }
 
 beforeEach(() => {

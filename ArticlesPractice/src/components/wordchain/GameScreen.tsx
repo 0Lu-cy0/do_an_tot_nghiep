@@ -5,6 +5,8 @@
  */
 
 import { useState, useRef, useEffect } from 'react';
+import { X } from 'lucide-react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
 import { getRejectionReason } from './rejectionReasons';
 import { roomTopicLabel } from './roomTopics';
@@ -396,7 +398,7 @@ export default function GameScreen() {
           return (
             <div
               key={p.id}
-              className={`flex-shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl border transition-all
+              className={`shrink-0 flex items-center gap-2 px-3 py-2 rounded-xl border transition-all
                 ${isDead
                   ? 'bg-red-950/20 border-red-500/10 opacity-50'
                   : isCurrentTurn
@@ -529,7 +531,7 @@ export default function GameScreen() {
             aria-label="Đóng thông báo đứt chuỗi"
             className="shrink-0 rounded px-1.5 text-sky-300 hover:text-white"
           >
-            ✕
+            <X size={14} />
           </button>
         </div>
       )}
@@ -567,7 +569,7 @@ export default function GameScreen() {
                   : requiredLetter ? `Nhập từ bắt đầu bằng "${requiredLetter}"...` : 'Nhập từ của bạn...')
                 : 'Chờ lượt của bạn...'}
           disabled={!isMyTurn || myLives <= 0}
-          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+          className="flex-1 px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-lg placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
           autoComplete="off"
         />
         <button
@@ -899,49 +901,52 @@ export default function GameScreen() {
       {/* P2-13: hộp xác nhận Bỏ ván — rời giữa chừng không hoàn tác
           được nên bắt buộc hai chạm; bấm ra ngoài hoặc "Ở lại ván" để
           huỷ */}
+      {/* ĐỢT 3 — BIG UPDATE: hộp xác nhận chuyển sang Base UI
+          Dialog (cùng khuôn hai hộp xác nhận kia của game): bấm
+          nền mờ vẫn đóng như cũ; Esc/focus trap/khoá cuộn do
+          Base UI lo. Hình giữ nguyên. */}
       {confirmForfeit && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/70"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="forfeit-dialog-title"
-          onClick={(e) => {
-            if (e.target === e.currentTarget) setConfirmForfeit(false);
+        <Dialog.Root
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setConfirmForfeit(false);
           }}
         >
-          <div className="w-full max-w-sm bg-[#151528] border border-white/10 rounded-2xl p-5 space-y-4">
-            <h3 id="forfeit-dialog-title" className="text-base font-semibold text-white flex items-center gap-2">
-              <IconFlag className="w-5 h-5 text-red-400" />
-              Bỏ ván này?
-            </h3>
-            <p className="text-sm text-gray-400">
-              Bạn sẽ rời ván ngay và bị tính là bị loại khỏi ván này.
-              Hành động này không thể hoàn tác.
-            </p>
-            {!isVocabPractice && (
-              <p className="text-xs text-amber-300">⏱ Đồng hồ vẫn đang chạy</p>
-            )}
-            <div className="flex gap-2 justify-end">
-              <button
-                type="button"
-                onClick={() => setConfirmForfeit(false)}
-                className="px-4 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm text-gray-200 transition-colors"
-              >
-                Ở lại ván
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setConfirmForfeit(false);
-                  leaveMatchAction();
-                }}
-                className="px-4 min-h-[40px] rounded-lg bg-red-600 hover:bg-red-500 text-sm font-semibold text-white transition-colors"
-              >
-                Bỏ ván
-              </button>
-            </div>
-          </div>
-        </div>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/70" />
+            <Dialog.Popup
+              aria-modal={true}
+              className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-sm [translate:-50%_-50%] bg-[#151528] border border-white/10 rounded-2xl p-5 space-y-4"
+            >
+              <Dialog.Title className="text-base font-semibold text-white flex items-center gap-2">
+                <IconFlag className="w-5 h-5 text-red-400" />
+                Bỏ ván này?
+              </Dialog.Title>
+              <Dialog.Description className="text-sm text-gray-400">
+                Bạn sẽ rời ván ngay và bị tính là bị loại khỏi ván này.
+                Hành động này không thể hoàn tác.
+              </Dialog.Description>
+              {!isVocabPractice && (
+                <p className="text-xs text-amber-300">⏱ Đồng hồ vẫn đang chạy</p>
+              )}
+              <div className="flex gap-2 justify-end">
+                <Dialog.Close className="px-4 min-h-[40px] rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-sm text-gray-200 transition-colors">
+                  Ở lại ván
+                </Dialog.Close>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setConfirmForfeit(false);
+                    leaveMatchAction();
+                  }}
+                  className="px-4 min-h-[40px] rounded-lg bg-red-600 hover:bg-red-500 text-sm font-semibold text-white transition-colors"
+                >
+                  Bỏ ván
+                </button>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </div>
   );

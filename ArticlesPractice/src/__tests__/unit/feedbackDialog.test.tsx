@@ -43,6 +43,19 @@ async function flush(times = 5) {
   }
 }
 
+// ĐỢT 2 — BIG UPDATE: đóng hộp thoại nay có thoát cảnh Motion
+// 120ms (AnimatePresence giữ DOM cho tới khi thoát xong) — chờ
+// dialog rời DOM thật thay vì khẳng định biến mất tức thì.
+// ĐỢT 3 — BIG UPDATE: hộp thoại dùng Base UI Dialog có Portal
+// bắt buộc — nội dung render ở cuối <body>, nên các truy vấn hộp
+// thoại đi qua document thay vì container của test.
+async function expectDialogGone() {
+  await vi.waitFor(
+    () => expect(document.querySelector('[role="dialog"]')).toBeNull(),
+    { timeout: 3000, interval: 50 },
+  );
+}
+
 function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string) {
   const proto = el instanceof HTMLTextAreaElement ? window.HTMLTextAreaElement.prototype : window.HTMLInputElement.prototype;
   const setter = Object.getOwnPropertyDescriptor(proto, 'value')!.set!;
@@ -51,7 +64,9 @@ function setFieldValue(el: HTMLInputElement | HTMLTextAreaElement, value: string
 }
 
 function buttonByText(text: string): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll('button')).find(
+  // ĐỢT 3: nút trong hộp thoại nằm ở portal (cuối body) — quét cả
+  // document (container của test cũng nằm trong body).
+  const btn = Array.from(document.querySelectorAll('button')).find(
     (b) => b.textContent?.trim() === text,
   );
   if (!btn) throw new Error(`Không thấy nút "${text}"`);
@@ -87,7 +102,7 @@ async function openDialog() {
     buttonByText('Góp ý').click();
   });
   await flush();
-  const dialog = container.querySelector('[role="dialog"]');
+  const dialog = document.querySelector('[role="dialog"]');
   expect(dialog).not.toBeNull();
   return dialog as HTMLElement;
 }
@@ -127,13 +142,13 @@ describe('FeedbackButton + FeedbackDialog', () => {
       contactEmail: 'ban@example.com',
       page: '/stats',
     });
-    expect(container.textContent).toContain('Đã gửi góp ý');
+    expect(document.body.textContent).toContain('Đã gửi góp ý');
 
     await act(async () => {
       buttonByText('Đóng').click();
     });
     await flush();
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    await expectDialogGone();
   });
 
   it('không điền email → payload không có contactEmail', async () => {
@@ -166,9 +181,9 @@ describe('FeedbackButton + FeedbackDialog', () => {
       buttonByText('Gửi góp ý').click();
     });
     await flush();
-    const alert = container.querySelector('[role="alert"]');
+    const alert = document.querySelector('[role="alert"]');
     expect(alert?.textContent).toContain('Quá nhiều yêu cầu');
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.textContent).not.toContain('Đã gửi góp ý');
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.body.textContent).not.toContain('Đã gửi góp ý');
   });
 });

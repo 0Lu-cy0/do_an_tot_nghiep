@@ -4,6 +4,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { Switch } from '@base-ui/react/switch';
 import { useWordChainStore, CEFR_LEVEL_CAPS, TURN_PACE_OPTIONS } from '../../stores/wordChainStore';
 import {
   SINGLE_ROOM_TOPIC_OPTIONS,
@@ -148,7 +149,7 @@ export default function CustomRoomScreen() {
                 onClick={() => setRoomLevel(null)}
                 className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                   selectedRoomLevel === null
-                    ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                    ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                     : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                 }`}
               >
@@ -165,7 +166,7 @@ export default function CustomRoomScreen() {
                     onClick={() => setRoomLevel(level)}
                     className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                       selected
-                        ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                        ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                         : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                     }`}
                   >
@@ -204,7 +205,7 @@ export default function CustomRoomScreen() {
                     onClick={() => setRoomPace(opt.pace)}
                     className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                       selected
-                        ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                        ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                         : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                     }`}
                   >
@@ -238,7 +239,7 @@ export default function CustomRoomScreen() {
                   onClick={() => setSelectedRoomTopic(null)}
                   className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                     selectedRoomTopic === null
-                      ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                      ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                       : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                   }`}
                 >
@@ -258,7 +259,7 @@ export default function CustomRoomScreen() {
                         onClick={() => setSelectedRoomTopic(opt.key)}
                         className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                           selected
-                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                             : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                         }`}
                       >
@@ -281,7 +282,7 @@ export default function CustomRoomScreen() {
                         onClick={() => setSelectedRoomTopic(opt.key)}
                         className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                           selected
-                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-sm'
+                            ? 'bg-violet-500/30 border-violet-400/60 text-violet-100 font-bold shadow-xs'
                             : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-violet-500/40 hover:text-violet-200'
                         }`}
                       >
@@ -304,22 +305,24 @@ export default function CustomRoomScreen() {
           {/* Mục 4: bot săn chữ khó — công tắc, mặc định tắt, không
               nhớ theo tài khoản (store giữ trong phiên). */}
           <div className="text-left flex items-start gap-3">
-            <button
-              type="button"
-              role="switch"
-              aria-checked={roomBotHunter}
+            {/* ĐỢT 3 — BIG UPDATE: công tắc chuyển sang Base UI
+                Switch (role/aria-checked/bàn phím do Base UI lo;
+                hình giữ nguyên theo state như cũ). */}
+            <Switch.Root
+              render={<button type="button" />}
+              checked={roomBotHunter}
               aria-label="Bot săn chữ khó"
-              onClick={() => setRoomBotHunter(!roomBotHunter)}
+              onCheckedChange={(checked) => setRoomBotHunter(checked)}
               className={`mt-0.5 relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors ${
                 roomBotHunter ? 'bg-violet-500/60' : 'bg-white/10'
               }`}
             >
-              <span
+              <Switch.Thumb
                 className={`inline-block h-5 w-5 transform rounded-full bg-white transition-transform ${
                   roomBotHunter ? 'translate-x-5' : 'translate-x-0.5'
                 }`}
               />
-            </button>
+            </Switch.Root>
             <div>
               <p className="text-sm font-medium text-gray-200">Bot săn chữ khó</p>
               <p className="mt-0.5 text-xs text-gray-400">
@@ -368,7 +371,7 @@ export default function CustomRoomScreen() {
               placeholder="ABCDEF"
               maxLength={6}
               aria-describedby="join-room-code-hint"
-              className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-violet-500/50 uppercase"
+              className="w-full px-4 py-3 bg-white/5 border border-white/10 rounded-xl text-white text-center text-2xl font-mono tracking-[0.3em] placeholder-gray-400 focus:outline-hidden focus:ring-2 focus:ring-violet-500/50 uppercase"
             />
             <p id="join-room-code-hint" className="mt-2 text-xs text-gray-400 text-center">
               Không phân biệt hoa/thường — dán mã vào cũng được.

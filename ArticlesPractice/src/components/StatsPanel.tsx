@@ -1,5 +1,6 @@
 import { useCallback, useState } from 'react';
-import type { MouseEvent } from 'react';
+import type { MouseEvent, ReactNode } from 'react';
+import { Check, CircleCheck, CircleX, Copy, FileText, Library, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { Stats } from '../types';
 import WordLookup from './WordLookup';
 import { primaryButtonClassName } from './ui/Button';
@@ -62,18 +63,18 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
           <StatCard
             label="Tổng từ"
             value={stats.totalWords.toString()}
-            icon="📝"
+            icon={<FileText size={20} />}
           />
           <StatCard
             label="Chính xác"
             value={stats.correctWords.toString()}
-            icon="✅"
+            icon={<CircleCheck size={20} />}
             valueClass="text-emerald-400"
           />
           <StatCard
             label="Sai"
             value={stats.wrongWords.toString()}
-            icon="❌"
+            icon={<CircleX size={20} />}
             valueClass={stats.wrongWords > 0 ? 'text-red-400' : 'text-emerald-400'}
           />
         </div>
@@ -112,14 +113,15 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
           {wrongWords.length > 0 ? (
             <>
               <div className="flex items-center justify-between gap-3 mb-3">
-                <h3 className="text-sm font-semibold text-amber-400">
-                  ⚠ Từ cần ôn lại ({wrongWords.length} từ)
+                <h3 className="flex items-center gap-1.5 text-sm font-semibold text-amber-400">
+                  <TriangleAlert size={16} aria-hidden="true" /> Từ cần ôn lại ({wrongWords.length} từ)
                 </h3>
                 <button
                   onClick={handleCopyWrongWords}
-                  className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/60 hover:text-white transition-colors"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs font-semibold text-white/60 hover:text-white transition-colors"
                 >
-                  {copied ? '✓ Đã sao chép' : 'Sao chép danh sách'}
+                  {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}
+                  {copied ? 'Đã sao chép' : 'Sao chép danh sách'}
                 </button>
               </div>
               <div className="flex flex-wrap gap-2">
@@ -136,7 +138,7 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
             </>
           ) : (
             <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-emerald-300 text-sm font-semibold">
-              ✓ Không có từ sai!
+              <Check size={16} aria-hidden="true" /> Không có từ sai!
             </div>
           )}
         </div>
@@ -145,16 +147,16 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
         <div className="flex flex-wrap gap-3 justify-center">
           <button
             onClick={onRestart}
-            className={`px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}
+            className={`inline-flex items-center gap-2 px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}
           >
-            🔄 Luyện lại
+            <RotateCcw size={18} aria-hidden="true" /> Luyện lại
           </button>
           {/* P2-9: nút phụ về danh sách bài (C14/D9) */}
           <button
             onClick={onChooseAnother}
-            className="px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 font-semibold transition-all duration-200"
+            className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 font-semibold transition-all duration-200"
           >
-            📚 Chọn bài khác
+            <Library size={18} aria-hidden="true" /> Chọn bài khác
           </button>
         </div>
       </div>
@@ -173,12 +175,12 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
 function StatCard({ label, value, icon, valueClass = 'text-white' }: {
   label: string;
   value: string;
-  icon: string;
+  icon: ReactNode;
   valueClass?: string;
 }) {
   return (
     <div className="p-4 rounded-xl bg-white/5 border border-white/10 text-center hover:bg-white/8 transition-colors">
-      <div className="text-xl mb-1">{icon}</div>
+      <div className="mb-1 flex justify-center text-xl">{icon}</div>
       <div className={`text-2xl font-bold font-mono ${valueClass}`}>{value}</div>
       <div className="text-xs text-white/50 mt-1">{label}</div>
     </div>

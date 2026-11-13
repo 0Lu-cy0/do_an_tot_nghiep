@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { toast } from 'sonner';
+import { BookOpen, CircleCheck, Trash2 } from 'lucide-react';
 import AppHeader from '../components/AppHeader';
 import ArticleExportButtons from '../components/ArticleExportButtons';
 import ContextRail, { type ContextRailContinueItem } from '../components/ContextRail';
@@ -140,7 +142,7 @@ type SortBy = 'newest' | 'oldest' | 'title';
 type StatusFilter = 'all' | LearningStatus['kind'];
 
 const selectClassName =
-  'w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all [&>option]:bg-[var(--surface-raised)]';
+  'w-full px-3 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-sm text-white focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all [&>option]:bg-[var(--surface-raised)]';
 
 export default function ListPage() {
   const navigate = useNavigate();
@@ -149,10 +151,10 @@ export default function ListPage() {
   const [error, setError] = useState('');
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  // P2-8: lỗi xoá gắn với đúng thẻ bài gây lỗi, không dùng banner đầu
-  // trang (danh sách dài thì banner bị cuộn khỏi tầm nhìn, người dùng
-  // không hiểu vì sao bài chưa biến mất).
-  const [deleteError, setDeleteError] = useState<{ id: string; message: string } | null>(null);
+  // P2-8: lỗi xoá phải tới được mắt người dùng dù danh sách dài
+  // (banner đầu trang bị cuộn khỏi tầm nhìn). ĐỢT 1 — BIG UPDATE:
+  // lỗi xoá chuyển sang toast Sonner — toast cố định theo viewport
+  // nên vẫn thỏa đúng mối lo của P2-8 mà không cần state gắn thẻ.
   const [fadingId, setFadingId] = useState<string | null>(null);
   const fadeTimeoutRef = useRef<ReturnType<typeof setTimeout>>();
   const [query, setQuery] = useState('');
@@ -161,7 +163,10 @@ export default function ListPage() {
   // TT-04: dải gợi ý "bài vừa sức tiếp theo" + chọn nhanh trình độ.
   const [suggestions, setSuggestions] = useState<NextSuggestion[]>([]);
   const [levelPickerOpen, setLevelPickerOpen] = useState(false);
-  const [levelSaveState, setLevelSaveState] = useState<'idle' | 'saving' | 'error'>('idle');
+  // ĐỢT 1 — BIG UPDATE: lỗi lưu trình độ báo qua toast; state chỉ
+  // còn giữ trạng thái đang lưu (chữ "Đang lưu trình độ…" vẫn nội
+  // tuyến như cũ).
+  const [levelSaveState, setLevelSaveState] = useState<'idle' | 'saving'>('idle');
 
   // Clear the pending fade-out timeout on unmount (FE-15)
   useEffect(() => {
@@ -227,7 +232,8 @@ export default function ListPage() {
         setLevelPickerOpen(false);
         await reloadLibrary();
       } catch {
-        setLevelSaveState('error');
+        setLevelSaveState('idle');
+        toast.error('Không lưu được trình độ. Thử lại sau.');
       }
     },
     [reloadLibrary]
@@ -243,7 +249,6 @@ export default function ListPage() {
 
   const handleDelete = useCallback(async (articleId: string) => {
     setDeletingId(articleId);
-    setDeleteError(null);
     try {
       const res = await fetch(`/api/practice/${encodeURIComponent(articleId)}`, {
         method: 'DELETE',
@@ -266,12 +271,9 @@ export default function ListPage() {
       }, 180);
       setConfirmDeleteId(null);
     } catch (err) {
-      // P2-8: hiện lỗi ngay tại thẻ bài (dưới hộp xác nhận đang mở) để
-      // người dùng thấy đúng bài nào xoá hỏng và thử lại tại chỗ.
-      setDeleteError({
-        id: articleId,
-        message: err instanceof Error ? err.message : 'Xóa bài thất bại',
-      });
+      // P2-8 (bản toast): hộp xác nhận vẫn mở tại thẻ để thử lại tại
+      // chỗ; thông báo lỗi đi qua toast cố định theo viewport.
+      toast.error(err instanceof Error ? err.message : 'Xóa bài thất bại');
     } finally {
       setDeletingId(null);
     }
@@ -409,7 +411,7 @@ export default function ListPage() {
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="Tìm theo tiêu đề bài…"
-                  className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
+                  className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all"
                 />
               </div>
               <div className="sm:w-44">
@@ -488,11 +490,6 @@ export default function ListPage() {
                     </div>
                     {levelSaveState === 'saving' && (
                       <p className="mt-2 text-xs text-white/45">Đang lưu trình độ…</p>
-                    )}
-                    {levelSaveState === 'error' && (
-                      <p role="alert" className="mt-2 text-xs text-red-300">
-                        Không lưu được trình độ. Thử lại sau.
-                      </p>
                     )}
                   </div>
                 )}
@@ -656,13 +653,13 @@ export default function ListPage() {
                       )}
                       {status.kind === 'opened' && (
                         <div className="flex w-fit max-w-full items-center gap-1.5 whitespace-nowrap rounded-full bg-white/10 px-2.5 py-1 text-xs text-[var(--text-muted)]">
-                          <span aria-hidden="true">📖</span>
+                          <BookOpen size={12} aria-hidden="true" />
                           <span className="truncate" title="Đã mở · chưa gõ câu nào">Đã mở · chưa gõ câu nào</span>
                         </div>
                       )}
                       {status.kind === 'completed' && (
                         <div className="flex items-center gap-1.5 whitespace-nowrap text-xs font-medium text-emerald-300">
-                          <span aria-hidden="true">✅</span>
+                          <CircleCheck size={14} aria-hidden="true" />
                           <span className="truncate" title="Đã hoàn thành">Đã hoàn thành</span>
                         </div>
                       )}
@@ -685,7 +682,7 @@ export default function ListPage() {
                       <div className="mt-auto flex items-center gap-1.5">
                         <button
                           onClick={() => navigate(`/practice/${article.id}`)}
-                          className={`h-10 min-h-[40px] min-w-[6rem] flex-1 whitespace-nowrap rounded-xl px-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                          className={`h-10 min-h-[40px] min-w-[6rem] flex-1 whitespace-nowrap rounded-xl px-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                         >
                           Luyện tập
                         </button>
@@ -700,15 +697,12 @@ export default function ListPage() {
                         <button
                           onClick={() => {
                             setConfirmDeleteId(article.id);
-                            // Mở xác nhận cho bài khác thì lỗi xoá cũ
-                            // (của bài trước) không còn liên quan.
-                            setDeleteError((prev) => (prev?.id === article.id ? prev : null));
                           }}
-                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm text-red-400/80 hover:text-red-300 hover:bg-red-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                          className="inline-flex min-h-[44px] items-center gap-1.5 rounded-xl px-3 text-sm text-red-400/80 hover:text-red-300 hover:bg-red-500/10 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500"
                           title="Xóa bài"
                           aria-label={`Xóa bài: ${article.title}`}
                         >
-                          <span aria-hidden="true">🗑</span>
+                          <Trash2 size={16} aria-hidden="true" />
                           <span>Xoá bài</span>
                         </button>
                       </div>
@@ -726,16 +720,15 @@ export default function ListPage() {
                             <button
                               onClick={() => handleDelete(article.id)}
                               disabled={deletingId === article.id}
-                              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-500"
+                              className="px-3 py-1.5 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold disabled:opacity-50 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-500"
                             >
                               {deletingId === article.id ? 'Đang xóa...' : 'Xác nhận'}
                             </button>
                             <button
                               onClick={() => {
                                 setConfirmDeleteId(null);
-                                setDeleteError((prev) => (prev?.id === article.id ? null : prev));
                               }}
-                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                              className="px-3 py-1.5 rounded-lg bg-white/5 hover:bg-white/10 text-white/60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                             >
                               Hủy
                             </button>
@@ -743,13 +736,6 @@ export default function ListPage() {
                         </div>
                       )}
 
-                      {/* P2-8: lỗi xoá hiện ngay tại thẻ bài thay vì
-                          banner đầu trang. */}
-                      {deleteError?.id === article.id && (
-                        <p className="mt-2 text-xs text-red-400" role="alert">
-                          {deleteError.message}
-                        </p>
-                      )}
                     </article>
                   );
                 })}

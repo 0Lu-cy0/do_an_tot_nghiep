@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useWordChainStore, CEFR_LEVEL_CAPS } from '../../stores/wordChainStore';
 import { createChallenge } from '../../services/wordchainDaily';
 import { formatLeagueRankDelta } from '../../services/wordchainLeague';
@@ -212,7 +213,7 @@ export default function LobbyScreen() {
                     onClick={() => setRankLevel(level)}
                     className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                       selected
-                        ? 'bg-[rgb(var(--wc-accent-rgb)/0.3)] border-[rgb(var(--wc-accent-rgb)/0.6)] text-white font-bold shadow-sm'
+                        ? 'bg-[rgb(var(--wc-accent-rgb)/0.3)] border-[rgb(var(--wc-accent-rgb)/0.6)] text-white font-bold shadow-xs'
                         : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-[rgb(var(--wc-accent-rgb)/0.4)] hover:text-white'
                     }`}
                   >
@@ -325,7 +326,7 @@ export default function LobbyScreen() {
                     onClick={() => setVocabLevel(level)}
                     className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                       selected
-                        ? 'bg-amber-500/30 border-amber-400/60 text-amber-100 font-bold shadow-sm'
+                        ? 'bg-amber-500/30 border-amber-400/60 text-amber-100 font-bold shadow-xs'
                         : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-amber-500/40 hover:text-amber-200'
                     }`}
                   >
@@ -468,7 +469,7 @@ export default function LobbyScreen() {
                     }}
                     className={`min-h-[40px] rounded-lg border px-3 py-1.5 text-sm transition-all ${
                       selected
-                        ? 'bg-orange-500/30 border-orange-400/60 text-orange-100 font-bold shadow-sm'
+                        ? 'bg-orange-500/30 border-orange-400/60 text-orange-100 font-bold shadow-xs'
                         : 'bg-white/[0.03] border-white/10 text-gray-300 hover:border-orange-500/40 hover:text-orange-200'
                     }`}
                   >
@@ -532,17 +533,27 @@ export default function LobbyScreen() {
           'queue:leave' chỉ gỡ khỏi hàng đợi — không phạt, audit đã
           kiểm chứng live). Bracket chỉ quyết định pool từ (cấp
           bracket trở xuống) và nhóm ghép — KHÔNG đổi bảng RP. */}
+      {/* ĐỢT 3 — BIG UPDATE: hộp xác nhận chuyển sang Base UI
+          Dialog (cùng khuôn hộp rời phòng ở CustomLobbyScreen):
+          chỉ đóng bằng hai nút (disablePointerDismissal như cũ),
+          Esc/focus trap/khoá cuộn do Base UI lo. Hình giữ nguyên. */}
       {showRankConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="rank-confirm-title"
+        <Dialog.Root
+          open
+          disablePointerDismissal
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setShowRankConfirm(false);
+          }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-[rgb(var(--wc-accent-rgb)/0.3)] bg-[#141824] p-6 shadow-xl">
-            <h3 id="rank-confirm-title" className="text-lg font-bold text-white">
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60" />
+            <Dialog.Popup
+              aria-modal={true}
+              className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md [translate:-50%_-50%] rounded-2xl border border-[rgb(var(--wc-accent-rgb)/0.3)] bg-[#141824] p-6 shadow-xl"
+            >
+            <Dialog.Title className="text-lg font-bold text-white">
               Vào đấu hạng · bracket {selectedRankLevel}?
-            </h3>
+            </Dialog.Title>
             <ul className="mt-3 space-y-2.5 text-sm text-gray-300">
               <li>
                 <strong className="text-gray-100 font-medium">RP theo hạng cuối ván:</strong>{' '}
@@ -568,13 +579,9 @@ export default function LobbyScreen() {
               </li>
             </ul>
             <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowRankConfirm(false)}
-                className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors"
-              >
+              <Dialog.Close className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors">
                 Để sau
-              </button>
+              </Dialog.Close>
               <button
                 type="button"
                 onClick={() => {
@@ -587,8 +594,9 @@ export default function LobbyScreen() {
                 Vào đấu hạng
               </button>
             </div>
-          </div>
-        </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
 
       {/* P1-13 (E8): khối luật chơi 3 dòng — trước đây luật không có ở

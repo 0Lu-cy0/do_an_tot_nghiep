@@ -28,14 +28,15 @@ import {
   type TypingDiagnosis,
 } from '../services/typingDiagnosis';
 import { createSession, VocabApiError } from '../services/vocab';
+import VisxProgressBar from './stats/VisxProgressBar';
 import { primaryButtonClassName } from './ui/Button';
 
 type PanelPhase = 'loading' | 'error' | 'ready';
 
 const PRIMARY_BUTTON_CLASS =
-  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
+  `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
 const SECONDARY_BUTTON_CLASS =
-  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
+  'px-5 py-2.5 min-h-[44px] rounded-xl border border-white/15 bg-white/5 hover:bg-white/10 text-white/85 text-sm font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed';
 
 /** "14:05 24/10" — mốc sinh chẩn đoán ở dòng meta. */
 function formatGeneratedAt(iso: string): string {
@@ -280,19 +281,16 @@ function InsufficientView({
                 {row.have}/{row.need}
               </span>
             </div>
-            <div
-              className="h-1.5 overflow-hidden rounded-full bg-white/10"
-              role="progressbar"
-              aria-valuemin={0}
-              aria-valuemax={row.need}
-              aria-valuenow={Math.min(row.have, row.need)}
-              aria-label={row.label}
-            >
-              <div
-                className="h-full rounded-full bg-[var(--accent)]"
-                style={{ width: `${Math.min(100, (row.have / row.need) * 100)}%` }}
-              />
-            </div>
+            {/* ĐỢT 4 BIG UPDATE: thanh tiến độ vẽ bằng visx
+                (VisxProgressBar) thay div thủ công — cùng số %,
+                cùng role/aria-valuemin/max/now như cũ. */}
+            <VisxProgressBar
+              percent={Math.min(100, (row.have / row.need) * 100)}
+              ariaLabel={row.label}
+              valueMin={0}
+              valueMax={row.need}
+              valueNow={Math.min(row.have, row.need)}
+            />
           </div>
         ))}
       </div>
@@ -430,7 +428,7 @@ function DiagnosisView({
                 onClick={() => setOpenIndex(isOpen ? null : idx)}
                 aria-expanded={isOpen}
                 aria-controls={detailId}
-                className="flex w-full items-start justify-between gap-3 px-5 py-4 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="flex w-full items-start justify-between gap-3 px-5 py-4 text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <span className="min-w-0">
                   <span className="block font-semibold text-white">{pattern.title}</span>

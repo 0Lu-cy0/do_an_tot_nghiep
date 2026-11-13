@@ -260,14 +260,16 @@ describe('StudySession — cấp ở danh sách từ + hộp xem nhanh', () => {
     await act(async () => {
       rowButton('consul').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    const dialog = container.querySelector('[aria-label="Xem nhanh từ consul"]');
+    // ĐỢT 3 — BIG UPDATE: hộp xem nhanh nay là Base UI Dialog —
+    // render qua Portal ở cuối <body>, nên truy vấn qua document.
+    const dialog = document.querySelector('[aria-label="Xem nhanh từ consul"]');
     expect(dialog).not.toBeNull();
     expect(badgeSpan(dialog!, 'B1')).not.toBeNull();
 
     await act(async () => {
       rowButton('mystery').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    const dialog2 = container.querySelector('[aria-label="Xem nhanh từ mystery"]');
+    const dialog2 = document.querySelector('[aria-label="Xem nhanh từ mystery"]');
     expect(dialog2).not.toBeNull();
     for (const lv of ['A1', 'A2', 'B1', 'B2', 'C1']) {
       expect(badgeSpan(dialog2!, lv)).toBeNull();

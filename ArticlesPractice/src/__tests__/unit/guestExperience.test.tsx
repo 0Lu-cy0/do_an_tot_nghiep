@@ -20,11 +20,18 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
+import {
+  MemoryRouter,
+  Route,
+  RouterProvider,
+  Routes,
+  createMemoryRouter,
+  useLocation,
+} from 'react-router-dom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-import App from '../../App';
+import { appRoutes } from '../../App';
 import GuestHomePage from '../../pages/GuestHomePage';
 import GuestLibraryPage from '../../pages/GuestLibraryPage';
 import CreatePage from '../../pages/CreatePage';
@@ -146,8 +153,15 @@ function probePathname(): string {
 }
 
 async function renderApp(initialPath: string) {
+  // ĐỢT 2 — BIG UPDATE: App chuyển sang data router — test dựng
+  // createMemoryRouter trên CÙNG bảng appRoutes thay cho
+  // MemoryRouter bọc <App/> như trước.
   await act(async () => {
-    root.render(createElement(MemoryRouter, { initialEntries: [initialPath] }, createElement(App)));
+    root.render(
+      createElement(RouterProvider, {
+        router: createMemoryRouter(appRoutes, { initialEntries: [initialPath] }),
+      }),
+    );
   });
   await flush(8);
 }
@@ -158,6 +172,22 @@ beforeEach(() => {
   root = createRoot(container);
   localStorage.clear();
   stubFetch();
+  // ĐỢT 4 — BIG UPDATE: biểu đồ cột của StatsPreview dùng
+  // ParentSize của visx (@visx/responsive) — nó `new
+  // ResizeObserver(...)` trong effect mà jsdom không có
+  // ResizeObserver. Mock tối thiểu: không bao giờ gọi callback
+  // → ParentSize giữ kích thước 0, biểu đồ render khung trống
+  // (các khẳng định của file này không chạm vào hình học biểu
+  // đồ, chỉ kiểm chữ/nhãn + hộp thoại). Đặt trong beforeEach vì
+  // afterEach gọi unstubAllGlobals.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    },
+  );
 });
 
 afterEach(() => {
@@ -278,15 +308,18 @@ describe('GuestExperience — previews dữ liệu mẫu', () => {
     expect(card!.textContent).not.toBe(before);
 
     await click(buttonByText('Bắt đầu học')!);
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
-    expect(container.querySelector('[role="dialog"]')!.textContent).toContain('Học từ');
+    // ĐỢT 3 — BIG UPDATE: AuthPrompt nay là Base UI Dialog —
+    // render qua Portal ở cuối <body>, nên các truy vấn hộp
+    // thoại trong file này đi qua document thay vì container.
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')!.textContent).toContain('Học từ');
   });
 
   it('StatsPreview: số liệu mẫu có nhãn, vùng chính mở hộp thoại stats', async () => {
     await renderPreview(createElement(StatsPreview));
     expect(container.textContent).toContain('Dữ liệu mẫu');
     await click(buttonByText('Xem thống kê của bạn')!);
-    const dlg = container.querySelector('[role="dialog"]');
+    const dlg = document.querySelector('[role="dialog"]');
     expect(dlg).not.toBeNull();
     expect(dlg!.textContent).toContain('Thống kê');
   });
@@ -298,7 +331,7 @@ describe('GuestExperience — previews dữ liệu mẫu', () => {
     expect(container.textContent).toContain('Phòng riêng');
     expect(container.textContent).toContain('Luyện tập');
     await click(buttonByText('Chơi Nối Từ')!);
-    const dlg = container.querySelector('[role="dialog"]');
+    const dlg = document.querySelector('[role="dialog"]');
     expect(dlg).not.toBeNull();
     expect(dlg!.textContent).toContain('Nối Từ');
   });
@@ -350,7 +383,7 @@ describe('GuestExperience — GuestLibraryPage', () => {
     expect(container.textContent).toContain('Bài mẫu');
 
     await click(sampleCards[0] as HTMLElement);
-    const dlg = container.querySelector('[role="dialog"]');
+    const dlg = document.querySelector('[role="dialog"]');
     expect(dlg).not.toBeNull();
   });
 
@@ -409,7 +442,7 @@ describe('GuestExperience — CreatePage phía khách', () => {
     );
     expect(btn).toBeTruthy();
     await click(btn!);
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
   });
 
   it('chưa có bài → form hiện bình thường', async () => {
@@ -437,7 +470,7 @@ describe('GuestExperience — CreatePage phía khách', () => {
     await click(buttonByText('Tạo bài luyện tập')!);
     await flush(6);
 
-    const dlg = container.querySelector('[role="dialog"]');
+    const dlg = document.querySelector('[role="dialog"]');
     expect(dlg).not.toBeNull();
     // Thông điệp inline vẫn còn trên trang (không phải màn hình lỗi chung).
     expect(container.textContent).toContain('bài miễn phí');

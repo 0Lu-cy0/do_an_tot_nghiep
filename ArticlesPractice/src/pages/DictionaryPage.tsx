@@ -106,7 +106,7 @@ function PronunciationButton({ audioUrl, audioGain, label }: PronunciationButton
       onClick={handlePlay}
       aria-label={`Phát âm: ${label}`}
       className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition-all ${isPlaying
-          ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300 shadow-sm shadow-emerald-500/20'
+          ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300 shadow-xs shadow-emerald-500/20'
           : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:bg-white/10'
         }`}
     >
@@ -308,7 +308,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             type="button"
             onClick={nav.goBack}
             aria-label="Quay lại từ trước"
-            className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
           >
             ←
           </button>
@@ -359,7 +359,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
                     key={s.word}
                     type="button"
                     onClick={() => onSearchWord(s.word)}
-                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-emerald-400/40 hover:bg-emerald-500/10 hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                    className="inline-flex min-h-[40px] items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-emerald-400/40 hover:bg-emerald-500/10 hover:text-emerald-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
                   >
                     <span>{s.word}</span>
                     {s.cefr_level && <CefrBadge level={s.cefr_level} size="mini" />}
@@ -379,7 +379,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
           <button
             type="button"
             onClick={nav.retry}
-            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            className="mt-3 min-h-[44px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
           >
             Thử lại
           </button>
@@ -454,7 +454,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
             className={`flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg px-4 py-2 text-sm disabled:opacity-60 ${
               saved
                 ? 'border border-emerald-400/40 bg-emerald-500/15 font-medium text-emerald-300 transition-colors hover:bg-emerald-500/25'
-                : `font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`
+                : `font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`
             }`}
           >
             <span aria-hidden="true">{saved ? '★' : '☆'}</span>
@@ -473,7 +473,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
               onClick={() => setListPickerOpen(true)}
               aria-label="Thêm vào từ điển của tôi"
               title="Thêm vào từ điển của tôi"
-              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               ＋ Từ điển của tôi
             </button>
@@ -508,7 +508,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
                     key={item.word}
                     type="button"
                     onClick={() => onSearchWord(item.word)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
                     <span>{item.word}</span>
                     {isCefrLevel(item.cefr) && <CefrBadge level={item.cefr} size="mini" />}
@@ -529,7 +529,7 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
                     key={word}
                     type="button"
                     onClick={() => onSearchWord(word)}
-                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                    className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[13px] text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                   >
                     <span aria-hidden="true" className="text-[var(--accent)]">★</span>
                     <span>{word}</span>
@@ -747,7 +747,7 @@ export default function DictionaryPage() {
                     highlight >= 0 ? `dictionary-suggestion-${highlight}` : undefined
                   }
                   aria-autocomplete="list"
-                  className="min-h-[48px] w-full rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="min-h-[48px] w-full rounded-xl border border-white/10 bg-[var(--surface)] px-4 py-3 text-[15px] text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 />
                 {suggestOpen && suggestions.length > 0 && (
                   <ul
@@ -788,7 +788,7 @@ export default function DictionaryPage() {
               </div>
               <button
                 type="submit"
-                className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                className={`inline-flex min-h-[48px] shrink-0 items-center gap-2 rounded-xl px-5 py-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                   <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
@@ -822,7 +822,7 @@ export default function DictionaryPage() {
                   key={item.word}
                   type="button"
                   onClick={() => runSearch(item.word)}
-                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="inline-flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span>{item.word}</span>
                   {isCefrLevel(item.cefr) && <CefrBadge level={item.cefr} size="mini" />}
@@ -858,7 +858,7 @@ export default function DictionaryPage() {
                   aria-pressed={open}
                   aria-controls={`dictionary-panel-${key}`}
                   onClick={() => setOpenPanel(open ? null : key)}
-                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                  className={`inline-flex min-h-[40px] items-center gap-1.5 rounded-full border px-3.5 py-2 text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     open
                       ? 'border-transparent bg-[var(--accent-soft)] text-[var(--accent)]'
                       : 'border-white/10 bg-white/5 text-white/80 hover:bg-white/10'

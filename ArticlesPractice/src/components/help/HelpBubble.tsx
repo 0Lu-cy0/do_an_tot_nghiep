@@ -224,7 +224,7 @@ export default function HelpBubble() {
   };
 
   const inputClass =
-    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]';
+    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)]';
 
   return (
     <>
@@ -236,7 +236,7 @@ export default function HelpBubble() {
         aria-expanded={open}
         aria-haspopup="dialog"
         data-testid="help-launcher"
-        className="fixed bottom-5 right-5 z-[45] flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-[var(--surface-raised)] text-xl font-bold text-[var(--accent)] shadow-2xl shadow-black/50 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--surface)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer sm:bottom-6 sm:right-6"
+        className="fixed bottom-5 right-5 z-[45] flex h-12 w-12 items-center justify-center rounded-full border border-white/10 bg-[var(--surface-raised)] text-xl font-bold text-[var(--accent)] shadow-2xl shadow-black/50 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--surface)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer sm:bottom-6 sm:right-6"
       >
         <span aria-hidden="true">?</span>
       </button>
@@ -257,7 +257,7 @@ export default function HelpBubble() {
               type="button"
               onClick={closePanel}
               aria-label="Đóng trợ giúp"
-              className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+              className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
             >
               <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
@@ -274,7 +274,7 @@ export default function HelpBubble() {
                 role="tab"
                 aria-selected={activeTab === tab.id}
                 onClick={() => setActiveTab(tab.id)}
-                className={`min-h-[40px] shrink-0 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
+                className={`min-h-[40px] shrink-0 rounded-lg px-3 py-2 text-[13px] font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
                   activeTab === tab.id
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/55 hover:bg-white/5 hover:text-white'
@@ -308,7 +308,7 @@ export default function HelpBubble() {
                     <button
                       type="button"
                       onClick={() => setSelectedArticle(null)}
-                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-[var(--accent)] transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                      className="inline-flex min-h-[40px] items-center gap-1.5 rounded-lg px-2 text-sm font-medium text-[var(--accent)] transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                     >
                       <span aria-hidden="true">←</span> Tất cả hướng dẫn
                     </button>
@@ -342,7 +342,7 @@ export default function HelpBubble() {
                             <button
                               type="button"
                               onClick={() => setSelectedArticle(article)}
-                              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3.5 py-3 text-left text-sm font-medium text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_35%,transparent)] hover:bg-[var(--accent-soft)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                              className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-xl border border-white/5 bg-white/[0.03] px-3.5 py-3 text-left text-sm font-medium text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_35%,transparent)] hover:bg-[var(--accent-soft)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                             >
                               <span>{article.title}</span>
                               <span aria-hidden="true" className="text-white/35">→</span>
@@ -359,7 +359,7 @@ export default function HelpBubble() {
                         <button
                           type="button"
                           onClick={() => setActiveTab('feedback')}
-                          className="mt-3 inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                          className="mt-3 inline-flex min-h-[44px] items-center rounded-lg px-3 text-sm font-semibold text-[var(--accent)] transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                         >
                           Chuyển sang mục Góp ý →
                         </button>
@@ -403,7 +403,7 @@ export default function HelpBubble() {
                         <button
                           type="button"
                           onClick={(e) => handleSuggestionClick(s.word, e)}
-                          className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/85 transition-colors hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                          className="flex min-h-[44px] w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm text-white/85 transition-colors hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
                         >
                           <span className="min-w-0 flex-1 truncate">{s.word}</span>
                           {s.cefr_level && <CefrBadge level={s.cefr_level} size="mini" />}

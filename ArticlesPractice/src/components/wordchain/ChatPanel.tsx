@@ -79,7 +79,7 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
           onChange={(e) => setInput(e.target.value)}
           placeholder="Nhập tin nhắn..."
           maxLength={200}
-          className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-none focus:ring-1 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)]"
+          className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-hidden focus:ring-1 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)]"
         />
         <button
           type="submit"
@@ -97,7 +97,7 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
 function ChatBubble({ msg, isMe }: { msg: ChatMessage; isMe: boolean }) {
   return (
     <div className={`flex items-start gap-1.5 ${isMe ? 'flex-row-reverse' : ''}`}>
-      <span className="text-sm flex-shrink-0">{msg.from.avatar}</span>
+      <span className="text-sm shrink-0">{msg.from.avatar}</span>
       <div className={`max-w-[80%] ${isMe ? 'text-right' : ''}`}>
         <span className="text-xs text-gray-400">{msg.from.displayName}</span>
         <p className={`text-xs px-2 py-1 rounded-lg ${isMe ? 'bg-[rgb(var(--wc-accent-strong-rgb)/0.2)] text-[var(--wc-accent-text-soft)]' : 'bg-white/5 text-gray-300'}`}>

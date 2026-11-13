@@ -26,13 +26,13 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, RouterProvider, createMemoryRouter } from 'react-router-dom';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 import Sidebar from '../../components/Sidebar';
 import AppTopBar from '../../components/AppTopBar';
-import App from '../../App';
+import { appRoutes } from '../../App';
 import SettingsModal from '../../components/SettingsModal';
 import SettingsPage from '../../pages/SettingsPage';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
@@ -195,23 +195,26 @@ describe('Sidebar side="right" — bản gương của phía trái', () => {
   });
 
   it('chevron thu gọn lật phía: phải đang mở dùng path của trái đang thu và ngược lại', async () => {
-    // Trái, đang MỞ (nút Thu gọn): chevron « chỉ về mép trái.
+    // ĐỢT 1 — BIG UPDATE: chevron đôi tự vẽ đã thay bằng Lucide
+    // ChevronsLeft/ChevronsRight; path kỳ vọng là path ĐẦU của icon
+    // Lucide tương ứng (helper chỉ đọc path đầu của svg).
+    // Trái, đang MỞ (nút Thu gọn): ChevronsLeft « chỉ về mép trái.
     await renderSidebar({ side: 'left', collapsed: false, onToggleCollapsed: () => {} });
     const leftExpandedD = togglePathD();
-    expect(leftExpandedD).toBe('M11 19l-7-7 7-7m8 14l-7-7 7-7');
+    expect(leftExpandedD).toBe('m11 17-5-5 5-5');
 
     await act(async () => {
       root.unmount();
     });
     root = createRoot(container);
-    // Phải, đang MỞ (nút Thu gọn — cùng aria-label): chevron » chỉ
-    // về mép phải — path khác hẳn bản trái cùng trạng thái.
+    // Phải, đang MỞ (nút Thu gọn — cùng aria-label): ChevronsRight »
+    // chỉ về mép phải — path khác hẳn bản trái cùng trạng thái.
     await renderSidebar({ side: 'right', collapsed: false, onToggleCollapsed: () => {} });
     const btn = container.querySelector('button[aria-label="Thu gọn thanh bên"]');
     expect(btn).not.toBeNull();
     expect(btn!.getAttribute('aria-expanded')).toBe('true');
     const rightExpandedD = togglePathD();
-    expect(rightExpandedD).toBe('M13 5l7 7-7 7M5 5l7 7-7 7');
+    expect(rightExpandedD).toBe('m6 17 5-5-5-5');
     expect(rightExpandedD).not.toBe(leftExpandedD);
   });
 
@@ -312,8 +315,15 @@ describe('App — khung theo vị trí thanh điều hướng', () => {
   async function renderApp() {
     stubFetch();
     asAccount();
+    // ĐỢT 2 — BIG UPDATE: App chuyển sang data router — dựng
+    // createMemoryRouter trên CÙNG bảng appRoutes thay cho
+    // MemoryRouter bọc <App/> như trước.
     await act(async () => {
-      root.render(createElement(MemoryRouter, { initialEntries: ['/'] }, createElement(App)));
+      root.render(
+        createElement(RouterProvider, {
+          router: createMemoryRouter(appRoutes, { initialEntries: ['/'] }),
+        }),
+      );
     });
     await flush(8);
   }
@@ -376,7 +386,9 @@ describe('SettingsModal — mục Vị trí thanh điều hướng', () => {
 
     // SETTINGS-MODAL: shim mở modal ở tab Tài khoản; thẻ Giao diện
     // nằm ở tab Hiển thị — chuyển tab trước khi kiểm tra.
-    const displayTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+    // ĐỢT 3 — BIG UPDATE: modal render qua Portal của Base UI
+    // Dialog (cuối <body>) — tìm tab trên document.
+    const displayTab = Array.from(document.querySelectorAll('[role="tab"]')).find((b) =>
       b.textContent?.includes('Hiển thị'),
     ) as HTMLButtonElement | undefined;
     expect(displayTab).toBeDefined();
@@ -385,11 +397,12 @@ describe('SettingsModal — mục Vị trí thanh điều hướng', () => {
     });
     await flush(3);
 
-    expect(container.textContent).toContain('Giao diện');
-    expect(container.textContent).toContain('Vị trí thanh điều hướng');
-    expect(container.textContent).toContain('Chọn nơi đặt thanh điều hướng chính. Thay đổi áp dụng ngay cho mọi trang.');
+    // ĐỢT 3: nội dung modal nằm ở portal (cuối body) — đọc qua document.
+    expect(document.body.textContent).toContain('Giao diện');
+    expect(document.body.textContent).toContain('Vị trí thanh điều hướng');
+    expect(document.body.textContent).toContain('Chọn nơi đặt thanh điều hướng chính. Thay đổi áp dụng ngay cho mọi trang.');
 
-    const group = container.querySelector('[role="group"][aria-label="Vị trí thanh điều hướng"]');
+    const group = document.querySelector('[role="group"][aria-label="Vị trí thanh điều hướng"]');
     expect(group).not.toBeNull();
     const buttons = Array.from(group!.querySelectorAll('button'));
     expect(buttons.map((b) => b.textContent)).toEqual([

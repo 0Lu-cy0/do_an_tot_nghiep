@@ -1,6 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Tabs } from '@base-ui/react/tabs';
 import { Link, useSearchParams } from 'react-router-dom';
+import { toast } from 'sonner';
 import AppHeader from '../components/AppHeader';
+import { useAutoAnimateSafe } from '../hooks/useAutoAnimateSafe';
 import WordLookup from '../components/WordLookup';
 import WordTagChips from '../components/vocab/WordTagChips';
 import { CefrBadge } from '../components/dictionary/DictionaryExtras';
@@ -64,7 +67,6 @@ export default function WordBookPage() {
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [busyWord, setBusyWord] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
   const [enqueued, setEnqueued] = useState<Set<string>>(new Set());
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPos, setLookupPos] = useState<{ x: number; y: number } | null>(null);
@@ -73,6 +75,11 @@ export default function WordBookPage() {
   // thì ẩn dải, không chặn trang.
   const [todayCounts, setTodayCounts] = useState<VocabToday | null>(null);
   const requestSeq = useRef(0);
+  // ĐỢT 2 — BIG UPDATE (bản thử 2026-11-13): AutoAnimate cho danh
+  // sách từ của sổ — lọc/bỏ lưu làm hàng từ thêm/bớt, trượt nhẹ
+  // thay vì nhảy cứng. Qua hook gác cổng WAAPI (không WAAPI thì
+  // đứng yên như cũ). KHÔNG áp cho phiên học đang gõ.
+  const wordListRef = useAutoAnimateSafe<HTMLUListElement>();
 
   useEffect(() => {
     let cancelled = false;
@@ -115,7 +122,6 @@ export default function WordBookPage() {
 
   useEffect(() => {
     setQuery('');
-    setNotice(null);
     void loadPage(book, 1, false);
   }, [book, loadPage]);
 
@@ -129,7 +135,7 @@ export default function WordBookPage() {
     const next = await setWordSaved(item.word, !item.isSaved);
     setBusyWord(null);
     if (next === null) {
-      setNotice('Không cập nhật được trạng thái lưu. Vui lòng thử lại.');
+      toast.error('Không cập nhật được trạng thái lưu. Vui lòng thử lại.');
       return;
     }
     if (book === 'saved' && next === false) {
@@ -147,10 +153,10 @@ export default function WordBookPage() {
     const result = await setWordMastered(item.word, target);
     setBusyWord(null);
     if (result === null) {
-      setNotice('Không cập nhật được trạng thái đã thuộc. Vui lòng thử lại.');
+      toast.error('Không cập nhật được trạng thái đã thuộc. Vui lòng thử lại.');
       return;
     }
-    setNotice(
+    toast.success(
       target
         ? `Đã đánh dấu “${item.word}” là đã thuộc — từ sẽ không vào phiên học nữa.`
         : `Đã bỏ đánh dấu thuộc cho “${item.word}” — từ quay lại lịch ôn cũ.`
@@ -166,9 +172,9 @@ export default function WordBookPage() {
     setBusyWord(null);
     if (ok) {
       setEnqueued((prev) => new Set(prev).add(item.word));
-      setNotice(`Đã đưa “${item.word}” vào hàng đợi — từ sẽ xuất hiện trong phiên học tiếp theo.`);
+      toast.success(`Đã đưa “${item.word}” vào hàng đợi — từ sẽ xuất hiện trong phiên học tiếp theo.`);
     } else {
-      setNotice('Không đưa được từ vào phiên học. Vui lòng thử lại.');
+      toast.error('Không đưa được từ vào phiên học. Vui lòng thử lại.');
     }
   };
 
@@ -201,27 +207,34 @@ export default function WordBookPage() {
         </div>
 
         <div className="mb-5 flex flex-wrap items-center gap-3">
-          <div className="flex flex-wrap gap-2" role="tablist" aria-label="Chọn sổ từ">
-            {BOOK_TABS.map((tab) => {
-              const active = book === tab.book;
-              return (
-                <button
-                  key={tab.book}
-                  type="button"
-                  role="tab"
-                  aria-selected={active}
-                  onClick={() => switchBook(tab.book)}
-                  className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
-                    active
-                      ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              );
-            })}
-          </div>
+          {/* ĐỢT 3 — BIG UPDATE: tab chọn sổ chuyển sang Base UI
+              Tabs (roving tabindex + phím mũi tên + aria-selected
+              do Base UI lo; vùng nội dung chung dưới danh sách
+              không tách panel riêng như thiết kế hiện tại). State
+              `book` + switchBook giữ nguyên; hình giữ nguyên. */}
+          <Tabs.Root
+            value={book}
+            onValueChange={(value) => switchBook(value as VocabBook)}
+          >
+            <Tabs.List className="flex flex-wrap gap-2" aria-label="Chọn sổ từ">
+              {BOOK_TABS.map((tab) => {
+                const active = book === tab.book;
+                return (
+                  <Tabs.Tab
+                    key={tab.book}
+                    value={tab.book}
+                    className={`min-h-[44px] rounded-lg border px-4 py-2 text-sm font-semibold transition-colors ${
+                      active
+                        ? 'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+                        : 'border-white/10 bg-white/5 text-white/55 hover:bg-white/10 hover:text-white/85'
+                    }`}
+                  >
+                    {tab.label}
+                  </Tabs.Tab>
+                );
+              })}
+            </Tabs.List>
+          </Tabs.Root>
           <div className="ml-auto w-full sm:w-64">
             <label htmlFor="wordbook-search" className="sr-only">
               Tìm từ trong các từ đã tải
@@ -232,7 +245,7 @@ export default function WordBookPage() {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Tìm từ đã tải…"
-              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]"
+              className="min-h-[44px] w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)]"
             />
           </div>
         </div>
@@ -282,11 +295,6 @@ export default function WordBookPage() {
           </div>
         )}
 
-        {notice && (
-          <p role="status" className="mb-4 rounded-xl border border-emerald-500/20 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200">
-            {notice}
-          </p>
-        )}
         {error && (
           <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
             {error}
@@ -315,7 +323,7 @@ export default function WordBookPage() {
           </div>
         ) : (
           <>
-            <ul className="space-y-2">
+            <ul ref={wordListRef} className="space-y-2">
               {visibleItems.map((item) => {
                 const due = formatDue(item.dueAt);
                 const isMastered = item.learningState === 'MASTERED';

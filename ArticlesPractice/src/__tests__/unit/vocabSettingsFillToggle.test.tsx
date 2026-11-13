@@ -19,6 +19,13 @@ vi.mock('../../services/vocab', () => ({
   updateVocabSettings: vi.fn(),
 }));
 
+// ĐỢT 1 — BIG UPDATE: xác nhận "Đã lưu cấu hình học." nay là toast
+// Sonner (không còn chip nội tuyến) — mock module để assert lời gọi.
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+
+import { toast } from 'sonner';
 import { VocabSettingsSection } from '../../components/SettingsSections';
 import {
   getVocabSettings,
@@ -49,6 +56,8 @@ async function flush() {
 }
 
 beforeEach(() => {
+  vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.error).mockReset();
   vi.mocked(getVocabSettings).mockReset();
   vi.mocked(updateVocabSettings).mockReset();
   vi.mocked(getVocabSettings).mockResolvedValue({ ...SETTINGS });
@@ -108,7 +117,7 @@ describe('VocabSettingsSection — công tắc ôn bù', () => {
     expect(vi.mocked(updateVocabSettings).mock.calls[0][0]).toMatchObject({
       fillReviewEnabled: true,
     });
-    expect(container.textContent).toContain('Đã lưu cấu hình học.');
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith('Đã lưu cấu hình học.');
   });
 });
 

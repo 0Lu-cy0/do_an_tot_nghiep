@@ -237,7 +237,10 @@ describe('DictionaryPage — khách', () => {
 
     // Hợp đồng mới (đợt trải nghiệm khách): hộp thoại dùng chung mở
     // ngay tại trang, trang vẫn ở /dictionary.
-    const dialog = container.querySelector('[role="dialog"]');
+    // ĐỢT 3 — BIG UPDATE: hộp thoại mời đăng nhập (AuthPrompt)
+    // nay là Base UI Dialog — render qua Portal ở cuối <body>,
+    // nên truy vấn qua document thay vì container.
+    const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.textContent).toContain('Đăng nhập hoặc đăng ký để trải nghiệm đầy đủ nhé.');
     expect(currentLocation().pathname).toBe('/dictionary');

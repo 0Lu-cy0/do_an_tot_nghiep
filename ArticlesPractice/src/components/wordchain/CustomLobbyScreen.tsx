@@ -5,6 +5,7 @@
  */
 
 import { useEffect, useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { useWordChainStore, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
 import { roomTopicLabel } from './roomTopics';
 import { IconCheck, IconLink, IconPlay, IconUser, IconUsers, IconX } from './icons';
@@ -238,43 +239,52 @@ export default function CustomLobbyScreen() {
           theo đúng cơ chế server (room.ts leaveRoom): một mình →
           phòng giải tán; còn người → host chuyển cho người còn lại
           VÀO PHÒNG SỚM NHẤT (players[0] sau khi gỡ người rời). */}
+      {/* ĐỢT 3 — BIG UPDATE (bản thử 2026-11-13): hộp xác nhận
+          chuyển sang Base UI Dialog (focus trap, Esc, khoá cuộn,
+          ARIA do Base UI lo). Hành vi đóng giữ như cũ: chỉ đóng
+          bằng hai nút (disablePointerDismissal — trước đây bấm
+          nền không đóng); Esc đóng là phần Base UI bổ sung, cùng
+          khuôn các hộp thoại khác của app. Hình giữ nguyên. */}
       {showLeaveConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="leave-room-confirm-title"
+        <Dialog.Root
+          open
+          disablePointerDismissal
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setShowLeaveConfirm(false);
+          }}
         >
-          <div className="w-full max-w-md rounded-2xl border border-violet-500/30 bg-[#141824] p-6 shadow-xl">
-            <h3 id="leave-room-confirm-title" className="text-lg font-bold text-white">
-              {aloneInRoom ? 'Rời phòng và đóng phòng?' : 'Rời phòng?'}
-            </h3>
-            <p className="mt-3 text-sm text-gray-300">
-              {aloneInRoom
-                ? 'Bạn là chủ phòng và đang ở một mình trong phòng này. Rời bây giờ thì phòng sẽ đóng — mã phòng không dùng lại được nữa, bạn bè đang cầm mã sẽ không vào được.'
-                : 'Bạn là chủ phòng. Nếu rời bây giờ, quyền chủ phòng sẽ chuyển cho người đã vào phòng sớm nhất trong số người còn lại, và phòng vẫn tiếp tục chờ ván như bình thường.'}
-            </p>
-            <div className="mt-5 flex gap-2">
-              <button
-                type="button"
-                onClick={() => setShowLeaveConfirm(false)}
-                className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors"
-              >
-                Ở lại
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setShowLeaveConfirm(false);
-                  leaveCustomRoom();
-                }}
-                className="flex-1 min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-50 font-semibold text-sm transition-all"
-              >
-                Rời phòng
-              </button>
-            </div>
-          </div>
-        </div>
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-50 bg-black/60" />
+            <Dialog.Popup
+              aria-modal={true}
+              className="fixed left-1/2 top-1/2 z-50 w-[calc(100%-2rem)] max-w-md [translate:-50%_-50%] rounded-2xl border border-violet-500/30 bg-[#141824] p-6 shadow-xl"
+            >
+              <Dialog.Title className="text-lg font-bold text-white">
+                {aloneInRoom ? 'Rời phòng và đóng phòng?' : 'Rời phòng?'}
+              </Dialog.Title>
+              <Dialog.Description className="mt-3 text-sm text-gray-300">
+                {aloneInRoom
+                  ? 'Bạn là chủ phòng và đang ở một mình trong phòng này. Rời bây giờ thì phòng sẽ đóng — mã phòng không dùng lại được nữa, bạn bè đang cầm mã sẽ không vào được.'
+                  : 'Bạn là chủ phòng. Nếu rời bây giờ, quyền chủ phòng sẽ chuyển cho người đã vào phòng sớm nhất trong số người còn lại, và phòng vẫn tiếp tục chờ ván như bình thường.'}
+              </Dialog.Description>
+              <div className="mt-5 flex gap-2">
+                <Dialog.Close className="flex-1 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-gray-200 font-medium text-sm transition-colors">
+                  Ở lại
+                </Dialog.Close>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowLeaveConfirm(false);
+                    leaveCustomRoom();
+                  }}
+                  className="flex-1 min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-50 font-semibold text-sm transition-all"
+                >
+                  Rời phòng
+                </button>
+              </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </div>
   );

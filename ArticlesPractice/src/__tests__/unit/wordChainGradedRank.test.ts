@@ -248,7 +248,9 @@ describe('LobbyScreen — chọn bracket Đấu hạng (Pha 3)', () => {
     });
     // Đợt B (B-03): bấm bắt đầu chỉ MỞ hộp xác nhận — chưa emit.
     expect(emits.filter((e) => e.event === 'queue:join')).toHaveLength(0);
-    const confirmBtn = Array.from(container.querySelectorAll('button')).find(
+    // ĐỢT 3 — BIG UPDATE: hộp xác nhận nay là Base UI Dialog —
+    // render qua Portal ở cuối <body>, nên tìm nút qua document.
+    const confirmBtn = Array.from(document.querySelectorAll('button')).find(
       (b) => b.textContent === 'Vào đấu hạng',
     );
     expect(confirmBtn).toBeDefined();

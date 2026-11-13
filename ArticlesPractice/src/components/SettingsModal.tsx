@@ -1,4 +1,9 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { Dialog, type DialogRootActions } from '@base-ui/react/dialog';
+import { Tabs } from '@base-ui/react/tabs';
+import { toast } from 'sonner';
+import MotionRoot from './ui/MotionRoot';
 import { useSettings } from '../hooks/useSettings';
 import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -52,145 +57,172 @@ export default function SettingsModal() {
   const setTab = useSettingsModalStore((s) => s.setTab);
   const closeModal = useSettingsModalStore((s) => s.closeModal);
   const { settings, updateSettings } = useSettings();
+  const actionsRef = useRef<DialogRootActions | null>(null);
 
-  // Đóng bằng Esc + khoá cuộn body trong lúc modal mở. Listener ở
-  // pha bubble: khi đang GÁN phím tắt, ShortcutBindings bắt phím ở
-  // pha capture và stopPropagation — Esc lúc đó là phím được gán,
-  // không đóng modal (đúng như hành vi ở trang Cài đặt cũ).
-  useEffect(() => {
-    if (!open) return;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') closeModal();
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      window.removeEventListener('keydown', handleKeyDown);
-    };
-  }, [open, closeModal]);
-
-  if (!open) return null;
-
+  // ĐỢT 3 — BIG UPDATE (bản thử 2026-11-13): vỏ modal chuyển sang
+  // Base UI Dialog + Tabs. Esc đóng, khoá cuộn nền, focus trap và
+  // trả focus nay do Base UI đảm nhiệm (bỏ effect tự chế). Chốt
+  // Esc-khi-gán-phím-tắt VẪN giữ: ShortcutBindings bắt phím ở pha
+  // capture + stopPropagation, sự kiện không xuống được cơ chế
+  // dismiss (pha bubble) của Base UI — Esc lúc đó vẫn là phím
+  // được gán, không đóng modal, đúng hành vi cũ. Hàng tab dùng
+  // Base UI Tabs (điều hướng phím mũi tên + aria chuẩn); 5 panel
+  // dùng Tabs.Panel keepMounted + class ẩn theo store như cũ nên
+  // draft form vẫn được giữ khi qua lại giữa các tab; store
+  // useSettingsModalStore và shim /settings không đổi.
   const panelClass = (id: SettingsTab) => (tab === id ? 'space-y-4' : 'hidden');
 
+  // ĐỢT 2 — BIG UPDATE: xuất hiện/biến mất bằng Motion (m +
+  // AnimatePresence): nền mờ fade, thân modal fade + scale 0.98 +
+  // trượt lên 8px; vào 180ms, ra nhanh hơn (120ms). Đây là bề mặt
+  // nổi, KHÔNG phải bề mặt gõ. ĐỢT 3: Motion phối hợp Base UI qua
+  // preventUnmountOnClose + actionsRef.unmount() sau thoát cảnh
+  // (cùng khuôn FeedbackDialog/AuthPrompt).
   return (
-    <div
-      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-2 backdrop-blur-sm sm:p-4"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) closeModal();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label="Cài đặt"
-        className="flex w-full max-w-[1024px] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--surface)] shadow-2xl"
-        style={{ height: 'min(760px, calc(100dvh - 4rem))' }}
+    <MotionRoot>
+      <Dialog.Root
+        open={open}
+        actionsRef={actionsRef}
+        onOpenChange={(nextOpen, eventDetails) => {
+          if (!nextOpen) {
+            eventDetails.preventUnmountOnClose();
+            closeModal();
+          }
+        }}
       >
-        <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-3.5">
-          <h2 className="text-base font-semibold text-white">Cài đặt</h2>
-          <button
-            type="button"
-            onClick={closeModal}
-            aria-label="Đóng cài đặt"
-            className="flex min-h-[44px] w-11 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
-          >
-            <span aria-hidden="true" className="text-lg leading-none">✕</span>
-          </button>
-        </div>
+        <AnimatePresence onExitComplete={() => actionsRef.current?.unmount()}>
+          {open && (
+            <Dialog.Portal key="settings-modal" keepMounted>
+              <Dialog.Backdrop
+                data-testid="settings-modal-backdrop"
+                render={
+                  <m.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.15 }}
+                  />
+                }
+                className="fixed inset-0 z-modal bg-black/60 backdrop-blur-sm"
+              />
+              <Dialog.Popup
+                aria-modal={true}
+                aria-label="Cài đặt"
+                render={
+                  <m.div
+                    initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                  />
+                }
+                className="fixed left-1/2 top-1/2 z-modal flex w-[calc(100%-1rem)] max-w-[1024px] [translate:-50%_-50%] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--surface)] shadow-2xl sm:w-[calc(100%-2rem)]"
+                style={{ height: 'min(760px, calc(100dvh - 4rem))' }}
+              >
+                <div className="flex shrink-0 items-center justify-between border-b border-white/10 px-5 py-3.5">
+                  <Dialog.Title className="text-base font-semibold text-white">Cài đặt</Dialog.Title>
+                  <Dialog.Close
+                    aria-label="Đóng cài đặt"
+                    className="flex min-h-[44px] w-11 items-center justify-center rounded-lg text-white/60 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                  >
+                    <span aria-hidden="true" className="text-lg leading-none">✕</span>
+                  </Dialog.Close>
+                </div>
 
-        <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-          <nav
-            aria-label="Mục cài đặt"
-            role="tablist"
-            className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-2 md:w-[220px] md:flex-col md:overflow-x-visible md:border-b-0 md:border-r md:p-3"
-          >
-            {TABS.map((item) => {
-              const selected = tab === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  onClick={() => setTab(item.id)}
-                  className={`flex min-h-[44px] shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
-                    selected
-                      ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
-                      : 'text-white/60 hover:bg-white/5 hover:text-white'
-                  }`}
+                <Tabs.Root
+                  value={tab}
+                  onValueChange={(value) => setTab(value as SettingsTab)}
+                  className="flex min-h-0 flex-1 flex-col md:flex-row"
                 >
-                  <span aria-hidden="true" className="text-base leading-none">{item.icon}</span>
-                  {item.label}
-                </button>
-              );
-            })}
-          </nav>
+                  <Tabs.List
+                    aria-label="Mục cài đặt"
+                    className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-2 md:w-[220px] md:flex-col md:overflow-x-visible md:border-b-0 md:border-r md:p-3"
+                  >
+                    {TABS.map((item) => {
+                      const selected = tab === item.id;
+                      return (
+                        <Tabs.Tab
+                          key={item.id}
+                          value={item.id}
+                          className={`flex min-h-[44px] shrink-0 items-center gap-2.5 whitespace-nowrap rounded-xl px-3 py-2 text-sm font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer ${
+                            selected
+                              ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                              : 'text-white/60 hover:bg-white/5 hover:text-white'
+                          }`}
+                        >
+                          <span aria-hidden="true" className="text-base leading-none">{item.icon}</span>
+                          {item.label}
+                        </Tabs.Tab>
+                      );
+                    })}
+                  </Tabs.List>
 
-          <div className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
-            <div role="tabpanel" data-settings-panel="account" className={panelClass('account')}>
-              <SettingsSection
-                title="Tài khoản"
-                variant="card"
-                description="Tài khoản đang đăng nhập trên thiết bị này."
-              >
-                <AccountSummarySection />
-              </SettingsSection>
-              <SettingsSection
-                title="Hồ sơ"
-                variant="card"
-                description="Tên hiển thị và avatar dùng trên toàn app, gồm cả hồ sơ game Nối Từ."
-              >
-                <ProfileSection />
-              </SettingsSection>
-              <SettingsSection title="Đổi mật khẩu" variant="card">
-                <ChangePasswordForm />
-              </SettingsSection>
-            </div>
+                  <div className="min-w-0 flex-1 overflow-y-auto p-4 sm:p-6">
+                    <Tabs.Panel value="account" keepMounted data-settings-panel="account" className={panelClass('account')}>
+                      <SettingsSection
+                        title="Tài khoản"
+                        variant="card"
+                        description="Tài khoản đang đăng nhập trên thiết bị này."
+                      >
+                        <AccountSummarySection />
+                      </SettingsSection>
+                      <SettingsSection
+                        title="Hồ sơ"
+                        variant="card"
+                        description="Tên hiển thị và avatar dùng trên toàn app, gồm cả hồ sơ game Nối Từ."
+                      >
+                        <ProfileSection />
+                      </SettingsSection>
+                      <SettingsSection title="Đổi mật khẩu" variant="card">
+                        <ChangePasswordForm />
+                      </SettingsSection>
+                    </Tabs.Panel>
 
-            <div role="tabpanel" data-settings-panel="learning" className={panelClass('learning')}>
-              <VocabSettingsSection />
-              <PracticeBehaviorSection
-                settings={settings}
-                onUpdate={updateSettings}
-                variant="card"
-                descriptions
-              />
-            </div>
+                    <Tabs.Panel value="learning" keepMounted data-settings-panel="learning" className={panelClass('learning')}>
+                      <VocabSettingsSection />
+                      <PracticeBehaviorSection
+                        settings={settings}
+                        onUpdate={updateSettings}
+                        variant="card"
+                        descriptions
+                      />
+                    </Tabs.Panel>
 
-            <div role="tabpanel" data-settings-panel="display" className={panelClass('display')}>
-              <TypingDisplaySection
-                settings={settings}
-                onUpdate={updateSettings}
-                variant="card"
-                descriptions
-              />
-              <NavPositionSection />
-            </div>
+                    <Tabs.Panel value="display" keepMounted data-settings-panel="display" className={panelClass('display')}>
+                      <TypingDisplaySection
+                        settings={settings}
+                        onUpdate={updateSettings}
+                        variant="card"
+                        descriptions
+                      />
+                      <NavPositionSection />
+                    </Tabs.Panel>
 
-            <div role="tabpanel" data-settings-panel="audio" className={panelClass('audio')}>
-              <AudioSettingsSection
-                settings={settings}
-                onUpdate={updateSettings}
-                variant="card"
-                descriptions
-              />
-            </div>
+                    <Tabs.Panel value="audio" keepMounted data-settings-panel="audio" className={panelClass('audio')}>
+                      <AudioSettingsSection
+                        settings={settings}
+                        onUpdate={updateSettings}
+                        variant="card"
+                        descriptions
+                      />
+                    </Tabs.Panel>
 
-            <div role="tabpanel" data-settings-panel="shortcuts" className={panelClass('shortcuts')}>
-              <ShortcutsSettingsSection
-                settings={settings}
-                onUpdate={updateSettings}
-                variant="card"
-              />
-              <AppResetSection />
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+                    <Tabs.Panel value="shortcuts" keepMounted data-settings-panel="shortcuts" className={panelClass('shortcuts')}>
+                      <ShortcutsSettingsSection
+                        settings={settings}
+                        onUpdate={updateSettings}
+                        variant="card"
+                      />
+                      <AppResetSection />
+                    </Tabs.Panel>
+                  </div>
+                </Tabs.Root>
+              </Dialog.Popup>
+            </Dialog.Portal>
+          )}
+        </AnimatePresence>
+      </Dialog.Root>
+    </MotionRoot>
   );
 }
 
@@ -225,7 +257,7 @@ function NavPositionSection() {
                 type="button"
                 onClick={() => setNavPosition(option.value)}
                 aria-pressed={selected}
-                className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                   selected
                     ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
                     : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10 hover:border-white/25'
@@ -253,11 +285,12 @@ function NavPositionSection() {
  */
 function AppResetSection() {
   const { resetSettings } = useSettings();
-  const [appResetDone, setAppResetDone] = useState(false);
 
+  // ĐỢT 1 — BIG UPDATE: xác nhận khôi phục báo qua toast Sonner
+  // (cùng câu chữ và cùng đích với nút ở panel luyện tập nhanh).
   const handleResetAppSettings = () => {
     resetSettings();
-    setAppResetDone(true);
+    toast.success('Đã khôi phục cài đặt trên thiết bị này về mặc định.');
   };
 
   return (
@@ -275,13 +308,6 @@ function AppResetSection() {
         >
           Khôi phục mặc định
         </button>
-        <div aria-live="polite">
-          {appResetDone && (
-            <span className="inline-block rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
-              Đã khôi phục cài đặt trên thiết bị này về mặc định.
-            </span>
-          )}
-        </div>
       </div>
     </SettingsSection>
   );
@@ -341,8 +367,10 @@ function ProfileSection() {
   const [displayName, setDisplayName] = useState('');
   const [avatar, setAvatar] = useState<string>(DEFAULT_AVATAR);
   const [nameError, setNameError] = useState('');
-  const [saveState, setSaveState] = useState<'idle' | 'saving' | 'success' | 'error'>('idle');
-  const [saveMessage, setSaveMessage] = useState('');
+  // ĐỢT 1 — BIG UPDATE: kết quả lưu (thành công/thất bại) báo qua
+  // toast Sonner, không còn chip trạng thái cạnh nút — saveState
+  // chỉ còn vai trò khoá nút khi đang lưu.
+  const [saveState, setSaveState] = useState<'idle' | 'saving'>('idle');
 
   // Đồng bộ form mỗi khi đổi tài khoản (đăng nhập/đăng xuất/đổi phiên).
   useEffect(() => {
@@ -351,7 +379,6 @@ function ProfileSection() {
       setAvatar(account.avatar || DEFAULT_AVATAR);
       setNameError('');
       setSaveState('idle');
-      setSaveMessage('');
     }
     // Chỉ đồng bộ lại khi danh tính tài khoản đổi, không ghi đè khi đang sửa.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -361,32 +388,21 @@ function ProfileSection() {
   // này chỉ để an toàn kiểu khi store chưa kịp nạp phiên ở lần render đầu.
   if (!account) return null;
 
-  const clearSaveStatus = () => {
-    if (saveState !== 'idle') {
-      setSaveState('idle');
-      setSaveMessage('');
-    }
-  };
-
   const handleSaveProfile = async (e: FormEvent) => {
     e.preventDefault();
     const trimmed = displayName.trim();
     if (trimmed.length < 2 || trimmed.length > 20) {
       setNameError('Tên hiển thị phải từ 2 đến 20 ký tự.');
-      setSaveState('idle');
-      setSaveMessage('');
       return;
     }
     setNameError('');
     setSaveState('saving');
-    setSaveMessage('');
     const result = await updateProfile({ displayName: trimmed, avatar });
+    setSaveState('idle');
     if (result.ok) {
-      setSaveState('success');
-      setSaveMessage('Đã lưu thông tin tài khoản.');
+      toast.success('Đã lưu thông tin tài khoản.');
     } else {
-      setSaveState('error');
-      setSaveMessage(result.error || 'Lưu thông tin thất bại. Vui lòng thử lại.');
+      toast.error(result.error || 'Lưu thông tin thất bại. Vui lòng thử lại.');
     }
   };
 
@@ -418,7 +434,7 @@ function ProfileSection() {
             value={account.email}
             readOnly
             aria-readonly="true"
-            className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/[0.03] border border-white/10 text-white/50 cursor-not-allowed focus:outline-none"
+            className="w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/[0.03] border border-white/10 text-white/50 cursor-not-allowed focus:outline-hidden"
           />
           <p className="mt-1.5 text-xs text-white/40">Email dùng để đăng nhập và không thể thay đổi.</p>
         </div>
@@ -436,11 +452,10 @@ function ProfileSection() {
             onChange={(e) => {
               setDisplayName(e.target.value);
               if (nameError) setNameError('');
-              clearSaveStatus();
             }}
             aria-invalid={nameError ? true : undefined}
             aria-describedby={nameError ? 'account-display-name-error' : 'account-display-name-hint'}
-            className={`w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:border-transparent transition-all ${
+            className={`w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border text-white placeholder-white/30 focus:outline-hidden focus:ring-2 focus:border-transparent transition-all ${
               nameError
                 ? 'border-red-400/60 focus:ring-red-400'
                 : 'border-white/10 focus:ring-[var(--ring)]'
@@ -476,11 +491,10 @@ function ProfileSection() {
                   type="button"
                   onClick={() => {
                     setAvatar(option);
-                    clearSaveStatus();
                   }}
                   aria-pressed={selected}
                   aria-label={`Chọn avatar ${option}`}
-                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-2xl flex items-center justify-center transition-all focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                  className={`w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl text-2xl flex items-center justify-center transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                     selected
                       ? 'bg-[var(--accent-soft)] border-2 border-[var(--accent)] ring-2 ring-[color-mix(in_srgb,var(--accent)_50%,transparent)]'
                       : 'bg-white/5 border border-white/10 hover:bg-white/10 hover:border-white/25'
@@ -501,18 +515,6 @@ function ProfileSection() {
           >
             {saveState === 'saving' ? 'Đang lưu...' : 'Lưu thay đổi'}
           </button>
-          <div aria-live="polite">
-            {saveState === 'success' && (
-              <span className="inline-block px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm">
-                {saveMessage}
-              </span>
-            )}
-            {saveState === 'error' && (
-              <span className="inline-block px-3 py-2 rounded-lg bg-red-500/10 border border-red-500/20 text-red-300 text-sm">
-                {saveMessage}
-              </span>
-            )}
-          </div>
         </div>
       </form>
     </div>
@@ -525,14 +527,15 @@ function ChangePasswordForm() {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  // `error` chỉ còn giữ lỗi VALIDATION nội tuyến của form; kết quả
+  // gọi server (thành công/thất bại) báo qua toast Sonner (Đợt 1 —
+  // BIG UPDATE) nên không còn banner thành công trong form.
   const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
-    setSuccess('');
 
     if (newPassword.length < 8) {
       setError('Mật khẩu mới phải có ít nhất 8 ký tự.');
@@ -548,28 +551,23 @@ function ChangePasswordForm() {
     setLoading(false);
 
     if (result.ok) {
-      setSuccess('Đổi mật khẩu thành công.');
+      toast.success('Đổi mật khẩu thành công.');
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } else {
-      setError(result.error || 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
+      toast.error(result.error || 'Đổi mật khẩu thất bại. Vui lòng thử lại.');
     }
   };
 
   const inputClassName =
-    'w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-none focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all';
+    'w-full px-4 py-2.5 min-h-[44px] rounded-xl bg-white/5 border border-white/10 text-white placeholder-white/30 focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] focus:border-transparent transition-all';
 
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       {error && (
         <div role="alert" className="px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/20 text-red-300 text-sm">
           {error}
-        </div>
-      )}
-      {success && (
-        <div role="status" className="px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/20 text-emerald-300 text-sm">
-          {success}
         </div>
       )}
 

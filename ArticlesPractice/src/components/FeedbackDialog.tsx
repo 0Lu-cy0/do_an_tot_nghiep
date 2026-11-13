@@ -1,7 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { AnimatePresence, m } from 'motion/react';
+import { Dialog, type DialogRootActions } from '@base-ui/react/dialog';
 import { useAuthStore } from '../stores/useAuthStore';
 import { submitFeedback } from '../services/feedback';
 import Button from './ui/Button';
+import MotionRoot from './ui/MotionRoot';
 
 /**
  * Kênh góp ý TỐI THIỂU (mục 3.6 — chương trình "Sửa cả cụm trước
@@ -50,7 +53,7 @@ export default function FeedbackButton({ collapsed = false }: { collapsed?: bool
           onClick={() => setOpen(true)}
           title="Góp ý"
           aria-label="Góp ý"
-          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+          className="flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-gray-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           {chatIcon}
         </button>
@@ -59,13 +62,16 @@ export default function FeedbackButton({ collapsed = false }: { collapsed?: bool
           type="button"
           onClick={() => setOpen(true)}
           aria-label="Góp ý"
-          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+          className="inline-flex min-h-[44px] items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-gray-300 transition-colors hover:bg-white/5 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           {chatIcon}
           <span>Góp ý</span>
         </button>
       )}
-      {open && <FeedbackDialog onClose={() => setOpen(false)} />}
+      {/* ĐỢT 3 — BIG UPDATE (bản thử 2026-11-13): hộp thoại chuyển
+          sang Base UI Dialog (xem FeedbackDialog bên dưới);
+          FeedbackDialog luôn được gắn, tự ẩn/hiện theo prop open. */}
+      <FeedbackDialog open={open} onClose={() => setOpen(false)} />
     </>
   );
 }
@@ -116,7 +122,7 @@ export function FeedbackForm({
   };
 
   const inputClass =
-    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-none focus:ring-2 focus:ring-[var(--ring)]';
+    'w-full rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-sm text-white placeholder-white/30 transition-all focus:border-transparent focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)]';
 
   if (sendState === 'sent') {
     return (
@@ -199,7 +205,7 @@ export function FeedbackForm({
           <button
             type="button"
             onClick={onClose}
-            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+            className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-3 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
           >
             Huỷ
           </button>
@@ -209,62 +215,84 @@ export function FeedbackForm({
   );
 }
 
-function FeedbackDialog({ onClose }: { onClose: () => void }) {
-  const closeButtonRef = useRef<HTMLButtonElement>(null);
-  const triggerRef = useRef<Element | null>(null);
-
-  // Mẫu AuthPrompt: nhớ phần tử đã mở để trả focus khi đóng; Esc
-  // đóng; khoá cuộn nền trong lúc hộp thoại mở.
-  useEffect(() => {
-    triggerRef.current = document.activeElement;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    closeButtonRef.current?.focus();
-    return () => {
-      document.removeEventListener('keydown', onKeyDown);
-      document.body.style.overflow = previousOverflow;
-      const trigger = triggerRef.current;
-      if (trigger instanceof HTMLElement) trigger.focus();
-    };
-  }, [onClose]);
+/**
+ * ĐỢT 3 — BIG UPDATE (bản thử 2026-11-13): thân hộp thoại chuyển
+ * sang Base UI Dialog — cơ chế đóng/mở (focus trap, Esc, bấm nền
+ * mờ, khoá cuộn nền, trả focus về nút đã mở, ARIA) do Base UI đảm
+ * nhiệm thay cho effect tự chế trước đây (mẫu AuthPrompt cũ). Hình
+ * và chuyển cảnh giữ nguyên: nền mờ fade 150ms, thân fade + scale
+ * 0,98 + trượt 8px (vào 180ms / ra 120ms) bằng Motion như Đợt 2 —
+ * phối hợp qua công thức chính thức của Base UI cho animation
+ * ngoài: onOpenChange gọi preventUnmountOnClose, AnimatePresence
+ * chạy thoát cảnh xong mới gọi actionsRef.unmount() để Base UI
+ * kết thúc pha đóng. Base UI 1.9 bắt buộc Dialog.Portal (Popup
+ * ném lỗi khi thiếu) nên nội dung hộp thoại render qua portal ở
+ * cuối body — đúng vị trí z-modal như trước. Focus ban đầu: mặc
+ * định của Base UI là phần tử tabbable đầu tiên trong popup =
+ * nút Đóng — đúng hành vi cũ.
+ */
+function FeedbackDialog({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const actionsRef = useRef<DialogRootActions | null>(null);
 
   return (
-    <div
-      className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-    >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="feedback-dialog-title"
-        className="relative w-full max-w-md rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl shadow-black/50"
+    <MotionRoot>
+      <Dialog.Root
+        open={open}
+        actionsRef={actionsRef}
+        onOpenChange={(nextOpen, eventDetails) => {
+          if (!nextOpen) {
+            eventDetails.preventUnmountOnClose();
+            onClose();
+          }
+        }}
       >
-        <button
-          ref={closeButtonRef}
-          type="button"
-          onClick={onClose}
-          aria-label="Đóng"
-          className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
-        >
-          <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-          </svg>
-        </button>
+        <AnimatePresence onExitComplete={() => actionsRef.current?.unmount()}>
+          {open && (
+            <Dialog.Portal keepMounted>
+              <Dialog.Backdrop
+                render={
+                  <m.div
+                    initial={{ opacity: 0 }}
+                    animate={{ opacity: 1 }}
+                    exit={{ opacity: 0, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.15 }}
+                  />
+                }
+                className="fixed inset-0 z-modal bg-black/60 backdrop-blur-sm"
+              />
+              <Dialog.Popup
+                aria-modal={true}
+                render={
+                  <m.div
+                    initial={{ opacity: 0, scale: 0.98, y: 8 }}
+                    animate={{ opacity: 1, scale: 1, y: 0 }}
+                    exit={{ opacity: 0, scale: 0.98, y: 8, transition: { duration: 0.12 } }}
+                    transition={{ duration: 0.18, ease: 'easeOut' }}
+                  />
+                }
+                className="fixed left-1/2 top-1/2 z-modal w-[calc(100%-2rem)] max-w-md [translate:-50%_-50%] rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl shadow-black/50"
+              >
+                <Dialog.Close
+                  aria-label="Đóng"
+                  className="absolute right-3 top-3 flex h-11 w-11 items-center justify-center rounded-lg text-gray-400 transition-colors hover:bg-white/5 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+                >
+                  <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
+                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
+                  </svg>
+                </Dialog.Close>
 
-        <h2 id="feedback-dialog-title" className="pr-10 text-xl font-bold text-white">
-          Góp ý cho Articles Practice
-        </h2>
+                <Dialog.Title className="pr-10 text-xl font-bold text-white">
+                  Góp ý cho Articles Practice
+                </Dialog.Title>
 
-        <div className="mt-4">
-          <FeedbackForm onClose={onClose} />
-        </div>
-      </div>
-    </div>
+                <div className="mt-4">
+                  <FeedbackForm onClose={onClose} />
+                </div>
+              </Dialog.Popup>
+            </Dialog.Portal>
+          )}
+        </AnimatePresence>
+      </Dialog.Root>
+    </MotionRoot>
   );
 }

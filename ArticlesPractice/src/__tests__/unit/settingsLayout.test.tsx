@@ -76,6 +76,19 @@ async function flush(times = 5) {
   }
 }
 
+// ĐỢT 2 — BIG UPDATE: đóng modal nay có thoát cảnh Motion 120ms
+// (AnimatePresence giữ DOM cho tới khi thoát xong) — chờ dialog
+// rời DOM thật thay vì khẳng định biến mất tức thì như trước.
+// ĐỢT 3 — BIG UPDATE: modal dùng Base UI Dialog (Portal bắt
+// buộc) — dialog render ở cuối <body>, các truy vấn modal đi qua
+// document thay vì container của test.
+async function expectDialogGone() {
+  await vi.waitFor(
+    () => expect(document.querySelector('[role="dialog"]')).toBeNull(),
+    { timeout: 3000, interval: 50 },
+  );
+}
+
 beforeEach(() => {
   localStorage.clear();
   vi.mocked(getVocabSettings).mockReset();
@@ -114,7 +127,7 @@ function findButton(text: string): HTMLButtonElement {
 }
 
 function tabButton(label: string): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+  const btn = Array.from(document.querySelectorAll('[role="tab"]')).find((b) =>
     b.textContent?.includes(label),
   );
   if (!btn) throw new Error(`Không thấy tab "${label}"`);
@@ -122,7 +135,7 @@ function tabButton(label: string): HTMLButtonElement {
 }
 
 function panel(id: string): HTMLElement {
-  const el = container.querySelector(`[data-settings-panel="${id}"]`);
+  const el = document.querySelector(`[data-settings-panel="${id}"]`);
   if (!el) throw new Error(`Không thấy panel "${id}"`);
   return el as HTMLElement;
 }
@@ -173,19 +186,19 @@ describe('SettingsSections — bố cục panel sau sắp xếp lại', () => {
 describe('SettingsModal — vỏ modal 5 tab', () => {
   it('đóng mặc định không render; mở qua store hiện dialog, panel Tài khoản hiện, các panel khác mount nhưng ẩn', async () => {
     render(createElement(SettingsModal));
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
 
     act(() => {
       useSettingsModalStore.getState().openModal();
     });
     await flush();
 
-    const dialog = container.querySelector('[role="dialog"]');
+    const dialog = document.querySelector('[role="dialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog!.getAttribute('aria-modal')).toBe('true');
-    expect(container.querySelector('h2')?.textContent).toBe('Cài đặt');
+    expect(document.querySelector('h2')?.textContent).toBe('Cài đặt');
 
-    const tabs = Array.from(container.querySelectorAll('[role="tab"]'));
+    const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
     expect(tabs.map((t) => t.textContent)).toEqual([
       expect.stringContaining('Tài khoản'),
       expect.stringContaining('Học tập'),
@@ -201,8 +214,11 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
       expect(panel(id).classList.contains('hidden')).toBe(true);
     }
     expect(sectionTitles(panel('account'))).toEqual(['Tài khoản', 'Hồ sơ', 'Đổi mật khẩu']);
-    // Khoá cuộn body khi mở.
-    expect(document.body.style.overflow).toBe('hidden');
+    // Khoá cuộn nền khi mở — ĐỢT 3: cơ chế khoá của Base UI đặt
+    // overflowY: hidden trên phần tử cuộn gốc (documentElement)
+    // thay vì body như effect tự chế trước đây; ý khẳng định
+    // (nền bị khoá cuộn khi modal mở) giữ nguyên.
+    expect(document.documentElement.style.overflowY).toBe('hidden');
   });
 
   it('ánh xạ nội dung: Học tập không chứa hiển thị gõ; Hiển thị có hiển thị gõ + vị trí thanh; Phím tắt có thẻ Khôi phục mặc định', async () => {
@@ -231,7 +247,7 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
     });
     await flush();
 
-    const input = container.querySelector('#account-display-name') as HTMLInputElement;
+    const input = document.querySelector('#account-display-name') as HTMLInputElement;
     expect(input).not.toBeNull();
     const setter = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!;
     act(() => {
@@ -251,44 +267,52 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
       tabButton('Tài khoản').dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     // Panel không unmount → draft còn nguyên.
-    expect((container.querySelector('#account-display-name') as HTMLInputElement).value).toBe('Tên Đang Gõ');
+    expect((document.querySelector('#account-display-name') as HTMLInputElement).value).toBe('Tên Đang Gõ');
   });
 
   it('đóng bằng Esc, nút X và bấm ra ngoài backdrop', async () => {
     render(createElement(SettingsModal));
 
-    // Esc
+    // Esc — ĐỢT 3: cơ chế dismiss của Base UI nghe keydown ở
+    // document (Esc thật gõ từ phần tử đang focus cũng nổi bọt
+    // qua document), nên phát sự kiện ở document thay vì window
+    // như thời listener tự chế gắn trên window.
     act(() => {
       useSettingsModalStore.getState().openModal();
     });
     await flush();
     act(() => {
-      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
     });
     expect(useSettingsModalStore.getState().open).toBe(false);
-    expect(container.querySelector('[role="dialog"]')).toBeNull();
-    expect(document.body.style.overflow).toBe('');
+    await expectDialogGone();
+    // Khoá cuộn được thả sau khi đóng (cùng cơ chế Base UI ở trên).
+    expect(document.documentElement.style.overflowY).toBe('');
 
     // Nút X
     act(() => {
       useSettingsModalStore.getState().openModal();
     });
     await flush();
-    const closeBtn = container.querySelector('[aria-label="Đóng cài đặt"]') as HTMLButtonElement;
+    const closeBtn = document.querySelector('[aria-label="Đóng cài đặt"]') as HTMLButtonElement;
     expect(closeBtn).not.toBeNull();
     act(() => {
       closeBtn.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(useSettingsModalStore.getState().open).toBe(false);
 
-    // Backdrop: bấm đúng lớp phủ (target = chính nó).
+    // Backdrop: bấm đúng lớp phủ Backdrop của Base UI (dismiss
+    // chốt ở pointerup ngoài popup — mô phỏng đủ bộ sự kiện).
     act(() => {
       useSettingsModalStore.getState().openModal();
     });
     await flush();
-    const overlay = container.firstElementChild as HTMLElement;
+    const backdrop = document.querySelector('[data-testid="settings-modal-backdrop"]') as HTMLElement;
+    expect(backdrop).not.toBeNull();
     act(() => {
-      overlay.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('pointerup', { bubbles: true }));
+      backdrop.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     expect(useSettingsModalStore.getState().open).toBe(false);
   });
@@ -323,7 +347,7 @@ describe('SettingsPage shim — route /settings mở modal', () => {
     await flush();
 
     expect(useSettingsModalStore.getState().open).toBe(true);
-    expect(container.querySelector('[role="dialog"]')).not.toBeNull();
+    expect(document.querySelector('[role="dialog"]')).not.toBeNull();
 
     act(() => {
       useSettingsModalStore.getState().closeModal();

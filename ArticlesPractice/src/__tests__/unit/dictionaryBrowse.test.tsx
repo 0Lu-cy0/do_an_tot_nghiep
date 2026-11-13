@@ -128,7 +128,11 @@ async function renderBrowse(url = '/dictionary') {
 }
 
 function buttonContaining(text: string): HTMLButtonElement {
-  const btn = Array.from(container.querySelectorAll('button')).find((b) =>
+  // ĐỢT 3 — BIG UPDATE: bộ chọn danh sách nay render qua Portal
+  // của Base UI Dialog (cuối <body>) — quét cả document để thấy
+  // cả nút trong trang lẫn nút trong bộ chọn; container của test
+  // nằm trong body nên các nút trong trang vẫn được tìm thấy.
+  const btn = Array.from(document.querySelectorAll('button')).find((b) =>
     b.textContent?.includes(text),
   );
   if (!btn) throw new Error(`Không thấy nút chứa "${text}"`);
@@ -140,6 +144,35 @@ async function click(el: HTMLElement) {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
   });
   await flush();
+}
+
+// ĐỢT 3 — BIG UPDATE: công tắc "Gồm cả cấp ước lượng" nay là
+// Base UI Switch — nó uỷ quyền thao tác bật/tắt cho input
+// checkbox ẩn đi kèm (click vào nút được chuyển tiếp tới input).
+// jsdom không chạy activation behavior cho click chuyển tiếp đó
+// nên test bấm thẳng vào input ẩn của công tắc (đúng cơ chế
+// người dùng thật kích hoạt qua trình duyệt); khẳng định về
+// hiệu ứng (browseWords được gọi lại với includeEstimated) giữ
+// nguyên. Trạng thái vô hiệu của Switch thể hiện qua
+// aria-disabled trên nút + disabled trên input (Base UI không
+// đặt thuộc tính disabled lên nút render).
+function switchInput(): HTMLInputElement {
+  const btn = buttonContaining('Gồm cả cấp ước lượng');
+  const input = btn.parentElement?.querySelector('input[type="checkbox"]');
+  if (!input) throw new Error('Không thấy input ẩn của công tắc cấp ước lượng');
+  return input as HTMLInputElement;
+}
+
+async function clickEstimatedSwitch() {
+  await act(async () => {
+    switchInput().click();
+  });
+  await flush();
+}
+
+function estimatedSwitchDisabled(): boolean {
+  const btn = buttonContaining('Gồm cả cấp ước lượng');
+  return btn.getAttribute('aria-disabled') === 'true' && switchInput().disabled;
 }
 
 function setFieldValue(el: HTMLInputElement, value: string) {
@@ -218,28 +251,26 @@ describe('DictionaryBrowse — lọc', () => {
     expect(container.textContent).toContain('~A2');
 
     browseMock.mockClear();
-    await click(buttonContaining('Gồm cả cấp ước lượng'));
+    await clickEstimatedSwitch();
     expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ includeEstimated: true }));
   });
 
   it('đang chọn thẻ → công tắc cấp ước lượng bị vô hiệu kèm ghi chú; bỏ chọn thẻ → sống lại', async () => {
     await renderBrowse();
-    const switchButton = () =>
-      buttonContaining('Gồm cả cấp ước lượng') as HTMLButtonElement;
-    expect(switchButton().disabled).toBe(false);
+    expect(estimatedSwitchDisabled()).toBe(false);
     expect(container.textContent).not.toContain('không áp dụng khi đang chọn thẻ');
 
     await click(buttonContaining('IELTS'));
     expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ tag: 'ielts' }));
     // Server quyết định tập theo thẻ nên công tắc không còn tác dụng:
     // disabled + mờ + ghi chú giải thích, không để bấm mà không đổi gì.
-    expect(switchButton().disabled).toBe(true);
+    expect(estimatedSwitchDisabled()).toBe(true);
     expect(container.textContent).toContain('không áp dụng khi đang chọn thẻ');
 
     // Bỏ chọn thẻ → công tắc sống lại (giữ nguyên giá trị trước đó).
     await click(buttonContaining('IELTS'));
     expect(browseMock).toHaveBeenCalledWith(expect.objectContaining({ tag: null }));
-    expect(switchButton().disabled).toBe(false);
+    expect(estimatedSwitchDisabled()).toBe(false);
   });
 
   it('chip thẻ và chip Có audio áp đúng tham số', async () => {
@@ -331,11 +362,13 @@ describe('DictionaryBrowse — phân trang cursor', () => {
 });
 
 describe('DictionaryBrowse — nút Học từ', () => {
+  // ĐỢT 1 — BIG UPDATE: nhãn nút nay là icon Lucide (Plus/Check) +
+  // chữ — textContent của nút chỉ còn phần chữ 'Học từ'/'Đã lưu'.
   it('khách bấm "+ Học từ" → onGuestSaveAttempt, KHÔNG gọi setWordSaved', async () => {
     asGuest();
     await renderBrowse();
     const saveButtons = Array.from(container.querySelectorAll('button')).filter(
-      (b) => b.textContent?.trim() === '+ Học từ',
+      (b) => b.textContent?.trim() === 'Học từ',
     );
     expect(saveButtons.length).toBeGreaterThan(0);
     await click(saveButtons[0] as HTMLButtonElement);
@@ -353,17 +386,17 @@ describe('DictionaryBrowse — nút Học từ', () => {
     } as unknown as VocabWordsPage);
     await renderBrowse();
     expect(getWordsMock).toHaveBeenCalledWith('saved', 1, 100);
-    expect(container.textContent).toContain('Đã lưu ✓');
+    expect(container.textContent).toContain('Đã lưu');
 
     const saveButtons = Array.from(container.querySelectorAll('button')).filter(
-      (b) => b.textContent?.trim() === '+ Học từ',
+      (b) => b.textContent?.trim() === 'Học từ',
     );
     expect(saveButtons).toHaveLength(1);
     await click(saveButtons[0] as HTMLButtonElement);
     expect(setWordSavedMock).toHaveBeenCalledWith('apple', true);
     // Cả hai dòng đều đã lưu sau khi bấm.
     const savedButtons = Array.from(container.querySelectorAll('button')).filter(
-      (b) => b.textContent?.trim() === 'Đã lưu ✓',
+      (b) => b.textContent?.trim() === 'Đã lưu',
     );
     expect(savedButtons).toHaveLength(2);
   });

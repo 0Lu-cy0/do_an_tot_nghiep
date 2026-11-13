@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
+import { toast } from 'sonner';
+import { X } from 'lucide-react';
 import type { AppSettings } from '../types';
 import SettingsSections from './SettingsSections';
 
@@ -27,11 +29,11 @@ export default function SettingsPanel({
   // B13: xác nhận sau khi khôi phục mặc định — reset ở đây là
   // resetSettings dùng chung với trang Cài đặt (đủ phạm vi app:
   // app_settings + vị trí thanh điều hướng + thu/mở sidebar).
-  const [resetDone, setResetDone] = useState(false);
-
+  // ĐỢT 1 — BIG UPDATE: xác nhận này báo qua toast Sonner thay cho
+  // khối xác nhận riêng dưới nút trước đây.
   const handleReset = () => {
     onReset();
-    setResetDone(true);
+    toast.success('Đã khôi phục cài đặt trên thiết bị này về mặc định.');
   };
 
   // Khi đóng (UI-05): inert + aria-hidden để không Tab vào được phần tử vô hình;
@@ -76,7 +78,7 @@ export default function SettingsPanel({
               className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg bg-white/5 hover:bg-white/10 text-white/70 hover:text-white transition-colors flex items-center justify-center"
               title="Đóng"
             >
-              ✕
+              <X size={18} />
             </button>
           </div>
 
@@ -107,13 +109,6 @@ export default function SettingsPanel({
             >
               Khôi phục mặc định
             </button>
-            <div aria-live="polite">
-              {resetDone && (
-                <p className="mt-3 rounded-lg border border-emerald-500/20 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-300">
-                  Đã khôi phục cài đặt trên thiết bị này về mặc định.
-                </p>
-              )}
-            </div>
           </div>
         </div>
       </aside>

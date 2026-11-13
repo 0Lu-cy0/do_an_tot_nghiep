@@ -35,6 +35,14 @@ vi.mock('../../services/vocab', async (importOriginal) => {
   };
 });
 
+// ĐỢT 1 — BIG UPDATE: các xác nhận khôi phục/lưu của cụm Cài đặt
+// nay là toast Sonner (không còn chip nội tuyến cạnh nút) — mock
+// module để assert đúng câu chữ của từng lời gọi toast.
+vi.mock('sonner', () => ({
+  toast: { success: vi.fn(), error: vi.fn(), info: vi.fn() },
+}));
+
+import { toast } from 'sonner';
 import { VocabSettingsSection } from '../../components/SettingsSections';
 import SettingsPanel from '../../components/SettingsPanel';
 import SettingsModal from '../../components/SettingsModal';
@@ -92,7 +100,10 @@ function buttonByText(scope: ParentNode, text: string): HTMLButtonElement {
 }
 
 function sectionByTitle(title: string): HTMLElement {
-  const section = Array.from(container.querySelectorAll('section')).find(
+  // ĐỢT 3 — BIG UPDATE: thẻ trong Modal Cài đặt render qua Portal
+  // của Base UI Dialog (cuối <body>) — quét document để thấy cả
+  // thẻ trong panel tại chỗ lẫn thẻ trong modal.
+  const section = Array.from(document.querySelectorAll('section')).find(
     (s) => s.querySelector('h3')?.textContent?.trim() === title,
   );
   if (!section) throw new Error(`Không thấy thẻ "${title}"`);
@@ -122,6 +133,8 @@ function expectLocalSettingsReset() {
 
 beforeEach(() => {
   localStorage.clear();
+  vi.mocked(toast.success).mockReset();
+  vi.mocked(toast.error).mockReset();
   vi.mocked(getVocabSettings).mockReset();
   vi.mocked(updateVocabSettings).mockReset();
   vi.mocked(getVocabSettings).mockResolvedValue({ ...NON_DEFAULT_VOCAB });
@@ -176,8 +189,10 @@ describe('B13 — nút Khôi phục mặc định của thẻ Học từ vựng'
     expect(vi.mocked(updateVocabSettings).mock.calls[0][0]).toEqual(DEFAULT_VOCAB_SETTINGS);
     // Reload hiển thị: liều về 15 như phản hồi server.
     expect((card.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('15');
-    // Thông báo xác nhận của riêng thẻ này.
-    expect(card.textContent).toContain('Đã đặt lại cấu hình học từ vựng về mặc định.');
+    // Thông báo xác nhận của riêng thẻ này (toast Sonner — Đợt 1).
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
+      'Đã đặt lại cấu hình học từ vựng về mặc định.',
+    );
     // Cài đặt app local NGUYÊN VẸN — nút của thẻ Học từ không reset app.
     expectLocalSettingsUntouched();
   });
@@ -193,7 +208,7 @@ describe('B13 — nút Khôi phục mặc định của thẻ Học từ vựng'
       buttonByText(card, 'Khôi phục mặc định').click();
     });
     await flush();
-    expect(card.textContent).toContain('Đặt lại thất bại. Vui lòng thử lại.');
+    expect(vi.mocked(toast.error)).toHaveBeenCalledWith('Đặt lại thất bại. Vui lòng thử lại.');
     expect((card.querySelector('input[type="number"]') as HTMLInputElement).value).toBe('30');
   });
 });
@@ -248,7 +263,9 @@ describe('B13 — SettingsPanel ghi phạm vi + xác nhận', () => {
     });
     await flush();
 
-    expect(container.textContent).toContain('Đã khôi phục cài đặt trên thiết bị này về mặc định.');
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
+      'Đã khôi phục cài đặt trên thiết bị này về mặc định.',
+    );
     expectLocalSettingsReset();
   });
 });
@@ -271,7 +288,9 @@ describe('B13 — Modal Cài đặt có thẻ Khôi phục mặc định riêng 
 
     // SETTINGS-MODAL: shim mở modal ở tab Tài khoản; thẻ khôi phục
     // của app nằm ở tab Phím tắt — chuyển tab trước khi tìm thẻ.
-    const shortcutsTab = Array.from(container.querySelectorAll('[role="tab"]')).find((b) =>
+    // ĐỢT 3 — BIG UPDATE: modal render qua Portal của Base UI
+    // Dialog (cuối <body>) — tìm tab trên document.
+    const shortcutsTab = Array.from(document.querySelectorAll('[role="tab"]')).find((b) =>
       b.textContent?.includes('Phím tắt'),
     ) as HTMLButtonElement | undefined;
     expect(shortcutsTab).toBeDefined();
@@ -289,7 +308,9 @@ describe('B13 — Modal Cài đặt có thẻ Khôi phục mặc định riêng 
     });
     await flush();
 
-    expect(appResetCard.textContent).toContain('Đã khôi phục cài đặt trên thiết bị này về mặc định.');
+    expect(vi.mocked(toast.success)).toHaveBeenCalledWith(
+      'Đã khôi phục cài đặt trên thiết bị này về mặc định.',
+    );
     expectLocalSettingsReset();
     // Phạm vi tách bạch hai chiều: reset app không đụng cấu hình học server.
     expect(vi.mocked(updateVocabSettings)).not.toHaveBeenCalled();

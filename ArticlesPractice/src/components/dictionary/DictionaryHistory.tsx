@@ -95,7 +95,7 @@ function QuickSaveButton({ word }: { word: string }) {
       aria-pressed={saved}
       aria-label={saved ? `Bỏ lưu từ ${word} khỏi sổ từ` : `Lưu nhanh từ ${word} vào sổ từ`}
       title={saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu vào sổ từ'}
-      className={`flex h-11 w-11 min-w-[44px] shrink-0 items-center justify-center rounded-lg text-base transition-colors disabled:opacity-60 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
+      className={`flex h-11 w-11 min-w-[44px] shrink-0 items-center justify-center rounded-lg text-base transition-colors disabled:opacity-60 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70 ${
         saved
           ? 'text-emerald-300 hover:bg-emerald-500/15'
           : 'text-white/45 hover:bg-white/10 hover:text-white/85'
@@ -146,7 +146,7 @@ export default function DictionaryHistory({
               key={w}
               type="button"
               onClick={() => onSearchWord(w)}
-              className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] hover:text-[var(--accent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="inline-flex min-h-[40px] items-center rounded-full border border-white/10 bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--accent)_10%,transparent)] hover:text-[var(--accent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {w}
             </button>
@@ -185,7 +185,7 @@ export default function DictionaryHistory({
                 type="button"
                 onClick={() => onSortChange(option.value)}
                 aria-pressed={sort === option.value}
-                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                className={`min-h-[36px] rounded-md px-3 py-1.5 text-xs font-medium transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                   sort === option.value
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/60 hover:text-white/90'
@@ -199,7 +199,7 @@ export default function DictionaryHistory({
             <button
               type="button"
               onClick={() => setConfirmingClear(true)}
-              className="min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium text-white/50 transition-colors hover:bg-red-500/10 hover:text-red-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-400/70"
+              className="min-h-[36px] rounded-lg px-3 py-1.5 text-xs font-medium text-white/50 transition-colors hover:bg-red-500/10 hover:text-red-300 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-400/70"
             >
               Xoá lịch sử
             </button>
@@ -219,14 +219,14 @@ export default function DictionaryHistory({
                 setConfirmingClear(false);
                 onClear();
               }}
-              className="min-h-[40px] rounded-lg bg-red-500/80 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+              className="min-h-[40px] rounded-lg bg-red-500/80 px-3.5 py-1.5 text-sm font-medium text-white transition-colors hover:bg-red-500 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-red-300"
             >
               Xoá hết
             </button>
             <button
               type="button"
               onClick={() => setConfirmingClear(false)}
-              className="min-h-[40px] rounded-lg bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-white/40"
+              className="min-h-[40px] rounded-lg bg-white/5 px-3.5 py-1.5 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-white/40"
             >
               Huỷ
             </button>
@@ -241,7 +241,7 @@ export default function DictionaryHistory({
               type="button"
               onClick={() => onSearchWord(item.word)}
               aria-label={`Tra lại từ ${item.word}`}
-              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="flex min-h-[44px] min-w-0 flex-1 items-center gap-2.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span className="shrink-0 font-mono text-[15px] font-semibold text-white/90">
                 {item.word}

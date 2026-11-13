@@ -1,4 +1,18 @@
 import { useLocation, useNavigate } from 'react-router-dom';
+import {
+  BookOpen,
+  ChartColumn,
+  ChevronRight,
+  ChevronsLeft,
+  ChevronsRight,
+  CirclePlus,
+  Link,
+  List,
+  LogIn,
+  LogOut,
+  Search,
+  UserPlus,
+} from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import Button from './ui/Button';
 import FeedbackButton from './FeedbackDialog';
@@ -57,82 +71,46 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
   // Avatar của tài khoản là emoji do user chọn; rỗng/null thì dùng avatar mặc định.
   const avatarEmoji = account?.avatar?.trim() ? account.avatar : '👤';
 
-  const loginIcon = (
-    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M11 16l-4-4m0 0l4-4m-4 4h14m-5 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h7a3 3 0 013 3v1" />
-    </svg>
-  );
-  const registerIcon = (
-    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M18 9v3m0 0v3m0-3h3m-3 0h-3m-2-5a4 4 0 11-8 0 4 4 0 018 0zM3 20a6 6 0 0112 0v1H3v-1z" />
-    </svg>
-  );
-  const logoutIcon = (
-    <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-      <path strokeLinecap="round" strokeLinejoin="round" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-    </svg>
-  );
+  // ĐỢT 1 — BIG UPDATE: ba icon tài khoản chuyển từ SVG heroicons
+  // tự vẽ sang Lucide (cùng kích thước 20, currentColor như cũ).
+  const loginIcon = <LogIn size={20} aria-hidden="true" />;
+  const registerIcon = <UserPlus size={20} aria-hidden="true" />;
+  const logoutIcon = <LogOut size={20} aria-hidden="true" />;
 
   const NAV_ITEMS: NavItemData[] = [
     {
       label: 'Danh sách bài',
       route: '/',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M4 6h16M4 10h16M4 14h16M4 18h16" />
-        </svg>
-      ),
+      icon: <List size={20} />,
     },
     {
       label: 'Tạo bài mới',
       route: '/create',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v3m0 0v3m0-3h3m-3 0H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-        </svg>
-      ),
+      icon: <CirclePlus size={20} />,
     },
     {
       // TT-01: học từ theo phiên — đặt ngay sau nhóm luyện tập (Danh
       // sách bài / Tạo bài mới), trước Thống kê như thiết kế mục 6.1.
-      // Icon sách mở vẽ inline cùng phong cách heroicons của các mục khác.
       label: 'Học từ',
       route: '/learn',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6.042A8.967 8.967 0 006 3.75c-1.052 0-2.062.18-3 .512v14.25A8.987 8.987 0 016 18c2.305 0 4.408.867 6 2.292m0-14.25a8.966 8.966 0 016-2.292c1.052 0 2.062.18 3-.512v14.25A8.987 8.987 0 0018 18a8.967 8.967 0 00-6-2.292m0-14.25v14.25" />
-        </svg>
-      ),
+      icon: <BookOpen size={20} />,
     },
     {
       // Trang tra từ điển độc lập (user duyệt 2026-10-26): đặt ngay
-      // sau "Học từ" trong cụm từ vựng, trước Thống kê. Icon kính lúp
-      // vẽ inline cùng phong cách heroicons của các mục khác.
+      // sau "Học từ" trong cụm từ vựng, trước Thống kê.
       label: 'Từ điển',
       route: '/dictionary',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-        </svg>
-      ),
+      icon: <Search size={20} />,
     },
     {
       label: 'Thống kê',
       route: '/stats',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
-        </svg>
-      ),
+      icon: <ChartColumn size={20} />,
     },
     {
       label: 'Nối Từ',
       route: '/word-chain',
-      icon: (
-        <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-          <path strokeLinecap="round" strokeLinejoin="round" d="M13.828 10.172a4 4 0 00-5.656 0l-4 4a4 4 0 105.656 5.656l1.102-1.101m-.758-4.899a4 4 0 005.656 0l4-4a4 4 0 00-5.656-5.656l-1.1 1.1" />
-        </svg>
-      ),
+      icon: <Link size={20} />,
     },
   ];
 
@@ -140,9 +118,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
     const isBlockedForGuest = GUEST_BLOCKED_ROUTES.has(route) || route.startsWith('/practice');
 
     if (!isAuthLoading && !account && isBlockedForGuest) {
-      navigate('/login', { state: { from: route } });
+      // ĐỢT 2 — BIG UPDATE: viewTransition cho điều hướng chính;
+      // trình duyệt không hỗ trợ View Transitions thì router tự
+      // chuyển trang thường (cải tiến tăng dần).
+      navigate('/login', { state: { from: route }, viewTransition: true });
     } else {
-      navigate(route);
+      navigate(route, { viewTransition: true });
     }
 
     if (onMobileClose) {
@@ -180,11 +161,11 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
       ? 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-r-2 border-transparent'
       : 'text-gray-400 hover:text-gray-200 hover:bg-white/5 border-l-2 border-transparent';
   // Chevron thu/mở chỉ VỀ PHÍA MÉP của thanh: trái giữ nguyên (thu
-  // «, mở »); phải thì ngược lại (thu », mở «).
-  const DOUBLE_RIGHT_PATH = 'M13 5l7 7-7 7M5 5l7 7-7 7';
-  const DOUBLE_LEFT_PATH = 'M11 19l-7-7 7-7m8 14l-7-7 7-7';
-  const collapsedChevronPath = side === 'right' ? DOUBLE_LEFT_PATH : DOUBLE_RIGHT_PATH;
-  const expandedChevronPath = side === 'right' ? DOUBLE_RIGHT_PATH : DOUBLE_LEFT_PATH;
+  // «, mở »); phải thì ngược lại (thu », mở «). ĐỢT 1 — BIG UPDATE:
+  // cặp chevron đôi tự vẽ (DOUBLE_RIGHT/LEFT_PATH) thay bằng Lucide
+  // ChevronsLeft/ChevronsRight, logic lật phía giữ nguyên.
+  const CollapsedChevron = side === 'right' ? ChevronsLeft : ChevronsRight;
+  const ExpandedChevron = side === 'right' ? ChevronsRight : ChevronsLeft;
 
   return (
     <>
@@ -209,7 +190,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
             type="button"
             onClick={() => handleNavigate('/')}
             aria-label="Về trang danh sách bài"
-            className="flex items-center gap-2.5 min-h-[44px] cursor-pointer font-bold hover:opacity-85 transition-opacity focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
+            className="flex items-center gap-2.5 min-h-[44px] cursor-pointer font-bold hover:opacity-85 transition-opacity focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
           >
             {/* Khóa thương hiệu (BẢN SẮC C, 4.4 vị trí 1): wordmark
                 Space Grotesk + caret nhấp nháy cuối từ, bỏ chữ
@@ -241,12 +222,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate(item.route)}
                 aria-current={isActive ? 'page' : undefined}
                 aria-label={item.label}
-                className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]
+                className={`w-full flex items-center gap-3 py-2.5 px-3 min-h-[44px] rounded-lg text-sm font-medium transition-all group overflow-hidden whitespace-nowrap focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]
                   ${isActive ? activeItemClass : inactiveItemClass}
                 `}
                 title={collapsed ? item.label : undefined}
               >
-                <span className={`flex-shrink-0 transition-colors ${isActive ? 'text-[var(--accent)]' : 'text-gray-400 group-hover:text-gray-300'}`}>
+                <span className={`shrink-0 transition-colors ${isActive ? 'text-[var(--accent)]' : 'text-gray-400 group-hover:text-gray-300'}`}>
                   {item.icon}
                 </span>
                 {!collapsed && <span>{item.label}</span>}
@@ -270,7 +251,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   onClick={() => handleNavigate('/settings')}
                   title={account.displayName}
                   aria-label={`Hồ sơ của ${account.displayName} — đi tới Cài đặt để xem và chỉnh sửa hồ sơ`}
-                  className="w-11 h-11 flex items-center justify-center rounded-full bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="w-11 h-11 flex items-center justify-center rounded-full bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_22%,transparent)] transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="text-xl leading-none" aria-hidden="true">{avatarEmoji}</span>
                 </button>
@@ -279,7 +260,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   onClick={() => { void handleLogout(); }}
                   title="Đăng xuất"
                   aria-label="Đăng xuất"
-                  className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   {logoutIcon}
                 </button>
@@ -290,18 +271,16 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                   type="button"
                   onClick={() => handleNavigate('/settings')}
                   aria-label="Đi tới Cài đặt để xem và chỉnh sửa hồ sơ"
-                  className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] rounded-lg text-left hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="w-full flex items-center gap-3 px-2 py-2 min-h-[44px] rounded-lg text-left hover:bg-white/5 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
-                  <span className="w-10 h-10 flex-shrink-0 flex items-center justify-center rounded-full bg-[var(--accent-soft)]" aria-hidden="true">
+                  <span className="w-10 h-10 shrink-0 flex items-center justify-center rounded-full bg-[var(--accent-soft)]" aria-hidden="true">
                     <span className="text-xl leading-none">{avatarEmoji}</span>
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block text-sm font-medium text-gray-100 truncate">{account.displayName}</span>
                     <span className="block text-xs text-gray-400 truncate">{account.email}</span>
                   </span>
-                  <svg className="w-4 h-4 flex-shrink-0 text-gray-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2} aria-hidden="true">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" />
-                  </svg>
+                  <ChevronRight size={16} className="shrink-0 text-gray-500" aria-hidden="true" />
                 </button>
                 {/* Kênh góp ý (mục 3.6): cùng hàng hành động tài khoản
                     như bản trên AppTopBar; FeedbackButton tự căn theo
@@ -312,9 +291,9 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 <button
                   type="button"
                   onClick={() => { void handleLogout(); }}
-                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="w-full flex items-center gap-3 px-3 py-2.5 min-h-[44px] rounded-lg text-sm font-medium text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
-                  <span className="flex-shrink-0">{logoutIcon}</span>
+                  <span className="shrink-0">{logoutIcon}</span>
                   <span>Đăng xuất</span>
                 </button>
               </div>
@@ -326,7 +305,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate('/login')}
                 title="Đăng nhập"
                 aria-label="Đăng nhập"
-                className="w-11 h-11 flex items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[color-mix(in_srgb,var(--accent)_85%,white)] transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="w-11 h-11 flex items-center justify-center rounded-lg bg-[var(--accent)] text-[var(--on-accent)] hover:bg-[color-mix(in_srgb,var(--accent)_85%,white)] transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {loginIcon}
               </button>
@@ -335,7 +314,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
                 onClick={() => handleNavigate('/register')}
                 title="Đăng ký"
                 aria-label="Đăng ký"
-                className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="w-11 h-11 flex items-center justify-center rounded-lg text-gray-300 border border-white/10 hover:bg-white/5 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 {registerIcon}
               </button>
@@ -345,11 +324,11 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
               {/* Nút hành động theo primitive dùng chung (P2-1):
                   primary gradient thống nhất với trang chủ khách/auth */}
               <Button variant="primary" onClick={() => handleNavigate('/login')} className="w-full">
-                <span className="flex-shrink-0">{loginIcon}</span>
+                <span className="shrink-0">{loginIcon}</span>
                 <span>Đăng nhập</span>
               </Button>
               <Button variant="secondary" onClick={() => handleNavigate('/register')} className="w-full">
-                <span className="flex-shrink-0">{registerIcon}</span>
+                <span className="shrink-0">{registerIcon}</span>
                 <span>Đăng ký</span>
               </Button>
             </div>
@@ -369,22 +348,14 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
               aria-expanded={!collapsed}
               aria-label={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
               title={collapsed ? 'Mở rộng thanh bên' : 'Thu gọn thanh bên'}
-              className={`flex items-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+              className={`flex items-center rounded-lg text-gray-400 hover:text-gray-200 hover:bg-white/5 transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                 collapsed
                   ? 'w-11 h-11 mx-auto justify-center'
                   : 'w-full gap-3 px-3 py-2.5 min-h-[44px] text-sm font-medium overflow-hidden whitespace-nowrap'
               }`}
             >
-              <span className="flex-shrink-0" aria-hidden="true">
-                {collapsed ? (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={collapsedChevronPath} />
-                  </svg>
-                ) : (
-                  <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d={expandedChevronPath} />
-                  </svg>
-                )}
+              <span className="shrink-0" aria-hidden="true">
+                {collapsed ? <CollapsedChevron size={20} /> : <ExpandedChevron size={20} />}
               </span>
               {!collapsed && <span>Thu gọn</span>}
             </button>

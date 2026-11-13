@@ -1,13 +1,15 @@
 import AppHeader from '../../components/AppHeader';
 import { useAuthPrompt } from '../../components/authprompt/AuthPrompt';
+import SampleWeekChart from '../../components/stats/SampleWeekChart';
 import { primaryButtonClassName } from '../../components/ui/Button';
 
 /**
  * StatsPreview — bản xem trước trang Thống kê cho khách (đợt TRẢI
  * NGHIỆM KHÁCH, 2026-10-26 — checkpoint quyết định 5).
  *
- * Số liệu mẫu TĨNH, ghi rõ là mẫu; biểu đồ cột 7 ngày dựng bằng div
- * với số tĩnh. Hành động chính → mở hộp thoại 'stats'.
+ * Số liệu mẫu TĨNH, ghi rõ là mẫu; biểu đồ cột 7 ngày vẽ bằng
+ * visx từ đợt 4 Big Update (trước là div với số tĩnh). Hành động
+ * chính → mở hộp thoại 'stats'.
  */
 
 const SAMPLE_NUMBERS = [
@@ -17,7 +19,7 @@ const SAMPLE_NUMBERS = [
   { label: 'Tốc độ trung bình', value: '41 WPM' },
 ];
 
-/** % chiều cao cột theo số phút luyện mẫu của 7 ngày gần nhất. */
+/** Số phút luyện mẫu của 7 ngày gần nhất — dữ liệu cho biểu đồ cột. */
 const SAMPLE_WEEK = [
   { day: 'T2', minutes: 12 },
   { day: 'T3', minutes: 20 },
@@ -27,7 +29,6 @@ const SAMPLE_WEEK = [
   { day: 'T7', minutes: 30 },
   { day: 'CN', minutes: 15 },
 ];
-const MAX_MINUTES = Math.max(...SAMPLE_WEEK.map((d) => d.minutes));
 
 export default function StatsPreview() {
   const { openAuthPrompt } = useAuthPrompt();
@@ -61,17 +62,12 @@ export default function StatsPreview() {
           className="mt-6 rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-5"
         >
           <h2 className="text-sm font-semibold text-white">Phút luyện trong 7 ngày (mẫu)</h2>
-          <div className="mt-5 flex h-40 items-end gap-3" aria-hidden="true">
-            {SAMPLE_WEEK.map((d) => (
-              <div key={d.day} className="flex flex-1 flex-col items-center gap-2">
-                <span className="text-xs text-white/50">{d.minutes}′</span>
-                <div
-                  className="w-full rounded-t-lg bg-[var(--accent)]/70"
-                  style={{ height: `${Math.round((d.minutes / MAX_MINUTES) * 100)}%` }}
-                />
-                <span className="text-xs text-white/40">{d.day}</span>
-              </div>
-            ))}
+          {/* ĐỢT 4 BIG UPDATE: biểu đồ cột vẽ bằng visx
+              (SampleWeekChart) thay div flex thủ công — cùng dữ
+              liệu/nhãn/màu, thêm tooltip khi di chuột lên cột.
+              Khung ngoài giữ aria-hidden như cũ (dữ liệu mẫu). */}
+          <div className="relative mt-5 h-40" aria-hidden="true">
+            <SampleWeekChart data={SAMPLE_WEEK} />
           </div>
         </section>
 
@@ -82,7 +78,7 @@ export default function StatsPreview() {
           <button
             type="button"
             onClick={() => openAuthPrompt('stats')}
-            className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+            className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
           >
             Xem thống kê của bạn
           </button>

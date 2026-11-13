@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Pause, Plus, Star, Volume2, VolumeX, X } from 'lucide-react';
 import { useNavigationViewEffects, useWordNavigation } from '../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './dictionary/DictionaryExtras';
 import { buildGlossSummary, hasVisibleFamily } from '../utils/dictionaryLookup';
@@ -85,12 +86,12 @@ function PronunciationButton({ audioUrl, audioGain, label }: PronunciationButton
       onClick={handlePlay}
       aria-label={`Phát âm: ${label}`}
       className={`inline-flex min-h-[44px] items-center gap-1.5 rounded-full border px-3 py-2 text-xs font-medium transition-all ${isPlaying
-          ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300 shadow-sm shadow-emerald-500/20'
+          ? 'border-emerald-400/50 bg-emerald-500/25 text-emerald-300 shadow-xs shadow-emerald-500/20'
           : 'border-white/10 bg-white/5 text-white/70 hover:border-white/20 hover:bg-white/10'
         }`}
     >
       <span className={isPlaying ? 'animate-pulse' : ''}>
-        {isPlaying ? '⏸️' : '🔊'}
+        {isPlaying ? <Pause size={14} /> : <Volume2 size={14} />}
       </span>
       <span>{label}</span>
     </button>
@@ -296,7 +297,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
       role="dialog"
       aria-modal="false"
       aria-label={`Tra từ: ${nav.currentWord ?? word}`}
-      className="animate-in z-popup flex max-h-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-xl border border-white/10 bg-[var(--surface-raised)]/95 shadow-2xl shadow-black/40 backdrop-blur-xl"
+      className="animate-in z-popup flex max-h-[380px] max-w-[calc(100vw-16px)] flex-col overflow-hidden rounded-xl border border-white/10 shadow-2xl shadow-black/40 backdrop-blur-xl"
     >
       {/* Header dính — từ + huy hiệu CEFR + nút đóng luôn nhìn thấy khi cuộn */}
       <div className="flex shrink-0 items-center gap-1.5 px-5 pb-2 pt-4">
@@ -304,16 +305,16 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
           <button
             onClick={nav.goBack}
             aria-label="Quay lại từ trước"
-            className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+            className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
           >
-            ←
+            <ArrowLeft size={20} />
           </button>
         )}
         <div aria-live="polite" className="flex min-w-0 items-center gap-2">
           <h3
             ref={titleRef}
             tabIndex={-1}
-            className="truncate font-mono text-lg font-bold text-white focus:outline-none"
+            className="truncate font-mono text-lg font-bold text-white focus:outline-hidden"
           >
             {displayWord}
           </h3>
@@ -337,9 +338,9 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
               onClick={() => setListPickerOpen(true)}
               aria-label="Thêm vào từ điển của tôi"
               title="Thêm vào từ điển của tôi"
-              className="flex h-9 shrink-0 items-center whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-2.5 text-xs text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+              className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-2.5 text-xs text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
             >
-              ＋ Từ điển của tôi
+              <Plus size={12} /> Từ điển của tôi
             </button>
           )}
           {/* DX-03 + user chốt 2026-11-04: nút LƯU là ngôi sao ngay
@@ -354,14 +355,14 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
               aria-pressed={saved}
               aria-label={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
               title={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
-              className={`flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-60 ${
+              className={`flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-60 ${
                 saved ? 'text-amber-300' : 'text-gray-300'
               }`}
             >
               {saving ? (
                 <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-500" />
               ) : (
-                <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+                <Star size={18} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
               )}
             </button>
           )}
@@ -370,7 +371,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
             aria-label="Đóng tra từ"
             className="-mr-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-xl leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white"
           >
-            ×
+            <X size={20} />
           </button>
         </div>
       </div>
@@ -446,7 +447,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
                     WordPopup, đọc/ghi ĐÚNG setting wordVolume qua
                     useSettingsStore — một nguồn sự thật với Cài đặt. */}
                 <div className="flex items-center gap-2">
-                  <span aria-hidden="true" className="text-xs">🔊</span>
+                  <Volume2 size={12} aria-hidden="true" />
                   <input
                     type="range"
                     min={0}
@@ -464,7 +465,7 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
               // B8: từ chưa có audio thì nói rõ thay vì để nút nghe
               // biến mất lặng lẽ (người học không biết là thiếu dữ
               // liệu hay popup lỗi). Không làm TTS bù trong đợt này.
-              <p className="mt-1 text-xs text-white/45">🔇 Chưa có audio cho từ này</p>
+              <p className="mt-1 flex items-center gap-1 text-xs text-white/45"><VolumeX size={12} aria-hidden="true" /> Chưa có audio cho từ này</p>
             )}
 
             {/* Định nghĩa — nhóm theo loại từ liên tiếp */}

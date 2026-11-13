@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { BookOpen, Eye, Headphones, Languages, Lightbulb, Lock, Pencil, Settings, Timer, Volume2, VolumeX, X } from 'lucide-react';
 import type { Stats, PracticeMode, PracticeData, Progress, Segment } from '../types';
 import { useTypingEngine } from '../hooks/useTypingEngine';
 import {
@@ -328,7 +329,7 @@ export default function PracticePage() {
           className="relative z-10 w-full max-w-md rounded-2xl border border-white/10 bg-[color-mix(in_srgb,var(--surface-raised)_90%,transparent)] p-6 shadow-2xl backdrop-blur-md animate-in fade-in duration-300"
         >
           <h2 id="resume-dialog-title" className="text-xl font-bold text-white mb-4 flex items-center gap-2">
-            <span>📖</span> Bạn đang học dở bài này
+            <BookOpen size={20} aria-hidden="true" /> Bạn đang học dở bài này
           </h2>
 
           <div className="space-y-3 mb-6 p-4 rounded-xl bg-white/5 border border-white/5 text-sm text-white/70 font-medium">
@@ -350,13 +351,13 @@ export default function PracticePage() {
             <button
               ref={resumePrimaryRef}
               onClick={handleResume}
-              className={`flex-1 px-4 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+              className={`flex-1 px-4 py-2.5 rounded-xl font-semibold flex items-center justify-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
             >
               <span>▶</span> Học tiếp
             </button>
             <button
               onClick={handleRestart}
-              className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 transition-all flex items-center justify-center gap-1.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="flex-1 px-4 py-2.5 rounded-xl bg-white/5 border border-white/10 text-white/80 hover:text-white hover:bg-white/10 transition-all flex items-center justify-center gap-1.5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               <span>↺</span> Học lại từ đầu
             </button>
@@ -1164,7 +1165,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
         showBackButton
         rightContent={
           <>
-            <span className="hidden sm:inline text-sm text-white/40 font-mono">⏱ {formatElapsed(displayTime)}</span>
+            <span className="hidden sm:inline-flex items-center gap-1 text-sm text-white/40 font-mono"><Timer size={14} aria-hidden="true" /> {formatElapsed(displayTime)}</span>
             {/* Xuất bài ra PDF/Word (đợt TTS): đặt TRƯỚC nút cài đặt,
                 đồng hồ + nút cài đặt giữ nguyên vị trí tương đối. */}
             <ArticleExportButtons articleId={data.id} title={data.title} size="sm" />
@@ -1173,7 +1174,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               className="w-10 h-10 min-w-[40px] min-h-[40px] rounded-lg bg-white/5 hover:bg-[var(--accent-soft)] text-white/55 hover:text-[var(--accent)] flex items-center justify-center transition-colors"
               title="Cài đặt"
             >
-              ⚙
+              <Settings size={20} />
             </button>
           </>
         }
@@ -1190,23 +1191,23 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
             <div className="flex rounded-lg bg-white/5 border border-white/10 overflow-hidden">
               <button
                 onClick={() => setMode('follow')}
-                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold transition-all ${
                   mode === 'follow'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
-                👁 Gõ theo
+                <Eye size={14} aria-hidden="true" /> Gõ theo
               </button>
               <button
                 onClick={() => setMode('dictation')}
-                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold transition-all ${
                   mode === 'dictation'
                     ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
                     : 'text-white/40 hover:text-white/60'
                 }`}
               >
-                🎧 Nghe chép
+                <Headphones size={14} aria-hidden="true" /> Nghe chép
               </button>
             </div>
 
@@ -1218,25 +1219,25 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               onClick={() => setShowTranslation(!showTranslation)}
               aria-pressed={showTranslation}
               title={showTranslation ? 'Đang hiện bản dịch tiếng Việt — nhấn để ẩn' : 'Đang ẩn bản dịch tiếng Việt — nhấn để hiện'}
-              className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
+              className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border transition-all ${
                 showTranslation
                   ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
                   : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
               }`}
             >
-              🌐 Dịch: {showTranslation ? 'Bật' : 'Tắt'}
+              <Languages size={14} aria-hidden="true" /> Dịch: {showTranslation ? 'Bật' : 'Tắt'}
             </button>
 
             {/* Keyboard sound toggle */}
             <button
               onClick={() => keyboardSound.toggle()}
-              className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
+              className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border transition-all ${
                 keyboardSound.enabled
                   ? 'bg-amber-500/20 border-amber-500/30 text-amber-300'
                   : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
               }`}
             >
-              {keyboardSound.enabled ? '🔊' : '🔇'} Phím
+              {keyboardSound.enabled ? <Volume2 size={14} aria-hidden="true" /> : <VolumeX size={14} aria-hidden="true" />} Phím
             </button>
 
             {/* PM-01: gạt nhanh "Gõ cả dấu câu". Nút gạt đổi giá trị
@@ -1248,13 +1249,13 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               <button
                 onClick={() => updateSettings({ punctuationMode: !settings.punctuationMode })}
                 aria-pressed={settings.punctuationMode}
-                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border transition-all ${
                   settings.punctuationMode
                     ? 'bg-rose-500/20 border-rose-500/30 text-rose-300'
                     : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
                 }`}
               >
-                ✏️ Dấu câu: {settings.punctuationMode ? 'Bật' : 'Tắt'}
+                <Pencil size={14} aria-hidden="true" /> Dấu câu: {settings.punctuationMode ? 'Bật' : 'Tắt'}
               </button>
               <span className="text-[11px] leading-tight text-white/35 max-w-[200px]">
                 Bật: phải gõ cả dấu câu cuối từ — điểm khắt khe hơn.
@@ -1266,21 +1267,21 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
             {mode === 'dictation' && (
               <button
                 onClick={() => setAllowHoverTip(!allowHoverTip)}
-                className={`px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border transition-all ${
+                className={`px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border transition-all ${
                   allowHoverTip
                     ? 'bg-emerald-500/20 border-emerald-500/30 text-emerald-300'
                     : 'bg-white/5 border-white/10 text-white/40 hover:text-white/60'
                 }`}
               >
-                💡 Gợi ý khi di chuột: {allowHoverTip ? 'Bật' : 'Tắt'}
+                <Lightbulb size={14} aria-hidden="true" /> Gợi ý khi di chuột: {allowHoverTip ? 'Bật' : 'Tắt'}
               </button>
             )}
 
             <button
               onClick={() => setSettingsOpen(true)}
-              className="px-3 py-2 min-h-[40px] inline-flex items-center text-xs font-semibold rounded-lg border bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all sm:hidden"
+              className="px-3 py-2 min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold rounded-lg border bg-white/5 border-white/10 text-white/40 hover:text-white/70 hover:bg-white/10 transition-all sm:hidden"
             >
-              ⚙ Cài đặt
+              <Settings size={14} aria-hidden="true" /> Cài đặt
             </button>
 
             <div className="flex-1" />
@@ -1430,16 +1431,16 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {audioError && !stats && (
         <div className="relative z-10 max-w-4xl mx-auto px-6 mt-4 lg:max-w-[var(--container-content)]" role="alert">
           <div className="flex items-start gap-3 px-4 py-3 rounded-xl bg-red-500/10 border border-red-500/25 text-red-200 text-sm">
-            <span aria-hidden="true">🔇</span>
+            <VolumeX size={16} aria-hidden="true" />
             <p className="flex-1">
               {audioError} Bạn vẫn có thể luyện gõ mà không cần âm thanh.
             </p>
             <button
               onClick={() => setAudioError(null)}
               aria-label="Đóng thông báo lỗi âm thanh"
-              className="shrink-0 w-6 h-6 rounded-md text-red-300/70 hover:text-red-100 hover:bg-red-500/20 transition-colors"
+              className="flex shrink-0 w-6 h-6 items-center justify-center rounded-md text-red-300/70 hover:text-red-100 hover:bg-red-500/20 transition-colors"
             >
-              ✕
+              <X size={14} />
             </button>
           </div>
         </div>
@@ -1671,7 +1672,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 aria-label="Quiz và Bài tập mở rộng"
                 className="mt-6 rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 text-center"
               >
-                <div className="mb-3 text-2xl" aria-hidden="true">🔒</div>
+                <div className="mb-3 flex justify-center" aria-hidden="true"><Lock size={24} /></div>
                 <h2 className="text-base font-semibold text-white">
                   Quiz và Bài tập mở rộng là tính năng tài khoản
                 </h2>
@@ -1682,7 +1683,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 <button
                   type="button"
                   onClick={() => openAuthPrompt('practice-extras')}
-                  className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                  className={`mt-5 inline-flex min-h-[44px] items-center justify-center rounded-xl px-6 py-3 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                 >
                   Mở khoá Quiz &amp; Bài tập
                 </button>
@@ -1727,8 +1728,8 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
 
             {/* Hint overlay for Escape key */}
             {showHint && mode === 'dictation' && (
-              <div className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 bg-amber-500/20 border border-amber-500/30 rounded-lg text-amber-300 text-sm animate-in z-50">
-                💡 Đang hiện gợi ý...
+              <div className="fixed top-20 left-1/2 -translate-x-1/2 px-4 py-2 bg-amber-500/20 border border-amber-500/30 rounded-lg text-amber-300 text-sm animate-in z-50 inline-flex items-center gap-1.5">
+                <Lightbulb size={16} aria-hidden="true" /> Đang hiện gợi ý...
               </div>
             )}
 

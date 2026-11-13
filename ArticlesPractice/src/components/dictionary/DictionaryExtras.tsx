@@ -51,7 +51,7 @@ export function CefrBadge({ level, inherited = false, suggested = false, rootWor
     <span
       tabIndex={0}
       aria-label={cefrBadgeAriaLabel(level, inherited, rootWord, suggested)}
-      className="group relative inline-flex shrink-0 rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+      className="group relative inline-flex shrink-0 rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
     >
       <span
         className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-tight ${classes}${dashed}`}
@@ -90,7 +90,7 @@ export function FormBanner({ formOf, onNavigate }: FormBannerProps) {
       <button
         type="button"
         onClick={() => onNavigate(formOf.lemma)}
-        className="font-medium text-emerald-300 underline decoration-emerald-400/50 underline-offset-2 transition-colors hover:text-emerald-200 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-sm"
+        className="font-medium text-emerald-300 underline decoration-emerald-400/50 underline-offset-2 transition-colors hover:text-emerald-200 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70 rounded-xs"
       >
         {formOf.lemma} →
       </button>
@@ -179,7 +179,7 @@ const FamilyRow = memo(function FamilyRow({
       type="button"
       aria-label={ariaLabel}
       onClick={() => onSelect(word)}
-      className={`${rowClasses} transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70`}
+      className={`${rowClasses} transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70`}
     >
       {content}
     </button>
@@ -248,7 +248,7 @@ export function FamilySection({ family, currentWord, onNavigate }: FamilySection
           <button
             type="button"
             onClick={() => setExpanded(true)}
-            className="min-h-[44px] w-full border-t border-white/5 px-3 py-2.5 text-center text-sm text-emerald-300 transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70"
+            className="min-h-[44px] w-full border-t border-white/5 px-3 py-2.5 text-center text-sm text-emerald-300 transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70"
           >
             Xem thêm {view.remaining} từ trong gia đình
           </button>
@@ -257,7 +257,7 @@ export function FamilySection({ family, currentWord, onNavigate }: FamilySection
           <button
             type="button"
             onClick={() => setExpanded(false)}
-            className="min-h-[44px] w-full border-t border-white/5 px-3 py-2.5 text-center text-sm text-emerald-300 transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70"
+            className="min-h-[44px] w-full border-t border-white/5 px-3 py-2.5 text-center text-sm text-emerald-300 transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-emerald-400/70"
           >
             Thu gọn
           </button>

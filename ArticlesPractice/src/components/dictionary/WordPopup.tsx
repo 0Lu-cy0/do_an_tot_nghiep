@@ -12,6 +12,7 @@
 
 import { useRef, useState } from 'react';
 import { useEffect } from 'react';
+import { ArrowLeft, Star, Timer, Volume2, VolumeX, X } from 'lucide-react';
 import { useNavigationViewEffects, useWordNavigation } from '../../hooks/useWordNavigation';
 import { CefrBadge, FamilySection, FormBanner, FormsChips } from './DictionaryExtras';
 import { buildGlossSummary, hasVisibleFamily } from '../../utils/dictionaryLookup';
@@ -184,16 +185,16 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
               <button
                 onClick={nav.goBack}
                 aria-label="Quay lại từ trước"
-                className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-gray-300 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                className="-ml-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none text-gray-300 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
               >
-                ←
+                <ArrowLeft size={20} />
               </button>
             )}
             <div aria-live="polite" className="flex min-w-0 flex-wrap items-center gap-2">
               <h3
                 ref={titleRef}
                 tabIndex={-1}
-                className="truncate text-base font-bold text-white focus:outline-none"
+                className="truncate text-base font-bold text-white focus:outline-hidden"
               >
                 {displayWord}
               </h3>
@@ -223,7 +224,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
           <div className="flex shrink-0 items-center gap-1">
             {data?.audio_url && (
               <button onClick={playAudio} aria-label="Phát âm" className="flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg transition-colors hover:bg-white/10" title="Phát âm">
-                🔊
+                <Volume2 size={20} />
               </button>
             )}
             {/* B8 + user chốt 2026-11-04: nút LƯU là ngôi sao ngay ở
@@ -238,19 +239,19 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
                 aria-pressed={saved}
                 aria-label={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
                 title={saving ? 'Đang lưu…' : saved ? 'Đã lưu — bấm để bỏ lưu' : 'Lưu từ này'}
-                className={`flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-60 ${
+                className={`flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-lg leading-none transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70 disabled:opacity-60 ${
                   saved ? 'text-amber-300' : 'text-gray-300'
                 }`}
               >
                 {saving ? (
                   <span aria-hidden="true" className="h-4 w-4 animate-spin rounded-full border-2 border-emerald-500/30 border-t-emerald-500" />
                 ) : (
-                  <span aria-hidden="true">{saved ? '★' : '☆'}</span>
+                  <Star size={18} fill={saved ? 'currentColor' : 'none'} aria-hidden="true" />
                 )}
               </button>
             )}
             <button onClick={onClose} aria-label="Đóng tra từ" className="flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-gray-300 transition-colors hover:bg-white/10">
-              ✕
+              <X size={20} />
             </button>
           </div>
         </div>
@@ -261,7 +262,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
             Kiểu dáng thu nhỏ theo SettingsSliderRow của Cài đặt. */}
         {status === 'success' && data?.audio_url && (
           <div className="flex items-center gap-2 border-b border-white/5 px-4 py-1.5">
-            <span aria-hidden="true" className="text-xs">🔊</span>
+            <Volume2 size={12} aria-hidden="true" />
             <input
               type="range"
               min={0}
@@ -277,8 +278,8 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
         )}
 
         {showTimerRunningNotice && (
-          <p className="border-b border-white/5 px-4 py-2 text-xs text-amber-300">
-            ⏱ Đồng hồ vẫn đang chạy
+          <p className="flex items-center gap-1 border-b border-white/5 px-4 py-2 text-xs text-amber-300">
+            <Timer size={12} aria-hidden="true" /> Đồng hồ vẫn đang chạy
           </p>
         )}
 
@@ -299,7 +300,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
               {!data.audio_url && (
                 // B8: từ chưa có audio thì nói rõ thay vì để nút
                 // nghe biến mất lặng lẽ. Không làm TTS bù đợt này.
-                <p className="text-xs text-gray-400">🔇 Chưa có audio cho từ này</p>
+                <p className="flex items-center gap-1 text-xs text-gray-400"><VolumeX size={12} aria-hidden="true" /> Chưa có audio cho từ này</p>
               )}
 
               {data.definitions.map((def, i) => (

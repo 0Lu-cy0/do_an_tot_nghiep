@@ -72,7 +72,7 @@ const SAMPLE_ARTICLES = [
 ];
 
 const createCardClassName =
-  'flex h-full min-h-[44px] flex-col items-start justify-center gap-1 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] p-5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
+  'flex h-full min-h-[44px] flex-col items-start justify-center gap-1 rounded-xl border border-dashed border-[color-mix(in_srgb,var(--accent)_40%,transparent)] bg-[var(--accent-soft)] p-5 text-left transition-colors hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]';
 
 export default function GuestLibraryPage() {
   const navigate = useNavigate();
@@ -169,7 +169,7 @@ export default function GuestLibraryPage() {
                       type="button"
                       onClick={() => navigate(`/practice/${article.id}`)}
                       aria-label={`Luyện tập bài: ${article.title}`}
-                      className={`inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                      className={`inline-flex min-h-[44px] w-full items-center justify-center rounded-xl px-4 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
                     >
                       Luyện tập: {article.title}
                     </button>
@@ -195,7 +195,7 @@ export default function GuestLibraryPage() {
                 data-testid="library-sample-card"
                 onClick={() => openAuthPrompt('library-sample')}
                 aria-label={`Bài mẫu: ${sample.title}. Mở hộp thoại đăng nhập để trải nghiệm đầy đủ.`}
-                className="flex h-full flex-col rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 text-left transition-all hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="flex h-full flex-col rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 text-left transition-all hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 <span className="mb-3 w-fit rounded-full border border-amber-400/30 bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-200">
                   Bài mẫu

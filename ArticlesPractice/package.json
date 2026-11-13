@@ -10,21 +10,30 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@formkit/auto-animate": "^0.10.2",
     "@paralleldrive/cuid2": "^3.3.0",
+    "@visx/event": "^3.12.0",
+    "@visx/responsive": "^3.12.0",
+    "@visx/scale": "^3.12.0",
+    "@visx/shape": "^3.12.0",
+    "@visx/tooltip": "^3.12.0",
+    "lucide-react": "^1.72.0",
+    "motion": "^14.13.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-router-dom": "^7.18.0",
     "socket.io-client": "^4.8.3",
+    "sonner": "^2.0.8",
     "zustand": "^5.0.14"
   },
   "devDependencies": {
+    "@tailwindcss/vite": "^4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
     "@vitejs/plugin-react": "^4.3.4",
-    "autoprefixer": "^10.4.20",
     "jsdom": "^26.1.0",
-    "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.17",
+    "tailwindcss": "^4",
     "typescript": "~5.6.2",
     "vite": "^5.4.11",
     "vitest": "^2.0.0"

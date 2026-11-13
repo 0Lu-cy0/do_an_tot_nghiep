@@ -214,10 +214,15 @@ describe('LobbyScreen — phân biệt cấp, thẻ phòng riêng, xác nhận �
     container.remove();
   });
 
+  // ĐỢT 3 — BIG UPDATE: hộp xác nhận đấu hạng nay là Base UI
+  // Dialog — render qua Portal ở cuối <body>, nên các helper tìm
+  // nút quét document (màn hình sảnh nằm trong container ⊂ body
+  // nên vẫn tìm thấy như cũ) và khẳng định về nội dung hộp thoại
+  // đọc qua document.body.
   const btnByText = (text: string) =>
-    Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text);
+    Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
   const btnContaining = (text: string) =>
-    Array.from(container.querySelectorAll('button')).find((b) => b.textContent?.includes(text));
+    Array.from(document.querySelectorAll('button')).find((b) => b.textContent?.includes(text));
 
   it('B-01: nhãn "Cấp đấu hạng" và "Cấp học từ" + chú thích độc lập; đổi bracket KHÔNG đổi cấp học từ', () => {
     expect(container.textContent).toContain('Cấp đấu hạng (bracket)');
@@ -250,21 +255,21 @@ describe('LobbyScreen — phân biệt cấp, thẻ phòng riêng, xác nhận �
     act(() => {
       btnContaining('Bắt đầu đấu hạng')?.click();
     });
-    expect(container.textContent).toContain('Vào đấu hạng · bracket A2?');
+    expect(document.body.textContent).toContain('Vào đấu hạng · bracket A2?');
     // Nội dung trung thực theo server: bảng RP + sàn 0 + bracket
     // không đổi RP + hàng chờ bot lấp sau ~15s + hủy không phạt.
-    expect(container.textContent).toContain('+30');
-    expect(container.textContent).toContain('−15');
-    expect(container.textContent).toContain('không bao giờ xuống dưới 0');
-    expect(container.textContent).toContain('Bracket không đổi bảng RP');
-    expect(container.textContent).toContain('bot sẽ lấp chỗ trống');
-    expect(container.textContent).toContain('hủy không bị trừ RP');
+    expect(document.body.textContent).toContain('+30');
+    expect(document.body.textContent).toContain('−15');
+    expect(document.body.textContent).toContain('không bao giờ xuống dưới 0');
+    expect(document.body.textContent).toContain('Bracket không đổi bảng RP');
+    expect(document.body.textContent).toContain('bot sẽ lấp chỗ trống');
+    expect(document.body.textContent).toContain('hủy không bị trừ RP');
     expect(emits.filter((e) => e.event === 'queue:join')).toHaveLength(0);
 
     act(() => {
       btnByText('Để sau')?.click();
     });
-    expect(container.textContent).not.toContain('Vào đấu hạng · bracket A2?');
+    expect(document.body.textContent).not.toContain('Vào đấu hạng · bracket A2?');
     expect(emits.filter((e) => e.event === 'queue:join')).toHaveLength(0);
     expect(useWordChainStore.getState().screen).toBe('lobby');
   });
@@ -354,22 +359,25 @@ describe('CustomLobbyScreen — xác nhận rời, banner chuyển chủ, chép 
     container.remove();
   });
 
+  // ĐỢT 3 — BIG UPDATE: hộp xác nhận rời phòng nay là Base UI
+  // Dialog — render qua Portal ở cuối <body>: helper tìm nút và
+  // khẳng định nội dung hộp thoại đi qua document.
   const btnByText = (text: string) =>
-    Array.from(container.querySelectorAll('button')).find((b) => b.textContent === text);
+    Array.from(document.querySelectorAll('button')).find((b) => b.textContent === text);
 
   it('B-10: chủ phòng MỘT MÌNH bấm Rời phòng → hộp cảnh báo phòng sẽ đóng; Ở lại thì không emit', () => {
     renderLobby({});
     act(() => {
       btnByText('← Rời phòng')?.click();
     });
-    expect(container.textContent).toContain('Rời phòng và đóng phòng?');
-    expect(container.textContent).toContain('phòng sẽ đóng');
+    expect(document.body.textContent).toContain('Rời phòng và đóng phòng?');
+    expect(document.body.textContent).toContain('phòng sẽ đóng');
     expect(emits.filter((e) => e.event === 'room:leave')).toHaveLength(0);
 
     act(() => {
       btnByText('Ở lại')?.click();
     });
-    expect(container.textContent).not.toContain('Rời phòng và đóng phòng?');
+    expect(document.body.textContent).not.toContain('Rời phòng và đóng phòng?');
     expect(emits.filter((e) => e.event === 'room:leave')).toHaveLength(0);
     expect(useWordChainStore.getState().screen).toBe('custom-lobby');
   });
@@ -392,7 +400,7 @@ describe('CustomLobbyScreen — xác nhận rời, banner chuyển chủ, chép 
     act(() => {
       btnByText('← Rời phòng')?.click();
     });
-    expect(container.textContent).toContain('quyền chủ phòng sẽ chuyển cho người đã vào phòng sớm nhất');
+    expect(document.body.textContent).toContain('quyền chủ phòng sẽ chuyển cho người đã vào phòng sớm nhất');
     expect(emits.filter((e) => e.event === 'room:leave')).toHaveLength(0);
   });
 
@@ -405,7 +413,7 @@ describe('CustomLobbyScreen — xác nhận rời, banner chuyển chủ, chép 
     act(() => {
       btnByText('← Rời phòng')?.click();
     });
-    expect(container.textContent).not.toContain('quyền chủ phòng sẽ chuyển');
+    expect(document.body.textContent).not.toContain('quyền chủ phòng sẽ chuyển');
     expect(emits.filter((e) => e.event === 'room:leave')).toHaveLength(1);
     expect(useWordChainStore.getState().screen).toBe('lobby');
   });

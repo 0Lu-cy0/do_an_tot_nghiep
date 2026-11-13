@@ -247,11 +247,17 @@ function historyPosts(): FetchCall[] {
 }
 
 /** Nút sao Lưu của WordPopup: nhận diện bằng aria-label (chữ trạng
- *  thái sống ở aria-label/title, mặt nút chỉ là ★/☆). */
+ *  thái sống ở aria-label/title; mặt nút là icon sao — ĐỢT 1 BIG
+ *  UPDATE: Lucide Star thay glyph ★/☆, trạng thái đã lưu thể hiện
+ *  bằng fill của svg: 'currentColor' khi đã lưu, 'none' khi chưa). */
 function findSaveStar(): HTMLButtonElement | null {
   return container.querySelector(
     'button[aria-label="Lưu từ này"], button[aria-label="Đã lưu — bấm để bỏ lưu"], button[aria-label="Đang lưu…"]',
   );
+}
+
+function starFill(btn: HTMLButtonElement): string | null {
+  return btn.querySelector('svg')?.getAttribute('fill') ?? null;
 }
 
 beforeEach(() => {
@@ -339,7 +345,7 @@ describe('B8 — WordPopup (popup trong game): Lưu + lịch sử + audio', () =
     const saveStar = findSaveStar();
     expect(saveStar).toBeTruthy();
     expect(saveStar!.getAttribute('aria-label')).toBe('Lưu từ này');
-    expect(saveStar!.textContent).toContain('☆');
+    expect(starFill(saveStar!)).toBe('none');
     // Sao nằm ở vùng TIÊU ĐỀ: không thuộc vùng nội dung cuộn được,
     // và đứng TRƯỚC nút đóng × trong thứ tự DOM.
     const scrollArea = container.querySelector('.overflow-y-auto');
@@ -364,7 +370,7 @@ describe('B8 — WordPopup (popup trong game): Lưu + lịch sử + audio', () =
     const savedStar = findSaveStar();
     expect(savedStar).toBeTruthy();
     expect(savedStar!.getAttribute('aria-label')).toBe('Đã lưu — bấm để bỏ lưu');
-    expect(savedStar!.textContent).toContain('★');
+    expect(starFill(savedStar!)).toBe('currentColor');
 
     const posts = historyPosts();
     expect(posts).toHaveLength(1);
@@ -379,7 +385,7 @@ describe('B8 — WordPopup (popup trong game): Lưu + lịch sử + audio', () =
     const saveStar = findSaveStar();
     expect(saveStar).toBeTruthy();
     expect(saveStar!.getAttribute('aria-label')).toBe('Đã lưu — bấm để bỏ lưu');
-    expect(saveStar!.textContent).toContain('★');
+    expect(starFill(saveStar!)).toBe('currentColor');
   });
 
   it('tra không thấy trong game → không ghi lịch sử, không hiện sao Lưu', async () => {
@@ -499,7 +505,7 @@ describe('WordLookup — 4 thay đổi thẻ nhanh như WordPopup (2026-11-04)',
     const saveStar = findSaveStar();
     expect(saveStar).toBeTruthy();
     expect(saveStar!.getAttribute('aria-label')).toBe('Lưu từ này');
-    expect(saveStar!.textContent).toContain('☆');
+    expect(starFill(saveStar!)).toBe('none');
     // Sao ở vùng TIÊU ĐỀ: ngoài vùng nội dung cuộn, trước nút đóng.
     const scrollArea = container.querySelector('.overflow-y-auto');
     expect(scrollArea?.contains(saveStar!)).toBe(false);
@@ -525,7 +531,7 @@ describe('WordLookup — 4 thay đổi thẻ nhanh như WordPopup (2026-11-04)',
     const savedStar = findSaveStar();
     expect(savedStar).toBeTruthy();
     expect(savedStar!.getAttribute('aria-label')).toBe('Đã lưu — bấm để bỏ lưu');
-    expect(savedStar!.textContent).toContain('★');
+    expect(starFill(savedStar!)).toBe('currentColor');
   });
 
   it('tra không thấy → không hiện sao Lưu', async () => {

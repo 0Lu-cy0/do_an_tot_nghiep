@@ -73,7 +73,7 @@ export default function LearnPreview() {
                   ? `Nghĩa của từ ${card.word}: ${card.meaning}. Bấm để quay lại mặt trước.`
                   : `Thẻ từ ${card.word}. Bấm để lật xem nghĩa.`
               }
-              className="block w-full rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-8 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="block w-full rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-8 text-left transition-colors hover:border-[color-mix(in_srgb,var(--accent)_40%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               {!flipped ? (
                 <span className="block">
@@ -101,14 +101,14 @@ export default function LearnPreview() {
               <button
                 type="button"
                 onClick={handleNext}
-                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                className="inline-flex min-h-[44px] items-center justify-center rounded-xl border border-white/15 bg-white/[0.03] px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
               >
                 Thẻ mẫu tiếp theo
               </button>
               <button
                 type="button"
                 onClick={() => openAuthPrompt('learn')}
-                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+                className={`inline-flex min-h-[44px] items-center justify-center rounded-xl px-5 py-2.5 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
               >
                 Bắt đầu học
               </button>

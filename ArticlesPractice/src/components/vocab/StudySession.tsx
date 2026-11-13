@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import { primaryButtonClassName } from '../ui/Button';
@@ -627,41 +628,67 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
         </div>
       </main>
 
-      {/* Lớp phủ danh sách từ (mobile) */}
+      {/* Lớp phủ danh sách từ (mobile).
+          ĐỢT 3 — BIG UPDATE: chuyển sang Base UI Dialog (focus
+          trap, Esc, khoá cuộn, trả focus do Base UI lo — trước
+          đây sheet không có Esc/focus). lg:hidden giữ trên cả
+          Backdrop lẫn Popup như wrapper cũ. Hình giữ nguyên. */}
       {listOpen && (
-        <div className="fixed inset-0 z-popup lg:hidden" role="dialog" aria-label="Danh sách từ trong phiên">
-          <div className="absolute inset-0 bg-black/60" onClick={() => setListOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-[var(--surface)] p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
-                Từ trong phiên ({sortedItems.length})
-              </h2>
-              <button
-                type="button"
-                onClick={() => setListOpen(false)}
-                aria-label="Đóng danh sách từ"
-                className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10"
-              >
-                ×
-              </button>
-            </div>
-            <WordListRows
-              items={sortedItems}
-              currentId={current?.id ?? null}
-              onView={(item) => {
-                setListOpen(false);
-                setViewing(item);
-              }}
-            />
-          </div>
-        </div>
+        <Dialog.Root
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setListOpen(false);
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-popup bg-black/60 lg:hidden" />
+            <Dialog.Popup
+              aria-modal={true}
+              aria-label="Danh sách từ trong phiên"
+              className="fixed inset-x-0 bottom-0 z-popup max-h-[80vh] overflow-y-auto rounded-t-2xl border-t border-white/10 bg-[var(--surface)] p-4 lg:hidden"
+            >
+              <div className="mb-2 flex items-center justify-between">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
+                  Từ trong phiên ({sortedItems.length})
+                </h2>
+                <Dialog.Close
+                  aria-label="Đóng danh sách từ"
+                  className="flex h-11 w-11 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10"
+                >
+                  ×
+                </Dialog.Close>
+              </div>
+              <WordListRows
+                items={sortedItems}
+                currentId={current?.id ?? null}
+                onView={(item) => {
+                  setListOpen(false);
+                  setViewing(item);
+                }}
+              />
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
 
-      {/* Xem nhanh một từ — chỉ xem, không đổi vị trí học */}
+      {/* Xem nhanh một từ — chỉ xem, không đổi vị trí học.
+          ĐỢT 3 — BIG UPDATE: chuyển sang Base UI Dialog (cùng
+          khuôn sheet ở trên): bấm nền vẫn đóng như cũ; Esc/focus
+          trap/khoá cuộn do Base UI lo. Hình giữ nguyên. */}
       {viewing && (
-        <div className="fixed inset-0 z-popup" role="dialog" aria-label={`Xem nhanh từ ${viewing.word}`}>
-          <div className="absolute inset-0 bg-black/60" onClick={() => setViewing(null)} />
-          <div className="absolute left-1/2 top-1/2 max-h-[85vh] w-[min(420px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl">
+        <Dialog.Root
+          open
+          onOpenChange={(nextOpen) => {
+            if (!nextOpen) setViewing(null);
+          }}
+        >
+          <Dialog.Portal>
+            <Dialog.Backdrop className="fixed inset-0 z-popup bg-black/60" />
+            <Dialog.Popup
+              aria-modal={true}
+              aria-label={`Xem nhanh từ ${viewing.word}`}
+              className="fixed left-1/2 top-1/2 z-popup max-h-[85vh] w-[min(420px,calc(100vw-2rem))] [translate:-50%_-50%] overflow-y-auto rounded-2xl border border-white/10 bg-[var(--surface-raised)] p-6 shadow-2xl"
+            >
             <div className="flex items-start justify-between gap-3">
               <div>
                 <div className="flex items-center gap-2">
@@ -677,14 +704,12 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                onClick={() => setViewing(null)}
+              <Dialog.Close
                 aria-label="Đóng xem nhanh"
                 className="-mr-2 -mt-2 flex h-11 w-11 items-center justify-center rounded-lg text-xl text-white/70 hover:bg-white/10"
               >
                 ×
-              </button>
+              </Dialog.Close>
             </div>
             <div className="mt-4 space-y-3">
               {viewing.card?.definitions.slice(0, 3).map((def, i) => (
@@ -704,8 +729,9 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
             <p className="mt-4 text-xs text-white/40">
               Đây là xem nhanh — vị trí học hiện tại của bạn không thay đổi.
             </p>
-          </div>
-        </div>
+            </Dialog.Popup>
+          </Dialog.Portal>
+        </Dialog.Root>
       )}
     </div>
   );

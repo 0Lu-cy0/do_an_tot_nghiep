@@ -21,6 +21,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Dialog } from '@base-ui/react/dialog';
 import {
   createWordList,
   getWordLists,
@@ -64,7 +65,12 @@ export default function WordListPicker({
   // rò ra các lớp phủ phía sau (vd thẻ tra từ cũng nghe Escape).
   // Riêng WordLookup còn có chốt riêng ở handler của nó vì handler
   // đó đăng ký trước picker (cùng pha, chạy theo thứ tự đăng ký).
+  // ĐỢT 3 — BIG UPDATE: chốt này CHỈ còn áp cho biến thể 'inline'
+  // (phủ trong thẻ tra từ, không phải Dialog thật). Biến thể
+  // 'modal' nay là Base UI Dialog — Esc do Dialog đảm nhiệm (chỉ
+  // đóng lớp trên cùng, không rò ra sau).
   useEffect(() => {
+    if (variant !== 'inline') return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -73,7 +79,7 @@ export default function WordListPicker({
     };
     window.addEventListener('keydown', handleKeyDown, true);
     return () => window.removeEventListener('keydown', handleKeyDown, true);
-  }, [onClose]);
+  }, [onClose, variant]);
 
   useEffect(() => {
     let cancelled = false;
@@ -130,18 +136,37 @@ export default function WordListPicker({
     [onSelect, onClose],
   );
 
-  const content = (
+  // ĐỢT 3 — BIG UPDATE: biến thể 'modal' dùng các part của Base UI
+  // Dialog (Title/Close để ARIA được nối đúng), biến thể 'inline'
+  // giữ thẻ thường như cũ — cùng một nội dung, hai cách bọc.
+  const renderContent = (asDialog: boolean) => (
     <>
       <div className="flex shrink-0 items-center gap-2 px-5 pb-2 pt-4">
-        <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-white">{title}</h3>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="Đóng chọn danh sách"
-          className="-mr-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-xl leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
-        >
-          ×
-        </button>
+        {asDialog ? (
+          <>
+            <Dialog.Title className="min-w-0 flex-1 truncate text-base font-semibold text-white">
+              {title}
+            </Dialog.Title>
+            <Dialog.Close
+              aria-label="Đóng chọn danh sách"
+              className="-mr-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-xl leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              ×
+            </Dialog.Close>
+          </>
+        ) : (
+          <>
+            <h3 className="min-w-0 flex-1 truncate text-base font-semibold text-white">{title}</h3>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng chọn danh sách"
+              className="-mr-2 flex h-11 w-11 min-w-[44px] items-center justify-center rounded-lg text-xl leading-none text-white/70 transition-colors hover:bg-white/10 hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+            >
+              ×
+            </button>
+          </>
+        )}
       </div>
 
       <div className="min-h-0 overflow-y-auto px-5 pb-5 pt-1">
@@ -158,7 +183,7 @@ export default function WordListPicker({
             <button
               type="button"
               onClick={() => setReloadNonce((n) => n + 1)}
-              className="mt-2 min-h-[40px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="mt-2 min-h-[40px] rounded-lg bg-white/5 px-4 py-2 text-sm text-white/85 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             >
               Thử lại
             </button>
@@ -178,7 +203,7 @@ export default function WordListPicker({
                 <button
                   type="button"
                   onClick={() => handlePick(list)}
-                  className="flex min-h-[48px] w-full items-center gap-2 rounded-md px-1 py-2 text-left transition-colors hover:bg-white/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+                  className="flex min-h-[48px] w-full items-center gap-2 rounded-md px-1 py-2 text-left transition-colors hover:bg-white/5 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
                 >
                   <span className="min-w-0 flex-1 truncate text-sm font-medium text-white">
                     {list.name}
@@ -208,12 +233,12 @@ export default function WordListPicker({
               placeholder="Tên danh sách, ví dụ: Từ vựng IELTS"
               maxLength={60}
               autoComplete="off"
-              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
+              className="min-h-[44px] min-w-0 flex-1 rounded-xl border border-white/10 bg-white/5 px-3.5 py-2 text-sm text-white placeholder:text-white/35 focus:border-[color-mix(in_srgb,var(--accent)_60%,transparent)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
             />
             <button
               type="submit"
               disabled={creating || newName.trim() === ''}
-              className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
+              className={`inline-flex min-h-[44px] shrink-0 items-center rounded-xl px-4 py-2 text-sm font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-60 ${primaryButtonClassName}`}
             >
               {creating ? 'Đang tạo…' : 'Tạo'}
             </button>
@@ -236,27 +261,32 @@ export default function WordListPicker({
         aria-label={title}
         className="absolute inset-0 z-10 flex flex-col overflow-hidden bg-[var(--surface-raised)]"
       >
-        {content}
+        {renderContent(false)}
       </div>
     );
   }
 
+  // ĐỢT 3 — BIG UPDATE: biến thể modal chuyển sang Base UI Dialog
+  // (focus trap, Esc, bấm nền mờ, khoá cuộn, trả focus do Base UI
+  // lo — thay nút nền toàn màn hình kiêm nút đóng trước đây; hình
+  // giữ nguyên). Component vẫn do phía gọi gắn/gỡ như cũ nên Root
+  // mở hằng số, onOpenChange(false) → onClose để phía gọi gỡ.
   return (
-    <div className="fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm">
-      <button
-        type="button"
-        aria-label="Đóng chọn danh sách"
-        onClick={onClose}
-        className="absolute inset-0 h-full w-full cursor-default"
-      />
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        className="relative flex max-h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--surface-raised)] shadow-2xl shadow-black/50"
-      >
-        {content}
-      </div>
-    </div>
+    <Dialog.Root
+      open
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) onClose();
+      }}
+    >
+      <Dialog.Portal>
+        <Dialog.Backdrop className="fixed inset-0 z-modal bg-black/60 backdrop-blur-sm" />
+        <Dialog.Popup
+          aria-modal={true}
+          className="fixed left-1/2 top-1/2 z-modal flex max-h-[85vh] w-[calc(100%-2rem)] max-w-md [translate:-50%_-50%] flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--surface-raised)] shadow-2xl shadow-black/50"
+        >
+          {renderContent(true)}
+        </Dialog.Popup>
+      </Dialog.Portal>
+    </Dialog.Root>
   );
 }
