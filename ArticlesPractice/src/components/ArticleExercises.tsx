@@ -832,9 +832,9 @@ function FillBlankView({
           if (selected === null) {
             className += ' hover:bg-white/10 hover:text-white';
           } else if (isAnswer) {
-            className += ' border-emerald-500/40 bg-emerald-500/15 text-emerald-200';
+            className += ' border-emerald-400/60 bg-emerald-400/25 text-emerald-100';
           } else if (isChosen) {
-            className += ' border-red-500/40 bg-red-500/15 text-red-200';
+            className += ' border-red-400/60 bg-red-400/25 text-red-100';
           } else {
             className += ' opacity-50';
           }
@@ -851,12 +851,6 @@ function FillBlankView({
                 {selected !== null && isAnswer && <span aria-hidden="true">✓</span>}
                 {selected !== null && isChosen && !isAnswer && <span aria-hidden="true">✗</span>}
                 <span className="flex-1">{option}</span>
-                {selected !== null && isAnswer && (
-                  <span className="text-xs font-semibold">Đáp án đúng</span>
-                )}
-                {selected !== null && isChosen && !isAnswer && (
-                  <span className="text-xs font-semibold">Lựa chọn của bạn — Sai</span>
-                )}
               </span>
             </button>
           );

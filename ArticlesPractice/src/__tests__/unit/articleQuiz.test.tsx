@@ -413,8 +413,14 @@ describe('ArticleQuiz — khôi phục + luồng trả lời trọn', () => {
       (b.textContent ?? '').includes('đun nhỏ lửa')
     )[0];
     expect(locked.disabled).toBe(true);
-    expect(text()).toContain('Đáp án đúng');
-    expect(text()).toContain('Lựa chọn của bạn — Sai');
+    // Phản hồi bằng màu nền: đúng tô xanh, chọn sai tô đỏ; không còn nhãn chữ ở cuối đáp án.
+    expect(locked.className).toContain('bg-emerald-400/25');
+    expect(locked.textContent).not.toContain('Đáp án đúng');
+    const wrongBtn = [...container.querySelectorAll('button')].filter((b) =>
+      (b.textContent ?? '').includes('nấu nhanh')
+    )[0];
+    expect(wrongBtn.className).toContain('bg-red-400/25');
+    expect(wrongBtn.textContent).not.toContain('Lựa chọn của bạn — Sai');
     expect(container.querySelector('[aria-live="polite"]')).toBeTruthy();
     clickButton('Câu tiếp theo');
     await flush();
