@@ -3,8 +3,10 @@
  * Test nút "＋ Từ điển của tôi" trên thẻ tra từ WordLookup
  * (MY-DICTIONARY). Khoá hành vi:
  *
- *  1. Đã đăng nhập + tra thành công → nút hiện cạnh sao DX-03;
- *     khách thì ẩn hẳn. Sao DX-03 giữ nguyên hành vi (vẫn POST
+ *  1. Đã đăng nhập + tra thành công → nút hiện ở thân thẻ, ngay
+ *     dưới hàng phát âm (dời khỏi header 2026-11-14 — pill ở header
+ *     chen chỗ khiến tiêu đề từ dài bị truncate cắt chữ); khách thì
+ *     ẩn hẳn. Sao DX-03 ở header giữ nguyên hành vi (vẫn POST
  *     favorite như cũ).
  *  2. Bấm nút → bộ chọn danh sách phủ trong khung popup; chọn một
  *     danh sách → POST /api/word-lists/:id/words { word } và hiện
@@ -192,11 +194,11 @@ afterEach(() => {
 });
 
 describe('WordLookup — nút Từ điển của tôi', () => {
-  it('đã đăng nhập: nút hiện cạnh sao; khách: ẩn hẳn', async () => {
+  it('đã đăng nhập: nút hiện ở thân thẻ; khách: ẩn hẳn', async () => {
     await renderLookup();
     expect(container.textContent).toContain('yên bình');
     expect(addToListButton()).not.toBeNull();
-    // Sao DX-03 vẫn còn nguyên cạnh nút mới.
+    // Sao DX-03 trên header vẫn còn nguyên.
     expect(container.querySelector('button[aria-label="Lưu từ này"]')).not.toBeNull();
 
     await act(async () => {

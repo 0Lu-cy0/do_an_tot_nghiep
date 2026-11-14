@@ -311,10 +311,14 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
           </button>
         )}
         <div aria-live="polite" className="flex min-w-0 items-center gap-2">
+          {/* Tiêu đề KHÔNG truncate nữa (vá 2026-11-14): từ dài
+              xuống dòng ngay trong ô tiêu đề, kể cả bẻ giữa từ đơn
+              dài (overflow-wrap:anywhere), thay vì bị cắt thành "…"
+              như bản cũ khi nút pill còn chen trong header. */}
           <h3
             ref={titleRef}
             tabIndex={-1}
-            className="truncate font-mono text-lg font-bold text-white focus:outline-hidden"
+            className="min-w-0 font-mono text-lg font-bold text-white [overflow-wrap:anywhere] focus:outline-hidden"
           >
             {displayWord}
           </h3>
@@ -328,21 +332,6 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
           )}
         </div>
         <div className="ml-auto flex shrink-0 items-center gap-1">
-          {/* MY-DICTIONARY: nút nhỏ "＋ Từ điển của tôi" ngay cạnh
-              sao DX-03 (cùng điều kiện hiện: tra thành công) — chỉ
-              khi đã đăng nhập (danh sách cá nhân cần tài khoản;
-              khách thì ẩn hẳn như nút thêm-tập ở khối Duyệt). Mở bộ
-              chọn danh sách phủ trong khung popup. */}
-          {status === 'success' && result && isLoggedIn && (
-            <button
-              onClick={() => setListPickerOpen(true)}
-              aria-label="Thêm vào từ điển của tôi"
-              title="Thêm vào từ điển của tôi"
-              className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-2.5 text-xs text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
-            >
-              <Plus size={12} /> Từ điển của tôi
-            </button>
-          )}
           {/* DX-03 + user chốt 2026-11-04: nút LƯU là ngôi sao ngay
               ở dòng tiêu đề (trước nút đóng) thay vì cuối thẻ — cùng
               khuôn WordPopup. ĐÚNG cơ chế cũ (handleToggleSaved qua
@@ -403,22 +392,6 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
 
         {status === 'success' && result && (
           <div className="space-y-3">
-            {/* Phản hồi của hành động thêm vào "Từ điển của tôi" */}
-            {listFeedback && (
-              <p
-                className={`text-sm ${
-                  listFeedback.kind === 'error'
-                    ? 'text-red-300/90'
-                    : listFeedback.kind === 'ok'
-                      ? 'text-emerald-300/90'
-                      : 'text-white/65'
-                }`}
-                role={listFeedback.kind === 'error' ? 'alert' : 'status'}
-              >
-                {listFeedback.text}
-              </p>
-            )}
-
             {result.form_of && (
               <FormBanner formOf={result.form_of} onNavigate={nav.navigate} />
             )}
@@ -466,6 +439,44 @@ export default function WordLookup({ word, position, onClose, context }: WordLoo
               // biến mất lặng lẽ (người học không biết là thiếu dữ
               // liệu hay popup lỗi). Không làm TTS bù trong đợt này.
               <p className="mt-1 flex items-center gap-1 text-xs text-white/45"><VolumeX size={12} aria-hidden="true" /> Chưa có audio cho từ này</p>
+            )}
+
+            {/* MY-DICTIONARY: nút "＋ Từ điển của tôi" — trước đây ở
+                header cạnh sao DX-03, nhưng pill chữ dài chen hết chỗ
+                của tiêu đề khiến từ dài bị truncate cắt "…" (user báo
+                2026-11-14). Nay dời xuống thân popup, ngay dưới hàng
+                phát âm; header chỉ còn từ + huy hiệu + sao + đóng.
+                Điều kiện hiện giữ nguyên: chỉ khi đã đăng nhập (danh
+                sách cá nhân cần tài khoản; khách ẩn hẳn) — khối này
+                vốn chỉ render khi tra thành công. Mở bộ chọn danh
+                sách phủ trong khung popup; phản hồi của thao tác
+                thêm hiện ngay dưới nút. */}
+            {isLoggedIn && (
+              <div className="space-y-1.5">
+                <button
+                  onClick={() => setListPickerOpen(true)}
+                  aria-label="Thêm vào từ điển của tôi"
+                  title="Thêm vào từ điển của tôi"
+                  className="flex h-9 shrink-0 items-center gap-1 whitespace-nowrap rounded-full border border-white/10 bg-white/5 px-2.5 text-xs text-white/80 transition-colors hover:border-[color-mix(in_srgb,var(--accent)_45%,transparent)] hover:bg-[var(--accent-soft)] hover:text-white focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
+                >
+                  <Plus size={12} /> Từ điển của tôi
+                </button>
+                {/* Phản hồi của hành động thêm vào "Từ điển của tôi" */}
+                {listFeedback && (
+                  <p
+                    className={`text-sm ${
+                      listFeedback.kind === 'error'
+                        ? 'text-red-300/90'
+                        : listFeedback.kind === 'ok'
+                          ? 'text-emerald-300/90'
+                          : 'text-white/65'
+                    }`}
+                    role={listFeedback.kind === 'error' ? 'alert' : 'status'}
+                  >
+                    {listFeedback.text}
+                  </p>
+                )}
+              </div>
             )}
 
             {/* Định nghĩa — nhóm theo loại từ liên tiếp */}
