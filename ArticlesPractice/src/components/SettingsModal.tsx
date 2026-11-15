@@ -11,6 +11,7 @@ import { useSettingsModalStore, type SettingsTab } from '../stores/useSettingsMo
 import { BookOpen, CircleUserRound, Keyboard, Monitor, Volume2, type LucideIcon } from 'lucide-react';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import { primaryButtonClassName } from './ui/Button';
+import EmailVerificationSection from './EmailVerificationSection';
 import {
   SettingsSection,
   VocabSettingsSection,
@@ -170,6 +171,16 @@ export default function SettingsModal() {
                         description="Tài khoản đang đăng nhập trên thiết bị này."
                       >
                         <AccountSummarySection />
+                      </SettingsSection>
+                      {/* XÁC THỰC EMAIL + AUTH-01 (15/11): khối xác thực
+                          email — đường xác thực muộn của Mô hình A;
+                          banner nhắc trong app cũng mở tới thẻ này. */}
+                      <SettingsSection
+                        title="Xác thực email"
+                        variant="card"
+                        description="Chứng minh quyền sở hữu hộp thư để bảo vệ tài khoản."
+                      >
+                        <EmailVerificationSection />
                       </SettingsSection>
                       <SettingsSection
                         title="Hồ sơ"

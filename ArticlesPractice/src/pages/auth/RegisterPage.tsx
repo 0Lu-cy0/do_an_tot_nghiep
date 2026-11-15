@@ -3,8 +3,17 @@
  * Spec: P21, FR-01
  *
  * Đợt GOOGLE-AUTH / tên ngẫu nhiên 2026-10-27 (GOOGLE-AUTH-DESIGN mục 1):
- * bỏ hẳn ô "Tên hiển thị" — server tự cấp tên ngẫu nhiên cho tài khoản
- * mới; người dùng đổi tên sau ở trang Cài đặt.
+ * bỏ hẳn ô "Tên hiển thị" — server tự cấp tên hiển thị ngẫu nhiên cho
+ * mọi tài khoản mới; người dùng đổi tên sau ở trang Cài đặt.
+ *
+ * XÁC THỰC EMAIL + AUTH-01 (15/11): trang thành HAI BƯỚC bằng state
+ * nội bộ — bước 1 form đăng ký như cũ; server trả
+ * emailVerificationRequired thì chuyển bước 2 nhập mã 6 số đã gửi
+ * tới email (VerificationCodeForm dùng chung). Xác thực xong mới
+ * điều hướng như luồng cũ. Nút "Để sau" ở bước 2 cho vào app ngay:
+ * đây là CHỦ ĐÍCH của Mô hình A — chưa xác thực vẫn dùng app, chỉ
+ * bị chặn liên kết Google + có banner nhắc, xác thực lại bất cứ
+ * lúc nào trong Cài đặt.
  */
 
 import { useState, type FormEvent } from 'react';
@@ -14,13 +23,20 @@ import { useAuthStore } from '../../stores/useAuthStore';
 import PasswordInput from './PasswordInput';
 import AuthLayout, { getAuthRedirectTarget } from './AuthLayout';
 import GoogleSignInButton from '../../components/auth/GoogleSignInButton';
+import VerificationCodeForm, {
+  type VerificationActionResult,
+} from '../../components/auth/VerificationCodeForm';
 import { getGoogleClientId } from '../../services/googleIdentity';
 
 export default function RegisterPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const register = useAuthStore((s) => s.register);
+  const verifyEmail = useAuthStore((s) => s.verifyEmail);
+  const resendVerification = useAuthStore((s) => s.resendVerification);
 
+  // Bước hiện tại: 'form' = form đăng ký; 'verify' = nhập mã 6 số.
+  const [step, setStep] = useState<'form' | 'verify'>('form');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -65,11 +81,71 @@ export default function RegisterPage() {
     setLoading(false);
 
     if (result.ok) {
-      navigate(getAuthRedirectTarget(location.state), { replace: true });
+      // XÁC THỰC EMAIL + AUTH-01 (15/11): server yêu cầu xác thực
+      // email → sang bước nhập mã (phiên đã được cấp ở bước 1 nên
+      // verify/resend gọi được ngay); không yêu cầu thì vào thẳng
+      // app như luồng cũ.
+      if (result.emailVerificationRequired) {
+        setStep('verify');
+      } else {
+        navigate(getAuthRedirectTarget(location.state), { replace: true });
+      }
     } else {
       setError(result.error || 'Đăng ký thất bại');
     }
   };
+
+  // Nộp mã ở bước 2: đúng mã thì điều hướng như đăng ký xong xuôi;
+  // sai thì VerificationCodeForm tự hiện lỗi từ kết quả trả về.
+  const handleVerify = async (code: string): Promise<VerificationActionResult> => {
+    const result = await verifyEmail(code);
+    if (result.ok) {
+      navigate(getAuthRedirectTarget(location.state), { replace: true });
+    }
+    return result;
+  };
+
+  const goIntoApp = () => {
+    navigate(getAuthRedirectTarget(location.state), { replace: true });
+  };
+
+  // Bước 2 — nhập mã xác thực (XÁC THỰC EMAIL + AUTH-01, 15/11).
+  if (step === 'verify') {
+    return (
+      <AuthLayout
+        title="Xác thực email"
+        subtitle="Hoàn tất bước cuối để bảo vệ tài khoản của bạn"
+      >
+        <div className="space-y-5">
+          <p className="text-sm leading-relaxed text-white/70">
+            Chúng tôi đã gửi mã xác thực 6 số tới{' '}
+            <span className="font-medium text-white">{email}</span>. Nhập mã
+            để xác thực email — mã có hiệu lực trong 10 phút.
+          </p>
+
+          <VerificationCodeForm
+            onSubmit={handleVerify}
+            onResend={resendVerification}
+            initialCooldownSeconds={60}
+            submitLabel="Xác thực"
+          />
+
+          {/* Mô hình A: bỏ qua xác thực bây giờ vẫn vào app được —
+              banner trong app sẽ nhắc lại, và Cài đặt → Tài khoản có
+              mục xác thực email bất cứ lúc nào. */}
+          <div className="text-center">
+            <button
+              type="button"
+              onClick={goIntoApp}
+              className="text-sm text-white/65 hover:text-white/85 transition-colors inline-flex min-h-[40px] items-center px-1"
+            >
+              Để sau — vào app trước, xác thực sau trong Cài đặt
+            </button>
+          </div>
+        </div>
+      </AuthLayout>
+    );
+  }
 
   return (
     <AuthLayout title="Đăng ký tài khoản" subtitle="Tạo tài khoản để lưu tiến độ học tập">

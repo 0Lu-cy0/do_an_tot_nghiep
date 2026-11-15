@@ -213,7 +213,15 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
     for (const id of ['learning', 'display', 'audio', 'shortcuts']) {
       expect(panel(id).classList.contains('hidden')).toBe(true);
     }
-    expect(sectionTitles(panel('account'))).toEqual(['Tài khoản', 'Hồ sơ', 'Đổi mật khẩu']);
+    // XÁC THỰC EMAIL + AUTH-01 (15/11): panel Tài khoản cộng thẻ
+    // "Xác thực email" ngay sau thẻ Tài khoản — danh sách kỳ vọng
+    // cập nhật theo hợp đồng mới, thứ tự các thẻ cũ giữ nguyên.
+    expect(sectionTitles(panel('account'))).toEqual([
+      'Tài khoản',
+      'Xác thực email',
+      'Hồ sơ',
+      'Đổi mật khẩu',
+    ]);
     // Khoá cuộn nền khi mở — ĐỢT 3: cơ chế khoá của Base UI đặt
     // overflowY: hidden trên phần tử cuộn gốc (documentElement)
     // thay vì body như effect tự chế trước đây; ý khẳng định

@@ -368,5 +368,17 @@ export async function runMigrations(): Promise<void> {
   const advancePauseSql = readMigration('048_advance_pause_setting.sql');
   await pool.query(advancePauseSql);
 
+  // Migration 049: Xác thực email + vá AUTH-01 (2026-11-15) —
+  // accounts.email_verified_at (NULL = chưa xác thực) +
+  // accounts.google_sub + bảng email_verification_codes (mã
+  // 6 số đã băm, khuôn 005 cộng bộ đếm attempts); grandfather
+  // đánh dấu đã xác thực cho MỌI tài khoản hiện hữu nằm trong
+  // cùng file SQL, chốt chặn bằng điều kiện cột chưa tồn tại
+  // nên chỉ chạy ở boot đầu tiên áp 049; idempotent: khối DO
+  // kiểm tra information_schema + CREATE TABLE/INDEX
+  // IF NOT EXISTS
+  const emailVerificationSql = readMigration('049_email_verification.sql');
+  await pool.query(emailVerificationSql);
+
   console.log('[DB] Migrations applied');
 }

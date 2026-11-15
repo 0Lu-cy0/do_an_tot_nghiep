@@ -44,6 +44,7 @@ vi.mock('../../db', () => ({
 
 vi.mock('../../auth/emailService', () => ({
   sendResetPasswordEmail: vi.fn().mockResolvedValue(undefined),
+  sendVerificationCodeEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
 // ─── Tiện ích req/res giả lập ─────────────────────────────────
@@ -118,6 +119,8 @@ interface FakeAccount {
   avatar: string | null;
   /** accounts.token_version (migration 016) — requireAuth đối chiếu với claim `tv` của JWT. */
   token_version?: number;
+  /** accounts.email_verified_at (migration 049) — null = chưa xác thực email. */
+  email_verified_at?: string | null;
 }
 
 interface RecordedQuery {
@@ -141,6 +144,7 @@ function accountRow(a: FakeAccount): Record<string, unknown> {
     display_name: a.display_name,
     avatar: a.avatar,
     token_version: a.token_version ?? 0,
+    email_verified_at: a.email_verified_at ?? null,
     created_at: new Date('2026-01-01T00:00:00Z'),
   };
 }
@@ -316,6 +320,28 @@ describe('Route: POST /api/auth/register', () => {
     expect(body.displayName).toMatch(/^[A-Z][a-z]+\d{4}$/);
     expect(body.displayName).not.toBe('Người Mới');
     expect(res.cookie).toHaveBeenCalledWith('auth_token', expect.any(String), expect.any(Object));
+  });
+
+  it('đăng ký hợp lệ → response có emailVerificationRequired: true + emailVerified: false và một mã xác thực được cấp vào DB (XÁC THỰC EMAIL + AUTH-01)', async () => {
+    const state = freshState();
+    state.account.email = 'chua-co@example.com';
+    installFakeDb(state);
+
+    const res = makeRes();
+    await registerHandler(
+      makeReq({
+        body: { email: 'nguoi-moi@example.com', password: STRONG_PASSWORD, displayName: 'Người Mới' },
+      }),
+      res
+    );
+
+    expect(statusOf(res)).toBe(201);
+    const body = bodyOf(res);
+    expect(body.emailVerificationRequired).toBe(true);
+    expect(body.emailVerified).toBe(false);
+    // Có đúng một lượt cấp mã: INSERT vào email_verification_codes
+    const codeInserts = state.calls.filter((c) => /INSERT INTO email_verification_codes/i.test(c.sql));
+    expect(codeInserts).toHaveLength(1);
   });
 
   it('response đăng ký trả avatar mặc định 👤', async () => {
@@ -513,6 +539,9 @@ describe('Route: GET /api/auth/me', () => {
         password_hash: await hashPassword(STRONG_PASSWORD),
         display_name: 'Người Dùng Me',
         avatar: '👤',
+        // Tài khoản cũ — đã được grandfather đánh dấu xác thực
+        // (migration 049) nên /me báo emailVerified: true.
+        email_verified_at: '2026-01-01T00:00:00.000Z',
       },
       calls: [],
       reset: null,
@@ -527,7 +556,7 @@ describe('Route: GET /api/auth/me', () => {
     return signToken({ accountId: state.account.id, email: state.account.email });
   }
 
-  it('có cookie phiên tài khoản → 200 {id, email, displayName, avatar không null}', async () => {
+  it('có cookie phiên tài khoản → 200 {id, email, displayName, avatar không null, emailVerified}', async () => {
     const req = makeReq({ cookies: { auth_token: accountCookie() } });
     const res = makeRes();
     await invokeProtected(meHandler, req, res);
@@ -539,6 +568,7 @@ describe('Route: GET /api/auth/me', () => {
       email: 'me@example.com',
       displayName: 'Người Dùng Me',
       avatar: '👤',
+      emailVerified: true,
     });
     expect(body.avatar).not.toBeNull();
   });
@@ -954,6 +984,28 @@ describe('Route: POST /api/auth/reset-password', () => {
       );
       expect(statusOf(resSecond)).toBe(400);
       expect(bodyOf(resSecond).error.code).toBe('INVALID_OR_EXPIRED_TOKEN');
+    },
+    20_000
+  );
+
+  it(
+    'token đúng → UPDATE accounts đồng thời đánh dấu đã xác thực email (COALESCE email_verified_at) — đường thoát của nạn nhân AUTH-01',
+    async () => {
+      const res = makeRes();
+      await resetPasswordHandler(
+        makeReq({ body: { token: rawToken, newPassword: NEW_PASSWORD } }),
+        res
+      );
+      expect(statusOf(res)).toBe(200);
+
+      // XÁC THỰC EMAIL + AUTH-01 (15/11): câu UPDATE đổi mật khẩu
+      // phải mang theo việc đánh dấu xác thực — nhận được thư reset
+      // là bằng chứng sở hữu hộp thư.
+      const accountUpdate = state.calls.find(
+        (c) => /UPDATE accounts/i.test(c.sql) && /password_hash/i.test(c.sql)
+      );
+      expect(accountUpdate, 'kỳ vọng có UPDATE accounts đổi mật khẩu').toBeDefined();
+      expect(accountUpdate!.sql).toMatch(/email_verified_at\s*=\s*COALESCE\(email_verified_at,\s*now\(\)\)/i);
     },
     20_000
   );

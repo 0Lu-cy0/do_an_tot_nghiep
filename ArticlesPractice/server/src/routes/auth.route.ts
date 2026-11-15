@@ -5,6 +5,8 @@
  * POST /register       — Create account + profile + set JWT cookie
  * POST /login          — Authenticate + set JWT cookie
  * POST /google         — Sign in / sign up with a Google ID token
+ * POST /verify-email   — Submit the 6-digit email verification code
+ * POST /resend-verification — Issue + send a fresh verification code
  * GET  /me             — Get current session info
  * PATCH /me            — Update own display name and/or avatar (account + linked profile)
  * POST /logout         — Clear JWT cookie
@@ -22,7 +24,15 @@ import { bumpTokenVersion } from '../auth/tokenVersion';
 import { setAuthCookie, clearAuthCookie } from '../auth/cookieConfig';
 import { generateResetToken, hashToken, getTokenExpiry } from '../auth/resetToken';
 import { validateEmail, validatePassword, validateDisplayName } from '../auth/validators';
-import { sendResetPasswordEmail } from '../auth/emailService';
+import { sendResetPasswordEmail, sendVerificationCodeEmail } from '../auth/emailService';
+import {
+  issueVerificationCode,
+  verifyVerificationCode,
+  getResendCooldownSeconds,
+  countVerificationCodesToday,
+  RESEND_DAILY_LIMIT,
+  type VerifyCodeFailure,
+} from '../auth/verificationCode';
 import { requireAuth } from '../middleware/authMiddleware';
 import { EMOJI_WHITELIST } from './wordchain/validation';
 import { resolveGuestProfile, claimGuestIntoAccount } from '../services/guestIdentity';
@@ -101,6 +111,23 @@ const forgotPasswordLimiter = rateLimit({
     error: {
       code: 'RATE_LIMITED',
       message: 'Quá nhiều yêu cầu đặt lại mật khẩu, vui lòng thử lại sau 1 giờ',
+    },
+  },
+});
+
+// XÁC THỰC EMAIL + AUTH-01 (15/11): limiter RIÊNG chặt hơn cho gửi
+// lại mã xác thực — endpoint này sinh thư thật tới hộp thư của tài
+// khoản, không để bị biến thành máy spam thư (chưa kể cooldown 60
+// giây + trần 5 mã/ngày theo tài khoản ở tầng nghiệp vụ).
+const resendVerificationLimiter = rateLimit({
+  windowMs: 60 * 60 * 1000, // 1 hour
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: {
+    error: {
+      code: 'RATE_LIMITED',
+      message: 'Quá nhiều yêu cầu gửi mã xác thực, vui lòng thử lại sau',
     },
   },
 });
@@ -207,6 +234,22 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       await claimGuestBestEffort(req, res, accountProfileId, 'register');
     }
 
+    // XÁC THỰC EMAIL + AUTH-01 (15/11): tài khoản vừa tạo mang
+    // email_verified_at = NULL (migration 049 chỉ grandfather tài
+    // khoản CŨ) — cấp mã 6 số + gửi thư ngay để FE chuyển sang bước
+    // nhập mã trong cùng phiên. BEST-EFFORT như claim khách: lỗi cấp
+    // mã/gửi thư chỉ log, KHÔNG làm hỏng đăng ký đã thành công —
+    // người dùng gửi lại mã được từ bước nhập mã hoặc Cài đặt.
+    try {
+      const verificationCode = await issueVerificationCode(account.id);
+      await sendVerificationCodeEmail(account.email, verificationCode);
+    } catch (err) {
+      console.error(
+        '[Auth] Cấp/gửi mã xác thực sau đăng ký thất bại — bỏ qua:',
+        (err as Error).message
+      );
+    }
+
     console.log(`[Auth] New account registered: ${account.email} (${account.id})`);
 
     res.status(201).json({
@@ -214,6 +257,8 @@ router.post('/register', authLimiter, async (req: Request, res: Response) => {
       email: account.email,
       displayName: account.display_name,
       avatar: account.avatar,
+      emailVerified: false,
+      emailVerificationRequired: true,
     });
   } catch (err) {
     console.error('[Auth] Register error:', (err as Error).message);
@@ -238,9 +283,12 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
       return;
     }
 
-    // Lookup account by email (case-insensitive via CITEXT)
+    // Lookup account by email (case-insensitive via CITEXT).
+    // email_verified_at (migration 049) đi kèm để response báo trạng
+    // thái xác thực cho FE (banner nhắc + Cài đặt) — Mô hình A: chưa
+    // xác thực VẪN đăng nhập và dùng app bình thường.
     const result = await pool.query(
-      'SELECT id, email, password_hash, display_name, avatar, token_version FROM accounts WHERE email = $1',
+      'SELECT id, email, password_hash, display_name, avatar, token_version, email_verified_at FROM accounts WHERE email = $1',
       [email.trim()]
     );
 
@@ -306,6 +354,7 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
       email: account.email,
       displayName: account.display_name,
       avatar: account.avatar,
+      emailVerified: account.email_verified_at != null,
     });
   } catch (err) {
     console.error('[Auth] Login error:', (err as Error).message);
@@ -315,10 +364,14 @@ router.post('/login', authLimiter, async (req: Request, res: Response) => {
 
 // ─── POST /google — Đăng nhập / đăng ký bằng Google ─────────
 // Body: { idToken } từ Google Identity Services phía FE.
-// Email đã xác thực của Google là khoá liên kết DUY NHẤT (thiết
-// kế mục 2): email đã có tài khoản → đăng nhập vào đúng tài
-// khoản đó; chưa có → tạo tài khoản mới với password_hash NULL
-// (migration 041) + tên ngẫu nhiên như /register.
+// Email đã xác thực của Google là khoá liên kết (thiết kế mục 2):
+// email đã có tài khoản → đăng nhập vào đúng tài khoản đó; chưa
+// có → tạo tài khoản mới với password_hash NULL (migration 041)
+// + tên ngẫu nhiên như /register.
+// XÁC THỰC EMAIL + AUTH-01 (15/11): nhánh "đã có tài khoản" nay
+// qua CỔNG LIÊN KẾT — tài khoản mật khẩu CHƯA xác thực email thì
+// từ chối 403 GOOGLE_LINK_REQUIRES_PASSWORD, không cấp phiên
+// (chi tiết tại handler).
 
 router.post('/google', authLimiter, async (req: Request, res: Response) => {
   try {
@@ -349,15 +402,67 @@ router.post('/google', authLimiter, async (req: Request, res: Response) => {
 
     const email = identity.email.trim();
 
-    // Tra tài khoản theo email (CITEXT: không phân biệt hoa thường)
+    // Tra tài khoản theo email (CITEXT: không phân biệt hoa thường).
+    // Cộng password_hash + email_verified_at + google_sub (migration
+    // 049) cho cổng liên kết AUTH-01 ngay bên dưới.
     const existing = await pool.query(
-      'SELECT id, email, display_name, avatar, token_version FROM accounts WHERE email = $1',
+      'SELECT id, email, password_hash, display_name, avatar, token_version, email_verified_at, google_sub FROM accounts WHERE email = $1',
       [email]
     );
 
     if (existing.rows.length > 0) {
-      // ── Đã có tài khoản → đăng nhập (tự liên kết theo email) ──
+      // ── Đã có tài khoản → xét cổng liên kết trước khi đăng nhập ──
       const account = existing.rows[0];
+      const emailVerified = account.email_verified_at != null;
+      const hasPassword = account.password_hash != null;
+
+      // XÁC THỰC EMAIL + AUTH-01 (15/11) — CỔNG LIÊN KẾT: tài khoản
+      // MẬT KHẨU chưa từng xác thực email thì KHÔNG tự liên kết
+      // Google. Đây là đúng ca chiếm trước tài khoản của báo cáo bảo
+      // mật: kẻ tấn công đăng ký trước bằng email nạn nhân và giữ
+      // mật khẩu; nếu cấp phiên ở đây, nạn nhân đăng nhập Google sẽ
+      // rơi vào tài khoản của kẻ tấn công. Từ chối + KHÔNG set
+      // cookie/JWT; đường thoát của chủ email thật: đăng nhập bằng
+      // mật khẩu rồi xác thực trong Cài đặt, hoặc Quên mật khẩu
+      // (đặt lại thành công cũng đánh dấu đã xác thực — xem
+      // reset-password).
+      if (!emailVerified && hasPassword) {
+        res.status(403).json({
+          error: {
+            code: 'GOOGLE_LINK_REQUIRES_PASSWORD',
+            message:
+              'Email này đã được đăng ký bằng mật khẩu nhưng chưa xác thực email, nên chưa thể đăng nhập bằng Google. ' +
+              'Hãy đăng nhập bằng mật khẩu rồi xác thực email trong Cài đặt, hoặc dùng "Quên mật khẩu" để đặt lại mật khẩu — đặt lại thành công cũng xác thực email, sau đó bạn đăng nhập Google bình thường.',
+          },
+        });
+        return;
+      }
+
+      // Qua cổng: (i) đã xác thực → tự liên kết như cũ; (ii) chưa xác
+      // thực nhưng KHÔNG có mật khẩu = tài khoản Google thuần —
+      // Google vừa chứng minh quyền sở hữu email lần nữa nên đánh
+      // dấu đã xác thực luôn. Cả hai nhánh: lưu google_sub lần đầu
+      // làm neo danh tính Google. Việc ghi này là best-effort: lỗi
+      // ghi không được chặn đăng nhập hợp lệ.
+      try {
+        if (!emailVerified) {
+          await pool.query(
+            'UPDATE accounts SET email_verified_at = now(), google_sub = COALESCE(google_sub, $2) WHERE id = $1',
+            [account.id, identity.googleSub]
+          );
+        } else if (!account.google_sub) {
+          await pool.query(
+            'UPDATE accounts SET google_sub = $2 WHERE id = $1 AND google_sub IS NULL',
+            [account.id, identity.googleSub]
+          );
+        }
+      } catch (err) {
+        console.error(
+          '[Auth] Ghi google_sub/email_verified_at khi đăng nhập Google thất bại — bỏ qua:',
+          (err as Error).message
+        );
+      }
+
       const token = signToken({ accountId: account.id, email: account.email, tv: account.token_version });
       setAuthCookie(res, token);
 
@@ -384,6 +489,9 @@ router.post('/google', authLimiter, async (req: Request, res: Response) => {
         email: account.email,
         displayName: account.display_name,
         avatar: account.avatar,
+        // Cả hai nhánh qua cổng đều kết thúc ở trạng thái đã xác
+        // thực (đã có sẵn hoặc vừa được đánh dấu ở trên).
+        emailVerified: true,
       });
       return;
     }
@@ -398,11 +506,16 @@ router.post('/google', authLimiter, async (req: Request, res: Response) => {
     try {
       await client.query('BEGIN');
 
+      // XÁC THỰC EMAIL + AUTH-01 (15/11): tài khoản tạo qua Google
+      // mặc nhiên ĐÃ xác thực email (Google đã xác thực trước khi
+      // cấp ID token — googleAuth.ts chốt email_verified === true)
+      // nên đặt email_verified_at = now() ngay khi tạo, kèm
+      // google_sub làm neo danh tính.
       const accountResult = await client.query(
-        `INSERT INTO accounts (email, password_hash, display_name, avatar)
-         VALUES ($1, $2, $3, $4)
+        `INSERT INTO accounts (email, password_hash, display_name, avatar, email_verified_at, google_sub)
+         VALUES ($1, $2, $3, $4, now(), $5)
          RETURNING id, email, display_name, avatar, created_at, token_version`,
-        [email, null, displayName, '👤']
+        [email, null, displayName, '👤', identity.googleSub]
       );
       account = accountResult.rows[0];
 
@@ -445,6 +558,7 @@ router.post('/google', authLimiter, async (req: Request, res: Response) => {
       email: account.email,
       displayName: account.display_name,
       avatar: account.avatar,
+      emailVerified: true,
     });
   } catch (err) {
     console.error('[Auth] Google auth error:', (err as Error).message);
@@ -452,12 +566,123 @@ router.post('/google', authLimiter, async (req: Request, res: Response) => {
   }
 });
 
+// ─── POST /verify-email — Nhập mã xác thực email ────────────
+// XÁC THỰC EMAIL + AUTH-01 (15/11). Body: { code } — mã 6 số đã
+// gửi tới email của CHÍNH tài khoản đang đăng nhập (mã trói vào
+// accountId ở tầng hash nên không có tham số email ở đây). Sai
+// mã/hết hạn/quá 5 lần thử: mã lỗi phân biệt từ verificationCode
+// để FE hiện đúng hướng dẫn; đúng mã → email_verified_at = now()
+// trong cùng transaction với việc chốt mã (verificationCode lo).
+
+const VERIFY_CODE_MESSAGES: Record<VerifyCodeFailure, string> = {
+  CODE_INVALID: 'Mã xác thực không đúng. Vui lòng kiểm tra lại và nhập lại.',
+  CODE_EXPIRED: 'Mã xác thực đã hết hạn (mã chỉ có hiệu lực 10 phút). Vui lòng yêu cầu mã mới.',
+  CODE_TOO_MANY_ATTEMPTS:
+    'Mã xác thực đã bị vô hiệu do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.',
+  CODE_NOT_FOUND: 'Chưa có mã xác thực đang hiệu lực. Vui lòng yêu cầu gửi mã.',
+};
+
+router.post('/verify-email', authLimiter, requireAuth, async (req: Request, res: Response) => {
+  try {
+    const { code } = req.body ?? {};
+    if (typeof code !== 'string' || !/^\d{6}$/.test(code.trim())) {
+      res.status(422).json({
+        error: { code: 'VALIDATION_ERROR', message: 'Mã xác thực phải gồm đúng 6 chữ số' },
+      });
+      return;
+    }
+
+    const result = await verifyVerificationCode(req.accountId as string, code.trim());
+    if (!result.ok) {
+      res.status(400).json({
+        error: { code: result.code, message: VERIFY_CODE_MESSAGES[result.code] },
+      });
+      return;
+    }
+
+    console.log(`[Auth] Email verified for account ${req.accountId}`);
+    res.json({ emailVerified: true });
+  } catch (err) {
+    console.error('[Auth] Verify-email error:', (err as Error).message);
+    res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi xác thực email' } });
+  }
+});
+
+// ─── POST /resend-verification — Gửi lại mã xác thực ────────
+// XÁC THỰC EMAIL + AUTH-01 (15/11). Ba lớp chống lạm dụng chồng
+// nhau: limiter IP riêng (5 lần/giờ) + cooldown 60 giây từ mã gần
+// nhất + trần 5 mã/ngày theo giờ Việt Nam — endpoint sinh thư
+// thật nên không để thành công cụ spam hộp thư người khác. Tài
+// khoản đã xác thực → 400 ALREADY_VERIFIED (không cấp mã thừa).
+
+router.post(
+  '/resend-verification',
+  resendVerificationLimiter,
+  requireAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const accountId = req.accountId as string;
+
+      const accountResult = await pool.query(
+        'SELECT email, email_verified_at FROM accounts WHERE id = $1',
+        [accountId]
+      );
+      if (accountResult.rows.length === 0) {
+        res.status(401).json({
+          error: { code: 'UNAUTHENTICATED', message: 'Tài khoản không tồn tại' },
+        });
+        return;
+      }
+      const account = accountResult.rows[0];
+
+      if (account.email_verified_at != null) {
+        res.status(400).json({
+          error: { code: 'ALREADY_VERIFIED', message: 'Email này đã được xác thực rồi.' },
+        });
+        return;
+      }
+
+      const cooldownSeconds = await getResendCooldownSeconds(accountId);
+      if (cooldownSeconds > 0) {
+        res.status(429).json({
+          error: {
+            code: 'RESEND_COOLDOWN',
+            message: `Vui lòng đợi ${cooldownSeconds} giây trước khi yêu cầu mã mới.`,
+            retryAfterSeconds: cooldownSeconds,
+          },
+        });
+        return;
+      }
+
+      const issuedToday = await countVerificationCodesToday(accountId);
+      if (issuedToday >= RESEND_DAILY_LIMIT) {
+        res.status(429).json({
+          error: {
+            code: 'RESEND_DAILY_LIMIT',
+            message: 'Bạn đã yêu cầu gửi mã quá 5 lần trong hôm nay. Vui lòng thử lại vào ngày mai.',
+          },
+        });
+        return;
+      }
+
+      const verificationCode = await issueVerificationCode(accountId);
+      await sendVerificationCodeEmail(account.email, verificationCode);
+
+      console.log(`[Auth] Verification code re-issued for account ${accountId}`);
+      res.json({ message: 'Đã gửi mã xác thực mới tới email của bạn.' });
+    } catch (err) {
+      console.error('[Auth] Resend-verification error:', (err as Error).message);
+      res.status(500).json({ error: { code: 'INTERNAL_ERROR', message: 'Lỗi gửi lại mã xác thực' } });
+    }
+  }
+);
+
 // ─── GET /me (FR-03, AC-04) ─────────────────────────────────
 
 router.get('/me', requireAuth, async (req: Request, res: Response) => {
   try {
     const result = await pool.query(
-      'SELECT id, email, display_name, avatar FROM accounts WHERE id = $1',
+      'SELECT id, email, display_name, avatar, email_verified_at FROM accounts WHERE id = $1',
       [req.accountId]
     );
 
@@ -474,6 +699,9 @@ router.get('/me', requireAuth, async (req: Request, res: Response) => {
       email: account.email,
       displayName: account.display_name,
       avatar: account.avatar,
+      // XÁC THỰC EMAIL + AUTH-01 (15/11): trạng thái xác thực email
+      // cho FE (banner nhắc + khối xác thực trong Cài đặt).
+      emailVerified: account.email_verified_at != null,
     });
   } catch (err) {
     console.error('[Auth] /me error:', (err as Error).message);
@@ -536,14 +764,20 @@ router.patch('/me', requireAuth, async (req: Request, res: Response) => {
     const accountIdParam = params.length;
 
     const client = await pool.connect();
-    let updated: { id: string; email: string; display_name: string; avatar: string | null };
+    let updated: {
+      id: string;
+      email: string;
+      display_name: string;
+      avatar: string | null;
+      email_verified_at: Date | string | null;
+    };
     try {
       await client.query('BEGIN');
 
       const updateResult = await client.query(
         `UPDATE accounts SET ${accountSets.join(', ')}
          WHERE id = $${accountIdParam}
-         RETURNING id, email, display_name, avatar`,
+         RETURNING id, email, display_name, avatar, email_verified_at`,
         params
       );
 
@@ -576,6 +810,7 @@ router.patch('/me', requireAuth, async (req: Request, res: Response) => {
       email: updated.email,
       displayName: updated.display_name,
       avatar: updated.avatar,
+      emailVerified: updated.email_verified_at != null,
     });
   } catch (err) {
     console.error('[Auth] PATCH /me error:', (err as Error).message);
@@ -719,8 +954,17 @@ router.post('/reset-password', authLimiter, async (req: Request, res: Response) 
 
       accountId = claim.rows[0].account_id;
 
+      // XÁC THỰC EMAIL + AUTH-01 (15/11): đặt lại mật khẩu thành
+      // công qua link trong email = bằng chứng sở hữu hộp thư, nên
+      // tài khoản chưa xác thực được đánh dấu đã xác thực luôn
+      // (COALESCE giữ nguyên mốc cũ nếu đã xác thực). Đây là đường
+      // thoát của nạn nhân AUTH-01: lấy lại tài khoản bằng Quên
+      // mật khẩu xong là cổng liên kết Google mở lại bình thường.
       await client.query(
-        'UPDATE accounts SET password_hash = $1, updated_at = now() WHERE id = $2',
+        `UPDATE accounts
+         SET password_hash = $1, updated_at = now(),
+             email_verified_at = COALESCE(email_verified_at, now())
+         WHERE id = $2`,
         [newHash, accountId]
       );
 

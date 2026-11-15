@@ -19,6 +19,7 @@ import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
 import RouteErrorPage from './components/RouteErrorPage';
 import HelpBubble from './components/help/HelpBubble';
+import EmailVerificationBanner from './components/EmailVerificationBanner';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
 import { useNavPosition } from './hooks/useNavPosition';
@@ -210,7 +211,13 @@ function AppLayout() {
               mobileOpen={mobileOpen}
               onMobileClose={() => setMobileOpen(false)}
             />
-            <main>{routes}</main>
+            <main>
+              {/* XÁC THỰC EMAIL + AUTH-01 (15/11): dải nhắc xác thực
+                  email ở đầu khu vực nội dung (chỉ tự hiện khi tài
+                  khoản chưa xác thực). */}
+              <EmailVerificationBanner />
+              {routes}
+            </main>
             <HelpBubble />
           </div>
         </AuthPromptProvider>
@@ -247,6 +254,9 @@ function AppLayout() {
               : (sidebarCollapsed ? 'ml-0 md:ml-[var(--sidebar-w-collapsed)]' : 'ml-0 md:ml-[var(--sidebar-w)]')}
           `}
         >
+          {/* XÁC THỰC EMAIL + AUTH-01 (15/11): dải nhắc xác thực email
+              ở đầu khu vực nội dung (chỉ tự hiện khi chưa xác thực). */}
+          <EmailVerificationBanner />
           {routes}
         </main>
         <HelpBubble />

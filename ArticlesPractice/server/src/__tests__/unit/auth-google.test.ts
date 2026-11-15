@@ -32,6 +32,7 @@ vi.mock('../../db', () => ({
 
 vi.mock('../../auth/emailService', () => ({
   sendResetPasswordEmail: vi.fn().mockResolvedValue(undefined),
+  sendVerificationCodeEmail: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('../../auth/googleAuth', () => ({
@@ -93,6 +94,10 @@ interface FakeAccount {
   display_name: string;
   avatar: string | null;
   token_version?: number;
+  /** accounts.email_verified_at (migration 049) — null = chưa xác thực. */
+  email_verified_at?: Date | string | null;
+  /** accounts.google_sub (migration 049) — neo danh tính Google. */
+  google_sub?: string | null;
 }
 
 interface RecordedQuery {
@@ -131,6 +136,10 @@ function makeFakeQuery(state: FakeDbState) {
         avatar: '👤',
         token_version: 0,
         created_at: new Date(),
+        // INSERT của nhánh Google đặt email_verified_at = now() trong
+        // SQL và google_sub ở params[4] (XÁC THỰC EMAIL + AUTH-01).
+        email_verified_at: new Date(),
+        google_sub: params[4] ?? null,
       };
       state.account = { ...row };
       return { rows: [row] };
@@ -163,6 +172,8 @@ function makeFakeQuery(state: FakeDbState) {
                 display_name: state.account!.display_name,
                 avatar: state.account!.avatar,
                 token_version: state.account!.token_version ?? 0,
+                email_verified_at: state.account!.email_verified_at ?? null,
+                google_sub: state.account!.google_sub ?? null,
               },
             ]
           : [],
@@ -249,7 +260,11 @@ describe('Route: POST /api/auth/google', () => {
     expect(state.insertedAccountParams).toBeNull();
   });
 
-  it('email đã có tài khoản → 200 + cookie + đúng account id, không tạo tài khoản mới', async () => {
+  it('email đã có tài khoản ĐÃ XÁC THỰC email → 200 + cookie + đúng account id, không tạo tài khoản mới, lưu google_sub lần đầu', async () => {
+    // XÁC THỰC EMAIL + AUTH-01 (15/11): ca này trước đây là "đã có
+    // tài khoản → 200" vô điều kiện; nay hợp đồng tách theo trạng
+    // thái xác thực — tài khoản ĐÃ xác thực giữ nguyên hành vi tự
+    // liên kết như cũ.
     const state: FakeDbState = {
       account: {
         id: 'acc-existing-1',
@@ -258,6 +273,8 @@ describe('Route: POST /api/auth/google', () => {
         display_name: 'Người Dùng Cũ',
         avatar: '👤',
         token_version: 0,
+        email_verified_at: new Date('2026-10-01T00:00:00Z'),
+        google_sub: null,
       },
       calls: [],
       insertedAccountParams: null,
@@ -272,9 +289,76 @@ describe('Route: POST /api/auth/google', () => {
       id: 'acc-existing-1',
       email: 'google-user@example.com',
       displayName: 'Người Dùng Cũ',
+      emailVerified: true,
     });
     expect(res.cookie).toHaveBeenCalledWith('auth_token', expect.any(String), expect.any(Object));
     expect(state.insertedAccountParams).toBeNull();
+
+    // google_sub đang NULL → có UPDATE lưu sub của Google lần đầu
+    const subUpdate = state.calls.find(
+      (c) => /UPDATE accounts/i.test(c.sql) && /google_sub/i.test(c.sql)
+    );
+    expect(subUpdate, 'kỳ vọng có UPDATE accounts lưu google_sub').toBeDefined();
+    expect(subUpdate!.params).toContain('google-sub-123');
+  });
+
+  it('email đã có tài khoản CHƯA xác thực + CÓ mật khẩu → 403 GOOGLE_LINK_REQUIRES_PASSWORD và TUYỆT ĐỐI không cấp cookie phiên (vá AUTH-01)', async () => {
+    const state: FakeDbState = {
+      account: {
+        id: 'acc-preclaimed-1',
+        email: 'google-user@example.com',
+        password_hash: 'argon2-hash-cua-ke-tan-cong',
+        display_name: 'Tên Bị Đăng Ký Trước',
+        avatar: '👤',
+        token_version: 0,
+        email_verified_at: null,
+        google_sub: null,
+      },
+      calls: [],
+      insertedAccountParams: null,
+    };
+    installFakeDb(state);
+
+    const res = makeRes();
+    await googleHandler(makeReq({ body: { idToken: 'token-hop-le' } }), res);
+
+    expect(statusOf(res)).toBe(403);
+    expect(bodyOf(res).error.code).toBe('GOOGLE_LINK_REQUIRES_PASSWORD');
+    expect(bodyOf(res).error.message).toContain('chưa xác thực email');
+    // Chốt an toàn của vá: không cookie phiên, không tạo tài khoản mới
+    expect(res.cookie).not.toHaveBeenCalled();
+    expect(state.insertedAccountParams).toBeNull();
+  });
+
+  it('email đã có tài khoản CHƯA xác thực + KHÔNG mật khẩu (tài khoản Google thuần) → 200 + cookie + được đánh dấu đã xác thực', async () => {
+    const state: FakeDbState = {
+      account: {
+        id: 'acc-google-only-1',
+        email: 'google-user@example.com',
+        password_hash: null,
+        display_name: 'Sunny4821',
+        avatar: '👤',
+        token_version: 0,
+        email_verified_at: null,
+        google_sub: 'google-sub-123',
+      },
+      calls: [],
+      insertedAccountParams: null,
+    };
+    installFakeDb(state);
+
+    const res = makeRes();
+    await googleHandler(makeReq({ body: { idToken: 'token-hop-le' } }), res);
+
+    expect(statusOf(res)).toBe(200);
+    expect(bodyOf(res)).toMatchObject({ id: 'acc-google-only-1', emailVerified: true });
+    expect(res.cookie).toHaveBeenCalledWith('auth_token', expect.any(String), expect.any(Object));
+
+    // Có UPDATE đặt email_verified_at = now() cho tài khoản
+    const verifyUpdate = state.calls.find(
+      (c) => /UPDATE accounts/i.test(c.sql) && /email_verified_at\s*=\s*now\(\)/i.test(c.sql)
+    );
+    expect(verifyUpdate, 'kỳ vọng có UPDATE accounts đặt email_verified_at').toBeDefined();
   });
 
   it('email mới → 201, account tạo với password_hash NULL và display_name đúng mẫu tên ngẫu nhiên', async () => {
@@ -291,12 +375,15 @@ describe('Route: POST /api/auth/google', () => {
     expect(body.avatar).toBe('👤');
     expect(res.cookie).toHaveBeenCalledWith('auth_token', expect.any(String), expect.any(Object));
 
-    // INSERT accounts: params = [email, passwordHash, displayName, avatar]
+    // INSERT accounts: params = [email, passwordHash, displayName, avatar, googleSub]
     expect(state.insertedAccountParams).not.toBeNull();
     expect(state.insertedAccountParams![0]).toBe('google-user@example.com');
     expect(state.insertedAccountParams![1]).toBeNull(); // password_hash NULL — tài khoản Google
     expect(state.insertedAccountParams![2]).toBe(body.displayName);
     expect(state.insertedAccountParams![2]).toMatch(/^[A-Z][a-z]+\d{4}$/);
+    // XÁC THỰC EMAIL + AUTH-01 (15/11): google_sub được lưu ngay khi tạo
+    expect(state.insertedAccountParams![4]).toBe('google-sub-123');
+    expect(body.emailVerified).toBe(true);
 
     // Profile liên kết cũng mang cùng tên ngẫu nhiên
     const profileInsert = state.calls.find((c) => /INSERT INTO profiles/i.test(c.sql));

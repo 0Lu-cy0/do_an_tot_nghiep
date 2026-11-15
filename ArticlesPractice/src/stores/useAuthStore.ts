@@ -46,6 +46,16 @@ export interface Account {
   email: string;
   displayName: string;
   avatar?: string;
+  /**
+   * XÁC THỰC EMAIL + AUTH-01 (15/11): trạng thái xác thực email do
+   * server báo qua /me và các response đăng nhập/đăng ký
+   * (emailVerified suy từ accounts.email_verified_at, migration
+   * 049). false = chưa xác thực → banner nhắc hiện + cổng liên kết
+   * Google chặn; undefined ở các object tài khoản do test/mock dựng
+   * tay được hiểu là "không rõ" và banner KHÔNG hiện (chỉ hiện khi
+   * === false tường minh).
+   */
+  emailVerified?: boolean;
 }
 
 interface AuthState {
@@ -55,7 +65,9 @@ interface AuthState {
 
   checkSession: () => Promise<void>;
   login: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
-  register: (email: string, password: string) => Promise<{ ok: boolean; error?: string }>;
+  register: (email: string, password: string) => Promise<{ ok: boolean; error?: string; emailVerificationRequired?: boolean }>;
+  verifyEmail: (code: string) => Promise<{ ok: boolean; error?: string }>;
+  resendVerification: () => Promise<{ ok: boolean; error?: string; retryAfterSeconds?: number }>;
   loginWithGoogle: (idToken: string) => Promise<{ ok: boolean; error?: string }>;
   updateProfile: (patch: { displayName?: string; avatar?: string }) => Promise<{ ok: boolean; error?: string }>;
   logout: () => Promise<void>;
@@ -80,6 +92,16 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   RATE_LIMITED: 'Bạn đã thử quá nhiều lần. Vui lòng đợi ít phút rồi thử lại.',
   INTERNAL_ERROR: 'Đã xảy ra lỗi ở máy chủ. Vui lòng thử lại sau.',
   UNAUTHENTICATED: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+  // XÁC THỰC EMAIL + AUTH-01 (15/11): các mã của luồng mã 6 số —
+  // câu chữ khớp hướng dẫn phía server (auth.route.ts) để hai phía
+  // không lệch nhau khi một phía đổi trước.
+  CODE_INVALID: 'Mã xác thực không đúng. Vui lòng kiểm tra lại và nhập lại.',
+  CODE_EXPIRED: 'Mã xác thực đã hết hạn (mã chỉ có hiệu lực 10 phút). Vui lòng yêu cầu mã mới.',
+  CODE_TOO_MANY_ATTEMPTS: 'Mã xác thực đã bị vô hiệu do nhập sai quá 5 lần. Vui lòng yêu cầu mã mới.',
+  CODE_NOT_FOUND: 'Chưa có mã xác thực đang hiệu lực. Vui lòng yêu cầu gửi mã.',
+  ALREADY_VERIFIED: 'Email này đã được xác thực rồi.',
+  RESEND_COOLDOWN: 'Bạn vừa yêu cầu mã cách đây chưa lâu. Vui lòng đợi một chút rồi gửi lại.',
+  RESEND_DAILY_LIMIT: 'Bạn đã yêu cầu gửi mã quá 5 lần trong hôm nay. Vui lòng thử lại vào ngày mai.',
 };
 
 const CONNECTION_ERROR = 'Lỗi kết nối máy chủ. Vui lòng thử lại.';
@@ -94,6 +116,14 @@ function authErrorMessage(
   const { code, message } = error as { code?: unknown; message?: unknown };
   if (typeof code !== 'string') return fallback;
   if (overrides?.[code]) return overrides[code];
+  // XÁC THỰC EMAIL + AUTH-01 (15/11): mã GOOGLE_LINK_REQUIRES_PASSWORD
+  // mang thông điệp hướng dẫn RIÊNG theo tình huống (đăng nhập bằng
+  // mật khẩu / xác thực trong Cài đặt / Quên mật khẩu) do server soạn
+  // — hiện NGUYÊN VĂN thông điệp server, không thay bằng câu cố định
+  // và không nuốt thành lỗi Google chung chung.
+  if (code === 'GOOGLE_LINK_REQUIRES_PASSWORD' && typeof message === 'string' && message) {
+    return message;
+  }
   if (code === 'VALIDATION_ERROR' || code === 'WEAK_PASSWORD') {
     return typeof message === 'string' && message
       ? message.replace(/Token/g, 'Mã đặt lại mật khẩu')
@@ -145,6 +175,10 @@ export const useAuthStore = create<AuthState>((set) => ({
             email: data.email,
             displayName: data.displayName,
             avatar: data.avatar,
+            // Chỉ false khi server nói rõ false — response thiếu
+            // trường (server cũ trong khoảnh khắc lệch phiên bản)
+            // không được làm banner nhắc bật oan cho mọi người.
+            emailVerified: data.emailVerified !== false,
           },
           isAuthenticated: true,
           isLoading: false,
@@ -169,7 +203,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         setSessionHint();
         set({
-          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
+          account: {
+            id: data.id,
+            email: data.email,
+            displayName: data.displayName,
+            avatar: data.avatar,
+            emailVerified: data.emailVerified !== false,
+          },
           isAuthenticated: true,
         });
         return { ok: true };
@@ -190,12 +230,68 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         setSessionHint();
         set({
-          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
+          account: {
+            id: data.id,
+            email: data.email,
+            displayName: data.displayName,
+            avatar: data.avatar,
+            emailVerified: data.emailVerified !== false,
+          },
           isAuthenticated: true,
         });
-        return { ok: true };
+        // XÁC THỰC EMAIL + AUTH-01 (15/11): cờ emailVerificationRequired
+        // chỉ xuất hiện trong kết quả khi server yêu cầu — RegisterPage
+        // dựa vào đây để chuyển sang bước nhập mã thay vì vào thẳng app.
+        // (Giữ kết quả đúng { ok: true } khi không cần xác thực — hợp
+        // đồng cũ của action này.)
+        return data.emailVerificationRequired === true
+          ? { ok: true, emailVerificationRequired: true }
+          : { ok: true };
       }
       return { ok: false, error: authErrorMessage(data, 'Đăng ký thất bại') };
+    } catch {
+      return { ok: false, error: CONNECTION_ERROR };
+    }
+  },
+
+  // XÁC THỰC EMAIL + AUTH-01 (15/11): nộp mã 6 số của tài khoản đang
+  // đăng nhập. Thành công → cập nhật NGAY account.emailVerified để
+  // banner nhắc tắt và khối Cài đặt đổi trạng thái không cần tải lại.
+  verifyEmail: async (code) => {
+    try {
+      const res = await apiPost('/api/auth/verify-email', { code });
+      const data = await res.json();
+      if (res.ok) {
+        set((state) => ({
+          account: state.account ? { ...state.account, emailVerified: true } : state.account,
+        }));
+        return { ok: true };
+      }
+      return { ok: false, error: authErrorMessage(data, 'Xác thực email thất bại') };
+    } catch {
+      return { ok: false, error: CONNECTION_ERROR };
+    }
+  },
+
+  // XÁC THỰC EMAIL + AUTH-01 (15/11): yêu cầu cấp + gửi mã mới.
+  // 429 RESEND_COOLDOWN mang retryAfterSeconds — trả nguyên lên để
+  // form đồng bộ đồng hồ đếm ngược theo server thay vì đoán 60 giây.
+  resendVerification: async () => {
+    try {
+      const res = await apiPost('/api/auth/resend-verification');
+      const data = await res.json().catch(() => null);
+      if (res.ok) {
+        return { ok: true };
+      }
+      const error = (data as { error?: { code?: unknown; retryAfterSeconds?: unknown } } | null)?.error;
+      if (error?.code === 'RESEND_COOLDOWN' && typeof error.retryAfterSeconds === 'number') {
+        return {
+          ok: false,
+          error: authErrorMessage(data, 'Gửi lại mã thất bại'),
+          retryAfterSeconds: error.retryAfterSeconds,
+        };
+      }
+      return { ok: false, error: authErrorMessage(data, 'Gửi lại mã thất bại') };
     } catch {
       return { ok: false, error: CONNECTION_ERROR };
     }
@@ -212,7 +308,13 @@ export const useAuthStore = create<AuthState>((set) => ({
       if (res.ok) {
         setSessionHint();
         set({
-          account: { id: data.id, email: data.email, displayName: data.displayName, avatar: data.avatar },
+          account: {
+            id: data.id,
+            email: data.email,
+            displayName: data.displayName,
+            avatar: data.avatar,
+            emailVerified: data.emailVerified !== false,
+          },
           isAuthenticated: true,
         });
         return { ok: true };
@@ -240,6 +342,7 @@ export const useAuthStore = create<AuthState>((set) => ({
             email: data.email,
             displayName: data.displayName,
             avatar: data.avatar,
+            emailVerified: data.emailVerified !== false,
           },
           isAuthenticated: true,
         });
