@@ -191,10 +191,14 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
               </button>
             )}
             <div aria-live="polite" className="flex min-w-0 flex-wrap items-center gap-2">
+              {/* Từ dài phải XUỐNG DÒNG thay vì bị truncate cắt mất
+                  chữ (đợt dọn tồn đọng 2026-11-15): hàng tiêu đề đã
+                  flex-wrap, bỏ truncate + break-words để từ gãy dòng
+                  mềm trong khổ popup. */}
               <h3
                 ref={titleRef}
                 tabIndex={-1}
-                className="truncate text-base font-bold text-white focus:outline-hidden"
+                className="min-w-0 break-words text-base font-bold text-white focus:outline-hidden"
               >
                 {displayWord}
               </h3>

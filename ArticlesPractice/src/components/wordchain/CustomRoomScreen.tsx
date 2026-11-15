@@ -66,7 +66,10 @@ export default function CustomRoomScreen() {
     poolInfo?.levels.find((l) => l.level === level)?.playable;
 
   const [joinCode, setJoinCode] = useState('');
-  const [tab, setTab] = useState<'create' | 'join'>('create');
+  // Tab đang mở nằm ở store để lối vào quyết định tab đích: thanh
+  // điều hướng mở 'create', thẻ "Vào phòng bằng mã" ở sảnh mở 'join'.
+  const tab = useWordChainStore((s) => s.customRoomTab);
+  const setTab = useWordChainStore((s) => s.setCustomRoomTab);
 
   const switchTab = (next: 'create' | 'join') => {
     setTab(next);

@@ -34,6 +34,7 @@ export default function LobbyScreen() {
   const joinSoloQueue = useWordChainStore((s) => s.joinSoloQueue);
   const joinVocabPractice = useWordChainStore((s) => s.joinVocabPractice);
   const setScreen = useWordChainStore((s) => s.setScreen);
+  const setCustomRoomTab = useWordChainStore((s) => s.setCustomRoomTab);
   const leaderboard = useWordChainStore((s) => s.leaderboard);
   const leaderboardError = useWordChainStore((s) => s.leaderboardError);
   const loadLeaderboard = useWordChainStore((s) => s.loadLeaderboard);
@@ -178,7 +179,7 @@ export default function LobbyScreen() {
       {/* Game Modes — các thẻ kéo ĐỀU chiều cao theo thẻ cao nhất
           (yêu cầu user 2026-10-26, thay lựa chọn items-start của
           đợt APP-LAYOUT cùng ngày: đồng đều thị giác của hàng thẻ
-          được ưu tiên hơn). Thẻ "Phòng riêng" ít nội dung nên ghim
+          được ưu tiên hơn). Thẻ "Vào phòng bằng mã" ít nội dung nên ghim
           khối nút + dòng chân xuống đáy thẻ (xem trong thẻ) để đáy
           không trống như khi chỉ stretch thuần trước đây. */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -255,13 +256,16 @@ export default function LobbyScreen() {
             lớn, nhìn như các thẻ chọn cấp bên cạnh. Nay thẻ là KHỐI
             riêng (không bấm được toàn thẻ) + mô tả rõ cách chơi +
             nút hành động riêng ở cuối thẻ, khác hẳn hai thẻ có chip
-            chọn cấp. */}
+            chọn cấp. Đợt dọn tồn đọng (2026-11-15): thẻ đổi vai thành
+            "Vào phòng bằng mã" — nút mở màn Phòng riêng ở tab Có mã
+            phòng; lối tạo phòng nằm ở mục Phòng riêng trên thanh
+            điều hướng (mở tab Tạo phòng). Hết hai lối vào trùng nhau. */}
         <div className="group relative overflow-hidden bg-gradient-to-br from-violet-900/50 to-purple-900/30 border border-violet-500/20 rounded-2xl p-6 transition-all hover:border-violet-500/40 hover:shadow-lg hover:shadow-violet-500/10 flex flex-col h-full">
           <div className="absolute top-0 right-0 w-24 h-24 bg-violet-500/5 rounded-full -translate-y-8 translate-x-8 group-hover:scale-150 transition-transform" />
-          <span className="mb-3 block text-violet-300"><IconUsers className="w-8 h-8" /></span>
-          <h3 className="text-lg font-bold text-violet-300 mb-1">Phòng riêng</h3>
+          <span className="mb-3 block text-violet-300"><IconKey className="w-8 h-8" /></span>
+          <h3 className="text-lg font-bold text-violet-300 mb-1">Vào phòng bằng mã</h3>
           <p className="text-sm text-gray-400">
-            Chơi cùng bạn bè bằng mã phòng: tạo phòng mới rồi gửi mã cho bạn, hoặc nhập mã phòng có sẵn để vào chơi.
+            Bạn bè gửi mã phòng cho bạn? Nhập mã 6 ký tự để vào phòng của họ ngay. Muốn tự tạo phòng mới, dùng mục Phòng riêng trên thanh điều hướng.
           </p>
           {/* Khối đáy (nút + dòng meta chân) ghim xuống đáy thẻ
               bằng mt-auto trên khối bọc — yêu cầu user 2026-10-26:
@@ -274,11 +278,14 @@ export default function LobbyScreen() {
           <div className="mt-auto">
             <button
               type="button"
-              onClick={() => setScreen('custom-room')}
+              onClick={() => {
+                setCustomRoomTab('join');
+                setScreen('custom-room');
+              }}
               disabled={!connected}
               className="relative mt-4 w-full min-h-[44px] rounded-xl bg-violet-500/25 hover:bg-violet-500/35 border border-violet-500/40 text-violet-100 font-semibold text-sm transition-all disabled:opacity-50 disabled:cursor-not-allowed"
             >
-              Tạo / vào phòng riêng
+              Nhập mã phòng
             </button>
             <div className="relative mt-3 flex items-center gap-2 text-xs text-gray-400">
               <span className="inline-flex items-center gap-1"><IconKey className="w-3.5 h-3.5" /> Mã 6 ký tự</span>

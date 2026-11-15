@@ -386,6 +386,12 @@ interface WordChainState {
   // Navigation
   screen: Screen;
   setScreen: (screen: Screen) => void;
+  // Tab đích của màn Phòng riêng: hai lối vào KHÁC nhau mở hai tab
+  // khác nhau — mục "Phòng riêng" trên thanh điều hướng mở tab Tạo
+  // phòng, thẻ "Vào phòng bằng mã" ở sảnh mở tab Có mã phòng (đợt dọn
+  // tồn đọng 2026-11-15; trước đây cả hai lối cùng mở một màn như nhau).
+  customRoomTab: 'create' | 'join';
+  setCustomRoomTab: (tab: 'create' | 'join') => void;
 
   // Socket
   socket: Socket | null;
@@ -900,6 +906,8 @@ export const useWordChainStore = create<WordChainState>((set, get) => ({
   // Navigation
   screen: 'login',
   setScreen: (screen) => set({ screen }),
+  customRoomTab: 'create',
+  setCustomRoomTab: (customRoomTab) => set({ customRoomTab }),
 
   // Socket
   socket: null,

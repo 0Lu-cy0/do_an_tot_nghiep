@@ -17,6 +17,7 @@ import { AuthPromptProvider } from './components/authprompt/AuthPrompt';
 import RequireAuth from './components/RequireAuth';
 import ScrollToTop from './components/ScrollToTop';
 import AuthLoadingScreen from './components/ui/AuthLoadingScreen';
+import RouteErrorPage from './components/RouteErrorPage';
 import HelpBubble from './components/help/HelpBubble';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
@@ -306,6 +307,10 @@ function AppRoot() {
 export const appRoutes: RouteObject[] = [
   {
     element: <AppRoot />,
+    // Trang lỗi gốc: mọi lỗi dựng trang con (gồm lỗi nạp chunk khi
+    // tab cũ lệch phiên bản sau deploy) đều dồn về đây thay vì vỡ
+    // màn hình mặc định (đợt dọn tồn đọng 2026-11-15).
+    errorElement: <RouteErrorPage />,
     children: [
       { path: '/', element: <HomeRoute /> },
       { path: '/articles', element: <ArticlesRoute /> },

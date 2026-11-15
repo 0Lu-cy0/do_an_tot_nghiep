@@ -241,14 +241,15 @@ describe('LobbyScreen — phân biệt cấp, thẻ phòng riêng, xác nhận �
     expect(useWordChainStore.getState().selectedVocabLevel).toBe('A2');
   });
 
-  it('B-02: thẻ Phòng riêng có mô tả gửi mã + nút CTA riêng; bấm CTA mới chuyển màn hình', () => {
-    expect(container.textContent).toContain('gửi mã cho bạn');
-    const cta = btnByText('Tạo / vào phòng riêng');
+  it('B-02: thẻ Vào phòng bằng mã có mô tả nhận mã + nút CTA riêng; bấm CTA chuyển màn hình ở tab join', () => {
+    expect(container.textContent).toContain('gửi mã phòng cho bạn');
+    const cta = btnByText('Nhập mã phòng');
     expect(cta).toBeDefined();
     act(() => {
       cta?.click();
     });
     expect(useWordChainStore.getState().screen).toBe('custom-room');
+    expect(useWordChainStore.getState().customRoomTab).toBe('join');
   });
 
   it('B-03: bấm Bắt đầu đấu hạng chỉ mở hộp xác nhận (chưa emit); "Để sau" đóng, không emit', () => {
@@ -513,6 +514,9 @@ describe('CustomRoomScreen — nhãn, ô mã, lỗi theo mã (Đợt B)', () => 
       connected: true,
       user: USER,
       screen: 'custom-room',
+      // Tab nằm ở store (lối vào quyết định): khối test này vào màn
+      // như qua thanh điều hướng nên bắt đầu ở tab Tạo phòng.
+      customRoomTab: 'create',
       selectedRoomLevel: null,
       poolInfo: POOL_INFO,
       socketError: null,

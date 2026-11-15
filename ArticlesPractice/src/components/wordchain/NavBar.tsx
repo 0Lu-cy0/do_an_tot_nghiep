@@ -25,6 +25,7 @@ const NAV_ITEMS: { label: string; screen: Screen; icon: NavIcon }[] = [
 export default function NavBar() {
   const screen = useWordChainStore((s) => s.screen);
   const setScreen = useWordChainStore((s) => s.setScreen);
+  const setCustomRoomTab = useWordChainStore((s) => s.setCustomRoomTab);
   // Đợt VỊ TRÍ THANH ĐIỀU HƯỚNG: ở chế độ 'top', AppTopBar sticky
   // chiếm đỉnh — thanh này (md:sticky) offset xuống dưới nó, cùng
   // quy tắc với PracticePage; 'left'/'right' giữ md:top-0.
@@ -52,7 +53,13 @@ export default function NavBar() {
             return (
               <button
                 key={item.screen}
-                onClick={() => setScreen(item.screen)}
+                onClick={() => {
+                  // Mục Phòng riêng trên thanh điều hướng là lối TẠO
+                  // phòng: luôn mở tab Tạo phòng (lối vào bằng mã nằm
+                  // ở thẻ riêng trong sảnh).
+                  if (item.screen === 'custom-room') setCustomRoomTab('create');
+                  setScreen(item.screen);
+                }}
                 className={`flex items-center gap-1.5 px-4 min-h-[40px] rounded-lg text-sm font-medium whitespace-nowrap transition-all
                   ${isActive
                     ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] text-[var(--wc-accent-text)] border border-[rgb(var(--wc-accent-rgb)/0.2)]'
