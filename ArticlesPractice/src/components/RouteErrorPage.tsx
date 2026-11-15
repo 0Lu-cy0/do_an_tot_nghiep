@@ -13,6 +13,10 @@
 import { useEffect } from 'react';
 import { useRouteError } from 'react-router-dom';
 import { isChunkLoadError, reloadOnceForNewVersion } from '../utils/chunkReload';
+// ĐỢT 2 — RÀ SOÁT UI/UX (P8): chỉ import HẰNG SỐ class của nút chính
+// (module ui/Button không kéo theo store/dữ liệu nào) — trang lỗi vẫn
+// dựng được khi phần còn lại của app đã vỡ, như ràng buộc ở đầu file.
+import { primaryButtonClassName } from './ui/Button';
 
 export default function RouteErrorPage() {
   const error = useRouteError();
@@ -23,7 +27,9 @@ export default function RouteErrorPage() {
   }, [chunkError]);
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0d0d1a] px-4 text-white">
+    // ĐỢT 2 — RÀ SOÁT UI/UX (P8): nền trang về token --bg của app
+    // (trước là hex nền riêng của module game, lệch hệ app)
+    <div className="flex min-h-screen items-center justify-center bg-[var(--bg)] px-4 text-white">
       <div className="w-full max-w-md rounded-2xl border border-white/10 bg-white/[0.03] p-8 text-center">
         <p className="text-4xl" aria-hidden="true">
           {chunkError ? '🔄' : '⚠️'}
@@ -37,10 +43,14 @@ export default function RouteErrorPage() {
             : 'Có lỗi khi mở trang này. Bạn thử tải lại trang, hoặc quay về trang chủ và mở lại sau.'}
         </p>
         <div className="mt-6 flex flex-col gap-2">
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P8): nút thử lại dùng bề mặt nút chính
+              dùng chung primaryButtonClassName (nền --accent + chữ
+              --on-accent + mép --accent-lip) thay cặp hex accent
+              chép tay — đồng thời hết chữ trắng trên nền accent. */}
           <button
             type="button"
             onClick={() => window.location.reload()}
-            className="min-h-[44px] w-full rounded-xl bg-[#FF6B4A] font-semibold text-white transition-colors hover:bg-[#ff8266]"
+            className={`min-h-[44px] w-full rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
           >
             Tải lại trang
           </button>

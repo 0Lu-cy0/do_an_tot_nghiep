@@ -286,7 +286,8 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
         <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
           <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 text-center sm:p-8">
             <div className="text-4xl" aria-hidden="true">🎉</div>
-            <h1 className="mt-3 text-2xl font-bold">Hoàn thành phiên học</h1>
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề màn hoàn thành phiên (h1 duy nhất của luồng StudySessionPage) dùng font-display như các tiêu đề trang khác */}
+            <h1 className="mt-3 font-display text-2xl font-bold">Hoàn thành phiên học</h1>
             <p className="mt-1 text-sm text-white/60">
               Các từ đã được lên lịch ôn theo số lần sai của bạn — tới hạn chúng sẽ tự quay lại.
             </p>

@@ -158,6 +158,9 @@ export default function CustomRoomScreen() {
               >
                 Không giới hạn
               </button>
+              {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): số từ trong chip cấp chưa
+                  chọn là nội dung đọc thật — nâng từ gray-500 lên sàn
+                  --text-muted như ở sảnh */}
               {CEFR_LEVEL_CAPS.map((level) => {
                 const playable = playableFor(level);
                 const selected = selectedRoomLevel === level;
@@ -175,7 +178,7 @@ export default function CustomRoomScreen() {
                   >
                     {level}
                     {typeof playable === 'number' && (
-                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-violet-200' : 'text-gray-500'}`}>
+                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-violet-200' : 'text-[var(--text-muted)]'}`}>
                         {playable.toLocaleString('vi-VN')} từ
                       </span>
                     )}
@@ -249,8 +252,11 @@ export default function CustomRoomScreen() {
                   Không
                 </button>
               </div>
+              {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): nhãn hai nhóm chủ đề (đơn +
+                  gộp) là tiêu đề mục người dùng đọc để chọn — nâng từ
+                  gray-500 lên sàn --text-muted */}
               <div>
-                <p className="text-[11px] font-medium text-gray-500 mb-1">{ROOM_TOPIC_GROUP_LABELS.single}</p>
+                <p className="text-[11px] font-medium text-[var(--text-muted)] mb-1">{ROOM_TOPIC_GROUP_LABELS.single}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {SINGLE_ROOM_TOPIC_OPTIONS.map((opt) => {
                     const selected = selectedRoomTopic === opt.key;
@@ -273,7 +279,7 @@ export default function CustomRoomScreen() {
                 </div>
               </div>
               <div>
-                <p className="text-[11px] font-medium text-gray-500 mb-1">{ROOM_TOPIC_GROUP_LABELS.group}</p>
+                <p className="text-[11px] font-medium text-[var(--text-muted)] mb-1">{ROOM_TOPIC_GROUP_LABELS.group}</p>
                 <div className="flex flex-wrap gap-1.5">
                   {GROUP_ROOM_TOPIC_OPTIONS.map((opt) => {
                     const selected = selectedRoomTopic === opt.key;

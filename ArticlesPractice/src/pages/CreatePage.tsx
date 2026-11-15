@@ -462,10 +462,12 @@ function TitleField({
           focus:outline-hidden focus:ring-2 focus:ring-[var(--ring)] transition-all
           ${error ? 'border-red-500/50' : 'border-white/10 hover:border-white/20'}`}
       />
+      {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): hint dưới ô nhập là nội dung hướng
+          dẫn người dùng đọc — nâng từ gray-500 lên sàn --text-muted */}
       {error ? (
         <p className="mt-1.5 text-xs text-red-400">{error}</p>
       ) : hint ? (
-        <p className="mt-1.5 text-xs text-gray-500">{hint}</p>
+        <p className="mt-1.5 text-xs text-[var(--text-muted)]">{hint}</p>
       ) : null}
     </div>
   );
@@ -1417,10 +1419,13 @@ export default function CreatePage() {
                           <p className="text-sm text-gray-300 mb-1">
                             Thả tệp vào đây hoặc <span className="text-[var(--accent)] underline">bấm để chọn tệp</span>
                           </p>
-                          <p className="text-xs text-gray-500">
+                          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): ghi chú định dạng/giới
+                              hạn và dung lượng tệp đã chọn là nội dung đọc
+                              thật — nâng từ gray-500 lên sàn --text-muted */}
+                          <p className="text-xs text-[var(--text-muted)]">
                             Định dạng được chấp nhận: {ACCEPTED_EXTENSIONS.join(', ')}
                           </p>
-                          <p className="text-xs text-gray-500 mt-0.5">
+                          <p className="text-xs text-[var(--text-muted)] mt-0.5">
                             Dung lượng tối đa: 500 MB · Thời lượng tối đa: 90 phút
                           </p>
                         </div>
@@ -1434,7 +1439,7 @@ export default function CreatePage() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm text-white truncate">{file.name}</p>
-                            <p className="text-xs text-gray-500">{formatSize(file.size)}</p>
+                            <p className="text-xs text-[var(--text-muted)]">{formatSize(file.size)}</p>
                           </div>
                           <button
                             onClick={(e) => {
@@ -1612,10 +1617,13 @@ export default function CreatePage() {
                           <p className="text-sm text-gray-300 mb-1">
                             Thả tệp vào đây hoặc <span className="text-[var(--accent)] underline">bấm để chọn tệp</span>
                           </p>
-                          <p className="text-xs text-gray-500">
+                          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): như khối tải audio —
+                              ghi chú định dạng/giới hạn và dung lượng tệp
+                              nâng từ gray-500 lên sàn --text-muted */}
+                          <p className="text-xs text-[var(--text-muted)]">
                             Định dạng được chấp nhận: {DOC_ACCEPTED_EXTENSIONS.join(', ')}
                           </p>
-                          <p className="text-xs text-gray-500 mt-0.5">
+                          <p className="text-xs text-[var(--text-muted)] mt-0.5">
                             Dung lượng tối đa: 10 MB
                           </p>
                         </div>
@@ -1629,7 +1637,7 @@ export default function CreatePage() {
                           </div>
                           <div className="flex-1 min-w-0">
                             <p className="text-sm text-white truncate">{docFile.name}</p>
-                            <p className="text-xs text-gray-500">{formatSize(docFile.size)}</p>
+                            <p className="text-xs text-[var(--text-muted)]">{formatSize(docFile.size)}</p>
                           </div>
                           <button
                             onClick={(e) => {
@@ -1669,7 +1677,10 @@ export default function CreatePage() {
                       <p className="mt-3 text-xs leading-relaxed text-gray-400">
                         Bài sẽ được đọc bằng giọng đọc AI (text-to-speech) — phù hợp với bài đọc, truyện, tài liệu tiếng Anh.
                       </p>
-                      <p className="mt-1 text-xs text-gray-500">
+                      {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): dòng tóm tắt định dạng
+                          là nội dung đọc thật — nâng từ gray-500 lên sàn
+                          --text-muted */}
+                      <p className="mt-1 text-xs text-[var(--text-muted)]">
                         Định dạng: {DOC_ACCEPTED_EXTENSIONS.join(', ')} · Dung lượng tối đa: 10 MB · Văn bản cần là tiếng Anh và có lớp chữ (PDF scan ảnh sẽ không đọc được).
                       </p>
                     </div>
@@ -1715,7 +1726,10 @@ export default function CreatePage() {
                       </li>
                     ))}
                   </ol>
-                  <p className="mt-3 text-xs leading-relaxed text-gray-500">
+                  {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): ghi chú hành vi sau khi
+                      gửi là nội dung đọc thật — nâng từ gray-500 lên sàn
+                      --text-muted */}
+                  <p className="mt-3 text-xs leading-relaxed text-[var(--text-muted)]">
                     Sau khi gửi, bạn có thể rời trang — bài sẽ tự xuất hiện trong thư viện khi xử lý xong.
                   </p>
                 </div>
@@ -1772,9 +1786,10 @@ export default function CreatePage() {
                         })}`}
                     </p>
                   </div>
+                  {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
                   <Link
                     to={`/practice/${latestArticle.id}`}
-                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 self-start rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:self-center"
+                    className="inline-flex min-h-[40px] shrink-0 items-center gap-1.5 self-start rounded-lg text-sm font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] sm:self-center"
                   >
                     Mở bài này
                     <span aria-hidden="true">→</span>
@@ -1839,8 +1854,10 @@ export default function CreatePage() {
               )}
               {/* Khác trạng thái processing: job chưa tồn tại phía server
                   cho tới khi phần tải lên này hoàn tất, nên đóng tab lúc này
-                  là mất phần đang tải — không hứa "rời đi an toàn". */}
-              <p className="text-gray-500 text-xs mt-4">
+                  là mất phần đang tải — không hứa "rời đi an toàn".
+                  ĐỢT 2 — RÀ SOÁT UI/UX (P5): cảnh báo này là nội dung phải
+                  đọc — nâng từ gray-500 lên sàn --text-muted. */}
+              <p className="text-[var(--text-muted)] text-xs mt-4">
                 Bạn có thể chuyển sang trang khác trong ứng dụng, nhưng đừng đóng tab trong lúc đang tải lên — đóng tab sẽ làm mất phần tải lên này.
               </p>
             </div>
@@ -1930,7 +1947,11 @@ export default function CreatePage() {
                     </p>
                   )}
 
-                  {/* Stepper các giai đoạn theo stageIndex server báo */}
+                  {/* Stepper các giai đoạn theo stageIndex server báo.
+                      ĐỢT 2 — RÀ SOÁT UI/UX (P5): trạng thái "todo" (vòng số
+                      + nhãn giai đoạn chưa tới) GIỮ gray-500 có chủ đích —
+                      đó là mã hoá trạng thái chờ tương tự disabled, nâng
+                      lên --text-muted sẽ làm mờ ranh giới done/current/todo. */}
                   <ol className="mt-6 space-y-2.5">
                     {visibleStages.map((stage, i) => {
                       const idx = i + 1;
@@ -2005,7 +2026,9 @@ export default function CreatePage() {
                 </div>
               )}
 
-              <p className="text-gray-500 text-xs mt-6">
+              {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): ghi chú dưới trạng thái xử lý
+                  là nội dung đọc thật — nâng từ gray-500 lên --text-muted */}
+              <p className="text-[var(--text-muted)] text-xs mt-6">
                 Bạn có thể rời trang — bài sẽ tự xuất hiện trong thư viện khi xử lý xong.
               </p>
             </div>
@@ -2046,7 +2069,9 @@ export default function CreatePage() {
                   Quay lại chỉnh sửa
                 </button>
               </div>
-              <p className="text-gray-500 text-xs mt-4">Dữ liệu bạn đã nhập vẫn được giữ.</p>
+              {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): dòng trấn an ở màn lỗi là nội
+                  dung đọc thật — nâng từ gray-500 lên --text-muted */}
+              <p className="text-[var(--text-muted)] text-xs mt-4">Dữ liệu bạn đã nhập vẫn được giữ.</p>
             </div>
           )}
 

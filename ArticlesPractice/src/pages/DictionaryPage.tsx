@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { VolumeX } from 'lucide-react';
 import AppHeader from '../components/AppHeader';
 import { useWordNavigation } from '../hooks/useWordNavigation';
 import { useDictionaryHistory } from '../hooks/useDictionaryHistory';
@@ -433,7 +434,10 @@ function DictionaryResult({ rootWord, onSearchWord, onLookupSuccess, onGuestSave
           ) : (
             // B8 (Đợt 3): từ chưa có audio thì nói rõ thay vì để nút
             // nghe biến mất lặng lẽ. Không làm TTS bù trong đợt này.
-            <p className="text-xs text-white/45">🔇 Chưa có audio cho từ này</p>
+            // ĐỢT 2 — RÀ SOÁT UI/UX (điểm sót Đợt 1): bỏ emoji trong câu
+            // chữ, dùng icon VolumeX inline như WordPopup đã làm cho
+            // cùng thông báo này.
+            <p className="flex items-center gap-1 text-xs text-white/45"><VolumeX size={12} aria-hidden="true" /> Chưa có audio cho từ này</p>
           )}
 
           {hasVisibleFamily(result.family) && (
@@ -710,7 +714,8 @@ export default function DictionaryPage() {
             cho dòng chữ dễ đọc. */}
         <div>
           <div className="mb-6 max-w-3xl">
-            <h1 className="text-2xl font-bold">Tra từ điển Anh – Việt</h1>
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề trang dùng font-display (Space Grotesk) theo vai trò Specs giao, thay Inter thuần */}
+            <h1 className="font-display text-2xl font-bold">Tra từ điển Anh – Việt</h1>
             <p className="mt-1 text-sm leading-relaxed text-white/60">
               Tra nghĩa, phát âm và cấp độ CEFR trong kho từ điển của ArticlesPractice.
               Bấm vào một từ trong họ từ để tra tiếp, và lưu từ hay vào sổ để học.

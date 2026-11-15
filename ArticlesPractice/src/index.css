@@ -186,6 +186,7 @@
   --on-accent: #160B06; /* chữ trên nền nhấn — CẤM chữ trắng (chỉ đạt 2.82:1) */
   --accent-lip: #A64630; /* mép nút chính (mục 4.6) — vai trò vật lý, không mang chữ */
   --accent-soft: rgb(255 107 74 / 0.12); /* dạng mờ của nhấn: hover-glow/chip đang chọn */
+  --accent-bright: #FFB59F; /* ĐỢT 2 — RÀ SOÁT UI/UX (P4): tint sáng của accent — chữ/hover của liên kết và nhãn nhấn trên nền tối (thay hex chép tay rải rác trong component) */
   --caret: var(--accent); /* con trỏ gõ (mục 4.4) */
   --ring: var(--accent); /* focus ring hợp nhất */
   --state-correct: #34d399; /* trạng thái đúng — GIỮ NGUYÊN giá trị (mục 4.7), chỉ đổi tên vai trò */

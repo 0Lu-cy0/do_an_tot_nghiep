@@ -32,9 +32,10 @@ function FeatureCard({
       <div className="mt-5 border-t border-white/5 pt-4 font-mono text-xs text-white/45" aria-hidden="true">
         {sample}
       </div>
+      {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
       <Link
         to={cta.to}
-        className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
+        className="mt-4 inline-flex min-h-[44px] items-center text-sm font-semibold text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] rounded-lg"
       >
         {cta.label} →
       </Link>

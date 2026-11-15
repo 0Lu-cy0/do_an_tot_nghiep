@@ -211,8 +211,10 @@ export default function HeroDemo() {
     >
       <div aria-hidden="true" className="absolute inset-0">
         {/* ── Cảnh A: tạo bài từ link ─────────────────────────── */}
+        {/* ĐỢT 2 — RÀ SOÁT UI/UX (P14): nền thẻ demo dùng token --bg-secondary
+            thay hex nền thẻ chép tay (áp cho cả 6 thẻ cảnh trong file này) */}
         <div className={sceneClass(s.phase === 'create')}>
-          <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
+          <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Tạo bài mới
             </p>
@@ -275,7 +277,7 @@ export default function HeroDemo() {
 
         {/* ── Cảnh B: luyện gõ ────────────────────────────────── */}
         <div className={sceneClass(s.phase === 'typing')}>
-          <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
+          <div className="flex h-full flex-col overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-sm font-semibold text-white">Podcast: Học tiếng Anh mỗi ngày</p>
               <div className="flex gap-2 text-xs font-medium">
@@ -329,7 +331,7 @@ export default function HeroDemo() {
 
         {/* ── Cảnh C1: sảnh Nối Từ ────────────────────────────── */}
         <div className={sceneClass(s.phase === 'chain')}>
-          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
+          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Game Nối Từ
             </p>
@@ -355,7 +357,7 @@ export default function HeroDemo() {
 
         {/* ── Cảnh C2: thẻ từ điển ────────────────────────────── */}
         <div className={sceneClass(s.phase === 'dict')}>
-          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
+          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Từ điển Anh–Việt
             </p>
@@ -381,7 +383,7 @@ export default function HeroDemo() {
 
         {/* ── Cảnh C3: mini thống kê ──────────────────────────── */}
         <div className={sceneClass(s.phase === 'stats')}>
-          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
+          <div className="flex h-full flex-col justify-center overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] p-5 text-left shadow-2xl shadow-black/25 sm:p-6">
             <p className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
               Thống kê
             </p>
@@ -446,7 +448,7 @@ export default function HeroDemo() {
 function PracticeMockup() {
   return (
     <div
-      className="overflow-hidden rounded-2xl border border-white/10 bg-[#12122a] text-left shadow-2xl shadow-black/25"
+      className="overflow-hidden rounded-2xl border border-white/10 bg-[var(--bg-secondary)] text-left shadow-2xl shadow-black/25"
       role="img"
       aria-label="Minh hoạ màn hình luyện gõ của Articles Practice: thanh tiến độ buổi học ở câu 3 trên 8, hàng phát audio với nút nghe lại câu, một câu tiếng Anh đang được gõ dở với ký tự đúng màu xanh và một ký tự sai màu đỏ, kèm bản dịch tiếng Việt bên dưới."
     >

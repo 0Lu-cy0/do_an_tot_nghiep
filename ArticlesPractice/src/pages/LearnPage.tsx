@@ -175,7 +175,8 @@ export default function LearnPage() {
 
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
         <div className="mb-[var(--space-section)] max-w-3xl">
-          <h1 className="text-2xl font-bold">Học từ vựng hôm nay</h1>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề trang dùng font-display (Space Grotesk) theo vai trò Specs giao, thay Inter thuần */}
+          <h1 className="font-display text-2xl font-bold">Học từ vựng hôm nay</h1>
           <p className="mt-1 text-sm text-white/60">
             Mỗi phiên gồm từ ôn đến hạn và từ mới lấy từ chính bài luyện, từ bạn đã tra và
             theo cấp CEFR. Mỗi từ đi qua nhiều dạng bài; số lần sai quyết định ngày gặp lại.
@@ -329,9 +330,10 @@ export default function LearnPage() {
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--accent)]">
                 Sổ từ của bạn
               </h2>
+              {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
               <Link
                 to="/learn/words"
-                className="text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
+                className="text-sm font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)]"
               >
                 Mở sổ từ →
               </Link>

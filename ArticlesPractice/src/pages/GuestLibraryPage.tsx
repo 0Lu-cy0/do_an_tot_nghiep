@@ -120,7 +120,8 @@ export default function GuestLibraryPage() {
 
       <main className="relative z-10 mx-auto max-w-[var(--container-wide)] px-4 py-8 sm:px-6">
         <div className="mb-6 max-w-2xl">
-          <h1 className="text-2xl font-bold">Danh sách bài của bạn</h1>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề trang dùng font-display (Space Grotesk) theo vai trò Specs giao, thay Inter thuần */}
+          <h1 className="font-display text-2xl font-bold">Danh sách bài của bạn</h1>
           <p className="mt-1 text-sm leading-6 text-white/55">
             Với tư cách khách, bạn được tạo 1 bài miễn phí — bài đó lưu trên hệ thống và
             sẽ tự nhận về tài khoản của bạn khi đăng ký hoặc đăng nhập.

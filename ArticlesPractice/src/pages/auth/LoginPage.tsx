@@ -57,7 +57,8 @@ export default function LoginPage() {
       )}
       <form onSubmit={handleSubmit} className="space-y-5">
         {loginNoticeFrom ? (
-          <div role="status" className="px-4 py-3 rounded-xl bg-[var(--accent-soft)] border border-[color-mix(in_srgb,var(--accent)_25%,transparent)] text-[#FFB59F] text-sm">
+          // ĐỢT 2 — RÀ SOÁT UI/UX (P4): chữ thông báo trên nền accent-soft dùng token --accent-bright thay hex tint sáng chép tay
+          <div role="status" className="px-4 py-3 rounded-xl bg-[var(--accent-soft)] border border-[color-mix(in_srgb,var(--accent)_25%,transparent)] text-[var(--accent-bright)] text-sm">
             Bạn cần đăng nhập để tiếp tục — đăng nhập xong bạn sẽ quay lại trang vừa mở.
           </div>
         ) : null}
@@ -97,14 +98,16 @@ export default function LoginPage() {
         </button>
 
         {/* A11y (P1-21): chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1);
-            link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm. */}
+            link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm.
+            ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover của hai link nhấn dưới đây
+            dùng token --accent-bright thay hex tint sáng chép tay. */}
         <div className="text-center space-y-2 text-sm">
-          <Link to="/forgot-password" state={location.state} className="text-[var(--accent)] hover:text-[#FFB59F] transition-colors flex min-h-[40px] items-center justify-center">
+          <Link to="/forgot-password" state={location.state} className="text-[var(--accent)] hover:text-[var(--accent-bright)] transition-colors flex min-h-[40px] items-center justify-center">
             Quên mật khẩu?
           </Link>
           <p className="text-white/65">
             Chưa có tài khoản?{' '}
-            <Link to="/register" state={location.state} className="text-[var(--accent)] hover:text-[#FFB59F] transition-colors inline-flex min-h-[40px] items-center px-1">
+            <Link to="/register" state={location.state} className="text-[var(--accent)] hover:text-[var(--accent-bright)] transition-colors inline-flex min-h-[40px] items-center px-1">
               Đăng ký
             </Link>
           </p>

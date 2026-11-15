@@ -22,6 +22,9 @@ import {
 } from '../services/vocab';
 import { useVocabStore } from '../stores/useVocabStore';
 import AdvancePauseSelect from './vocab/AdvancePauseSelect';
+// ĐỢT 2 — RÀ SOÁT UI/UX (P9): hex của swatch màu chữ nền lấy từ NGUỒN
+// DUY NHẤT TYPING_BASE_COLOR_HEX (trước khai trùng với TypingArea)
+import { TYPING_BASE_COLOR_HEX } from '../lib/typingDisplayColors';
 
 /**
  * P1-8: Khối cài đặt luyện tập DÙNG CHUNG cho modal Cài đặt
@@ -130,11 +133,12 @@ function PracticeBehaviorControls({ settings, onUpdate, descriptions = false }: 
           <span className="font-semibold text-white/85">Bật:</span>{' '}
           bạn tự gõ cả dấu câu ở cuối từ, điểm khắt khe hơn.
         </p>
+        {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover của liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
         <button
           type="button"
           onClick={() => setPunctHelpOpen((open) => !open)}
           aria-expanded={punctHelpOpen}
-          className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+          className="mt-1 inline-flex min-h-[40px] items-center gap-1.5 rounded-lg text-[13px] font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
         >
           <span>Tìm hiểu thêm</span>
           <span aria-hidden="true" className={`text-white/40 transition-transform duration-200 ${punctHelpOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -214,10 +218,10 @@ function TypingDisplayControls({ settings, onUpdate, descriptions = false }: Set
       <SettingsField label="Màu chữ nền" description={d('Màu của phần chữ chưa mang trạng thái đúng/sai. Màu đúng, sai và cảnh báo hoa/thường luôn giữ nguyên để bạn đọc được phản hồi.')}>
         <SettingsColorSwatches
           options={[
-            { value: 'white' as const, label: 'Trắng', hex: '#FFFFFF' },
-            { value: 'warm' as const, label: 'Ấm', hex: '#F3EDE4' },
-            { value: 'silver' as const, label: 'Bạc', hex: '#CBD5E1' },
-            { value: 'ice' as const, label: 'Băng', hex: '#BAE6FD' },
+            { value: 'white' as const, label: 'Trắng', hex: TYPING_BASE_COLOR_HEX.white },
+            { value: 'warm' as const, label: 'Ấm', hex: TYPING_BASE_COLOR_HEX.warm },
+            { value: 'silver' as const, label: 'Bạc', hex: TYPING_BASE_COLOR_HEX.silver },
+            { value: 'ice' as const, label: 'Băng', hex: TYPING_BASE_COLOR_HEX.ice },
           ]}
           value={typingDisplay.baseColor}
           onChange={(value) => updateTypingDisplay({ baseColor: value })}

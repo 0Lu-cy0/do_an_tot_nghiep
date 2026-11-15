@@ -136,11 +136,13 @@ export default function RegisterPage() {
         </button>
 
         {/* A11y (P1-21): chữ phụ theo sàn --text-muted (white/65 → ≥4.5:1);
-            link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm. */}
+            link chữ ở chân form cao tối thiểu 40px để đủ vùng chạm.
+            ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover của link nhấn dưới đây dùng
+            token --accent-bright thay hex tint sáng chép tay. */}
         <div className="text-center space-y-2 text-sm">
           <p className="text-white/65">
             Đã có tài khoản?{' '}
-            <Link to="/login" state={location.state} className="text-[var(--accent)] hover:text-[#FFB59F] transition-colors inline-flex min-h-[40px] items-center px-1">
+            <Link to="/login" state={location.state} className="text-[var(--accent)] hover:text-[var(--accent-bright)] transition-colors inline-flex min-h-[40px] items-center px-1">
               Đăng nhập
             </Link>
           </p>

@@ -202,6 +202,9 @@ export default function LobbyScreen() {
             <p id="rank-level-label" className="text-xs font-semibold text-[var(--wc-accent-text-soft)] mb-1.5">
               Cấp đấu hạng (bracket) — gồm mọi cấp dưới
             </p>
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): số từ trong chip chưa chọn là
+                nội dung người chơi đọc để so bracket — nâng từ gray-500
+                lên sàn --text-muted (trắng 65%) */}
             <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="rank-level-label">
               {CEFR_LEVEL_CAPS.map((level) => {
                 const playable = playableFor(level);
@@ -220,7 +223,7 @@ export default function LobbyScreen() {
                   >
                     {level}
                     {typeof playable === 'number' && (
-                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-gray-200' : 'text-gray-500'}`}>
+                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-gray-200' : 'text-[var(--text-muted)]'}`}>
                         {playable.toLocaleString('vi-VN')} từ
                       </span>
                     )}
@@ -321,6 +324,8 @@ export default function LobbyScreen() {
             <p id="vocab-level-label" className="text-xs font-semibold text-amber-200/90 mb-1.5">
               Cấp học từ — gồm mọi cấp dưới
             </p>
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): số từ trong chip chưa chọn nâng
+                từ gray-500 lên sàn --text-muted như bộ chọn đấu hạng */}
             <div className="flex flex-wrap gap-1.5" role="group" aria-labelledby="vocab-level-label">
               {CEFR_LEVEL_CAPS.map((level) => {
                 const playable = playableFor(level);
@@ -339,7 +344,7 @@ export default function LobbyScreen() {
                   >
                     {level}
                     {typeof playable === 'number' && (
-                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-amber-200' : 'text-gray-500'}`}>
+                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-amber-200' : 'text-[var(--text-muted)]'}`}>
                         {playable.toLocaleString('vi-VN')} từ
                       </span>
                     )}
@@ -639,8 +644,10 @@ export default function LobbyScreen() {
             <IconBookOpen className="w-4 h-4 mt-0.5 shrink-0 text-[var(--wc-accent-text)]" />
             <span><strong className="text-gray-200 font-medium">Kho từ theo cấp:</strong>{' '}
             phòng có cấp dùng mọi từ từ A1 tới cấp phòng (luỹ tiến) — phòng cấp B1 dùng được từ A1, A2 và B1. Phòng không giới hạn cấp dùng kho từ điển đầy đủ.
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): dòng số từ theo cấp là nội dung
+                luật chơi — nâng từ gray-500 lên sàn --text-muted */}
             {poolInfo && poolInfo.levels.length > 0 && (
-              <span className="mt-1 block text-xs text-gray-500">
+              <span className="mt-1 block text-xs text-[var(--text-muted)]">
                 Số từ chơi được theo từng trần cấp:{' '}
                 {poolInfo.levels.map((l) => `${l.level}: ${l.playable.toLocaleString('vi-VN')} từ`).join(' · ')}
               </span>
@@ -670,14 +677,17 @@ export default function LobbyScreen() {
           <h4 className="text-xs font-semibold text-gray-300 mb-2 flex items-center gap-2">
             <IconList className="w-4 h-4 text-[var(--wc-accent-text)]" /> Vì sao từ bị từ chối?
           </h4>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): mã lỗi (mono) và ví dụ trong từng
+              dòng là nội dung người chơi đọc để đối chiếu — nâng từ
+              gray-500 lên sàn --text-muted */}
           <dl className="space-y-2">
             {WORD_REJECTION_CODES.map((code) => {
               const info = REJECTION_REASONS[code];
               if (!info) return null;
               return (
                 <div key={code} className="text-sm">
-                  <dt className="text-gray-200 font-medium">{info.title} <span className="text-[11px] font-mono text-gray-500">{code}</span></dt>
-                  <dd className="text-gray-400">{info.explanation} <span className="text-gray-500">{info.example}</span></dd>
+                  <dt className="text-gray-200 font-medium">{info.title} <span className="text-[11px] font-mono text-[var(--text-muted)]">{code}</span></dt>
+                  <dd className="text-gray-400">{info.explanation} <span className="text-[var(--text-muted)]">{info.example}</span></dd>
                 </div>
               );
             })}
@@ -756,6 +766,9 @@ export default function LobbyScreen() {
               Xem thêm →
             </button>
           </div>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): biến động hạng cạnh tên người
+              chơi là nội dung đọc thật — nâng từ gray-500 lên sàn
+              --text-muted (cả dòng của mình ngoài top 5) */}
           <div className="space-y-1.5">
             {weeklyTop5.map((entry) => (
               <div
@@ -773,7 +786,7 @@ export default function LobbyScreen() {
                 </span>
                 <span className="text-sm">{entry.avatar}</span>
                 <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
-                <span className="text-[11px] text-gray-500">
+                <span className="text-[11px] text-[var(--text-muted)]">
                   {formatLeagueRankDelta(entry.rank, entry.lastWeek)}
                 </span>
                 <span className="text-xs text-gray-400">{entry.weeklyRp} RP</span>
@@ -786,7 +799,7 @@ export default function LobbyScreen() {
                 </span>
                 <span className="text-sm">{user.avatar}</span>
                 <span title={user.displayName} className="text-gray-300 flex-1 truncate text-xs">{user.displayName} (bạn)</span>
-                <span className="text-[11px] text-gray-500">
+                <span className="text-[11px] text-[var(--text-muted)]">
                   {formatLeagueRankDelta(weeklyMeOutsideTop5.rank, weeklyMeOutsideTop5.lastWeek)}
                 </span>
                 <span className="text-xs text-gray-400">{weeklyMeOutsideTop5.weeklyRp} RP</span>
@@ -811,7 +824,9 @@ export default function LobbyScreen() {
               <p className="text-center text-xs text-gray-400 py-3">Đang tải league tuần…</p>
             )}
           </div>
-          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-gray-500">
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): chú thích cách tính tuần là nội
+              dung giải thích — nâng từ gray-500 lên sàn --text-muted */}
+          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-[var(--text-muted)]">
             Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
           </p>
         </div>

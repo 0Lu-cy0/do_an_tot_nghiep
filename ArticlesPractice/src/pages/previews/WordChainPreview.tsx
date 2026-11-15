@@ -43,7 +43,8 @@ export default function WordChainPreview() {
       <AppHeader title="Nối Từ" showBackButton />
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <h1 className="text-2xl font-bold">Sảnh Nối Từ</h1>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề trang xem trước dùng font-display như trang thật, thay Inter thuần */}
+          <h1 className="font-display text-2xl font-bold">Sảnh Nối Từ</h1>
           <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-200">
             Bản xem trước · Dữ liệu mẫu
           </span>

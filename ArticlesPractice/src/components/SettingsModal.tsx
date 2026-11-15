@@ -628,10 +628,11 @@ function ChangePasswordForm() {
         Lưu ý: sau khi đổi mật khẩu, tài khoản sẽ bị đăng xuất trên tất cả các thiết bị khác.
       </p>
 
+      {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): chữ trên nền accent-soft dùng token --accent-bright thay hex tint sáng chép tay */}
       <button
         type="submit"
         disabled={loading}
-        className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-[#FFB59F] hover:text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+        className="px-5 py-2.5 min-h-[44px] rounded-xl bg-[var(--accent-soft)] hover:bg-[color-mix(in_srgb,var(--accent)_20%,transparent)] border border-[color-mix(in_srgb,var(--accent)_30%,transparent)] text-[var(--accent-bright)] hover:text-white text-sm font-semibold transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
       >
         {loading ? 'Đang xử lý...' : 'Đổi mật khẩu'}
       </button>

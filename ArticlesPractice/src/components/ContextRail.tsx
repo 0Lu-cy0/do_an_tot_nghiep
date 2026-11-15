@@ -182,9 +182,10 @@ export default function ContextRail({
                 Lần luyện gần nhất: {lastPracticed}
               </p>
             )}
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
             <Link
               to="/stats"
-              className="mt-3 inline-block text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
+              className="mt-3 inline-block text-sm font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)]"
             >
               Xem thống kê →
             </Link>
@@ -198,9 +199,10 @@ export default function ContextRail({
               <span className="font-display text-3xl font-bold text-white">{dueCount}</span>{' '}
               <span className="text-sm text-white/60">từ đang chờ ôn hôm nay</span>
             </p>
+            {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover liên kết nhấn dùng token --accent-bright thay hex tint sáng chép tay */}
             <Link
               to="/learn"
-              className="mt-3 inline-block text-sm font-medium text-[var(--accent)] transition-colors hover:text-[#FFB59F]"
+              className="mt-3 inline-block text-sm font-medium text-[var(--accent)] transition-colors hover:text-[var(--accent-bright)]"
             >
               Ôn ngay →
             </Link>

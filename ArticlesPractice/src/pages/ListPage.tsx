@@ -467,11 +467,12 @@ export default function ListPage() {
                     ? ' từ tiến độ học từ của bạn'
                     : ''}{' '}
                   — cho chúng tôi biết trình độ của bạn để gợi ý chính xác hơn.{' '}
+                  {/* ĐỢT 2 — RÀ SOÁT UI/UX (P4): hover của nút nhấn trong câu gợi ý dùng token --accent-bright thay hex tint sáng chép tay */}
                   <button
                     type="button"
                     onClick={() => setLevelPickerOpen((v) => !v)}
                     aria-expanded={levelPickerOpen}
-                    className="font-semibold text-[var(--accent)] underline decoration-[color-mix(in_srgb,var(--accent)_40%,transparent)] underline-offset-2 hover:text-[#FFB59F]"
+                    className="font-semibold text-[var(--accent)] underline decoration-[color-mix(in_srgb,var(--accent)_40%,transparent)] underline-offset-2 hover:text-[var(--accent-bright)]"
                   >
                     Chọn trình độ của bạn
                   </button>

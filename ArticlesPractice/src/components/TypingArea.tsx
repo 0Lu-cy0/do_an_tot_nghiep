@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AppSettings,
   Segment,
-  TypingDisplayBaseColor,
   TypingDisplayFont,
   Word,
   PracticeMode,
 } from '../types';
 import TypingWord from './TypingWord';
 import { useSettings, DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
+import { TYPING_BASE_COLOR_HEX } from '../lib/typingDisplayColors';
 
 /** TYPING-DISPLAY: nấc kiểu chữ → font-family của div câu. Cả 4 phông
  * đều đã được app nạp sẵn (Google Fonts ở index.css). */
@@ -19,13 +19,11 @@ const SENTENCE_FONT_FAMILY: Record<TypingDisplayFont, string> = {
   mono: "'JetBrains Mono', ui-monospace, SFMono-Regular, monospace",
 };
 
-/** TYPING-DISPLAY: mã hex của các màu chữ nền ngoài 'white' (trắng giữ
- * nguyên class text-white cũ để mặc định không đổi một pixel). */
-const BASE_COLOR_HEX: Record<Exclude<TypingDisplayBaseColor, 'white'>, string> = {
-  warm: '#F3EDE4',
-  silver: '#CBD5E1',
-  ice: '#BAE6FD',
-};
+/** TYPING-DISPLAY: mã hex của các màu chữ nền lấy từ NGUỒN DUY NHẤT
+ * TYPING_BASE_COLOR_HEX (lib/typingDisplayColors — ĐỢT 2, P9; trước
+ * đây khai trùng với swatch trong SettingsSections). 'white' không
+ * qua bảng này: trắng giữ nguyên class text-white cũ để mặc định
+ * không đổi một pixel. */
 
 /** TYPING-DISPLAY: cỡ chữ nghĩa dịch tỉ lệ theo nấc cỡ chữ văn bản. */
 const TRANSLATION_FONT_SIZE: Record<AppSettings['fontSize'], number> = {
@@ -258,7 +256,7 @@ export default function TypingArea({
               fontFamily: SENTENCE_FONT_FAMILY[display.font],
               ...(display.baseColor !== 'white'
                 ? {
-                    color: `color-mix(in srgb, ${BASE_COLOR_HEX[display.baseColor]} ${
+                    color: `color-mix(in srgb, ${TYPING_BASE_COLOR_HEX[display.baseColor]} ${
                       isSegmentCompleted(si) ? 60 : 90
                     }%, transparent)`,
                   }

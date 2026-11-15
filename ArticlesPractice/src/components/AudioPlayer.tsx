@@ -236,9 +236,11 @@ export default function AudioPlayer({
         {formatTime(currentTime)} / {formatTime(duration)}
       </span>
       {/* Chưa có metadata (duration = 0) nghĩa là tệp âm thanh còn đang
-          được tải từ kho lưu trữ — nói rõ để người học khỏi tưởng lỗi. */}
+          được tải từ kho lưu trữ — nói rõ để người học khỏi tưởng lỗi.
+          ĐỢT 2 — RÀ SOÁT UI/UX (P5): dòng trạng thái này là nội dung đọc
+          thật — nâng từ gray-500 lên sàn --text-muted. */}
       {(!duration || !Number.isFinite(duration)) && (
-        <span className="text-xs text-gray-500 whitespace-nowrap shrink-0 animate-pulse">
+        <span className="text-xs text-[var(--text-muted)] whitespace-nowrap shrink-0 animate-pulse">
           Đang tải âm thanh…
         </span>
       )}

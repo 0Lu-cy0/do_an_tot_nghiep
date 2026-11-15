@@ -200,7 +200,8 @@ export default function WordBookPage() {
 
       <main className="relative z-10 mx-auto max-w-[var(--container-content)] px-4 py-8 sm:px-6">
         <div className="mb-6 max-w-3xl">
-          <h1 className="text-2xl font-bold">Sổ từ của bạn</h1>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề trang dùng font-display (Space Grotesk) theo vai trò Specs giao, thay Inter thuần */}
+          <h1 className="font-display text-2xl font-bold">Sổ từ của bạn</h1>
           <p className="mt-1 text-sm text-white/60">
             Bốn sổ là bốn lát cắt của cùng một hệ học: từ hay sai tự vào sổ khi bạn gõ sai,
             đã thuộc vẫn giữ nguyên lịch ôn để bỏ thuộc là khôi phục đúng lịch cũ.
