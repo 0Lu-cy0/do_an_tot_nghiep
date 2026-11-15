@@ -18,6 +18,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import type { Request, Response } from 'express';
 import { pool } from '../../db';
+import { vnDateKey } from '../../game/dailySeed';
 import {
   classifyUrlError,
   extractUrlErrorText,
@@ -531,6 +532,19 @@ describe('POST /:articleId/attempts — cờ punctuationMode (PM-01)', () => {
 // 4. GET /stats/summary — tổng hợp theo tài khoản
 // ════════════════════════════════════════════════════════════
 
+/**
+ * ĐỢT 3 — RÀ SOÁT UI/UX (P6): dailyActivity kỳ vọng khi DB giả
+ * không trả dòng ngày nào — 7 khoá ngày VN gần nhất (tăng dần,
+ * cuối là hôm nay theo vnDateKey), mọi ngày 0 phút.
+ */
+function expectedEmptyDailyActivity(): Array<{ date: string; minutes: number }> {
+  const todayUtcMs = Date.parse(`${vnDateKey(new Date())}T00:00:00.000Z`);
+  return Array.from({ length: 7 }, (_, i) => ({
+    date: new Date(todayUtcMs - (6 - i) * 86_400_000).toISOString().slice(0, 10),
+    minutes: 0,
+  }));
+}
+
 describe('GET /stats/summary (P0-1)', () => {
   async function runSummary(fake: FakeDb) {
     installFakeDb(fake);
@@ -582,6 +596,9 @@ describe('GET /stats/summary (P0-1)', () => {
       correctWords: 0,
       wrongWords: 0,
       lastPracticedAt: null,
+      // ĐỢT 3 — RÀ SOÁT UI/UX (P6): hợp đồng cộng dailyActivity —
+      // chưa có lượt nào thì 7 ngày gần nhất toàn 0 phút.
+      dailyActivity: expectedEmptyDailyActivity(),
     });
     // Tổng hợp phải quét mọi profile của TÀI KHOẢN, không chỉ profile hiện tại
     const statsCall = fake.calls.find((c) => /FROM article_attempts/i.test(c.sql));
@@ -617,6 +634,9 @@ describe('GET /stats/summary (P0-1)', () => {
       correctWords: 700,
       wrongWords: 100,
       lastPracticedAt: lastAt,
+      // ĐỢT 3 — RÀ SOÁT UI/UX (P6): DB giả không có dòng ngày →
+      // dailyActivity vẫn đủ 7 ngày toàn 0 (không phá hợp đồng cũ).
+      dailyActivity: expectedEmptyDailyActivity(),
     });
   });
 });

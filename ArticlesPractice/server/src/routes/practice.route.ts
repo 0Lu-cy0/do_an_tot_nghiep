@@ -850,12 +850,88 @@ router.post('/upload-url', resolvePracticeIdentity, idempotentReplay, jobCreatio
   }
 });
 
+// ─── ĐỢT 3 — RÀ SOÁT UI/UX (P6): chuỗi hoạt động 7 ngày ────
+// Ô "Hoạt động 7 ngày" của StatsPage cần phút luyện theo TỪNG
+// NGÀY — trước đợt này response summary chỉ có tổng toàn kỳ nên
+// client không có nguồn trục thời gian (Specs Phần 1 mục 8.6).
+// Cắt ngày theo giờ Việt Nam (Asia/Ho_Chi_Minh) — ĐÚNG tiền lệ
+// của Daily Chain (vnDateKey ở game/dailySeed) và League tuần
+// (vnWeekWindow ở services/wordchainLeague: VN = UTC+7 quanh
+// năm, 00:00 VN = 17:00 UTC hôm trước). Hàm formatter giữ BẢN
+// SAO CỤC BỘ như wordchainLeague đã làm, không import chéo
+// module game vào route practice.
+
+const DAY_MS = 86_400_000;
+/** VN = UTC+7 quanh năm (không DST) — mốc 00:00 VN = 17:00 UTC ngày trước. */
+const VN_OFFSET_MS = 7 * 3_600_000;
+
+/** dateKey (YYYY-MM-DD) theo lịch Việt Nam của một mốc thời gian. */
+function vnDateKeyOf(now: Date): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(now);
+}
+
+/**
+ * ĐỢT 3 — RÀ SOÁT UI/UX (P6): phút luyện của 7 ngày gần nhất
+ * (gồm hôm nay, lịch VN) cho người dùng thuộc phạm vi scopeSql
+ * ($1 = scopeParam như câu tổng hợp chính). Chỉ số PHÚT/NGÀY
+ * khớp biểu đồ mẫu của bản xem trước khách (SampleWeekChart —
+ * Specs mục 8.11) để bản thật và bản xem trước kể cùng một câu
+ * chuyện. Gộp ngày bằng GROUP BY trên ngày lịch VN ngay trong
+ * SQL (AT TIME ZONE), cửa sổ [startUtc, endUtc) là 7 ngày VN
+ * trọn vẹn; ngày không có lượt luyện được lấp 0 ở phía dưới —
+ * mảng trả ra LUÔN đủ 7 phần tử tăng dần theo ngày. Phút làm
+ * tròn từ tổng giây (SUM duration_seconds) như nhãn phút nguyên
+ * của biểu đồ mẫu. Không cần migration: truy vấn đi theo index
+ * profile sẵn có (idx_article_attempts_profile) + lọc cửa sổ 7
+ * ngày, bảng attempts của một tài khoản rất nhỏ so với cửa sổ.
+ */
+async function getDailyActivity(
+  scopeSql: string,
+  scopeParam: string,
+): Promise<Array<{ date: string; minutes: number }>> {
+  const todayKey = vnDateKeyOf(new Date());
+  // Mốc UTC của dateKey đọc như ngày lịch thuần (như vnWeekWindow).
+  const todayUtcMs = Date.parse(`${todayKey}T00:00:00.000Z`);
+  const startUtc = new Date(todayUtcMs - 6 * DAY_MS - VN_OFFSET_MS);
+  const endUtc = new Date(todayUtcMs + DAY_MS - VN_OFFSET_MS);
+
+  const result = await pool.query(
+    `SELECT to_char((created_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date, 'YYYY-MM-DD') AS day,
+            COALESCE(SUM(duration_seconds), 0) AS total_seconds
+       FROM article_attempts
+      WHERE ${scopeSql}
+        AND created_at >= $2
+        AND created_at < $3
+      GROUP BY 1
+      ORDER BY 1`,
+    [scopeParam, startUtc, endUtc],
+  );
+
+  const secondsByDay = new Map<string, number>();
+  for (const r of result.rows) {
+    // SUM (bigint) về dạng string qua node-pg — chuẩn hoá như
+    // câu tổng hợp chính.
+    secondsByDay.set(String(r.day), Number(r.total_seconds) || 0);
+  }
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(todayUtcMs - (6 - i) * DAY_MS).toISOString().slice(0, 10);
+    return { date, minutes: Math.round((secondsByDay.get(date) ?? 0) / 60) };
+  });
+}
+
 /**
  * GET /api/practice/stats/summary
  * Response: tổng hợp toàn bộ lượt luyện của tài khoản hiện tại:
  * { totalAttempts, articlesPracticed, averageAccuracy, averageWpm,
  *   totalDurationSeconds, totalWords, correctWords, wrongWords,
- *   lastPracticedAt }
+ *   lastPracticedAt, dailyActivity }
+ * dailyActivity (Đợt 3 — P6): mảng 7 phần tử { date, minutes }
+ * của 7 ngày gần nhất gồm hôm nay (lịch VN), tăng dần theo ngày.
  *
  * Phạm vi tổng hợp: mọi article_attempts thuộc các profile gắn với
  * tài khoản (một tài khoản có thể có nhiều profile lịch sử) — resolve
@@ -904,6 +980,10 @@ router.get('/stats/summary', authenticateProfile, async (req: Request, res: Resp
     const toAverage = (v: unknown): number =>
       v === null || v === undefined ? 0 : Math.round(Number(v) * 100) / 100;
 
+    // ĐỢT 3 — RÀ SOÁT UI/UX (P6): chuỗi ngày cho ô "Hoạt động
+    // 7 ngày" — cùng phạm vi tài khoản như tổng hợp chính.
+    const dailyActivity = await getDailyActivity(scopeSql, scopeParam);
+
     res.json({
       totalAttempts: toCount(row.total_attempts),
       articlesPracticed: toCount(row.articles_practiced),
@@ -914,6 +994,7 @@ router.get('/stats/summary', authenticateProfile, async (req: Request, res: Resp
       correctWords: toCount(row.correct_words),
       wrongWords: toCount(row.wrong_words),
       lastPracticedAt: row.last_practiced_at ?? null,
+      dailyActivity,
     });
   } catch (err: unknown) {
     console.error('[Practice Route] GET /stats/summary error:', err);

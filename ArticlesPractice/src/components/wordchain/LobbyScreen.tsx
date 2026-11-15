@@ -74,6 +74,12 @@ export default function LobbyScreen() {
   const [dailyChallengeBusy, setDailyChallengeBusy] = useState(false);
   const [dailyChallengeError, setDailyChallengeError] = useState<string | null>(null);
   const [dailyChallengeCopied, setDailyChallengeCopied] = useState(false);
+  // ĐỢT 3 — RÀ SOÁT UI/UX (P7): hai khối bảng (Bảng xếp hạng +
+  // League tuần) gộp vào MỘT thẻ có tab — state nội bộ đơn giản
+  // theo đúng mẫu segmented control của CustomRoomScreen trong
+  // cùng module. Mặc định mở tab Bảng xếp hạng như vị trí thẻ
+  // đầu tiên trước đợt này.
+  const [rankingsTab, setRankingsTab] = useState<'leaderboard' | 'league'>('leaderboard');
 
   useEffect(() => {
     loadLeaderboard();
@@ -611,6 +617,175 @@ export default function LobbyScreen() {
         </Dialog.Root>
       )}
 
+      {/* Bottom section */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+        {/* ĐỢT 3 — RÀ SOÁT UI/UX (P7): Bảng xếp hạng + League
+            tuần GỘP vào một thẻ có tab (trước đợt này là hai thẻ
+            riêng cạnh nhau làm sảnh dày). Tab là segmented
+            control theo mẫu CustomRoomScreen cùng module; nhãn
+            tab giữ đúng tên gọi cũ của hai bảng; nút "Xem thêm"
+            dùng chung (cả hai bảng đều dẫn về màn Hồ sơ như
+            trước). Nội dung từng bảng giữ nguyên 1-1. Thẻ chiếm
+            2 cột ở md/lg, ChatPanel lấp cột còn lại ở lg. */}
+        <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4 md:col-span-2 lg:col-span-2">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <div className="flex bg-white/5 rounded-xl p-1 gap-1" role="tablist" aria-label="Bảng xếp hạng và League tuần">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rankingsTab === 'leaderboard'}
+                onClick={() => setRankingsTab('leaderboard')}
+                className={`min-h-[40px] rounded-lg px-3 text-sm font-medium transition-all inline-flex items-center gap-2 ${
+                  rankingsTab === 'leaderboard'
+                    ? 'bg-[rgb(var(--wc-accent-rgb)/0.25)] text-white'
+                    : 'text-gray-400 hover:text-gray-300'
+                }`}
+              >
+                <IconTrophy className="w-4 h-4 text-amber-400" /> Bảng xếp hạng
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={rankingsTab === 'league'}
+                onClick={() => setRankingsTab('league')}
+                className={`min-h-[40px] rounded-lg px-3 text-sm font-medium transition-all inline-flex items-center gap-2 ${
+                  rankingsTab === 'league'
+                    ? 'bg-[rgb(var(--wc-accent-rgb)/0.25)] text-white'
+                    : 'text-gray-400 hover:text-gray-300'
+                }`}
+              >
+                <IconTrophy className="w-4 h-4 text-amber-400" /> League tuần
+              </button>
+            </div>
+            <button
+              onClick={() => setScreen('profile')}
+              className="text-xs text-[var(--wc-accent-text)] hover:text-[var(--wc-accent-text-soft)] transition-colors min-h-[40px] inline-flex items-center px-2 -mr-2"
+            >
+              Xem thêm →
+            </button>
+          </div>
+          {rankingsTab === 'leaderboard' && (
+          <div className="space-y-1.5">
+            {leaderboard.slice(0, 5).map((entry) => (
+              <div
+                key={entry.id}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm ${
+                  entry.id === user.id ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]' : ''
+                }`}
+              >
+                <span className="w-5 flex justify-center font-bold text-gray-400 text-xs">
+                  {entry.rank <= 3 ? (
+                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
+                  ) : (
+                    `#${entry.rank}`
+                  )}
+                </span>
+                <span className="text-sm">{entry.avatar}</span>
+                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
+                <span className="text-xs text-gray-400">{entry.rp} RP</span>
+              </div>
+            ))}
+            {leaderboard.length === 0 && leaderboardError && (
+              // P2-14: lỗi tải BXH hiện THÀNH TRẠNG THÁI cho người dùng
+              // kèm nút thử lại — không còn nuốt lỗi rồi hiện "Chưa có
+              // dữ liệu" như thể bảng đang trống thật.
+              <div className="text-center py-3">
+                <p role="alert" className="text-xs text-red-400">{leaderboardError}</p>
+                <button
+                  type="button"
+                  onClick={() => loadLeaderboard()}
+                  className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+            {leaderboard.length === 0 && !leaderboardError && (
+              <p className="text-center text-xs text-gray-400 py-3">Chưa có dữ liệu</p>
+            )}
+          </div>
+          )}
+          {rankingsTab === 'league' && (
+          <>
+          {/* Đợt 3 (Mục 10): League tuần — xem trước top 5 RP đấu
+              hạng của tuần này + chênh hạng so với tuần trước. League
+              chỉ là hiển thị thi đua, không cộng/trừ RP.
+              ĐỢT 3 — RÀ SOÁT UI/UX (P7): nay là panel của tab
+              "League tuần" trong thẻ gộp (xem đầu thẻ ở trên). */}
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): biến động hạng cạnh tên người
+              chơi là nội dung đọc thật — nâng từ gray-500 lên sàn
+              --text-muted (cả dòng của mình ngoài top 5) */}
+          <div className="space-y-1.5">
+            {weeklyTop5.map((entry) => (
+              <div
+                key={entry.id}
+                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm ${
+                  entry.id === user.id ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]' : ''
+                }`}
+              >
+                <span className="w-5 flex justify-center font-bold text-gray-400 text-xs">
+                  {entry.rank <= 3 ? (
+                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
+                  ) : (
+                    `#${entry.rank}`
+                  )}
+                </span>
+                <span className="text-sm">{entry.avatar}</span>
+                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {formatLeagueRankDelta(entry.rank, entry.lastWeek)}
+                </span>
+                <span className="text-xs text-gray-400">{entry.weeklyRp} RP</span>
+              </div>
+            ))}
+            {weeklyMeOutsideTop5 && (
+              <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]">
+                <span className="w-5 flex justify-center font-bold text-[var(--wc-accent-text)] text-xs">
+                  #{weeklyMeOutsideTop5.rank}
+                </span>
+                <span className="text-sm">{user.avatar}</span>
+                <span title={user.displayName} className="text-gray-300 flex-1 truncate text-xs">{user.displayName} (bạn)</span>
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  {formatLeagueRankDelta(weeklyMeOutsideTop5.rank, weeklyMeOutsideTop5.lastWeek)}
+                </span>
+                <span className="text-xs text-gray-400">{weeklyMeOutsideTop5.weeklyRp} RP</span>
+              </div>
+            )}
+            {weeklyTop5.length === 0 && weeklyLeagueError && (
+              <div className="text-center py-3">
+                <p role="alert" className="text-xs text-red-400">{weeklyLeagueError}</p>
+                <button
+                  type="button"
+                  onClick={() => loadWeeklyLeague()}
+                  className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
+                >
+                  Thử lại
+                </button>
+              </div>
+            )}
+            {weeklyTop5.length === 0 && !weeklyLeagueError && weeklyLeague && (
+              <p className="text-center text-xs text-gray-400 py-3">Chưa có ai đấu hạng tuần này.</p>
+            )}
+            {weeklyTop5.length === 0 && !weeklyLeagueError && !weeklyLeague && (
+              <p className="text-center text-xs text-gray-400 py-3">Đang tải league tuần…</p>
+            )}
+          </div>
+          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): chú thích cách tính tuần là nội
+              dung giải thích — nâng từ gray-500 lên sàn --text-muted */}
+          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-[var(--text-muted)]">
+            Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
+          </p>
+          </>
+          )}
+        </div>
+
+        {/* Global chat */}
+        <ChatPanel channel="global" className="h-[250px] md:col-span-2 lg:col-span-1" />
+      </div>
+
+      {/* ĐỢT 3 — RÀ SOÁT UI/UX (P7): khối "Cách chơi" chuyển
+          xuống CUỐI cột cuộn (sau lưới bảng xếp hạng đã gộp) —
+          nội dung giữ nguyên 1-1, chỉ đổi vị trí trình bày. */}
       {/* P1-13 (E8): khối luật chơi 3 dòng — trước đây luật không có ở
           bất cứ đâu trong app, người mới chỉ biết luật khi đã vào trận */}
       <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4">
@@ -693,146 +868,6 @@ export default function LobbyScreen() {
             })}
           </dl>
         </div>
-      </div>
-
-      {/* Bottom section */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-        {/* Leaderboard preview */}
-        <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
-              <IconTrophy className="w-4 h-4 text-amber-400" /> Bảng xếp hạng
-            </h3>
-            <button
-              onClick={() => setScreen('profile')}
-              className="text-xs text-[var(--wc-accent-text)] hover:text-[var(--wc-accent-text-soft)] transition-colors min-h-[40px] inline-flex items-center px-2 -mr-2"
-            >
-              Xem thêm →
-            </button>
-          </div>
-          <div className="space-y-1.5">
-            {leaderboard.slice(0, 5).map((entry) => (
-              <div
-                key={entry.id}
-                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm ${
-                  entry.id === user.id ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]' : ''
-                }`}
-              >
-                <span className="w-5 flex justify-center font-bold text-gray-400 text-xs">
-                  {entry.rank <= 3 ? (
-                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
-                  ) : (
-                    `#${entry.rank}`
-                  )}
-                </span>
-                <span className="text-sm">{entry.avatar}</span>
-                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
-                <span className="text-xs text-gray-400">{entry.rp} RP</span>
-              </div>
-            ))}
-            {leaderboard.length === 0 && leaderboardError && (
-              // P2-14: lỗi tải BXH hiện THÀNH TRẠNG THÁI cho người dùng
-              // kèm nút thử lại — không còn nuốt lỗi rồi hiện "Chưa có
-              // dữ liệu" như thể bảng đang trống thật.
-              <div className="text-center py-3">
-                <p role="alert" className="text-xs text-red-400">{leaderboardError}</p>
-                <button
-                  type="button"
-                  onClick={() => loadLeaderboard()}
-                  className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-            {leaderboard.length === 0 && !leaderboardError && (
-              <p className="text-center text-xs text-gray-400 py-3">Chưa có dữ liệu</p>
-            )}
-          </div>
-        </div>
-
-        {/* Đợt 3 (Mục 10): League tuần — xem trước top 5 RP đấu
-            hạng của tuần này + chênh hạng so với tuần trước. League
-            chỉ là hiển thị thi đua, không cộng/trừ RP. */}
-        <div className="bg-white/[0.03] border border-white/5 rounded-2xl p-4">
-          <div className="flex items-center justify-between mb-3">
-            <h3 className="text-sm font-semibold text-gray-300 flex items-center gap-2">
-              <IconTrophy className="w-4 h-4 text-amber-400" /> League tuần
-            </h3>
-            <button
-              onClick={() => setScreen('profile')}
-              className="text-xs text-[var(--wc-accent-text)] hover:text-[var(--wc-accent-text-soft)] transition-colors min-h-[40px] inline-flex items-center px-2 -mr-2"
-            >
-              Xem thêm →
-            </button>
-          </div>
-          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): biến động hạng cạnh tên người
-              chơi là nội dung đọc thật — nâng từ gray-500 lên sàn
-              --text-muted (cả dòng của mình ngoài top 5) */}
-          <div className="space-y-1.5">
-            {weeklyTop5.map((entry) => (
-              <div
-                key={entry.id}
-                className={`flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm ${
-                  entry.id === user.id ? 'bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]' : ''
-                }`}
-              >
-                <span className="w-5 flex justify-center font-bold text-gray-400 text-xs">
-                  {entry.rank <= 3 ? (
-                    <IconMedal className={`w-4 h-4 ${entry.rank === 1 ? 'text-yellow-400' : entry.rank === 2 ? 'text-slate-300' : 'text-amber-600'}`} />
-                  ) : (
-                    `#${entry.rank}`
-                  )}
-                </span>
-                <span className="text-sm">{entry.avatar}</span>
-                <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  {formatLeagueRankDelta(entry.rank, entry.lastWeek)}
-                </span>
-                <span className="text-xs text-gray-400">{entry.weeklyRp} RP</span>
-              </div>
-            ))}
-            {weeklyMeOutsideTop5 && (
-              <div className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-sm bg-[rgb(var(--wc-accent-rgb)/0.1)] border border-[rgb(var(--wc-accent-rgb)/0.2)]">
-                <span className="w-5 flex justify-center font-bold text-[var(--wc-accent-text)] text-xs">
-                  #{weeklyMeOutsideTop5.rank}
-                </span>
-                <span className="text-sm">{user.avatar}</span>
-                <span title={user.displayName} className="text-gray-300 flex-1 truncate text-xs">{user.displayName} (bạn)</span>
-                <span className="text-[11px] text-[var(--text-muted)]">
-                  {formatLeagueRankDelta(weeklyMeOutsideTop5.rank, weeklyMeOutsideTop5.lastWeek)}
-                </span>
-                <span className="text-xs text-gray-400">{weeklyMeOutsideTop5.weeklyRp} RP</span>
-              </div>
-            )}
-            {weeklyTop5.length === 0 && weeklyLeagueError && (
-              <div className="text-center py-3">
-                <p role="alert" className="text-xs text-red-400">{weeklyLeagueError}</p>
-                <button
-                  type="button"
-                  onClick={() => loadWeeklyLeague()}
-                  className="mt-2 px-3 min-h-[40px] inline-flex items-center rounded-lg bg-white/5 hover:bg-white/10 border border-white/10 text-xs text-gray-200 transition-colors"
-                >
-                  Thử lại
-                </button>
-              </div>
-            )}
-            {weeklyTop5.length === 0 && !weeklyLeagueError && weeklyLeague && (
-              <p className="text-center text-xs text-gray-400 py-3">Chưa có ai đấu hạng tuần này.</p>
-            )}
-            {weeklyTop5.length === 0 && !weeklyLeagueError && !weeklyLeague && (
-              <p className="text-center text-xs text-gray-400 py-3">Đang tải league tuần…</p>
-            )}
-          </div>
-          {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): chú thích cách tính tuần là nội
-              dung giải thích — nâng từ gray-500 lên sàn --text-muted */}
-          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-[var(--text-muted)]">
-            Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
-          </p>
-        </div>
-
-        {/* Global chat */}
-        <ChatPanel channel="global" className="h-[250px]" />
       </div>
     </div>
   );

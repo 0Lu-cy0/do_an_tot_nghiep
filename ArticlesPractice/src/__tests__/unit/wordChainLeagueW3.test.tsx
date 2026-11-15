@@ -221,6 +221,22 @@ function dailyInfoWith(status: string) {
 
 // ─── LobbyScreen: Daily freeze + League tuần ────────────────
 
+/**
+ * ĐỢT 3 — RÀ SOÁT UI/UX (P7): League tuần không còn là thẻ
+ * riêng ở sảnh — nay là một TAB trong thẻ gộp "Bảng xếp hạng /
+ * League tuần" (mặc định mở tab Bảng xếp hạng). Test về nội
+ * dung League phải bấm mở tab trước khi khẳng định.
+ */
+function openLeagueTab(el: HTMLElement) {
+  const tab = Array.from(el.querySelectorAll('button')).find(
+    (b) => b.getAttribute('role') === 'tab' && b.textContent?.includes('League tuần'),
+  );
+  if (!tab) throw new Error('Không thấy tab League tuần ở sảnh');
+  act(() => {
+    (tab as HTMLButtonElement).click();
+  });
+}
+
 describe('LobbyScreen — Đợt 3: freeze ở thẻ Daily + thẻ League tuần', () => {
   it('status frozen: chip ❄ {available} + ghi chú freeze giữ chuỗi + dòng quy tắc freeze', () => {
     setLobbyState({ dailyInfo: dailyInfoWith('frozen') });
@@ -259,6 +275,10 @@ describe('LobbyScreen — Đợt 3: freeze ở thẻ Daily + thẻ League tuần
   it('League tuần: top 5 + chênh hạng ▲/▼/—/mới + dòng me ngoài top 5 + ghi chú tuần', () => {
     setLobbyState({ weeklyLeague: LEAGUE_CURRENT });
     const el = mount(createElement(LobbyScreen));
+    // ĐỢT 3 — RÀ SOÁT UI/UX (P7): nội dung League nằm sau tab —
+    // chưa mở tab thì dòng người chơi chưa render.
+    expect(el.textContent).not.toContain('Người Chơi (bạn)');
+    openLeagueTab(el);
     expect(el.textContent).toContain('League tuần');
     // Top 5 hiện, hạng 6 bị cắt khỏi xem trước.
     expect(el.textContent).toContain('Năm');
@@ -277,9 +297,30 @@ describe('LobbyScreen — Đợt 3: freeze ở thẻ Daily + thẻ League tuần
   it('League tuần lỗi tải → hiện lỗi + nút Thử lại (như khối BXH)', () => {
     setLobbyState({ weeklyLeague: null, weeklyLeagueError: 'Không tải được league tuần. Vui lòng thử lại.' });
     const el = mount(createElement(LobbyScreen));
+    // ĐỢT 3 — RÀ SOÁT UI/UX (P7): trạng thái lỗi nằm trong panel
+    // của tab League — mở tab mới thấy lỗi + nút thử lại.
+    openLeagueTab(el);
     expect(el.textContent).toContain('Không tải được league tuần. Vui lòng thử lại.');
     const retry = Array.from(el.querySelectorAll('button')).filter((b) => b.textContent === 'Thử lại');
     expect(retry.length).toBeGreaterThanOrEqual(1);
+  });
+
+  it('ĐỢT 3 — RÀ SOÁT UI/UX (P7): hai bảng gộp MỘT thẻ có tab (mặc định Bảng xếp hạng) và Cách chơi nằm CUỐI cột cuộn', () => {
+    setLobbyState({ weeklyLeague: LEAGUE_CURRENT });
+    const el = mount(createElement(LobbyScreen));
+
+    // Đúng hai tab, nhãn giữ tên gọi cũ của hai bảng; mặc định
+    // chọn Bảng xếp hạng.
+    const tabs = Array.from(el.querySelectorAll('[role="tab"]'));
+    expect(tabs.map((t) => t.textContent?.trim())).toEqual(['Bảng xếp hạng', 'League tuần']);
+    expect(tabs[0].getAttribute('aria-selected')).toBe('true');
+    expect(tabs[1].getAttribute('aria-selected')).toBe('false');
+
+    // Cách chơi đứng SAU cả thẻ gộp (vị trí cuối cột) — trước
+    // đợt này nó nằm trước lưới bảng/chat.
+    const html = el.innerHTML;
+    expect(html.indexOf('Cách chơi')).toBeGreaterThan(html.indexOf('Bảng xếp hạng'));
+    expect(html.indexOf('Cách chơi')).toBeGreaterThan(html.indexOf('League tuần'));
   });
 });
 

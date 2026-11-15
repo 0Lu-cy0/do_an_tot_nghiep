@@ -21,9 +21,13 @@
  * liệu mẫu trang trí, section đã có aria-label mô tả; tooltip là
  * tăng cường cho chuột, không đổi ngữ nghĩa trợ năng.
  *
- * CHỈ dùng cho StatsPreview — không import từ trang khác, để
- * trọng lượng visx nằm trong các chunk lười của họ Thống kê,
- * không lọt vào entry.
+ * ĐỢT 3 — RÀ SOÁT UI/UX (P6): component nay DÙNG CHUNG — nhận
+ * dữ liệu qua props nên StatsPage (trang thật) cũng dùng nó với
+ * chuỗi phút luyện thật từ `dailyActivity` của summary (nhãn
+ * ngày do StatsPage ánh xạ từ ngày thật sang T2…CN). StatsPreview
+ * giữ nguyên dữ liệu mẫu tĩnh của nó. Cả hai trang đều thuộc họ
+ * Thống kê nạp lười theo route nên trọng lượng visx vẫn nằm
+ * trong chunk lười của họ này, không lọt vào entry.
  */
 
 import { useCallback, useState } from 'react';

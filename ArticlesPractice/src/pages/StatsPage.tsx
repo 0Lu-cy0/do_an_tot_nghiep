@@ -5,9 +5,18 @@ import { primaryButtonClassName } from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
+import SampleWeekChart from '../components/stats/SampleWeekChart';
 
 // Hợp đồng với backend (Đợt 2, P0-1): GET /api/practice/stats/summary
 // trả tổng hợp mọi lượt luyện đã ghi của profile hiện tại.
+// ĐỢT 3 — RÀ SOÁT UI/UX (P6): response cộng dailyActivity —
+// phút luyện theo ngày của 7 ngày gần nhất (lịch VN), nguồn
+// trục thời gian cho ô "Hoạt động 7 ngày" bên dưới.
+interface DailyActivityDay {
+  date: string; // YYYY-MM-DD (lịch VN)
+  minutes: number;
+}
+
 interface StatsSummary {
   totalAttempts: number;
   articlesPracticed: number;
@@ -18,6 +27,20 @@ interface StatsSummary {
   correctWords: number;
   wrongWords: number;
   lastPracticedAt: string | null;
+  dailyActivity?: DailyActivityDay[];
+}
+
+/** Nhãn thứ ngắn (T2…CN) + tên thứ đầy đủ theo getDay() — khớp
+ *  nhãn ngày của biểu đồ mẫu ở bản xem trước (T2 = thứ Hai). */
+const WEEKDAY_SHORT = ['CN', 'T2', 'T3', 'T4', 'T5', 'T6', 'T7'];
+const WEEKDAY_FULL = ['Chủ nhật', 'Thứ hai', 'Thứ ba', 'Thứ tư', 'Thứ năm', 'Thứ sáu', 'Thứ bảy'];
+
+/** ĐỢT 3 — RÀ SOÁT UI/UX (P6): thứ trong tuần của một dateKey
+ *  YYYY-MM-DD — dựng Date theo giờ địa phương từ chính các
+ *  thành phần ngày (không qua UTC) để thứ không lệch múi giờ. */
+function weekdayOfDateKey(dateKey: string): number {
+  const [y, m, d] = dateKey.split('-').map(Number);
+  return new Date(y, (m ?? 1) - 1, d ?? 1).getDay();
 }
 
 type LoadState = 'loading' | 'error' | 'success';
@@ -105,6 +128,19 @@ export default function StatsPage() {
       : summary && summary.averageAccuracy >= 70
         ? 'text-amber-400'
         : 'text-red-400';
+
+  // ĐỢT 3 — RÀ SOÁT UI/UX (P6): dữ liệu ô "Hoạt động 7 ngày" —
+  // chỉ dựng khi summary mang đủ 7 ngày (phòng thủ với response
+  // cũ/fixture thiếu trường); nhãn ngày ánh xạ từ ngày thật
+  // sang T2…CN như biểu đồ mẫu của bản xem trước.
+  const dailyActivity =
+    summary?.dailyActivity && summary.dailyActivity.length === 7
+      ? summary.dailyActivity
+      : null;
+  const weekChartData = dailyActivity?.map((d) => ({
+    day: WEEKDAY_SHORT[weekdayOfDateKey(d.date)],
+    minutes: d.minutes,
+  }));
 
   return (
     <div className="min-h-screen bg-[var(--bg)] text-white">
@@ -330,6 +366,42 @@ export default function StatsPage() {
                 <ExerciseStatsBlock onVisibilityChange={handleExercisesVisibility} />
               </div>
             </div>
+
+            {/* ĐỢT 3 — RÀ SOÁT UI/UX (P6): ô "Hoạt động 7 ngày"
+                dùng dữ liệu THẬT (dailyActivity của summary) —
+                hàng riêng span 12 dưới lưới dashboard, cùng
+                khuôn thẻ với dải chỉ số; biểu đồ tái sử dụng
+                SampleWeekChart của bản xem trước khách (cùng
+                họ visx, cùng token màu) để bản thật và bản xem
+                trước kể cùng một câu chuyện. Ô CHỈ nằm trong
+                nhánh !isEmpty: tài khoản 0 buổi vẫn chỉ thấy
+                trạng thái trống như quyết định đã chốt. SVG của
+                biểu đồ là aria-hidden (như bản xem trước) nên
+                kèm danh sách sr-only để công nghệ hỗ trợ đọc
+                được số phút từng ngày. */}
+            {dailyActivity && weekChartData && (
+              <div className="mt-4 grid gap-4 lg:grid-cols-12">
+                <section
+                  aria-label="Hoạt động 7 ngày"
+                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-12"
+                >
+                  <h2 className="text-sm font-semibold text-white">Hoạt động 7 ngày</h2>
+                  <p className="mt-1 text-xs text-white/40">
+                    Phút luyện mỗi ngày trong 7 ngày gần nhất
+                  </p>
+                  <div className="relative mt-5 h-40">
+                    <SampleWeekChart data={weekChartData} />
+                  </div>
+                  <ul className="sr-only">
+                    {dailyActivity.map((d) => (
+                      <li key={d.date}>
+                        {WEEKDAY_FULL[weekdayOfDateKey(d.date)]}: {d.minutes} phút
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+              </div>
+            )}
           </>
         )}
 
