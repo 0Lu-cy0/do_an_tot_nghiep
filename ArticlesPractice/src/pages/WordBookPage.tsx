@@ -3,6 +3,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import AppHeader from '../components/AppHeader';
+import EmptyState from '../components/ui/EmptyState';
 import { useAutoAnimateSafe } from '../hooks/useAutoAnimateSafe';
 import WordLookup from '../components/WordLookup';
 import WordTagChips from '../components/vocab/WordTagChips';
@@ -308,9 +309,15 @@ export default function WordBookPage() {
             ))}
           </div>
         ) : visibleItems.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] px-6 py-10 text-center">
-            <p className="text-sm text-white/60">
-              {query.trim()
+          // ĐỢT 1 — RÀ SOÁT UI/UX (P2): trạng thái rỗng của sổ về
+          // khung EmptyState dùng chung. Khối cũ chỉ có MỘT câu thông
+          // báo theo tab/truy vấn nên câu đó đi vào `title` để giữ
+          // copy nguyên văn, không thêm chữ mới; khung thẻ giữ qua
+          // className.
+          <EmptyState
+            className="rounded-2xl border border-white/10 bg-[var(--surface)]"
+            title={
+              query.trim()
                 ? 'Không thấy từ nào khớp trong các từ đã tải của sổ này.'
                 : book === 'saved'
                   ? 'Chưa có từ nào được lưu. Bấm nút Lưu khi tra từ để đưa từ vào sổ này.'
@@ -318,9 +325,9 @@ export default function WordBookPage() {
                     ? 'Chưa có từ hay sai nào — sổ này tự sinh khi bạn gõ sai trong phiên học.'
                     : book === 'mastered'
                       ? 'Chưa có từ nào được đánh dấu đã thuộc.'
-                      : 'Chưa có từ nào đang học. Hãy bắt đầu một phiên học từ trang Học từ.'}
-            </p>
-          </div>
+                      : 'Chưa có từ nào đang học. Hãy bắt đầu một phiên học từ trang Học từ.'
+            }
+          />
         ) : (
           <>
             <ul ref={wordListRef} className="space-y-2">

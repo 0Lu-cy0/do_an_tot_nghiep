@@ -38,6 +38,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { Brain } from 'lucide-react';
 import {
   answerQuestion,
   generateQuiz,
@@ -351,9 +352,10 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
       className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-6"
     >
       <div className="mb-4 flex items-start gap-3">
-        <div className="text-2xl" aria-hidden="true">
-          🧠
-        </div>
+        {/* ĐỢT 1 — RÀ SOÁT UI/UX (P1): 🧠 → Lucide Brain (khối kiểm
+            tra mức HIỂU bài — Brain đúng nghĩa "hiểu/não bộ" hơn
+            ListChecks vốn thiên về danh sách việc). */}
+        <Brain size={24} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 className="text-lg font-semibold text-white">Kiểm tra hiểu bài</h2>
           <p className="text-sm text-white/45">

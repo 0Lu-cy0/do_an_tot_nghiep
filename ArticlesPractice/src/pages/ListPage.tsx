@@ -11,6 +11,7 @@ import { hasTypedFrontier } from '../services/practiceProgress';
 import { updateVocabSettings } from '../services/vocab';
 import type { ArticleDifficultyInfo } from '../types';
 import { primaryButtonClassName } from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
 
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -388,14 +389,16 @@ export default function ListPage() {
             ))}
           </div>
         ) : articles.length === 0 ? (
-          <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-14 text-center">
-            <div className="text-5xl mb-4 opacity-60">🎧</div>
-            <h2 className="text-xl font-semibold text-white mb-2">Chưa có bài luyện tập nào</h2>
-            <p className="text-white/45 text-sm mb-6 max-w-sm mx-auto">
-              Tạo bài đầu tiên từ video hoặc file audio của bạn.
-            </p>
-            {createButton}
-          </div>
+          // ĐỢT 1 — RÀ SOÁT UI/UX (P2): trạng thái rỗng thư viện về
+          // khung EmptyState dùng chung (caret-mark mặc định thay
+          // emoji 🎧 cũ); câu chữ và nút tạo bài giữ nguyên, khung
+          // thẻ giữ qua className.
+          <EmptyState
+            className="rounded-2xl border border-white/10 bg-white/5"
+            title="Chưa có bài luyện tập nào"
+            description="Tạo bài đầu tiên từ video hoặc file audio của bạn."
+            action={createButton}
+          />
         ) : (
           <>
             {/* P1-9: tìm kiếm / sắp xếp / lọc hoàn toàn phía client trên
@@ -545,21 +548,25 @@ export default function ListPage() {
               <ContextRail continueItem={continueItem} />
               <div className="order-2 min-w-0 flex-1 xl:order-1">
             {visibleArticles.length === 0 ? (
-              <div className="rounded-2xl border border-white/10 bg-white/5 px-6 py-12 text-center">
-                <h2 className="text-lg font-semibold text-white mb-2">Không tìm thấy bài nào phù hợp</h2>
-                <p className="text-white/45 text-sm mb-6 max-w-sm mx-auto">
-                  Thử đổi từ khoá tìm kiếm hoặc bỏ bớt điều kiện lọc.
-                </p>
-                <button
-                  onClick={() => {
-                    setQuery('');
-                    setStatusFilter('all');
-                  }}
-                  className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
-                >
-                  Xoá bộ lọc
-                </button>
-              </div>
+              // ĐỢT 1 — RÀ SOÁT UI/UX (P2): trạng thái lọc không có
+              // kết quả về khung EmptyState dùng chung; câu chữ và
+              // nút Xoá bộ lọc giữ nguyên.
+              <EmptyState
+                className="rounded-2xl border border-white/10 bg-white/5"
+                title="Không tìm thấy bài nào phù hợp"
+                description="Thử đổi từ khoá tìm kiếm hoặc bỏ bớt điều kiện lọc."
+                action={
+                  <button
+                    onClick={() => {
+                      setQuery('');
+                      setStatusFilter('all');
+                    }}
+                    className="px-4 py-2 min-h-[44px] rounded-xl bg-white/5 hover:bg-white/10 border border-white/10 text-white/70 hover:text-white text-sm font-semibold transition-colors"
+                  >
+                    Xoá bộ lọc
+                  </button>
+                }
+              />
             ) : (
               <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4">
                 {visibleArticles.map((article) => {

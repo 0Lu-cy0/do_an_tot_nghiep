@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { primaryButtonClassName } from '../components/ui/Button';
+import EmptyState from '../components/ui/EmptyState';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
 
@@ -166,20 +167,24 @@ export default function StatsPage() {
         )}
 
         {loadState === 'success' && summary && isEmpty && (
-          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center">
-            <div className="text-5xl mb-4 opacity-60">📊</div>
-            <h2 className="text-xl font-semibold text-white mb-2">Chưa có buổi luyện nào</h2>
-            <p className="text-white/45 text-sm max-w-sm mx-auto mb-6">
-              Hoàn thành buổi luyện đầu tiên và quay lại đây — số buổi luyện, độ chính xác và
-              tốc độ gõ (WPM) của bạn sẽ được tổng hợp tại trang này.
-            </p>
-            <button
-              onClick={() => navigate('/')}
-              className={`px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
-            >
-              Tới danh sách bài
-            </button>
-          </div>
+          // ĐỢT 1 — RÀ SOÁT UI/UX (P2): hoán đổi TRÌNH BÀY thuần tuý
+          // sang EmptyState dùng chung — nội dung chữ và nút giữ
+          // nguyên, quyết định "tài khoản 0 buổi chỉ hiện trạng thái
+          // trống, không panel AI" không đổi; khung thẻ giữ qua
+          // className, emoji 📊 cũ thay bằng caret-mark mặc định.
+          <EmptyState
+            className="rounded-2xl border border-white/10 bg-[var(--surface)]"
+            title="Chưa có buổi luyện nào"
+            description="Hoàn thành buổi luyện đầu tiên và quay lại đây — số buổi luyện, độ chính xác và tốc độ gõ (WPM) của bạn sẽ được tổng hợp tại trang này."
+            action={
+              <button
+                onClick={() => navigate('/')}
+                className={`px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${primaryButtonClassName}`}
+              >
+                Tới danh sách bài
+              </button>
+            }
+          />
         )}
 
         {loadState === 'success' && summary && !isEmpty && (

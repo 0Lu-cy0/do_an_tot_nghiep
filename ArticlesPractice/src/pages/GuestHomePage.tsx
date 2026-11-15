@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Link } from 'react-router-dom';
+import { Eye, Headphones, Link2, Trophy } from 'lucide-react';
 import { primaryButtonClassName as sharedPrimaryButtonClassName } from '../components/ui/Button';
 import HeroDemo from '../components/HeroDemo';
 
@@ -182,7 +183,7 @@ export default function GuestHomePage() {
               title="Luyện gõ từ video & audio"
               description="Dán liên kết video từ YouTube, TikTok, Facebook… hoặc tải lên video/audio của bạn — nghe từng đoạn và gõ lại với phản hồi đúng, sai ngay trong lúc luyện."
               cta={{ label: 'Vào danh sách bài', to: '/articles' }}
-              sample={<>👁 Gõ theo&nbsp;&nbsp;·&nbsp;&nbsp;🎧 Nghe chép</>}
+              sample={<><Eye size={14} aria-hidden="true" className="inline-block align-[-2px]" /> Gõ theo&nbsp;&nbsp;·&nbsp;&nbsp;<Headphones size={14} aria-hidden="true" className="inline-block align-[-2px]" /> Nghe chép</>}
             />
             <FeatureCard
               icon={
@@ -204,7 +205,7 @@ export default function GuestHomePage() {
               title="Game Nối Từ trực tuyến"
               description="Thi đấu nối từ theo thời gian thực, tích lũy RP sau mỗi trận và theo dõi vị trí của bạn trên bảng xếp hạng."
               cta={{ label: 'Xem trước sảnh Nối Từ', to: '/word-chain' }}
-              sample={<>🔗 Nối từ theo thời gian thực · 🏆 Bảng xếp hạng RP</>}
+              sample={<><Link2 size={14} aria-hidden="true" className="inline-block align-[-2px]" /> Nối từ theo thời gian thực · <Trophy size={14} aria-hidden="true" className="inline-block align-[-2px]" /> Bảng xếp hạng RP</>}
             />
           </div>
         </section>

@@ -8,6 +8,7 @@ import { useSettings } from '../hooks/useSettings';
 import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore, type SettingsTab } from '../stores/useSettingsModalStore';
+import { BookOpen, CircleUserRound, Keyboard, Monitor, Volume2, type LucideIcon } from 'lucide-react';
 import { AVATAR_OPTIONS, DEFAULT_AVATAR } from '../lib/avatarOptions';
 import { primaryButtonClassName } from './ui/Button';
 import {
@@ -43,12 +44,15 @@ import {
  * đóng bằng Esc, nút X hoặc bấm ra ngoài backdrop.
  */
 
-const TABS: { id: SettingsTab; label: string; icon: string }[] = [
-  { id: 'account', label: 'Tài khoản', icon: '👤' },
-  { id: 'learning', label: 'Học tập', icon: '📚' },
-  { id: 'display', label: 'Hiển thị', icon: '🖥️' },
-  { id: 'audio', label: 'Âm thanh', icon: '🔊' },
-  { id: 'shortcuts', label: 'Phím tắt', icon: '⌨️' },
+// ĐỢT 1 — RÀ SOÁT UI/UX (P1): icon tab chuyển từ emoji sang Lucide
+// (cùng quyết định Big Update: hiển thị nhất quán giữa các hệ điều
+// hành, cùng ngôn ngữ nét vẽ với phần còn lại của app).
+const TABS: { id: SettingsTab; label: string; icon: LucideIcon }[] = [
+  { id: 'account', label: 'Tài khoản', icon: CircleUserRound },
+  { id: 'learning', label: 'Học tập', icon: BookOpen },
+  { id: 'display', label: 'Hiển thị', icon: Monitor },
+  { id: 'audio', label: 'Âm thanh', icon: Volume2 },
+  { id: 'shortcuts', label: 'Phím tắt', icon: Keyboard },
 ];
 
 export default function SettingsModal() {
@@ -140,6 +144,7 @@ export default function SettingsModal() {
                   >
                     {TABS.map((item) => {
                       const selected = tab === item.id;
+                      const TabIcon = item.icon;
                       return (
                         <Tabs.Tab
                           key={item.id}
@@ -150,7 +155,7 @@ export default function SettingsModal() {
                               : 'text-white/60 hover:bg-white/5 hover:text-white'
                           }`}
                         >
-                          <span aria-hidden="true" className="text-base leading-none">{item.icon}</span>
+                          <TabIcon size={18} aria-hidden="true" className="shrink-0" />
                           {item.label}
                         </Tabs.Tab>
                       );

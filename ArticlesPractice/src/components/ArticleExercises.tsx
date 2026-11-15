@@ -52,6 +52,7 @@ import {
   fetchMixedExerciseSet,
   saveExerciseResult,
 } from '../services/exercises';
+import { Letters, ListOrdered, PenLine, Puzzle, Search, Shuffle, Volume2, type LucideIcon } from 'lucide-react';
 import { primaryButtonClassName } from './ui/Button';
 
 /** Dạng của một PHIÊN: 4 dạng gốc hoặc phiên trộn 'mixed'. */
@@ -124,9 +125,13 @@ const SECONDARY_BUTTON_CLASS =
 const LISTEN_BUTTON_CLASS =
   'px-4 py-2 min-h-[44px] rounded-xl border border-sky-400/30 bg-sky-500/10 hover:bg-sky-500/20 text-sky-200 text-sm font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-400 disabled:opacity-50 disabled:cursor-not-allowed';
 
+// ĐỢT 1 — RÀ SOÁT UI/UX (P1): icon các dạng bài chuyển từ emoji
+// sang Lucide theo đúng nghĩa từng dạng (Sắp xếp từ = chữ cái được
+// sắp lại; Sắp xếp câu = danh sách có thứ tự; Điền từ = cây bút;
+// Tìm từ sai = kính lúp; Trộn = xáo trộn).
 const KIND_META: Array<{
   kind: SessionKind;
-  icon: string;
+  icon: LucideIcon;
   title: string;
   description: string;
   /** Thẻ chiếm cả hàng ngang (thẻ Mixed ở hàng cuối của lưới 2 cột). */
@@ -134,31 +139,31 @@ const KIND_META: Array<{
 }> = [
   {
     kind: 'word-order',
-    icon: '🔤',
+    icon: Letters,
     title: 'Sắp xếp từ',
     description: 'Chạm các từ bị xáo để dựng lại thành câu đúng.',
   },
   {
     kind: 'order-lines',
-    icon: '🔢',
+    icon: ListOrdered,
     title: 'Sắp xếp câu',
     description: 'Chạm các câu theo đúng thứ tự chúng xuất hiện trong bài.',
   },
   {
     kind: 'fill-blank',
-    icon: '✏️',
+    icon: PenLine,
     title: 'Điền từ còn thiếu',
     description: 'Chọn từ đúng để điền vào chỗ trống trong câu — 4 chọn 1.',
   },
   {
     kind: 'spot-error',
-    icon: '🔍',
+    icon: Search,
     title: 'Tìm từ sai',
     description: 'Mỗi câu bị cài sẵn một từ sai — hãy chạm vào từ đó.',
   },
   {
     kind: 'mixed',
-    icon: '🔀',
+    icon: Shuffle,
     title: 'Trộn các dạng',
     description: 'Một phiên 5 câu trộn cả bốn dạng trên — mỗi câu một bất ngờ.',
     wide: true,
@@ -335,9 +340,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
       className="mt-8 rounded-2xl border border-white/10 bg-white/5 p-6"
     >
       <div className="mb-4 flex items-start gap-3">
-        <div className="text-2xl" aria-hidden="true">
-          🧩
-        </div>
+        <Puzzle size={24} aria-hidden="true" className="shrink-0" />
         <div>
           <h2 className="text-lg font-semibold text-white">Bài tập</h2>
           <p className="text-sm text-white/45">
@@ -372,7 +375,7 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
                 className={`min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-4 text-left transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]${meta.wide ? ' sm:col-span-2' : ''}`}
               >
                 <span className="mb-1 flex items-center gap-2 text-[15px] font-semibold text-white">
-                  <span aria-hidden="true">{meta.icon}</span>
+                  <meta.icon size={18} aria-hidden="true" className="shrink-0" />
                   {meta.title}
                 </span>
                 <span className="block text-sm leading-relaxed text-white/55">
@@ -552,7 +555,8 @@ function FeedbackBlock({
 function ListenButton({ onPlay, label = 'Nghe câu này' }: { onPlay: () => void; label?: string }) {
   return (
     <button type="button" onClick={onPlay} className={LISTEN_BUTTON_CLASS}>
-      🔊 {label}
+      <Volume2 size={16} aria-hidden="true" className="-mt-0.5 mr-1.5 inline-block" />
+      {label}
     </button>
   );
 }
@@ -736,9 +740,9 @@ function OrderLinesView({
                 type="button"
                 onClick={() => onPlay(line.sentenceIndex)}
                 aria-label={`Nghe câu: ${line.text}`}
-                className="min-h-[44px] w-11 shrink-0 rounded-xl border border-sky-400/30 bg-sky-500/10 text-sky-200 transition-colors hover:bg-sky-500/20 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-400"
+                className="flex min-h-[44px] w-11 shrink-0 items-center justify-center rounded-xl border border-sky-400/30 bg-sky-500/10 text-sky-200 transition-colors hover:bg-sky-500/20 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-sky-400"
               >
-                🔊
+                <Volume2 size={18} aria-hidden="true" />
               </button>
             </div>
           );
