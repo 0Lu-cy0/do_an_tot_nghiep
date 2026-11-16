@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AppSettings, TypingDisplaySettings } from '../types';
 import { DEFAULT_SHORTCUTS, normalizeShortcuts } from '../utils/shortcuts';
+import { applyTheme, normalizeTheme } from '../utils/theme';
 import { useNavPositionStore } from './useNavPosition';
 import { clearSidebarCollapsePreference } from './useSidebarPreference';
 
@@ -22,6 +23,8 @@ export const DEFAULT_TYPING_DISPLAY: TypingDisplaySettings = {
 };
 
 export const DEFAULT_SETTINGS: AppSettings = {
+  // THEME NEO (2026-11-16): mặc định 'classic' — theme hướng C hiện hành.
+  theme: 'classic',
   defaultPlaybackSpeed: 1,
   defaultVolume: 80,
   autoPlayOnSegmentChange: true,
@@ -57,6 +60,10 @@ function loadInitialSettings(): AppSettings {
     if (saved) {
       const parsed = JSON.parse(saved) as Partial<AppSettings>;
       const merged: AppSettings = { ...DEFAULT_SETTINGS, ...parsed };
+      // THEME NEO (2026-11-16): giá trị lạ trong localStorage (bản
+      // lưu cũ/bị sửa tay) KHÔNG được lọt vào store — chỉ 'neo' là
+      // neo, còn lại về 'classic'.
+      merged.theme = normalizeTheme(parsed.theme);
       // shortcuts là object lồng nhau: merge nông ở trên sẽ lấy
       // nguyên cục đã lưu (kể cả khi thiếu hành động/rác) → luôn
       // qua normalizeShortcuts để bảng gán đầy đủ + hợp lệ.
@@ -137,6 +144,22 @@ export const useSettingsStore = create<SettingsStore>((set) => ({
     clearSidebarCollapsePreference();
   },
 }));
+
+// THEME NEO (2026-11-16): store là NGUỒN SỰ THẬT DUY NHẤT của theme —
+// áp xuống <html data-theme> ngay khi store khởi tạo (khớp với script
+// mồi ở index.html nên không chớp) và mỗi khi trường theme đổi qua bất
+// kỳ đường ghi nào (toggle trên thanh trên cùng, thẻ Theme trong Cài
+// đặt, khôi phục mặc định…). Mọi ghi đều qua updateSettings nên một
+// điểm subscribe này phủ hết; guard no-op của updateSettings khiến
+// subscribe chỉ chạy khi giá trị thật sự đổi.
+if (typeof document !== 'undefined') {
+  applyTheme(useSettingsStore.getState().settings.theme);
+  useSettingsStore.subscribe((state, prevState) => {
+    if (state.settings.theme !== prevState.settings.theme) {
+      applyTheme(state.settings.theme);
+    }
+  });
+}
 
 /**
  * Backwards-compatible hook API: { settings, updateSettings, resetSettings }.

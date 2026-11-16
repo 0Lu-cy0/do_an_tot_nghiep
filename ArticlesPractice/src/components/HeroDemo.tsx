@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 /**
  * HeroDemo — "video demo" dựng bằng chính giao diện của app ở hero
  * trang giới thiệu (YÊU CẦU USER 2026-10-27 20:04, chốt cách DEMO
- * ĐỘNG thay cho PracticeMockup tĩnh ở ô hero): vòng lặp ~13 giây,
+ * ĐỘNG thay cho PracticeMockup tĩnh ở ô hero): vòng lặp ~14 giây,
  * không file video/ảnh ngoài, không gọi API — nội dung là mẫu tĩnh
  * ngắn theo đúng kịch bản user mô tả:
  *
@@ -14,7 +14,11 @@ import { useEffect, useRef, useState } from 'react';
  *     --state-correct, caret persimmon chạy theo, thanh tiến độ
  *     nhích theo số ký tự.
  *  C. Lướt tính năng (~1,2s mỗi cảnh): sảnh Nối Từ (chip chuỗi từ)
- *     → thẻ từ điển → mini thống kê → lặp lại từ đầu.
+ *     → thẻ từ điển → mini thống kê.
+ *  D. Đổi theme (THEME NEO 2026-11-16): con trỏ giả quay lại, bấm
+ *     nút theme trên thanh trên cùng của một cửa sổ mẫu — cửa sổ
+ *     lật từ theme Mặc định (nền tối) sang Neo-brutalism (nền kem,
+ *     viền mực, bóng cứng) ngay trong khung, rồi vòng lặp lại.
  *
  * Kỷ luật chuyển động: khung cảnh chỉ đổi opacity/transform; con
  * trỏ giả di chuyển bằng transform trên phần tử phủ toàn khung
@@ -27,7 +31,7 @@ import { useEffect, useRef, useState } from 'react';
  * cảnh luyện tập (PracticeMockup ở cuối file).
  */
 
-export const HERO_DEMO_LOOP_MS = 13_000;
+export const HERO_DEMO_LOOP_MS = 14_200;
 
 const DEMO_URL = 'youtube.com/watch?v=podcast-e12';
 const DEMO_SENTENCE = 'Learning English every day.';
@@ -43,9 +47,16 @@ const T_TYPING_END = 7900; // hết cảnh luyện (giữ khung câu đã gõ xo
 const T_CHAIN_END = 9100;
 const T_DICT_END = 10_300;
 const T_STATS_END = 11_500;
-// 11_500 → 13_000: giữ cảnh thống kê rồi mờ vòng về cảnh tạo bài.
+// Cảnh THEME (11_500 → hết vòng 14_200): con trỏ lướt tới nút theme
+// (11_900–12_300), bấm (12_300–12_550), cửa sổ mẫu LẬT THEME tại
+// T_THEME_FLIP, giữ khung neo tới cuối vòng rồi mờ về cảnh tạo bài.
+const T_THEME_GLIDE_START = 11_900;
+const T_THEME_PRESS_START = 12_300;
+const T_THEME_FLIP = 12_400;
+const T_THEME_PRESS_END = 12_550;
+const T_THEME_CURSOR_GONE = 13_100;
 
-export type HeroDemoPhase = 'create' | 'typing' | 'chain' | 'dict' | 'stats';
+export type HeroDemoPhase = 'create' | 'typing' | 'chain' | 'dict' | 'stats' | 'theme';
 
 export interface HeroDemoState {
   phase: HeroDemoPhase;
@@ -61,6 +72,8 @@ export interface HeroDemoState {
   createButtonVisible: boolean;
   /** Số ký tự câu mẫu đã gõ ở cảnh luyện. */
   typedChars: number;
+  /** Cảnh theme: cửa sổ mẫu đã lật sang Neo-brutalism chưa. */
+  themeFlipped: boolean;
 }
 
 function easeInOut(p: number): number {
@@ -79,6 +92,9 @@ export function heroDemoStateAt(elapsedMs: number): HeroDemoState {
     t >= T_URL_DONE ? DEMO_URL.length : Math.floor((t / T_URL_DONE) * DEMO_URL.length);
 
   // Con trỏ: đậu ở cuối phần link đang gõ → lướt tới nút → bấm → mờ dần.
+  // Ở cảnh THEME nó quay lại: hiện ở giữa khung → lướt tới nút theme
+  // trên thanh trên cùng của cửa sổ mẫu → bấm (nhịp bấm = mốc lật
+  // theme) → mờ dần, giữ khung neo tới hết vòng.
   let cursor: HeroDemoState['cursor'];
   if (t < T_URL_DONE) {
     cursor = { x: 13 + (urlChars / DEMO_URL.length) * 45, y: 34, scale: 1, opacity: 1 };
@@ -89,8 +105,22 @@ export function heroDemoStateAt(elapsedMs: number): HeroDemoState {
     cursor = { x: 81, y: 55, scale: 0.78, opacity: 1 };
   } else if (t < T_CARD) {
     cursor = { x: 81, y: 55, scale: 1, opacity: 1 - clamp01((t - T_PRESS_DONE) / 500) };
+  } else if (t < T_THEME_GLIDE_START) {
+    cursor = { x: 30, y: 58, scale: 1, opacity: 0 };
+  } else if (t < T_THEME_PRESS_START) {
+    const p = easeInOut((t - T_THEME_GLIDE_START) / (T_THEME_PRESS_START - T_THEME_GLIDE_START));
+    cursor = {
+      x: 30 + (76 - 30) * p,
+      y: 58 + (10 - 58) * p,
+      scale: 1,
+      opacity: clamp01((t - T_THEME_GLIDE_START) / 150),
+    };
+  } else if (t < T_THEME_PRESS_END) {
+    cursor = { x: 76, y: 10, scale: 0.78, opacity: 1 };
+  } else if (t < T_THEME_CURSOR_GONE) {
+    cursor = { x: 76, y: 10, scale: 1, opacity: 1 - clamp01((t - T_THEME_PRESS_END) / (T_THEME_CURSOR_GONE - T_THEME_PRESS_END)) };
   } else {
-    cursor = { x: 81, y: 55, scale: 1, opacity: 0 };
+    cursor = { x: 76, y: 10, scale: 1, opacity: 0 };
   }
 
   const typedChars =
@@ -109,7 +139,9 @@ export function heroDemoStateAt(elapsedMs: number): HeroDemoState {
           ? 'chain'
           : t < T_DICT_END
             ? 'dict'
-            : 'stats';
+            : t < T_STATS_END
+              ? 'stats'
+              : 'theme';
 
   return {
     phase,
@@ -119,6 +151,7 @@ export function heroDemoStateAt(elapsedMs: number): HeroDemoState {
     cardVisible: t >= T_PRESS_DONE,
     createButtonVisible: t >= T_PRESS_DONE + 450,
     typedChars,
+    themeFlipped: t >= T_THEME_FLIP,
   };
 }
 
@@ -207,7 +240,7 @@ export default function HeroDemo() {
       ref={frameRef}
       className="relative h-[380px] sm:h-[400px]"
       role="img"
-      aria-label="Demo tự chạy của Articles Practice: dán liên kết YouTube để tạo bài, luyện gõ một câu tiếng Anh, rồi lướt qua game Nối Từ, từ điển và thống kê."
+      aria-label="Demo tự chạy của Articles Practice: dán liên kết YouTube để tạo bài, luyện gõ một câu tiếng Anh, lướt qua game Nối Từ, từ điển và thống kê, rồi đổi theme giao diện từ Mặc định sang Neo-brutalism."
     >
       <div aria-hidden="true" className="absolute inset-0">
         {/* ── Cảnh A: tạo bài từ link ─────────────────────────── */}
@@ -410,9 +443,107 @@ export default function HeroDemo() {
           </div>
         </div>
 
+        {/* ── Cảnh D: đổi theme (THEME NEO 2026-11-16) ──────────
+            Một cửa sổ app mẫu thu nhỏ: thanh trên cùng có wordmark
+            + nút theme hai đoạn y hệt ThemeToggle thật. Khi con trỏ
+            giả bấm (mốc T_THEME_FLIP trong máy trạng thái), TOÀN BỘ
+            cửa sổ lật từ bộ class theme Mặc định sang bộ class
+            Neo-brutalism — hai bộ class viết tường minh tại đây để
+            cảnh trình diễn được CẢ HAI diện mạo bất kể theme thật
+            của trang đang là gì; màu/chữ chuyển mượt bằng
+            transition 500ms. */}
+        <div className={sceneClass(s.phase === 'theme')}>
+          <div
+            className={`flex h-full flex-col overflow-hidden rounded-2xl border p-5 text-left transition-[background-color,border-color,box-shadow,color] duration-500 sm:p-6 ${
+              s.themeFlipped
+                ? 'border-[2.5px] border-[#16130E] bg-[#FFF6E5] text-[#16130E] shadow-[8px_8px_0_#16130E]'
+                : 'border-white/10 bg-[#12122A] text-white shadow-2xl shadow-black/25'
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <span className="font-display text-sm font-bold tracking-wide">
+                ArticlesPractice
+                <span className="animate-blink ml-[0.08em] inline-block h-[1.1em] w-[2px] bg-[var(--accent)] align-[-0.12em]" />
+              </span>
+              {/* Nút theme mô phỏng — đoạn đang chọn mang đúng tên
+                  hai theme như ở Cài đặt và trên thanh trên cùng. */}
+              <span
+                className={`flex items-center gap-0.5 rounded-full border p-0.5 text-[11px] font-semibold transition-[background-color,border-color] duration-500 ${
+                  s.themeFlipped ? 'border-[#16130E] bg-[#FFFDF8]' : 'border-white/15 bg-white/[0.03]'
+                }`}
+              >
+                <span
+                  className={`rounded-full px-2.5 py-1 transition-colors duration-500 ${
+                    s.themeFlipped ? 'text-[#16130E]/60' : 'bg-[var(--accent)] text-[var(--on-accent)]'
+                  }`}
+                >
+                  Mặc định
+                </span>
+                <span
+                  className={`rounded-full px-2.5 py-1 transition-colors duration-500 ${
+                    s.themeFlipped ? 'bg-[#FF6B4A] text-[#16130E]' : 'text-white/55'
+                  }`}
+                >
+                  Neo-brutalism
+                </span>
+              </span>
+            </div>
+
+            <div
+              className={`mt-5 rounded-xl border p-4 transition-[background-color,border-color,box-shadow] duration-500 ${
+                s.themeFlipped
+                  ? 'border-2 border-[#16130E] bg-white shadow-[4px_4px_0_#16130E]'
+                  : 'border-white/10 bg-white/[0.03]'
+              }`}
+            >
+              <p className="truncate text-sm font-semibold">English Podcast — Luyện nghe mỗi ngày</p>
+              <div
+                className={`mt-3 h-2 w-2/3 rounded-full transition-colors duration-500 ${
+                  s.themeFlipped ? 'bg-[#16130E]/25' : 'bg-white/15'
+                }`}
+              />
+              <div
+                className={`mt-2 h-2 w-1/2 rounded-full transition-colors duration-500 ${
+                  s.themeFlipped ? 'bg-[#16130E]/15' : 'bg-white/10'
+                }`}
+              />
+              <div className="mt-4 flex items-center gap-2">
+                <span
+                  className={`rounded-md px-2 py-0.5 text-xs font-bold transition-[background-color,border-color,color] duration-500 ${
+                    s.themeFlipped
+                      ? 'border border-[#16130E] bg-[#FFC93C] text-[#16130E]'
+                      : 'bg-white/10 text-white/85'
+                  }`}
+                >
+                  B2
+                </span>
+                <span
+                  className={`inline-flex min-h-[32px] items-center rounded-lg px-3 py-1 text-xs font-semibold transition-[background-color,border-color,box-shadow,color] duration-500 ${
+                    s.themeFlipped
+                      ? 'border-2 border-[#16130E] bg-[#FF6B4A] text-[#16130E] shadow-[3px_3px_0_#16130E]'
+                      : 'bg-[var(--accent)] text-[var(--on-accent)] shadow-[inset_0_-3px_0_var(--accent-lip)]'
+                  }`}
+                >
+                  Luyện ngay
+                </span>
+              </div>
+            </div>
+
+            <p
+              className={`mt-auto pt-4 text-sm leading-relaxed transition-colors duration-500 ${
+                s.themeFlipped ? 'text-[#16130E]/70' : 'text-white/55'
+              }`}
+            >
+              Hai theme giao diện — <strong className="font-semibold">Mặc định</strong> và{' '}
+              <strong className="font-semibold">Neo-brutalism</strong>. Đổi ngay trên thanh trên
+              cùng, không cần đăng nhập.
+            </p>
+          </div>
+        </div>
+
         {/* Con trỏ chuột giả — phần tử phủ toàn khung, di chuyển
             bằng transform theo tọa độ % của khung (xem máy trạng
-            thái); chỉ sống ở cảnh tạo bài. */}
+            thái); sống ở cảnh tạo bài và cảnh đổi theme. */}
         <div
           className="pointer-events-none absolute inset-0"
           style={{

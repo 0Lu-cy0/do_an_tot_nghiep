@@ -12,6 +12,7 @@ import { useWordChainStore, type Screen } from '../stores/wordChainStore';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSidebar } from '../hooks/useSidebarContext';
 import { useNavPositionStore } from '../hooks/useNavPosition';
+import { useSettingsStore } from '../hooks/useSettings';
 import Spinner from '../components/ui/Spinner';
 import NavBar from '../components/wordchain/NavBar';
 import ConnectionStatusBar from '../components/wordchain/ConnectionStatusBar';
@@ -54,6 +55,34 @@ const WC_TOKENS = {
   '--wc-accent2-strong': '#0d9488',
   '--wc-accent2-text': '#2dd4bf',
   '--wc-accent2-deep-rgb': '19 78 74',
+  '--wc-container-wide': 'var(--container-content)',
+  '--wc-container-narrow': '28rem',
+} as CSSProperties;
+
+/**
+ * THEME NEO (2026-11-16): bộ token định danh module ở theme
+ * neo-brutalism — mint/lavender KẸO thay emerald/teal, và các biến
+ * *-text/*-deep chuyển sang tông ĐẬM ĐỌC ĐƯỢC TRÊN NỀN KEM (bản thử
+ * đã duyệt: nút module nền mint/lavender chữ mực do tầng cấu trúc
+ * neo trong index.css lật thang chữ trắng). Token khai bằng inline
+ * style nên tầng CSS [data-theme] không ghi đè được — trang tự chọn
+ * bộ token theo theme đang hiệu lực; theme classic dùng WC_TOKENS
+ * NGUYÊN TRẠNG, không đổi một pixel. Logic game không liên quan.
+ */
+const WC_TOKENS_NEO = {
+  '--wc-accent': '#57D99A',
+  '--wc-accent-rgb': '87 217 154',
+  '--wc-accent-strong': '#2FBF8F',
+  '--wc-accent-strong-rgb': '47 191 143',
+  '--wc-accent-text': '#0B7A55',
+  '--wc-accent-text-rgb': '11 122 85',
+  '--wc-accent-text-soft': '#0E9F6E',
+  '--wc-accent-deep-rgb': '87 217 154',
+  '--wc-accent2': '#B3A4FF',
+  '--wc-accent2-rgb': '179 164 255',
+  '--wc-accent2-strong': '#8F7BFF',
+  '--wc-accent2-text': '#5B4BC4',
+  '--wc-accent2-deep-rgb': '179 164 255',
   '--wc-container-wide': 'var(--container-content)',
   '--wc-container-narrow': '28rem',
 } as CSSProperties;
@@ -231,9 +260,12 @@ export default function WordChainPage() {
   // offset xuống dưới nó, cùng quy tắc với wrapper sticky của
   // PracticePage; 'left'/'right' giữ top-0.
   const navPosition = useNavPositionStore((s) => s.position);
+  // THEME NEO (2026-11-16): chọn bộ token định danh theo theme —
+  // classic giữ WC_TOKENS nguyên trạng.
+  const theme = useSettingsStore((s) => s.settings.theme);
 
   return (
-    <div className="min-h-screen" style={WC_TOKENS}>
+    <div className="min-h-screen" style={theme === 'neo' ? WC_TOKENS_NEO : WC_TOKENS}>
       {/* P1-20 (phần WordChainPage): trang game không dùng AppHeader như
           các trang khác nên trước đây ở mobile KHÔNG có cách mở menu
           điều hướng của app. Thanh rút gọn này chỉ hiện trên mobile

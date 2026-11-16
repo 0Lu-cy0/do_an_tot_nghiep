@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import FeedbackButton from './FeedbackDialog';
+import ThemeToggle from './ThemeToggle';
 
 /**
  * AppTopBar — thanh điều hướng NGANG cho layout đã đăng nhập ở chế
@@ -117,6 +118,10 @@ export default function AppTopBar() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/* THEME NEO (2026-11-16): đổi theme ngay trên thanh trên
+              cùng như phía khách — hiện cả khi đang chờ kiểm tra
+              phiên để vào web là bấm được ngay. */}
+          <ThemeToggle />
           {isAuthLoading ? (
             // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout
             // / chớp sai trạng thái — như khối tài khoản của Sidebar.

@@ -3,8 +3,8 @@
  * Test máy trạng thái THUẦN của HeroDemo (bổ sung yêu cầu user
  * 2026-10-27 20:04 — demo động ở hero trang giới thiệu):
  *
- *  1. Thứ tự pha trong một vòng lặp 13s đúng kịch bản: tạo bài →
- *     luyện gõ → Nối Từ → từ điển → thống kê.
+ *  1. Thứ tự pha trong một vòng lặp ~14s đúng kịch bản: tạo bài →
+ *     luyện gõ → Nối Từ → từ điển → thống kê → đổi theme.
  *  2. Link hiện dần và đủ ký tự ở mốc gõ xong; con trỏ lướt tới
  *     nút, thu nhỏ ở nhịp bấm, rồi mờ hẳn trước khi hết cảnh tạo.
  *  3. Thẻ thông tin + nút tạo bài chỉ hiện SAU nhịp bấm.
@@ -29,7 +29,24 @@ describe('HeroDemo — máy trạng thái pha', () => {
     expect(heroDemoStateAt(7_900).phase).toBe('chain');
     expect(heroDemoStateAt(9_100).phase).toBe('dict');
     expect(heroDemoStateAt(10_300).phase).toBe('stats');
-    expect(heroDemoStateAt(HERO_DEMO_LOOP_MS - 1).phase).toBe('stats');
+    expect(heroDemoStateAt(11_499).phase).toBe('stats');
+    expect(heroDemoStateAt(11_500).phase).toBe('theme');
+    expect(heroDemoStateAt(HERO_DEMO_LOOP_MS - 1).phase).toBe('theme');
+  });
+
+  it('cảnh theme: con trỏ quay lại bấm nút theme, cửa sổ lật tại mốc 12,4s', () => {
+    // Trước cảnh theme con trỏ ẩn hẳn; vào cảnh nó hiện và lướt đi.
+    expect(heroDemoStateAt(11_500).cursor.opacity).toBe(0);
+    expect(heroDemoStateAt(12_100).cursor.opacity).toBeGreaterThan(0);
+    // Chưa tới nhịp bấm thì cửa sổ vẫn ở theme Mặc định.
+    expect(heroDemoStateAt(12_399).themeFlipped).toBe(false);
+    // Đúng mốc bấm (12,4s) cửa sổ lật sang Neo-brutalism, con trỏ thu nhỏ.
+    const flip = heroDemoStateAt(12_400);
+    expect(flip.themeFlipped).toBe(true);
+    expect(flip.cursor.scale).toBeLessThan(1);
+    // Giữ khung neo tới cuối vòng; con trỏ mờ hẳn trước khi vòng lặp lại.
+    expect(heroDemoStateAt(HERO_DEMO_LOOP_MS - 1).themeFlipped).toBe(true);
+    expect(heroDemoStateAt(13_100).cursor.opacity).toBe(0);
   });
 
   it('link hiện dần, đủ ký tự ở mốc 1,5s; con trỏ lướt + bấm + mờ', () => {

@@ -272,7 +272,19 @@ export interface TypingDisplaySettings {
   completedWeight: TypingDisplayWeight;
 }
 
+/**
+ * THEME NEO (2026-11-16): hai theme giao diện của app — 'classic' là
+ * theme hướng C nền tối hiện hành (mặc định, giữ nguyên 100% diện
+ * mạo), 'neo' là neo-brutalism nền sáng kem. Giá trị áp xuống thuộc
+ * tính `data-theme` trên <html>; vắng mặt = 'classic'.
+ */
+export type AppTheme = 'classic' | 'neo';
+
 export interface AppSettings {
+  /** THEME NEO (2026-11-16): theme giao diện đang chọn — lưu cùng
+   * app_settings (localStorage) như mọi tuỳ chọn hiển thị khác;
+   * khách chưa đăng nhập cũng đổi và giữ được qua các lần vào web. */
+  theme: AppTheme;
   defaultPlaybackSpeed: 0.75 | 1 | 1.25 | 1.5;
   defaultVolume: number;
   autoPlayOnSegmentChange: boolean;

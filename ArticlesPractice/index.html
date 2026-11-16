@@ -6,6 +6,22 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="description" content="Luyện gõ bài viết tiếng Anh với phản hồi theo thời gian thực" />
     <title>Articles Practice — Luyện gõ bài viết tiếng Anh</title>
+    <script>
+      // THEME NEO (2026-11-16): mồi thuộc tính data-theme từ lựa chọn
+      // đã lưu (khoá app_settings, trường theme) TRƯỚC khi React
+      // render — trang mở thẳng vào đúng theme, không chớp qua theme
+      // mặc định rồi mới lật. Store useSettings áp lại cùng giá trị
+      // khi khởi tạo nên hai lớp luôn khớp; lỗi đọc lưu trữ thì bỏ
+      // qua, giữ theme mặc định 'classic' (vắng mặt data-theme).
+      try {
+        var savedTheme = JSON.parse(window.localStorage.getItem('app_settings') || 'null');
+        if (savedTheme && savedTheme.theme === 'neo') {
+          document.documentElement.setAttribute('data-theme', 'neo');
+        }
+      } catch (e) {
+        /* localStorage không đọc được — giữ mặc định */
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>

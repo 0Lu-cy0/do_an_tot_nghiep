@@ -616,3 +616,314 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     animation: none;
   }
 }
+
+/* =====================================================
+   THEME NEO-BRUTALISM (2026-11-16) — theme thứ hai của app.
+   User duyệt bản thử trực quan (cây neo-brutalism-trial) rồi chốt
+   làm thật: 'classic' (hướng C nền tối, mặc định) và 'neo' là hai
+   theme riêng; đổi qua thuộc tính data-theme="neo" trên <html>
+   (vắng mặt = classic — classic KHÔNG phụ thuộc luật nào ở khối
+   này và giữ nguyên 100% diện mạo). Lựa chọn lưu ở trường `theme`
+   trong app_settings (localStorage), áp bởi store useSettings +
+   script mồi ở index.html.
+
+   Tổ chức hai tầng như bản thử đã duyệt:
+   1) TOKEN: bộ biến nền sáng (kem/giấy/mực) dưới
+      :root[data-theme='neo'] — mọi bề mặt đi qua token tự lật.
+   2) CẤU TRÚC: các mẫu class viết cứng giả định nền tối
+      (text-white/*, bg-white/*, border-white/*, shadow-*) được
+      dịch sang ngôn ngữ neo: viền mực 2.5px, bóng cứng lệch
+      KHÔNG nhoè, màu kẹo (vàng #FFC93C, mint #57D99A, hồng
+      #FF9FD6, lavender #B3A4FF).
+
+   RANH GIỚI CỨNG (user chốt từ trước, giữ nguyên ở đợt này):
+   - --state-correct / --state-error KHÔNG định nghĩa lại: màu
+     đúng/sai của bề mặt gõ không đổi theo theme.
+   - Bên trong .typing-area (bề mặt gõ trang Luyện tập): giữ
+     nguyên sân khấu tối + mọi màu classic (xem khối bảo vệ cuối
+     mục này) — chữ nền do người dùng tự chọn (trắng/ấm/bạc/băng)
+     chỉ đọc được trên nền tối, và màu đúng/sai/caret là bất khả
+     xâm phạm. Theme chỉ đổi KHUNG quanh sân khấu.
+   ===================================================== */
+:root[data-theme='neo'] {
+  --bg: #FFF6E5; /* kem */
+  --bg-secondary: #FFEFC9;
+  --surface: #FFFDF8; /* giấy */
+  --surface-raised: #FFFFFF;
+  --overlay: rgb(255 246 229 / 0.92);
+  --bg-sidebar: #FFEFC9;
+  --text: #16130E; /* mực */
+  --text-muted: rgb(22 19 14 / 0.66);
+  /* --accent giữ nguyên Persimmon #FF6B4A (màu sở hữu chung hai
+     theme); chỉ đổi các biến SUY RA cho hợp nền sáng: chữ trên
+     accent thành mực (đạt tương phản trên #FF6B4A), mép nút thành
+     mực để nút chính thành sticker viền mực + bóng cứng, tint
+     chữ nhấn đậm xuống cho đọc rõ trên kem. */
+  --on-accent: #16130E;
+  --accent-lip: #16130E;
+  --accent-soft: rgb(255 107 74 / 0.16);
+  --accent-bright: #C7431F;
+  --ring: #16130E;
+  /* Biến cấu trúc riêng của theme neo */
+  --neo-ink: #16130E;
+  --neo-yellow: #FFC93C;
+  --neo-mint: #57D99A;
+  --neo-pink: #FF9FD6;
+  --neo-lavender: #B3A4FF;
+  --neo-shadow: 6px 6px 0 #16130E;
+  --neo-shadow-sm: 3px 3px 0 #16130E;
+}
+
+/* --- Thang chữ trắng → thang mực (bề mặt nội dung) --- */
+[data-theme='neo'] .text-white { color: rgb(22 19 14 / 0.95); }
+[data-theme='neo'] .text-white\/95 { color: rgb(22 19 14 / 0.95); }
+[data-theme='neo'] .text-white\/90 { color: rgb(22 19 14 / 0.92); }
+[data-theme='neo'] .text-white\/85 { color: rgb(22 19 14 / 0.86); }
+[data-theme='neo'] .text-white\/80 { color: rgb(22 19 14 / 0.8); }
+[data-theme='neo'] .text-white\/75 { color: rgb(22 19 14 / 0.76); }
+[data-theme='neo'] .text-white\/70 { color: rgb(22 19 14 / 0.72); }
+[data-theme='neo'] .text-white\/65 { color: rgb(22 19 14 / 0.68); }
+[data-theme='neo'] .text-white\/60 { color: rgb(22 19 14 / 0.66); }
+[data-theme='neo'] .text-white\/55 { color: rgb(22 19 14 / 0.6); }
+[data-theme='neo'] .text-white\/50 { color: rgb(22 19 14 / 0.55); }
+[data-theme='neo'] .text-white\/45 { color: rgb(22 19 14 / 0.5); }
+[data-theme='neo'] .text-white\/40 { color: rgb(22 19 14 / 0.45); }
+[data-theme='neo'] .text-white\/35 { color: rgb(22 19 14 / 0.42); }
+[data-theme='neo'] .text-white\/30 { color: rgb(22 19 14 / 0.38); }
+[data-theme='neo'] .text-white\/25 { color: rgb(22 19 14 / 0.34); }
+[data-theme='neo'] .text-white\/20 { color: rgb(22 19 14 / 0.3); }
+[data-theme='neo'] .hover\:text-white:hover { color: #16130E; }
+[data-theme='neo'] .group:hover .group-hover\:text-white { color: #16130E; }
+
+/* Thang xám/slate (chữ phụ viết theo bảng màu Tailwind) → mực */
+[data-theme='neo'] .text-gray-100 { color: rgb(22 19 14 / 0.93); }
+[data-theme='neo'] .text-gray-200 { color: rgb(22 19 14 / 0.86); }
+[data-theme='neo'] .text-gray-300 { color: rgb(22 19 14 / 0.74); }
+[data-theme='neo'] .text-gray-400 { color: rgb(22 19 14 / 0.58); }
+[data-theme='neo'] .text-gray-500 { color: rgb(22 19 14 / 0.52); }
+[data-theme='neo'] .text-gray-700 { color: rgb(22 19 14 / 0.8); }
+[data-theme='neo'] .group:hover .group-hover\:text-gray-200,
+[data-theme='neo'] .group:hover .group-hover\:text-gray-300 { color: rgb(22 19 14 / 0.8); }
+[data-theme='neo'] .text-slate-300 { color: rgb(22 19 14 / 0.74); }
+[data-theme='neo'] .text-slate-400 { color: rgb(22 19 14 / 0.58); }
+
+/* Chữ nhấn/trạng thái dạng text: đậm xuống cho đọc rõ trên kem.
+   NGOẠI LỆ: trong .typing-area có khối khôi phục ở cuối mục. */
+[data-theme='neo'] .text-\[var\(--accent\)\] { color: #C7431F; }
+[data-theme='neo'] .text-emerald-300 { color: #0E9F6E; }
+[data-theme='neo'] .text-emerald-400 { color: #0B8A5F; }
+[data-theme='neo'] .text-emerald-400\/80 { color: rgb(11 138 95 / 0.85); }
+[data-theme='neo'] .text-emerald-400\/85 { color: rgb(11 138 95 / 0.88); }
+[data-theme='neo'] .text-emerald-400\/90 { color: rgb(11 138 95 / 0.92); }
+[data-theme='neo'] .text-red-300 { color: #E2574C; }
+[data-theme='neo'] .text-red-400 { color: #D92D20; }
+[data-theme='neo'] .text-red-400\/80 { color: rgb(217 45 32 / 0.85); }
+[data-theme='neo'] .text-rose-400 { color: #D6336C; }
+[data-theme='neo'] .text-amber-200 { color: #8A6100; }
+[data-theme='neo'] .text-amber-300 { color: #9A6A00; }
+[data-theme='neo'] .text-amber-400 { color: #B07E00; }
+[data-theme='neo'] .text-sky-200 { color: #0369A1; }
+[data-theme='neo'] .text-sky-300 { color: #0277BD; }
+[data-theme='neo'] .text-sky-400 { color: #0284C7; }
+[data-theme='neo'] .text-cyan-200 { color: #0E7490; }
+[data-theme='neo'] .text-lime-400 { color: #4D7C0F; }
+[data-theme='neo'] .text-green-400 { color: #15803D; }
+[data-theme='neo'] .text-orange-300 { color: #C2410C; }
+[data-theme='neo'] .text-orange-400 { color: #C2410C; }
+[data-theme='neo'] .text-indigo-300 { color: #4F46E5; }
+[data-theme='neo'] .text-purple-400 { color: #7C3AED; }
+[data-theme='neo'] .text-yellow-400 { color: #A16207; }
+/* Biến thể kèm độ mờ của các họ trên (quét toàn src — vd phiên âm
+   thẻ Học từ dùng text-emerald-300/80, để sót là chữ nhạt trên giấy) */
+[data-theme='neo'] .text-emerald-200\/70 { color: rgb(14 159 110 / 0.8); }
+[data-theme='neo'] .text-emerald-300\/80 { color: rgb(14 159 110 / 0.85); }
+[data-theme='neo'] .text-emerald-300\/90 { color: rgb(14 159 110 / 0.92); }
+[data-theme='neo'] .text-emerald-400\/70 { color: rgb(11 138 95 / 0.78); }
+[data-theme='neo'] .text-emerald-400\/75 { color: rgb(11 138 95 / 0.82); }
+[data-theme='neo'] .text-red-300\/70 { color: rgb(226 87 76 / 0.8); }
+[data-theme='neo'] .text-red-300\/90 { color: rgb(226 87 76 / 0.92); }
+[data-theme='neo'] .text-red-400\/90 { color: rgb(217 45 32 / 0.92); }
+[data-theme='neo'] .text-amber-100\/90 { color: rgb(138 97 0 / 0.92); }
+[data-theme='neo'] .text-amber-200\/70 { color: rgb(138 97 0 / 0.78); }
+[data-theme='neo'] .text-amber-200\/80 { color: rgb(138 97 0 / 0.85); }
+[data-theme='neo'] .text-amber-200\/90 { color: rgb(138 97 0 / 0.92); }
+[data-theme='neo'] .text-amber-300\/90 { color: rgb(154 106 0 / 0.92); }
+[data-theme='neo'] .text-amber-400\/80 { color: rgb(176 126 0 / 0.88); }
+[data-theme='neo'] .text-sky-200\/80 { color: rgb(3 105 161 / 0.88); }
+
+/* Họ violet (màu ngữ nghĩa Phòng riêng + chip INFO) → lavender kẹo */
+[data-theme='neo'] .text-violet-100,
+[data-theme='neo'] .text-violet-200,
+[data-theme='neo'] .text-violet-300 { color: #4A3A9E; }
+[data-theme='neo'] .text-violet-200\/90 { color: rgb(74 58 158 / 0.92); }
+[data-theme='neo'] .bg-violet-500 { background-color: #B3A4FF; }
+[data-theme='neo'] .bg-violet-600 { background-color: #8F7BFF; }
+[data-theme='neo'] .bg-violet-500\/10 { background-color: rgb(179 164 255 / 0.14); }
+[data-theme='neo'] .bg-violet-500\/15 { background-color: rgb(179 164 255 / 0.2); }
+[data-theme='neo'] .bg-violet-500\/20 { background-color: rgb(179 164 255 / 0.26); }
+[data-theme='neo'] .bg-violet-500\/25 { background-color: rgb(179 164 255 / 0.32); }
+[data-theme='neo'] .bg-violet-500\/30 { background-color: rgb(179 164 255 / 0.38); }
+[data-theme='neo'] .border-violet-400\/60,
+[data-theme='neo'] .border-violet-500\/25,
+[data-theme='neo'] .border-violet-500\/30,
+[data-theme='neo'] .border-violet-500\/40 { border-color: rgb(22 19 14 / 0.55); }
+[data-theme='neo'] .from-violet-500,
+[data-theme='neo'] .from-violet-600 { --tw-gradient-from: #B3A4FF; }
+[data-theme='neo'] .from-emerald-500,
+[data-theme='neo'] .from-emerald-600,
+[data-theme='neo'] .from-teal-500 { --tw-gradient-from: #57D99A; }
+
+/* --- Viền trắng → viền mực --- */
+[data-theme='neo'] .border-white\/10,
+[data-theme='neo'] .border-white\/15 { border-color: #16130E; }
+[data-theme='neo'] .border-white\/20 { border-color: rgb(22 19 14 / 0.6); }
+[data-theme='neo'] .border-white\/5 { border-color: rgb(22 19 14 / 0.22); }
+[data-theme='neo'] .divide-white\/5 > :not([hidden]) ~ :not([hidden]) { border-color: rgb(22 19 14 / 0.16); }
+
+/* --- Nền trắng mờ → tông kem/giấy --- */
+[data-theme='neo'] .bg-white\/5 { background-color: #FFEFC9; }
+[data-theme='neo'] .bg-white\/10 { background-color: #FFE7B3; }
+[data-theme='neo'] .bg-white\/15 { background-color: #FFD98A; }
+[data-theme='neo'] .hover\:bg-white\/5:hover { background-color: #FFEFC9; }
+[data-theme='neo'] .hover\:bg-white\/10:hover { background-color: #FFE7B3; }
+[data-theme='neo'] .group:hover .group-hover\:bg-white\/10 { background-color: #FFE7B3; }
+[data-theme='neo'] .bg-white\/\[0\.03\] { background-color: #FFFDF8; }
+[data-theme='neo'] .hover\:bg-white\/\[0\.08\]:hover { background-color: #FFE7B3; }
+
+/* --- Thẻ bề mặt token → giấy trắng + viền mực + bóng cứng --- */
+[data-theme='neo'] .bg-\[var\(--surface-raised\)\],
+[data-theme='neo'] .bg-\[var\(--surface\)\] {
+  border-color: #16130E;
+  box-shadow: var(--neo-shadow);
+}
+[data-theme='neo'] .shadow-2xl {
+  border-color: #16130E;
+  box-shadow: 8px 8px 0 #16130E;
+}
+[data-theme='neo'] .shadow-xl { box-shadow: 6px 6px 0 #16130E; }
+[data-theme='neo'] .shadow-lg { box-shadow: 4px 4px 0 #16130E; }
+
+/* Header viết cứng hex nền tối (thanh trên cùng của khách/người
+   dùng + dải mobile của Nối Từ) → kem + chân mực */
+[data-theme='neo'] [class*='bg-[#0a0a1a]'],
+[data-theme='neo'] [class*='bg-[#0d0d1a]'] {
+  background-color: rgb(255 246 229 / 0.95);
+  border-bottom: 2.5px solid #16130E;
+}
+
+/* Nút chính (nhận diện qua bóng lip inset đặc trưng): sticker
+   Persimmon viền mực + bóng cứng, bấm thì lún theo bóng. Luật
+   `translate: none` chặn cộng dồn với active:translate-y của
+   Tailwind v4 (property translate riêng) — lún thuần theo bóng.
+   Luật này đặt SAU thang chữ trắng để chữ nút giữ --on-accent. */
+[data-theme='neo'] [class*='inset_0_-4px_0_var(--accent-lip)'] {
+  color: var(--on-accent);
+  border: 2.5px solid #16130E;
+  box-shadow: 4px 4px 0 #16130E;
+}
+[data-theme='neo'] [class*='inset_0_-4px_0_var(--accent-lip)']:active {
+  box-shadow: 2px 2px 0 #16130E;
+  translate: none;
+  transform: translate(2px, 2px);
+}
+[data-theme='neo'] [class*='inset_0_-4px_0_var(--accent-lip)']:disabled {
+  box-shadow: none;
+}
+
+/* Chip đang chọn / huy hiệu theo token nhấn */
+[data-theme='neo'] .bg-\[var\(--accent-soft\)\] {
+  background-color: #B3A4FF;
+  border-color: #16130E;
+  color: #16130E;
+}
+/* Huy hiệu trên nền đen mờ (nhãn thời lượng 12:34 trên thumbnail
+   video) GIỮ chữ trắng — thang mực ở trên chỉ dành cho bề mặt sáng. */
+[data-theme='neo'] .bg-black\/70.text-white,
+[data-theme='neo'] .bg-black\/60.text-white { color: #FFFFFF; }
+
+/* Vòng số bước tròn của trang giới thiệu → mặt trời kẹo (luật này
+   cũng bắt đoạn đang chọn của ThemeToggle và nút play tròn trong
+   thẻ demo — cùng một ngôn ngữ sticker vàng, giữ có chủ đích) */
+[data-theme='neo'] .bg-\[var\(--accent\)\].rounded-full {
+  background-color: #FFC93C;
+  border: 2px solid #16130E;
+  box-shadow: var(--neo-shadow-sm);
+  color: #16130E;
+}
+/* Huy hiệu "Bản xem trước" (amber) → pill sticker vàng */
+[data-theme='neo'] .text-amber-300.bg-amber-400\/10 {
+  background-color: #FFC93C;
+  border-color: #16130E;
+  box-shadow: var(--neo-shadow-sm);
+  color: #16130E;
+  font-weight: 700;
+}
+
+/* Tiêu đề theo giọng trưng bày ở theme neo */
+[data-theme='neo'] h1,
+[data-theme='neo'] h2,
+[data-theme='neo'] h3 {
+  font-family: var(--font-display);
+  letter-spacing: -0.01em;
+}
+
+/* Nhãn trục/biểu đồ visx (SVG text) + placeholder + tiện ích nền sáng */
+[data-theme='neo'] svg text { fill: rgb(22 19 14 / 0.62); }
+[data-theme='neo'] input::placeholder,
+[data-theme='neo'] textarea::placeholder { color: rgb(22 19 14 / 0.45); }
+[data-theme='neo'] ::selection { background: #FFC93C; color: #16130E; }
+[data-theme='neo'] html { scrollbar-color: rgb(22 19 14 / 0.3) transparent; }
+[data-theme='neo'] ::-webkit-scrollbar-thumb { background: rgb(22 19 14 / 0.25); }
+[data-theme='neo'] ::-webkit-scrollbar-thumb:hover { background: rgb(22 19 14 / 0.35); }
+[data-theme='neo'] input[type='range'] { background: rgb(22 19 14 / 0.15); }
+[data-theme='neo'] input[type='range']::-webkit-slider-thumb { border-color: #16130E; }
+[data-theme='neo'] input[type='range']::-moz-range-thumb { border-color: #16130E; }
+[data-theme='neo'] .skeleton-shimmer::after {
+  background: linear-gradient(90deg, transparent, rgb(22 19 14 / 0.06), transparent);
+}
+
+/* Toast Sonner ở theme neo: thẻ giấy viền mực + bóng cứng (biến
+   --normal-* ở <Toaster> đã theo token nên nền/chữ tự lật; chỉ
+   viền mặc định rgba trắng là phải đè tại đây). */
+[data-theme='neo'] [data-sonner-toast] {
+  border: 2px solid #16130E;
+  box-shadow: 4px 4px 0 #16130E;
+}
+
+/* =====================================================
+   BẢO VỆ BỀ MẶT GÕ — .typing-area ở theme neo.
+   Sân khấu gõ GIỮ NGUYÊN nền tối classic (đựng trong khung viền
+   mực + bóng cứng của theme) và mọi màu bên trong khôi phục đúng
+   giá trị classic: thang chữ trắng, màu đúng/sai/case-warning,
+   gạch chân nghe chép, chip số câu. Chỉ khung TRANG quanh sân
+   khấu theo theme. Specificity (0,3,0) thắng tầng cấu trúc neo
+   (0,2,0) ở trên.
+   ===================================================== */
+[data-theme='neo'] .typing-area {
+  background: #0A0A1A;
+  border: 2.5px solid #16130E;
+  border-radius: 1rem;
+  box-shadow: var(--neo-shadow);
+  padding: 1.25rem 1.25rem 0.25rem;
+}
+[data-theme='neo'] .typing-area .text-white\/90 { color: rgb(255 255 255 / 0.9); }
+[data-theme='neo'] .typing-area .text-white\/60 { color: rgb(255 255 255 / 0.6); }
+[data-theme='neo'] .typing-area .text-white\/50 { color: rgb(255 255 255 / 0.5); }
+[data-theme='neo'] .typing-area .text-white\/40 { color: rgb(255 255 255 / 0.4); }
+[data-theme='neo'] .typing-area .text-white\/35 { color: rgb(255 255 255 / 0.35); }
+[data-theme='neo'] .typing-area .hover\:text-white:hover { color: #FFFFFF; }
+[data-theme='neo'] .typing-area .text-emerald-400 { color: #34D399; }
+[data-theme='neo'] .typing-area .text-emerald-400\/70 { color: rgb(52 211 153 / 0.7); }
+[data-theme='neo'] .typing-area .text-red-400 { color: #F87171; }
+[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(248 113 113 / 0.1); }
+[data-theme='neo'] .typing-area .text-amber-300 { color: #FCD34D; }
+[data-theme='neo'] .typing-area .bg-white\/5 { background-color: rgb(255 255 255 / 0.05); }
+[data-theme='neo'] .typing-area .bg-white\/15 { background-color: rgb(255 255 255 / 0.15); }
+[data-theme='neo'] .typing-area .hover\:bg-white\/10:hover { background-color: rgb(255 255 255 / 0.1); }
+[data-theme='neo'] .typing-area .border-white\/10 { border-color: rgb(255 255 255 / 0.1); }
+[data-theme='neo'] .typing-area .border-white\/20 { border-color: rgb(255 255 255 / 0.2); }
+[data-theme='neo'] .typing-area .text-\[var\(--accent\)\] { color: #FF6B4A; }
+[data-theme='neo'] .typing-area .bg-\[var\(--accent-soft\)\] {
+  background-color: rgb(255 107 74 / 0.12);
+  color: #FF6B4A;
+}

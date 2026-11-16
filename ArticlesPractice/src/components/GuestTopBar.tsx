@@ -1,5 +1,6 @@
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import { primaryButtonClassName } from './ui/Button';
+import ThemeToggle from './ThemeToggle';
 
 /**
  * GuestTopBar — thanh trên cố định cho khách (đợt TRẢI NGHIỆM
@@ -81,6 +82,9 @@ export default function GuestTopBar() {
         </nav>
 
         <div className="ml-auto flex items-center gap-2">
+          {/* THEME NEO (2026-11-16): khách đổi theme ngay tại thanh
+              trên cùng, không cần đăng nhập — yêu cầu chốt của user. */}
+          <ThemeToggle />
           <Link
             to="/login"
             viewTransition

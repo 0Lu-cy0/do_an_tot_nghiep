@@ -5,6 +5,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { toast } from 'sonner';
 import MotionRoot from './ui/MotionRoot';
 import { useSettings } from '../hooks/useSettings';
+import type { AppTheme } from '../types';
 import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore, type SettingsTab } from '../stores/useSettingsModalStore';
@@ -205,6 +206,7 @@ export default function SettingsModal() {
                     </Tabs.Panel>
 
                     <Tabs.Panel value="display" keepMounted data-settings-panel="display" className={panelClass('display')}>
+                      <ThemeSection />
                       <TypingDisplaySection
                         settings={settings}
                         onUpdate={updateSettings}
@@ -239,6 +241,100 @@ export default function SettingsModal() {
         </AnimatePresence>
       </Dialog.Root>
     </MotionRoot>
+  );
+}
+
+/**
+ * Thẻ Theme (THEME NEO, 2026-11-16): chọn theme giao diện — hai thẻ
+ * "Mặc định" (hướng C nền tối) và "Neo-brutalism" (nền sáng kem,
+ * viền mực, bóng cứng). CÙNG nguồn sự thật với ThemeToggle trên
+ * thanh trên cùng: trường `theme` trong store useSettings — bấm là
+ * áp ngay cho toàn app (kể cả sau lưng modal), không cần nút Lưu.
+ * Mỗi thẻ có khung xem trước vẽ bằng ĐÚNG màu của theme đó (viết
+ * cứng tại đây có chủ đích: xem trước phải trung thực kể cả khi
+ * đang ở theme còn lại). Bề mặt gõ ở trang Luyện tập giữ nguyên
+ * màu ở cả hai theme — ghi rõ ngay trong mô tả để người dùng yên
+ * tâm đổi.
+ */
+const THEME_OPTIONS: { value: AppTheme; label: string; description: string }[] = [
+  { value: 'classic', label: 'Mặc định', description: 'Nền tối hướng C quen thuộc của Articles Practice.' },
+  { value: 'neo', label: 'Neo-brutalism', description: 'Nền sáng kem, viền mực đậm, bóng cứng và màu kẹo vui nhộn.' },
+];
+
+function ThemePreview({ value }: { value: AppTheme }) {
+  if (value === 'neo') {
+    return (
+      <span className="mb-3 block overflow-hidden rounded-lg border-2 border-[#16130E] bg-[#FFF6E5]" aria-hidden="true">
+        <span className="block h-3 border-b-2 border-[#16130E] bg-[#FFEFC9]" />
+        <span className="block p-2">
+          <span className="block rounded-md border-2 border-[#16130E] bg-white p-1.5" style={{ boxShadow: '3px 3px 0 #16130E' }}>
+            <span className="block h-1.5 w-3/4 rounded-full bg-[#16130E]" />
+            <span className="mt-1 block h-1.5 w-1/2 rounded-full bg-[#16130E]/40" />
+            <span className="mt-1.5 flex gap-1">
+              <span className="h-2.5 w-6 rounded-full bg-[#FF6B4A]" />
+              <span className="h-2.5 w-4 rounded-full bg-[#FFC93C]" />
+              <span className="h-2.5 w-4 rounded-full bg-[#57D99A]" />
+            </span>
+          </span>
+        </span>
+      </span>
+    );
+  }
+  return (
+    <span className="mb-3 block overflow-hidden rounded-lg border border-white/15 bg-[#0A0A1A]" aria-hidden="true">
+      <span className="block h-3 border-b border-white/10 bg-[#0F0F1A]" />
+      <span className="block p-2">
+        <span className="block rounded-md border border-white/10 bg-[#1A1A2E] p-1.5">
+          <span className="block h-1.5 w-3/4 rounded-full bg-white/85" />
+          <span className="mt-1 block h-1.5 w-1/2 rounded-full bg-white/40" />
+          <span className="mt-1.5 flex gap-1">
+            <span className="h-2.5 w-6 rounded-full bg-[#FF6B4A]" />
+            <span className="h-2.5 w-4 rounded-full bg-white/25" />
+            <span className="h-2.5 w-4 rounded-full bg-white/15" />
+          </span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
+function ThemeSection() {
+  const { settings, updateSettings } = useSettings();
+
+  return (
+    <SettingsSection title="Theme" variant="card">
+      <div>
+        <div className="text-sm text-white/70 mb-2">Theme giao diện</div>
+        <p className="text-sm text-white/50 mb-3">
+          Chọn diện mạo cho toàn bộ ứng dụng. Thay đổi áp dụng ngay và được ghi nhớ trên thiết
+          bị này — cũng đổi nhanh được bằng nút theme trên thanh trên cùng. Riêng bề mặt gõ ở
+          trang Luyện tập giữ nguyên màu đúng/sai và màu chữ bạn đã chọn ở mục Hiển thị bên dưới.
+        </p>
+        <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label="Theme giao diện">
+          {THEME_OPTIONS.map((option) => {
+            const selected = settings.theme === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                data-theme-option={option.value}
+                onClick={() => updateSettings({ theme: option.value })}
+                aria-pressed={selected}
+                className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
+                  selected
+                    ? 'bg-[var(--accent-soft)] border-[var(--accent)] text-[var(--accent)]'
+                    : 'bg-white/5 border-white/10 text-white/75 hover:bg-white/10 hover:border-white/25'
+                }`}
+              >
+                <ThemePreview value={option.value} />
+                <span className="block text-sm font-semibold">{option.label}</span>
+                <span className="mt-1 block text-xs leading-relaxed text-white/50">{option.description}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </SettingsSection>
   );
 }
 
@@ -313,7 +409,7 @@ function AppResetSection() {
     <SettingsSection title="Khôi phục mặc định" variant="card">
       <p className="text-sm leading-relaxed text-white/55">
         Đặt lại toàn bộ cài đặt lưu trên thiết bị này về mặc định: chế độ luyện tập,
-        âm thanh, phím tắt, vị trí thanh điều hướng và trạng thái thu/mở thanh bên.
+        âm thanh, phím tắt, theme giao diện, vị trí thanh điều hướng và trạng thái thu/mở thanh bên.
         Cấu hình Học từ vựng (lưu trên tài khoản) không bị ảnh hưởng.
       </p>
       <div className="flex flex-wrap items-center gap-3">

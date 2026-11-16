@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '../stores/useAuthStore';
 import Button from './ui/Button';
 import FeedbackButton from './FeedbackDialog';
+import ThemeToggle from './ThemeToggle';
 
 interface SidebarProps {
   /** Trạng thái thu rail hiệu lực (App quyết: lựa chọn user ?? trang luyện). */
@@ -235,6 +236,22 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
             );
           })}
         </nav>
+
+        {/* THEME NEO (2026-11-16): đổi theme ngay ở chân sidebar —
+            bản đầy đủ khi mở rộng, bản compact (một nút tròn) khi
+            thu gọn; cùng nguồn sự thật với toggle trên thanh ngang. */}
+        <div className="border-t border-white/5 px-2 py-2">
+          {collapsed ? (
+            <div className="flex justify-center">
+              <ThemeToggle compact />
+            </div>
+          ) : (
+            <div className="flex items-center justify-between gap-2 px-1">
+              <span className="text-xs font-medium text-gray-400">Theme</span>
+              <ThemeToggle />
+            </div>
+          )}
+        </div>
 
         {/* Account block — pinned above the footer, per sidebar convention */}
         <div className="border-t border-white/5 px-2 py-3">

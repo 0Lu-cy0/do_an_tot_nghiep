@@ -18,8 +18,9 @@
  *        ẩn (hidden).
  *     4. Ánh xạ nội dung theo tab: Học tập có Học từ vựng + Chế độ
  *        luyện tập nhưng KHÔNG có điều khiển hiển thị gõ; Hiển thị
- *        có hiển thị gõ + Vị trí thanh điều hướng; Phím tắt có mục
- *        Phím tắt + thẻ Khôi phục mặc định.
+ *        có thẻ Theme (THEME NEO 2026-11-16) + hiển thị gõ + Vị trí
+ *        thanh điều hướng; Phím tắt có mục Phím tắt + thẻ Khôi
+ *        phục mặc định.
  *     5. Chuyển tab giữ nguyên draft đang gõ dở (panel không
  *        unmount); đóng bằng Esc, nút X và bấm backdrop.
  *     6. Route /settings là shim: mount mở modal; đóng modal khi
@@ -229,7 +230,7 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
     expect(document.documentElement.style.overflowY).toBe('hidden');
   });
 
-  it('ánh xạ nội dung: Học tập không chứa hiển thị gõ; Hiển thị có hiển thị gõ + vị trí thanh; Phím tắt có thẻ Khôi phục mặc định', async () => {
+  it('ánh xạ nội dung: Học tập không chứa hiển thị gõ; Hiển thị có thẻ Theme + hiển thị gõ + vị trí thanh; Phím tắt có thẻ Khôi phục mặc định', async () => {
     render(createElement(SettingsModal));
     act(() => {
       useSettingsModalStore.getState().openModal();
@@ -239,9 +240,12 @@ describe('SettingsModal — vỏ modal 5 tab', () => {
     expect(sectionTitles(panel('learning'))).toEqual(['Học từ vựng', 'Chế độ luyện tập']);
     expect(panel('learning').textContent).not.toContain('Cỡ chữ văn bản');
 
-    expect(sectionTitles(panel('display'))).toEqual(['Hiển thị', 'Giao diện']);
+    expect(sectionTitles(panel('display'))).toEqual(['Theme', 'Hiển thị', 'Giao diện']);
     expect(panel('display').textContent).toContain('Cỡ chữ văn bản');
     expect(panel('display').textContent).toContain('Vị trí thanh điều hướng');
+    // THEME NEO (2026-11-16): thẻ Theme có đủ hai lựa chọn theo đúng
+    // tên hiển thị đã chốt.
+    expect(panel('display').textContent).toContain('Neo-brutalism');
 
     expect(sectionTitles(panel('audio'))).toEqual(['Âm thanh']);
 
