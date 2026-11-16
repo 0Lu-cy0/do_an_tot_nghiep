@@ -1697,7 +1697,13 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                 </button>
               </section>
             ) : (
-              <>
+              /* Bố cục kết quả (2026-11-16, user duyệt phương án hai cột):
+                 ≥lg Quiz + Bài tập thành lưới hai cột — Quiz trái, Bài tập
+                 phải, items-start (không ép hai cột cao bằng nhau); dưới
+                 lg giữ nguyên một cột xếp chồng như trước. Cả hai khối
+                 mang sẵn mt-8 ở thẻ gốc nên đỉnh hai cột tự thẳng hàng,
+                 gap-x-8 theo đúng nhịp dọc mt-8 của trang. */
+              <div className="lg:grid lg:grid-cols-2 lg:items-start lg:gap-x-8">
                 {/* TT-03: khối kiểm tra hiểu bài — ngay dưới StatsPanel,
                     trong cùng trạng thái hoàn thành; không nhét vào
                     StatsPanel (panel đó chỉ hiển thị kết quả gõ). */}
@@ -1714,7 +1720,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
                     if (segment) audio.playSegment(segment, data.audioUrl || '');
                   }}
                 />
-              </>
+              </div>
             )}
           </>
         ) : (
