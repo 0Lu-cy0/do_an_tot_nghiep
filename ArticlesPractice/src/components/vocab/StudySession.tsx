@@ -4,6 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import { primaryButtonClassName } from '../ui/Button';
 import Skeleton from '../ui/Skeleton';
+import CelebrationBurst, { type CelebrationTier } from '../ui/CelebrationBurst';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
 import WordTagChips from './WordTagChips';
 import WordCefrBadge from './WordCefrBadge';
@@ -12,6 +13,9 @@ import {
   sessionSummary,
   useVocabStore,
 } from '../../stores/useVocabStore';
+import type { StageFeedback } from '../../stores/useVocabStore';
+import { useKeyboardSound } from '../../hooks/useKeyboardSound';
+import { prefersReducedMotion } from '../../utils/theme';
 import { daysUntilDue, formatStudyMs } from '../../utils/studyTime';
 import type { VocabSessionItem } from '../../services/vocab';
 
@@ -29,6 +33,40 @@ const GRADE_CHIP_LABELS: Record<number, string> = {
   2: 'Khó',
   1: 'Học lại',
 };
+
+// ── ĂN MỪNG ĐỢT 2 — Bề mặt B Học từ (thiết kế B1 trong
+// ~/workspace/research_notes/celebration-effects/2026-11-17-design.md,
+// dùng chung helper CelebrationBurst của Đợt 1). Hai hàm thuần
+// dưới đây là CỔNG của các khoảnh khắc ăn mừng — tách khỏi
+// component để khoá bằng test:
+//
+// - Xong một từ thường: KHÔNG bắn hạt — chỉ micro-pop banner
+//   feedback (xem effect trong component).
+// - Từ đạt mastered: bắn hạt tầng 1 từ banner — trừ vòng làm lại.
+// - Tổng kết phiên: luôn bắn hạt từ thẻ tổng kết; phiên sạch
+//   (0 lần sai đã lọc) lên tầng 2, còn lại tầng 1.
+
+/** Tầng ăn mừng ở thẻ tổng kết phiên theo tổng số lần sai đã lọc của phiên. */
+export function studySummaryCelebrationTier(totalWrong: number): CelebrationTier {
+  return totalWrong === 0 ? 2 : 1;
+}
+
+/**
+ * Khoảnh khắc xong một từ có được bắn hạt không: chỉ khi từ đạt
+ * mastered (sự kiện hiếm — từ rời khỏi vòng học hẳn) và item
+ * KHÔNG thuộc vòng làm lại (vòng làm lại không tính lại hạng nên
+ * không ăn mừng lại — ở đó chỉ micro-pop như từ thường). Item
+ * không còn trong danh sách (trạng thái lạ) thì không lấy cớ đó
+ * để chặn một mastered thật.
+ */
+export function shouldBurstForFeedback(
+  feedback: StageFeedback | null,
+  items: VocabSessionItem[]
+): boolean {
+  if (!feedback?.mastered) return false;
+  const item = items.find((i) => i.id === feedback.itemId);
+  return item?.isRetry !== true;
+}
 
 function shortMeaning(item: VocabSessionItem): string | null {
   return item.card?.definitions.find((d) => d.meaning_vi)?.meaning_vi ?? null;
@@ -240,6 +278,91 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
     return counts;
   }, [sortedItems]);
 
+  // ── ĂN MỪNG (Đợt 2, thiết kế B1) ──────────────────────────
+  // Ba khoảnh khắc, mọi dữ kiện đã có ở tầng hiển thị — không
+  // đụng store, nhịp dừng ADVANCE-PAUSE hay logic chấm/FSRS:
+  // (1) feedback mới → micro-pop banner; (2) feedback mastered
+  // → bắn hạt tầng 1 từ banner; (3) phiên chuyển sang completed
+  // ngay trong lần mở này → bắn hạt từ thẻ tổng kết (+ tiếng ăn
+  // mừng ở tầng cao nhất). Không hiệu ứng nào chạy lúc đang gõ:
+  // cả ba đều gắn với khoảnh khắc một từ/một phiên ĐÃ chốt.
+  const { playCelebrationSound } = useKeyboardSound();
+  const bannerRef = useRef<HTMLDivElement | null>(null);
+  const summaryCardRef = useRef<HTMLDivElement | null>(null);
+  // Feedback đã xử lý — so bằng DANH TÍNH ĐỐI TƯỢNG (mỗi lượt nộp
+  // store tạo object feedback mới, kể cả cùng một item ở vòng làm
+  // lại). Khởi tạo bằng feedback đang có sẵn lúc mount: mở lại
+  // màn hình với feedback cũ còn treo thì không phát lại hiệu ứng
+  // của khoảnh khắc đã qua.
+  const feedbackHandledRef = useRef<StageFeedback | null>(
+    useVocabStore.getState().feedback
+  );
+  const [wordBurstKey, setWordBurstKey] = useState<string | null>(null);
+  // Id phiên đã từng thấy ở trạng thái CHƯA completed trong lần
+  // mount này + id phiên đã bắn tổng kết — cặp gác chống bắn lại
+  // khi mở lại một phiên đã completed từ trước.
+  const sawActiveSessionRef = useRef<string | null>(null);
+  const summaryHandledRef = useRef<string | null>(null);
+  const [summaryCelebration, setSummaryCelebration] = useState<{
+    sessionId: string;
+    tier: CelebrationTier;
+  } | null>(null);
+
+  // (1) + (2): micro-pop banner mỗi feedback mới; bắn hạt khi
+  // mastered (cổng ở shouldBurstForFeedback). Từ cuối cùng của
+  // phiên (không còn item hiện tại) thì KHÔNG bắn hạt ở banner —
+  // khoảnh khắc chốt phiên do ăn mừng tổng kết bao trọn.
+  useEffect(() => {
+    if (!feedback) return;
+    if (feedbackHandledRef.current === feedback) return;
+    feedbackHandledRef.current = feedback;
+
+    const banner = bannerRef.current;
+    if (banner && typeof banner.animate === 'function' && !prefersReducedMotion()) {
+      try {
+        banner.animate(
+          [
+            { transform: 'scale(0.98)' },
+            { transform: 'scale(1.015)', offset: 0.55 },
+            { transform: 'scale(1)' },
+          ],
+          { duration: 320, easing: 'ease-out' }
+        );
+      } catch {
+        // WAAPI lỗi hiếm — bỏ qua, banner tĩnh vẫn hiển thị.
+      }
+    }
+
+    if (shouldBurstForFeedback(feedback, items) && pickCurrentItem(items) !== null) {
+      setWordBurstKey(`word-${feedback.itemId}`);
+    }
+  }, [feedback, items]);
+
+  // (3): tổng kết phiên — chỉ bắn khi phiên chuyển sang completed
+  // TRONG lần mở này (đã từng thấy nó chưa completed ở mount
+  // này). Mở lại phiên đã completed từ trước → sawActive không
+  // khớp → hiện tổng kết tĩnh, không bắn, không tiếng.
+  useEffect(() => {
+    if (!session || session.id !== sessionId) return;
+    if (session.status !== 'completed') {
+      sawActiveSessionRef.current = session.id;
+      return;
+    }
+    if (sawActiveSessionRef.current !== session.id) return;
+    if (summaryHandledRef.current === session.id) return;
+    summaryHandledRef.current = session.id;
+    const tier = studySummaryCelebrationTier(summary.totalWrong);
+    setSummaryCelebration({ sessionId: session.id, tier });
+    setWordBurstKey(null);
+    // Âm thanh: chỉ tầng cao nhất (phiên sạch) dùng tiếng ăn
+    // mừng qua kênh Hiệu ứng — cùng đường Đợt 1 ở Luyện tập.
+    // Tầng 1 giữ nguyên âm thanh vốn có của Học từ (chuông chốt
+    // stage cuối đã kêu ở StudyTypingStage), không chồng thêm.
+    if (tier === 2) {
+      playCelebrationSound();
+    }
+  }, [session, sessionId, summary.totalWrong, playCelebrationSound]);
+
   const handleAbandon = async () => {
     const ok = await abandon();
     if (ok) {
@@ -285,7 +408,10 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
       <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6">
-          <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 text-center sm:p-8">
+          <div
+            ref={summaryCardRef}
+            className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 text-center sm:p-8"
+          >
             <div className="text-4xl" aria-hidden="true">🎉</div>
             {/* ĐỢT 2 — RÀ SOÁT UI/UX (P3): tiêu đề màn hoàn thành phiên (h1 duy nhất của luồng StudySessionPage) dùng font-display như các tiêu đề trang khác */}
             <h1 className="mt-3 font-display text-2xl font-bold">Hoàn thành phiên học</h1>
@@ -362,6 +488,24 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 Xem sổ Từ hay sai
               </Link>
             </div>
+
+            {/* ĂN MỪNG ĐỢT 2: hạt bắn từ tâm thẻ tổng kết khi phiên
+                vừa chốt trong lần mở này (cổng + tầng ở effect
+                phía trên; mở lại phiên đã completed → fireKey
+                null, thẻ tĩnh như cũ). */}
+            <CelebrationBurst
+              fireKey={
+                summaryCelebration?.sessionId === session.id
+                  ? `summary-${session.id}`
+                  : null
+              }
+              originRef={summaryCardRef}
+              tier={
+                summaryCelebration?.sessionId === session.id
+                  ? summaryCelebration.tier
+                  : 1
+              }
+            />
           </div>
         </main>
       </div>
@@ -517,6 +661,7 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
             {feedback && (
               <div
+                ref={bannerRef}
                 role="status"
                 className="mb-4 flex items-start gap-3 rounded-xl border border-emerald-500/25 bg-emerald-500/10 px-4 py-3"
               >
@@ -550,6 +695,20 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                 </button>
               </div>
             )}
+
+            {/* ĂN MỪNG ĐỢT 2: hạt tầng 1 từ banner khi từ đạt
+                mastered (fireKey chỉ khác null trong đúng lượt
+                feedback đó — cổng ở effect phía trên; từ thường
+                và vòng làm lại chỉ có micro-pop trên banner). */}
+            <CelebrationBurst
+              fireKey={
+                wordBurstKey !== null && feedback && wordBurstKey === `word-${feedback.itemId}`
+                  ? wordBurstKey
+                  : null
+              }
+              originRef={bannerRef}
+              tier={1}
+            />
 
             {error && (
               <p role="alert" className="mb-4 rounded-xl border border-red-500/20 bg-red-500/10 px-4 py-3 text-sm text-red-300">
