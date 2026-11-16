@@ -15,6 +15,12 @@
  *     thái; bấm là đổi store + data-theme ngay (không reload).
  *  5. Thẻ Theme trong SettingsModal (tab Hiển thị): bấm thẻ
  *     "Neo-brutalism" đổi cùng một nguồn sự thật với toggle.
+ *  6. Hiệu ứng lan tròn (runThemeTransition): không có View
+ *     Transitions API / không có toạ độ gốc / prefers-reduced-motion
+ *     → áp TỨC THÌ; có API → startViewTransition được gọi, biến gốc
+ *     --theme-tx/--theme-ty đúng toạ độ, WAAPI chạy clip-path circle
+ *     trên ::view-transition-new(root), theme cuối đúng và dọn sạch
+ *     class/biến tạm sau khi xong.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -34,7 +40,12 @@ vi.mock('../../services/vocab', async (importOriginal) => {
 });
 
 import { DEFAULT_SETTINGS, useSettingsStore } from '../../hooks/useSettings';
-import { normalizeTheme, readStoredTheme } from '../../utils/theme';
+import {
+  normalizeTheme,
+  readStoredTheme,
+  runThemeTransition,
+  themeOriginFromEvent,
+} from '../../utils/theme';
 import ThemeToggle from '../../components/ThemeToggle';
 import SettingsModal from '../../components/SettingsModal';
 import Sidebar from '../../components/Sidebar';
@@ -267,5 +278,117 @@ describe('THEME NEO — vị trí đặt toggle (hồi quy tràn, sửa 2026-11-
     const el = mount(createElement(MemoryRouter, null, createElement(GuestTopBar)));
     expect(el.querySelector('[data-theme-option="classic"]')).not.toBeNull();
     expect(el.querySelector('[data-theme-option="neo"]')).not.toBeNull();
+  });
+});
+
+describe('THEME NEO — hiệu ứng lan tròn khi đổi theme (runThemeTransition)', () => {
+  const docRef = () => document as unknown as { startViewTransition?: unknown };
+  const rootRef = () => document.documentElement as unknown as { animate?: unknown };
+  const originalMatchMedia = window.matchMedia;
+
+  afterEach(() => {
+    delete docRef().startViewTransition;
+    window.matchMedia = originalMatchMedia;
+    delete rootRef().animate;
+    document.documentElement.classList.remove('theme-vt-active');
+    document.documentElement.style.removeProperty('--theme-tx');
+    document.documentElement.style.removeProperty('--theme-ty');
+  });
+
+  function stubViewTransition() {
+    const vt = vi.fn((cb: () => void) => {
+      cb();
+      return { ready: Promise.resolve(), finished: Promise.resolve() };
+    });
+    docRef().startViewTransition = vt;
+    return vt;
+  }
+
+  function stubReducedMotion() {
+    window.matchMedia = vi.fn((query: string) => ({
+      matches: query.includes('prefers-reduced-motion'),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })) as unknown as typeof window.matchMedia;
+  }
+
+  it('không có View Transitions API → áp tức thì, data-theme đúng', () => {
+    docRef().startViewTransition = undefined;
+    const update = vi.fn(() => useSettingsStore.getState().updateSettings({ theme: 'neo' }));
+    runThemeTransition(update, { x: 120, y: 60 });
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().settings.theme).toBe('neo');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('neo');
+    expect(document.documentElement.classList.contains('theme-vt-active')).toBe(false);
+  });
+
+  it('không có toạ độ gốc → áp tức thì dù trình duyệt có API', () => {
+    const vt = stubViewTransition();
+    const update = vi.fn(() => useSettingsStore.getState().updateSettings({ theme: 'neo' }));
+    runThemeTransition(update, null);
+    expect(vt).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('neo');
+  });
+
+  it('prefers-reduced-motion → áp tức thì, không gọi startViewTransition', () => {
+    stubReducedMotion();
+    const vt = stubViewTransition();
+    const update = vi.fn(() => useSettingsStore.getState().updateSettings({ theme: 'neo' }));
+    runThemeTransition(update, { x: 10, y: 10 });
+    expect(vt).not.toHaveBeenCalled();
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(document.documentElement.getAttribute('data-theme')).toBe('neo');
+    expect(document.documentElement.classList.contains('theme-vt-active')).toBe(false);
+  });
+
+  it('có API → startViewTransition được gọi, biến gốc đúng toạ độ, WAAPI chạy clip-path circle, theme cuối đúng', async () => {
+    const vt = stubViewTransition();
+    const animateSpy = vi.fn();
+    rootRef().animate = animateSpy;
+    const update = vi.fn(() => useSettingsStore.getState().updateSettings({ theme: 'neo' }));
+    act(() => {
+      runThemeTransition(update, { x: 100, y: 50 });
+    });
+    expect(vt).toHaveBeenCalledTimes(1);
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().settings.theme).toBe('neo');
+    expect(document.documentElement.getAttribute('data-theme')).toBe('neo');
+    expect(document.documentElement.style.getPropertyValue('--theme-tx')).toBe('100px');
+    expect(document.documentElement.style.getPropertyValue('--theme-ty')).toBe('50px');
+
+    await flush();
+    expect(animateSpy).toHaveBeenCalledTimes(1);
+    const [keyframes, options] = animateSpy.mock.calls[0] as [
+      { clipPath: string[] },
+      { duration: number; easing: string; pseudoElement: string },
+    ];
+    expect(keyframes.clipPath[0]).toBe('circle(0px at 100px 50px)');
+    expect(keyframes.clipPath[1]).toMatch(/^circle\([\d.]+px at 100px 50px\)$/);
+    expect(options.duration).toBe(500);
+    expect(options.easing).toBe('ease-in-out');
+    expect(options.pseudoElement).toBe('::view-transition-new(root)');
+    // finished đã resolve → cleanup gỡ class + biến tạm.
+    expect(document.documentElement.classList.contains('theme-vt-active')).toBe(false);
+    expect(document.documentElement.style.getPropertyValue('--theme-tx')).toBe('');
+  });
+
+  it('themeOriginFromEvent: click chuột lấy clientX/Y; (0,0) do bàn phím lấy tâm phần tử', () => {
+    expect(themeOriginFromEvent({ clientX: 33, clientY: 44, currentTarget: null })).toEqual({
+      x: 33,
+      y: 44,
+    });
+    const fakeEl = {
+      getBoundingClientRect: () => ({ left: 100, top: 200, width: 40, height: 20 }),
+    } as unknown as HTMLElement;
+    expect(themeOriginFromEvent({ clientX: 0, clientY: 0, currentTarget: fakeEl })).toEqual({
+      x: 120,
+      y: 210,
+    });
   });
 });

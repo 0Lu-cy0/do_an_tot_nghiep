@@ -617,6 +617,23 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   }
 }
 
+/* =====================
+   HIỆU ỨNG LAN TRÒN KHI ĐỔI THEME (2026-11-16): trong lúc đổi
+   theme có hiệu ứng, runThemeTransition (utils/theme.ts) gắn tạm
+   class .theme-vt-active lên <html> và tự gỡ khi xong — CHỈ khi
+   class đó có mặt mới tắt cross-fade mặc định của root (khối
+   trên) để nhường sân cho vòng tròn clip-path do WAAPI chạy trên
+   ::view-transition-new(root): lớp mới nằm trên lớp cũ
+   (mix-blend-mode normal, thứ tự vẽ mặc định của cây
+   view-transition) và nở từ điểm bấm. Ngoài khoảng hiệu ứng,
+   chuyển trang của router giữ nguyên fade 180ms như cũ.
+   ===================== */
+html.theme-vt-active::view-transition-old(root),
+html.theme-vt-active::view-transition-new(root) {
+  animation: none;
+  mix-blend-mode: normal;
+}
+
 /* =====================================================
    THEME NEO-BRUTALISM (2026-11-16) — theme thứ hai của app.
    User duyệt bản thử trực quan (cây neo-brutalism-trial) rồi chốt

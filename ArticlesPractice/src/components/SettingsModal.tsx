@@ -5,6 +5,7 @@ import { Tabs } from '@base-ui/react/tabs';
 import { toast } from 'sonner';
 import MotionRoot from './ui/MotionRoot';
 import { useSettings } from '../hooks/useSettings';
+import { runThemeTransition, themeOriginFromEvent } from '../utils/theme';
 import type { AppTheme } from '../types';
 import { useNavPosition, type NavPosition } from '../hooks/useNavPosition';
 import { useAuthStore } from '../stores/useAuthStore';
@@ -318,7 +319,14 @@ function ThemeSection() {
                 key={option.value}
                 type="button"
                 data-theme-option={option.value}
-                onClick={() => updateSettings({ theme: option.value })}
+                onClick={(e) => {
+                  if (!selected) {
+                    runThemeTransition(
+                      () => updateSettings({ theme: option.value }),
+                      themeOriginFromEvent(e),
+                    );
+                  }
+                }}
                 aria-pressed={selected}
                 className={`min-h-[44px] rounded-xl border px-4 py-3 text-left transition-all focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
                   selected

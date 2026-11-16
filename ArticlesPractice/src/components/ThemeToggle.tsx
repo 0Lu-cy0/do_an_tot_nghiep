@@ -1,5 +1,6 @@
 import { MoonStar, Sun } from 'lucide-react';
 import { useSettings } from '../hooks/useSettings';
+import { runThemeTransition, themeOriginFromEvent } from '../utils/theme';
 import type { AppTheme } from '../types';
 
 /**
@@ -16,6 +17,10 @@ import type { AppTheme } from '../types';
  * Hình thức: pill hai đoạn có nhãn chữ (rõ nghĩa hơn icon đơn độc);
  * ở bản `compact` (sidebar thu gọn) rút thành một nút tròn đổi qua
  * lại, nhãn đầy đủ nằm ở tooltip + aria-label.
+ *
+ * Mỗi cú bấm đi qua runThemeTransition (utils/theme.ts): theme mới
+ * lan tròn từ đúng điểm bấm (View Transitions + clip-path); thiếu
+ * API/giảm chuyển động thì đổi tức thì như trước.
  */
 const OPTIONS: { value: AppTheme; label: string; icon: typeof Sun }[] = [
   { value: 'classic', label: 'Mặc định', icon: MoonStar },
@@ -33,7 +38,9 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
       <button
         type="button"
         data-testid="theme-toggle"
-        onClick={() => updateSettings({ theme: next })}
+        onClick={(e) =>
+          runThemeTransition(() => updateSettings({ theme: next }), themeOriginFromEvent(e))
+        }
         aria-label={`Đổi theme giao diện — đang dùng ${theme === 'neo' ? 'Neo-brutalism' : 'Mặc định'}, bấm để chuyển sang ${next === 'neo' ? 'Neo-brutalism' : 'Mặc định'}`}
         title={`Theme: ${theme === 'neo' ? 'Neo-brutalism' : 'Mặc định'} — bấm để đổi`}
         className="flex h-11 w-11 items-center justify-center rounded-full border border-white/15 bg-white/[0.03] text-[var(--text)] transition-colors hover:bg-white/[0.08] focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
@@ -60,7 +67,14 @@ export default function ThemeToggle({ compact = false }: { compact?: boolean }) 
             data-theme-option={option.value}
             aria-pressed={active}
             title={`Theme ${option.label}`}
-            onClick={() => updateSettings({ theme: option.value })}
+            onClick={(e) => {
+              if (!active) {
+                runThemeTransition(
+                  () => updateSettings({ theme: option.value }),
+                  themeOriginFromEvent(e),
+                );
+              }
+            }}
             className={`inline-flex min-h-[32px] items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] ${
               active
                 ? 'bg-[var(--accent)] text-[var(--on-accent)]'
