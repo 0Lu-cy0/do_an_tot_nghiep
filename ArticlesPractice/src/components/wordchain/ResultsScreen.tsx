@@ -4,7 +4,7 @@
  * Spec: FR-17, Section 8.1, screen 5
  */
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   buildWordchainReviewWords,
@@ -17,7 +17,64 @@ import { buildDailyShareCard } from './shareCard';
 import { formatDurationMs } from './ChallengeScreen';
 import WordChainDisplay from './WordChainDisplay';
 import WordPopup from '../dictionary/WordPopup';
+import CelebrationBurst, { type CelebrationTier } from '../ui/CelebrationBurst';
+import { useKeyboardSound } from '../../hooks/useKeyboardSound';
 import { IconBookOpen, IconBot, IconFlame, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
+
+// ─── ĂN MỪNG ĐỢT 3 (thiết kế C1, 2026-11-17) ────────────────
+// Ăn mừng ở màn kết quả theo KẾT CỤC CỦA CHÍNH NGƯỜI XEM, suy
+// từ dữ kiện payload 'match:end' đã có ở client — không đổi
+// store/socket/server. Hàm thuần tách khỏi component để khoá
+// bằng test trên toàn ma trận chế độ × kết cục.
+export interface WordChainCelebrationInput {
+  /** Chế độ của ván: solo_rank / vocab_practice / daily_chain / custom_room. */
+  gameMode: string | null;
+  /** Hạng của chính người xem; null = không có kết quả của mình (khán giả). */
+  myPlacement: number | null;
+  /**
+   * Daily: lượt này là kỷ lục của ngày — ĐÚNG điều kiện của dòng
+   * đối chiếu kỷ lục sẵn có trên màn này (chuỗi lượt này >= kỷ
+   * lục hôm nay của chính cấp). Chỉ có nghĩa khi gameMode là
+   * daily_chain.
+   */
+  isDailyRecord: boolean;
+  /** Số lượt nối chữ hiếm của CHÍNH người xem trong ván. */
+  myRareConnections: number;
+}
+
+export function wordChainCelebrationTier(
+  input: WordChainCelebrationInput,
+): CelebrationTier | 0 {
+  const { gameMode, myPlacement, isDailyRecord, myRareConnections } = input;
+  // Không có kết quả của chính mình (khán giả / bị loại không
+  // có dòng kết quả) → không ăn mừng thay người khác.
+  if (myPlacement === null) return 0;
+  if (gameMode === 'daily_chain') {
+    // Daily là ván SOLO: placement luôn là hạng duy nhất nên
+    // KHÔNG áp luật thắng ván — chỉ kỷ lục ngày mới lên tầng 2.
+    if (isDailyRecord) return 2;
+    return myRareConnections >= 2 ? 1 : 0;
+  }
+  // solo_rank / vocab_practice / custom_room (và mode lạ khác):
+  // thắng ván — placement 1 đã gồm cả hoà hạng nhất vì server
+  // chốt cùng placement 1 cho mọi người đồng hạng đầu.
+  if (myPlacement === 1) return 2;
+  if (myPlacement === 2 || myRareConnections >= 2) return 1;
+  return 0;
+}
+
+/**
+ * Định danh các ván ĐÃ ăn mừng trong phiên trang này — gác ở
+ * mức module (không phải ref của component) vì màn kết quả bị
+ * unmount khi người chơi chuyển sang màn khác (vd bảng thách
+ * đấu) rồi quay lại: instance mới phải biết ván này đã bắn rồi.
+ * Trần 100 ván gần nhất để Set không lớn vô hạn trong phiên dài.
+ */
+const celebratedWordChainMatches = new Set<string>();
+function markWordChainMatchCelebrated(matchId: string) {
+  if (celebratedWordChainMatches.size >= 100) celebratedWordChainMatches.clear();
+  celebratedWordChainMatches.add(matchId);
+}
 
 export default function ResultsScreen() {
   const navigate = useNavigate();
@@ -42,6 +99,9 @@ export default function ResultsScreen() {
   const startChallenge = useWordChainStore((s) => s.startChallenge);
   const challenge = useWordChainStore((s) => s.challenge);
   const setScreen = useWordChainStore((s) => s.setScreen);
+  // Đợt 3: định danh ván (đặt ở 'match:start', còn nguyên khi
+  // sang màn kết quả) — khoá chống bắn lại của hiệu ứng ăn mừng.
+  const matchId = useWordChainStore((s) => s.matchId);
 
   // Tập ôn FSRS: từ bị chặn trước (NOT_LEMMA → lemma), rồi từ mới
   // gặp trong ván; khử trùng, trần 10 (buildWordchainReviewWords).
@@ -95,6 +155,76 @@ export default function ResultsScreen() {
     isDaily && levelCap
       ? dailyInfo?.levels.find((l) => l.level === levelCap)?.myBest ?? null
       : null;
+
+  // ─── ĂN MỪNG ĐỢT 3: cổng + tầng theo kết cục của chính mình ───
+  // Kỷ lục Daily: đúng điều kiện dòng đối chiếu kỷ lục bên dưới
+  // (dailyBestToday đã gồm lượt này sau khi store nạp lại
+  // dailyInfo ở 'match:end' — phép >= cho cùng một phán quyết ở
+  // cả hai trạng thái trước/sau nạp lại).
+  const isDailyRecord =
+    isDaily && dailyBestToday !== null && dailyChainLength >= dailyBestToday.chainLength;
+  // Số nối chữ hiếm của CHÍNH người xem, theo đúng tín hiệu sẵn
+  // có của từng chế độ: Daily/ván có cấp → gradedStats (số của
+  // người thật, cùng nguồn dòng "Nối hiếm" ở khối Daily);
+  // ranked → trường rareConnections theo người ở 'match:end'
+  // (cùng nguồn rareCount bên dưới); cả hai đều vắng (phòng
+  // riêng nhiều người thật luật cũ) → đếm từ chainMeta của
+  // chuỗi ván (playerId + rareConnection theo từng từ).
+  const myRareConnections = isDaily
+    ? dailyRare
+    : myResult?.rareConnections ??
+      gradedStats?.rareConnections ??
+      chainMeta.reduce(
+        (count, meta) =>
+          count + (meta.playerId === user?.id && meta.rareConnection ? 1 : 0),
+        0,
+      );
+  const { playCelebrationSound } = useKeyboardSound();
+  const headerRef = useRef<HTMLDivElement>(null);
+  const [celebration, setCelebration] = useState<{
+    matchKey: string;
+    tier: CelebrationTier;
+  } | null>(null);
+  const myPlacement = myResult?.placement ?? null;
+
+  useEffect(() => {
+    if (!matchId || results.length === 0) return;
+    if (celebratedWordChainMatches.has(matchId)) return;
+    // Daily: phán quyết kỷ lục chỉ chốt khi dailyInfo đã nạp
+    // (store nạp lại ngay sau 'match:end'; null = đang tải —
+    // chính dòng đối chiếu kỷ lục cũng đang hiện "Đang tải…").
+    // Chờ dữ kiện chốt rồi mới quyết, tránh bắn hụt tầng.
+    if (isDaily && dailyInfo === null) return;
+    const tier = wordChainCelebrationTier({
+      gameMode,
+      myPlacement,
+      isDailyRecord,
+      myRareConnections,
+    });
+    if (tier === 0) return;
+    markWordChainMatchCelebrated(matchId);
+    setCelebration({ matchKey: matchId, tier });
+    // Âm thanh: CHỈ tầng 2, qua kênh Hiệu ứng như hai đợt
+    // trước; tầng 1 giữ nguyên âm thanh vốn có của game.
+    if (tier === 2) {
+      try {
+        playCelebrationSound();
+      } catch {
+        // Môi trường không có WebAudio (trình duyệt rất cũ /
+        // jsdom) — tiếng là phụ, không được làm hỏng màn kết quả.
+      }
+    }
+  }, [
+    matchId,
+    results,
+    gameMode,
+    myPlacement,
+    isDaily,
+    dailyInfo,
+    isDailyRecord,
+    myRareConnections,
+    playCelebrationSound,
+  ]);
   const shareCardText =
     isDaily && activeDaily && levelCap
       ? buildDailyShareCard({
@@ -253,8 +383,13 @@ export default function ResultsScreen() {
       {/* Header — P2-3: huy chương/cúp SVG thay emoji ăn mừng.
           Đợt 2 (Mục 6): ván Daily là ván SOLO — khối đầu "Chiến
           thắng!/Hạng" được THAY bằng tiêu đề Daily (số ngày + cấp);
-          các dòng RP vốn chỉ hiện ở ranked nên không lẫn vào đây. */}
-      <div className="text-center space-y-3">
+          các dòng RP vốn chỉ hiện ở ranked nên không lẫn vào đây.
+          Đợt 3: khối này là NEO của hiệu ứng ăn mừng — cúp/tiêu
+          đề/hạng + dòng RP là khối kết quả chính của chính người
+          xem; vòng + hạt lan từ tâm khối, lớp phủ không nhận sự
+          kiện chuột nên không che chữ. Khối nằm trong phạm vi
+          token --wc-* của trang nên cũng là scope đọc bảng màu. */}
+      <div ref={headerRef} className="text-center space-y-3">
         <div className={`flex justify-center ${isDaily ? 'text-orange-400' : 'text-amber-400'}`}>
           {isDaily ? (
             <IconFlame className="w-12 h-12" />
@@ -303,6 +438,20 @@ export default function ResultsScreen() {
           </p>
         )}
       </div>
+      {/* ĂN MỪNG ĐỢT 3: fireKey chỉ khác null khi effect cổng ở
+          trên đã chốt ăn mừng cho ĐÚNG ván đang hiển thị (khớp
+          matchId) — chuyển màn/quay lại/re-render không bắn lại
+          nhờ Set gác ở mức module + khoá của chính helper. */}
+      <CelebrationBurst
+        fireKey={
+          celebration && matchId && celebration.matchKey === matchId
+            ? `wc-match-${matchId}`
+            : null
+        }
+        originRef={headerRef}
+        paletteScopeRef={headerRef}
+        tier={celebration?.tier ?? 1}
+      />
 
       {/* B-04: banner nêu TÊN NGƯỜI THẮNG của ván — trước đây màn
           kết thúc chỉ có hạng của chính mình và huy chương ở bảng,
@@ -504,6 +653,7 @@ export default function ResultsScreen() {
           chain={resultWordChain}
           chainMeta={levelCap ? chainMeta : undefined}
           onOpenWordPopup={openWordPopup}
+          celebrateRareForPlayerId={user?.id ?? null}
         />
       </div>
 

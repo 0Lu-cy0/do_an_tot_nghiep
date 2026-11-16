@@ -25,7 +25,9 @@ import { prefersReducedMotion } from '../../utils/theme';
  * trên <html> (không cache, không hard-code theo theme): classic →
  * persimmon + emerald + hổ phách, hạt tròn mềm; neo → bộ kẹo
  * vàng/mint/hồng/lavender, hạt vuông cạnh cứng (đúng chất
- * neo-brutalism).
+ * neo-brutalism). Ngoại lệ Đợt 3: bề mặt truyền `paletteScopeRef`
+ * (Nối Từ) thì màu đọc theo token `--wc-*` của module từ phần tử
+ * trong phạm vi token đó — xem prop tương ứng.
  */
 
 export type CelebrationTier = 1 | 2;
@@ -41,6 +43,16 @@ export interface CelebrationBurstProps {
   /** Phần tử neo — vòng + hạt lan ra từ tâm của nó. */
   originRef: RefObject<HTMLElement | null>;
   tier: CelebrationTier;
+  /**
+   * Đợt 3 (Nối Từ): phần tử nằm TRONG phạm vi token của module để
+   * bảng màu hạt đọc theo token `--wc-*` thay cho token theme
+   * toàn cục. Các token `--wc-*` khai bằng inline style ở gốc
+   * trang Nối Từ (không nằm trên <html>) nên phải đọc từ một
+   * phần tử con của phạm vi đó — biến CSS kế thừa nên
+   * getComputedStyle của phần tử con cho đúng giá trị. Không
+   * truyền → hành vi cũ nguyên vẹn (bề mặt A/B không đổi).
+   */
+  paletteScopeRef?: RefObject<HTMLElement | null>;
 }
 
 /** Số hạt theo tầng (trần ngân sách thiết kế: tầng 1 ≤ 14, tầng 2 ≤ 26). */
@@ -58,14 +70,36 @@ interface BurstPalette {
 }
 
 /** Đọc bảng màu từ biến CSS của theme đang hiệu lực; biến vắng mặt → hex thiết kế dự phòng. */
-function readPalette(): BurstPalette {
+function readPalette(scopeEl?: HTMLElement | null): BurstPalette {
   const root = document.documentElement;
+  const isNeo = root.getAttribute('data-theme') === 'neo';
+  if (scopeEl) {
+    // Đợt 3 (Nối Từ): màu theo token module --wc-* (classic:
+    // emerald + teal; neo: mint + lavender — tự khớp theme vì
+    // trang Nối Từ tự chọn bộ token theo theme). Cả ba biến đều
+    // là hex đặc trong cả hai bộ token (không qua var() lồng)
+    // nên đọc thẳng được; vắng mặt → hex của bộ token tương ứng.
+    const scopeStyles = getComputedStyle(scopeEl);
+    const pickScope = (name: string, fallback: string) => {
+      const value = scopeStyles.getPropertyValue(name).trim();
+      return value || fallback;
+    };
+    return {
+      square: isNeo,
+      ring: pickScope('--wc-accent', isNeo ? '#57D99A' : '#10b981'),
+      colors: [
+        pickScope('--wc-accent', isNeo ? '#57D99A' : '#10b981'),
+        pickScope('--wc-accent2', isNeo ? '#B3A4FF' : '#14b8a6'),
+        pickScope('--wc-accent-text-soft', isNeo ? '#0E9F6E' : '#6ee7b7'),
+      ],
+    };
+  }
   const styles = getComputedStyle(root);
   const pick = (name: string, fallback: string) => {
     const value = styles.getPropertyValue(name).trim();
     return value || fallback;
   };
-  if (root.getAttribute('data-theme') === 'neo') {
+  if (isNeo) {
     return {
       square: true,
       ring: pick('--neo-yellow', '#FFC93C'),
@@ -100,11 +134,12 @@ function fireBurst(
   origin: HTMLElement,
   tier: CelebrationTier,
   onDone: () => void,
+  paletteScopeEl?: HTMLElement | null,
 ): () => void {
   const rect = origin.getBoundingClientRect();
   const cx = rect.left + rect.width / 2;
   const cy = rect.top + rect.height / 2;
-  const palette = readPalette();
+  const palette = readPalette(paletteScopeEl);
 
   const overlay = document.createElement('div');
   overlay.setAttribute('data-celebration-overlay', '');
@@ -242,7 +277,7 @@ function fireBurst(
  * khi fireKey đổi sang giá trị mới. Xem đầu file về kỷ luật ngân
  * sách + chống bắn lặp/chồng.
  */
-export default function CelebrationBurst({ fireKey, originRef, tier }: CelebrationBurstProps) {
+export default function CelebrationBurst({ fireKey, originRef, tier, paletteScopeRef }: CelebrationBurstProps) {
   const firedKeyRef = useRef<string | number | null>(null);
   const activeRef = useRef(false);
   const cancelRef = useRef<(() => void) | null>(null);
@@ -262,7 +297,7 @@ export default function CelebrationBurst({ fireKey, originRef, tier }: Celebrati
     cancelRef.current = fireBurst(origin, tier, () => {
       activeRef.current = false;
       cancelRef.current = null;
-    });
+    }, paletteScopeRef?.current ?? null);
     // tier đọc tại thời điểm bắn; fireKey là tín hiệu kích hoạt
     // duy nhất (bề mặt chủ đổi tier cùng lúc với fireKey).
     // eslint-disable-next-line react-hooks/exhaustive-deps

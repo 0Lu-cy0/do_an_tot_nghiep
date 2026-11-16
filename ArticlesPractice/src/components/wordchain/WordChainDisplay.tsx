@@ -16,6 +16,7 @@ import type { ChainWordMeta } from '../../stores/wordChainStore';
 import { lookupWord } from '../../services/dictionary';
 import { useWordChainStore } from '../../stores/wordChainStore';
 import { foldDiacritics } from '../../utils/foldDiacritics';
+import { prefersReducedMotion } from '../../utils/theme';
 import { IconLifeRing, IconSparkles } from './icons';
 
 interface WordChainDisplayProps {
@@ -25,6 +26,14 @@ interface WordChainDisplayProps {
   chainMeta?: ChainWordMeta[];
   /** Mở popup nghĩa đầy đủ cho một từ tại vị trí neo (tọa độ click). */
   onOpenWordPopup?: (word: string, anchor: { x: number; y: number }) => void;
+  /**
+   * ĂN MỪNG ĐỢT 3 (C1 phụ): khi được truyền id người chơi, các
+   * chip nối chữ hiếm CỦA NGƯỜI ĐÓ phát sáng viền một nhịp lúc
+   * component mount. CHỈ màn kết quả (ResultsScreen) truyền —
+   * trong ván (GameScreen) không truyền nên chip giữ nguyên,
+   * không chen vào bề mặt đang tính giờ.
+   */
+  celebrateRareForPlayerId?: string | null;
 }
 
 type TooltipEntry =
@@ -43,6 +52,8 @@ function GradedChainChip({
   onOpenWordPopup,
   tooltipCache,
   ensureTooltip,
+  celebrateRare = false,
+  pulseDelayMs = 0,
 }: {
   word: string;
   meta?: ChainWordMeta;
@@ -54,11 +65,43 @@ function GradedChainChip({
   onOpenWordPopup?: (word: string, anchor: { x: number; y: number }) => void;
   tooltipCache: Map<string, TooltipEntry>;
   ensureTooltip: (word: string) => void;
+  /** Đợt 3: chip này là nối chữ hiếm của chính người xem ở màn kết quả → phát sáng viền một nhịp khi mount. */
+  celebrateRare?: boolean;
+  /** Đợt 3: trễ so le giữa các chip nối hiếm (ms) để nhịp sáng chạy lần lượt thay vì đồng loạt. */
+  pulseDelayMs?: number;
 }) {
   const [hovered, setHovered] = useState(false);
   const hoverTimer = useRef<number | null>(null);
   const entry = tooltipCache.get(word);
   const interactive = !!onOpenWordPopup;
+
+  // Đợt 3: nhịp sáng viền cho chip nối hiếm của chính người xem
+  // ở màn kết quả — một vòng viền hổ phách (cùng tông icon ✨)
+  // nở nhẹ + mờ dần quanh chip, CHỈ animate transform/opacity
+  // theo ngân sách chuyển động của thiết kế (cấm animate
+  // box-shadow), chạy đúng một lần khi chip mount, gác
+  // prefers-reduced-motion.
+  const pulseRingRef = useRef<HTMLSpanElement>(null);
+  const pulsedRef = useRef(false);
+  useEffect(() => {
+    if (!celebrateRare || pulsedRef.current) return;
+    if (prefersReducedMotion()) return;
+    const el = pulseRingRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    pulsedRef.current = true;
+    try {
+      el.animate(
+        [
+          { opacity: 0, transform: 'scale(0.95)' },
+          { opacity: 1, transform: 'scale(1.05)', offset: 0.35 },
+          { opacity: 0, transform: 'scale(1.12)' },
+        ],
+        { duration: 750, delay: pulseDelayMs, easing: 'ease-out', fill: 'forwards' },
+      );
+    } catch {
+      // WAAPI lỗi hiếm — bỏ qua, chip tĩnh vẫn hiển thị như cũ.
+    }
+  }, [celebrateRare, pulseDelayMs]);
 
   const handleEnter = () => {
     if (!interactive) return;
@@ -119,6 +162,14 @@ function GradedChainChip({
 
   return (
     <span className="relative inline-flex">
+      {celebrateRare && (
+        <span
+          ref={pulseRingRef}
+          aria-hidden="true"
+          data-rare-pulse-ring=""
+          className="pointer-events-none absolute -inset-[3px] rounded-[10px] border-2 border-amber-300 opacity-0"
+        />
+      )}
       {interactive ? (
         <button
           type="button"
@@ -161,7 +212,7 @@ function GradedChainChip({
   );
 }
 
-export default function WordChainDisplay({ chain, className = '', chainMeta, onOpenWordPopup }: WordChainDisplayProps) {
+export default function WordChainDisplay({ chain, className = '', chainMeta, onOpenWordPopup, celebrateRareForPlayerId }: WordChainDisplayProps) {
   const patchChainWordLevel = useWordChainStore((s) => s.patchChainWordLevel);
   // B-26 (Đợt B): tra người nộp theo playerId trong chainMeta để hiện
   // avatar trên chip — trước đây chuỗi không ghi từ nào là của ai.
@@ -219,6 +270,24 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
   const segmentOf = (i: number) => chainMeta?.[i]?.segment ?? 1;
   const hasMultipleSegments = graded && chain.some((_, i) => segmentOf(i) > 1);
 
+  // Đợt 3: thứ tự nhịp sáng của từng chip nối hiếm thuộc về
+  // người được vinh danh — đếm tăng dần theo vị trí trong chuỗi
+  // để các chip sáng lần lượt (so le 140ms/chip, trần 8 nhịp).
+  let rarePulseOrdinal = 0;
+  const rarePulseFor = (i: number): { celebrateRare: boolean; pulseDelayMs: number } => {
+    const meta = chainMeta?.[i];
+    if (
+      !celebrateRareForPlayerId ||
+      !meta?.rareConnection ||
+      meta.playerId !== celebrateRareForPlayerId
+    ) {
+      return { celebrateRare: false, pulseDelayMs: 0 };
+    }
+    const delay = Math.min(rarePulseOrdinal, 8) * 140;
+    rarePulseOrdinal += 1;
+    return { celebrateRare: true, pulseDelayMs: delay };
+  };
+
   return (
     <div className={`flex flex-wrap gap-1.5 items-center ${className}`}>
       {chain.map((word, i) => {
@@ -246,6 +315,7 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
                 onOpenWordPopup={onOpenWordPopup}
                 tooltipCache={tooltipCacheRef.current}
                 ensureTooltip={ensureTooltip}
+                {...rarePulseFor(i)}
               />
             ) : (
               (() => {
