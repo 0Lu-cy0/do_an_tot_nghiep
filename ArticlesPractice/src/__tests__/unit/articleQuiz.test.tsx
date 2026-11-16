@@ -528,3 +528,78 @@ describe('ArticleQuiz — khôi phục + luồng trả lời trọn', () => {
     expect(JSON.parse(String((generateCalls[0][1] as RequestInit).body))).toEqual({ force: true });
   });
 });
+
+describe('ArticleQuiz — màu trạng thái thay thế trọn bộ (hồi quy ghi đè Tailwind)', () => {
+  it('đã trả lời: nút đúng xanh / nút chọn sai đỏ và KHÔNG còn màu mặc định trắng cùng thuộc tính', async () => {
+    installFetch(async (url, init) => {
+      const method = init?.method ?? 'GET';
+      const u = String(url);
+      if (method === 'GET') return okRes({ quiz: null });
+      if (u.endsWith('/answers')) {
+        const body = JSON.parse(String(init?.body)) as {
+          questionIndex: number;
+          choiceIndex: number;
+        };
+        return okRes(answerBody(body.questionIndex, body.choiceIndex));
+      }
+      return okRes(quizFixture());
+    });
+    mount();
+    await flush();
+    clickButton('Kiểm tra hiểu bài');
+    await flush();
+
+    // Chọn sai ở câu 1: "nấu nhanh" (đáp án đúng là "đun nhỏ lửa").
+    clickButton('nấu nhanh');
+    await flush();
+
+    const correctBtn = findButton('đun nhỏ lửa')!;
+    expect(correctBtn.className).toContain('bg-emerald-400/25');
+    expect(correctBtn.className).toContain('border-emerald-400/60');
+    expect(correctBtn.className).toContain('text-emerald-100');
+    expect(correctBtn.className).not.toContain('bg-white/5');
+    expect(correctBtn.className).not.toContain('border-white/10');
+    expect(correctBtn.className).not.toContain('text-white/85');
+
+    const wrongBtn = findButton('nấu nhanh')!;
+    expect(wrongBtn.className).toContain('bg-red-400/25');
+    expect(wrongBtn.className).toContain('border-red-400/60');
+    expect(wrongBtn.className).toContain('text-red-100');
+    expect(wrongBtn.className).not.toContain('bg-white/5');
+    expect(wrongBtn.className).not.toContain('border-white/10');
+    expect(wrongBtn.className).not.toContain('text-white/85');
+
+    // Đáp án còn lại: giữ màu mặc định + opacity-50.
+    const otherBtn = findButton('cắt nhỏ')!;
+    expect(otherBtn.className).toContain('bg-white/5');
+    expect(otherBtn.className).toContain('opacity-50');
+  });
+
+  it('đang chờ chấm: nút vừa chọn mang màu accent và KHÔNG còn bg-white/5', async () => {
+    const pending = deferred<FetchResult>();
+    installFetch(async (url, init) => {
+      const method = init?.method ?? 'GET';
+      const u = String(url);
+      if (method === 'GET') return okRes({ quiz: null });
+      if (u.endsWith('/answers')) return pending.promise;
+      return okRes(quizFixture());
+    });
+    mount();
+    await flush();
+    clickButton('Kiểm tra hiểu bài');
+    await flush();
+    clickButton('nấu nhanh');
+    await flush();
+
+    const pendingBtn = findButton('nấu nhanh')!;
+    expect(pendingBtn.className).toContain('bg-[var(--accent-soft)]');
+    expect(pendingBtn.className).not.toContain('bg-white/5');
+    expect(pendingBtn.className).not.toContain('text-white/85');
+
+    // Giải phóng trạng thái chờ để test kết thúc sạch.
+    await act(async () => {
+      pending.resolve(okRes(answerBody(0, 1)));
+    });
+    await flush();
+  });
+});

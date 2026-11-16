@@ -1183,7 +1183,14 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {/* Toolbar — Da-4 chặng 8 (7.4): các thanh PHIÊN nới ra hết
           khung nội dung ở ≥lg (cùng bề rộng AppHeader phía trên);
           sân khấu bên dưới cũng dùng cùng token ở ≥lg từ lượt nới
-          theo số đo DailyDictation (user, 2026-10-27). */}
+          theo số đo DailyDictation (user, 2026-10-27).
+          Chỉ trong phiên (!stats) như huy hiệu độ khó + tiến độ
+          buổi ngay dưới: màn kết quả không còn việc gì cho các nút
+          phiên (chế độ/dịch/phím/dấu câu) — để nguyên thì chúng
+          chèn ép đầu màn kết quả (user báo 2026-11-16). AppHeader
+          ở trên KHÔNG thuộc cổng này (điều hướng/nút làm lại nằm
+          ở đó nên màn kết quả vẫn cần). */}
+      {!stats && (
       <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
         <div className="max-w-4xl mx-auto px-6 py-3 lg:max-w-[var(--container-content)]">
           <div ref={toolbarRowRef} className="flex items-center gap-3 flex-wrap sm:flex-nowrap sm:overflow-visible overflow-x-auto">
@@ -1320,6 +1327,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
           </div>
         </div>
       </div>
+      )}
 
       {/* TT-04 (mục 7.3): cụm huy hiệu độ khó ở đầu trang luyện —
           chỉ khi buổi CHƯA bắt đầu (chưa qua câu đầu, chưa có kết

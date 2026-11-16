@@ -568,20 +568,30 @@ function AnsweringView({
           const isCorrectOption = isAnswered && question.correctIndex === idx;
           const isWrongChoice = isAnswered && isChosen && question.correct === false;
           const disabled = isAnswered || pendingChoice !== null;
-          let className =
-            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+          // Màu theo trạng thái phải THAY THẾ trọn bộ (viền/nền/chữ), không nối
+          // thêm vào chuỗi gốc: trong CSS Tailwind đã biên dịch, .bg-white/5,
+          // .border-white/10 và .text-white/85 đứng SAU các màu trạng thái
+          // (emerald/red) nên nếu cùng có mặt trên một nút, màu mặc định sẽ
+          // ghi đè mất màu trạng thái.
+          const layoutClassName =
+            'min-h-[44px] rounded-xl border px-4 py-3 text-left text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+          let colorClassName: string;
           if (!isAnswered && pendingChoice === idx) {
             // Đang chọn (đã bấm, chờ server chấm) → dạng MỀM SELECTED (Da-3).
-            className += ' border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]';
-          } else if (!isAnswered) {
-            className += ' hover:bg-white/10 hover:text-white';
+            colorClassName =
+              'border-[color-mix(in_srgb,var(--accent)_35%,transparent)] bg-[var(--accent-soft)] text-[var(--accent)]';
           } else if (isCorrectOption) {
-            className += ' border-emerald-400/60 bg-emerald-400/25 text-emerald-100';
+            colorClassName = 'border-emerald-400/60 bg-emerald-400/25 text-emerald-100';
           } else if (isWrongChoice) {
-            className += ' border-red-400/60 bg-red-400/25 text-red-100';
+            colorClassName = 'border-red-400/60 bg-red-400/25 text-red-100';
+          } else if (!isAnswered) {
+            colorClassName =
+              'border-white/10 bg-white/5 text-white/85 hover:bg-white/10 hover:text-white';
           } else {
-            className += ' opacity-50';
+            // Đã trả lời — đáp án còn lại giữ màu mặc định và mờ đi.
+            colorClassName = 'border-white/10 bg-white/5 text-white/85 opacity-50';
           }
+          const className = `${layoutClassName} ${colorClassName}`;
           return (
             <button
               key={idx}

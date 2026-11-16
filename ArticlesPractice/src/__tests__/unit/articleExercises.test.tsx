@@ -329,3 +329,83 @@ describe('ArticleExercises — mô hình lai AI/luật', () => {
     expect(text()).not.toContain('Đã hết lượt tạo bằng AI');
   });
 });
+
+describe('ArticleExercises — màu trạng thái thay thế trọn bộ (hồi quy ghi đè Tailwind)', () => {
+  it('điền từ đã trả lời: nút đáp án xanh / nút chọn sai đỏ, KHÔNG còn màu mặc định trắng', async () => {
+    const expected = generateFillBlank(SENTENCES, mulberry32(SEED));
+    mount();
+    clickButton('Điền từ còn thiếu');
+    await flush();
+    const wrongOption = expected[0].options.find((o) => o !== expected[0].answer)!;
+    clickButton(wrongOption);
+
+    const answerBtn = findButton(expected[0].answer)!;
+    expect(answerBtn.className).toContain('bg-emerald-400/25');
+    expect(answerBtn.className).toContain('border-emerald-400/60');
+    expect(answerBtn.className).toContain('text-emerald-100');
+    expect(answerBtn.className).not.toContain('bg-white/5');
+    expect(answerBtn.className).not.toContain('border-white/10');
+    expect(answerBtn.className).not.toContain('text-white/85');
+
+    const wrongBtn = findButton(wrongOption)!;
+    expect(wrongBtn.className).toContain('bg-red-400/25');
+    expect(wrongBtn.className).toContain('border-red-400/60');
+    expect(wrongBtn.className).toContain('text-red-100');
+    expect(wrongBtn.className).not.toContain('bg-white/5');
+    expect(wrongBtn.className).not.toContain('border-white/10');
+    expect(wrongBtn.className).not.toContain('text-white/85');
+
+    // Lựa chọn còn lại: giữ màu mặc định + opacity-50.
+    const otherOption = expected[0].options.find(
+      (o) => o !== expected[0].answer && o !== wrongOption
+    )!;
+    const otherBtn = findButton(otherOption)!;
+    expect(otherBtn.className).toContain('bg-white/5');
+    expect(otherBtn.className).toContain('opacity-50');
+
+    // Span đáp án đã điền: ternary màu trạng thái vốn đã thay thế sạch,
+    // không lẫn màu trắng nào.
+    const filledSpan = [...container.querySelectorAll('span')].find((s) =>
+      s.className.includes('border-b-2')
+    )!;
+    expect(filledSpan).toBeTruthy();
+    expect(filledSpan.className).toContain('text-red-200');
+    expect(filledSpan.className).not.toContain('text-white');
+  });
+
+  it('tìm từ sai: token chọn sai đỏ / token lỗi xanh, KHÔNG còn text-white/90 ghi đè', async () => {
+    const expected = generateSpotError(SENTENCES, mulberry32(SEED));
+    mount();
+    clickButton('Tìm từ sai');
+    await flush();
+    const tokenButtons = () =>
+      buttons().filter((b) => (b.getAttribute('aria-label') ?? '').startsWith('Từ '));
+
+    const wrongIndex = expected[0].tokens.findIndex((_, i) => i !== expected[0].errorIndex);
+    act(() => {
+      tokenButtons()[wrongIndex].click();
+    });
+    const wrongToken = tokenButtons()[wrongIndex];
+    expect(wrongToken.className).toContain('bg-red-500/20');
+    expect(wrongToken.className).toContain('text-red-200');
+    expect(wrongToken.className).toContain('decoration-red-400');
+    expect(wrongToken.className).not.toContain('text-white/90');
+    expect(wrongToken.className).not.toContain('decoration-white/20');
+
+    act(() => {
+      tokenButtons()[expected[0].errorIndex].click();
+    });
+    const errorToken = tokenButtons()[expected[0].errorIndex];
+    expect(errorToken.className).toContain('bg-emerald-500/20');
+    expect(errorToken.className).toContain('text-emerald-200');
+    expect(errorToken.className).toContain('decoration-emerald-400');
+    expect(errorToken.className).not.toContain('text-white/90');
+    expect(errorToken.className).not.toContain('decoration-white/20');
+
+    // Token trung tính giữ nguyên màu mặc định.
+    const neutralIndex = expected[0].tokens.findIndex(
+      (_, i) => i !== expected[0].errorIndex && i !== wrongIndex
+    );
+    expect(tokenButtons()[neutralIndex].className).toContain('text-white/90');
+  });
+});

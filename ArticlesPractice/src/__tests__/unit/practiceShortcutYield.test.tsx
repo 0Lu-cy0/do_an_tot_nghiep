@@ -583,3 +583,59 @@ describe('PracticePage — rail từ 1400px + sân khấu tự chừa chỗ (PRA
     expect(showBtn.style.top).toBe((rail() as HTMLElement).style.top);
   });
 });
+
+describe('PracticePage — màn kết quả ẩn thanh công cụ phiên (vá 2026-11-16)', () => {
+  // Khẳng định khoanh trong VỎ CHROME (data-chrome-shell: AppHeader +
+  // toolbar): trang còn một panel Cài đặt luyện tập có các nút trùng
+  // nhãn ("Gõ theo") nằm ngoài vỏ — không thuộc lỗi này.
+  const shell = () => container.querySelector('[data-chrome-shell]');
+  const shellButton = (label: string) =>
+    Array.from(shell()?.querySelectorAll('button') ?? []).find((b) =>
+      (b.textContent ?? '').includes(label),
+    );
+  const anyButton = (label: string) =>
+    Array.from(container.querySelectorAll('button')).find((b) =>
+      (b.textContent ?? '').includes(label),
+    );
+
+  function typeText(textToType: string) {
+    for (const ch of textToType) {
+      fireKey({ key: ch, code: ch === ' ' ? 'Space' : `Key${ch.toUpperCase()}` });
+    }
+  }
+
+  it('đang luyện có đủ nút phiên; hoàn thành → toolbar biến mất và "Hoàn thành!" hiện; Luyện lại → toolbar trở lại', async () => {
+    // effectsEnabled tắt để chuông hoàn thành (kênh hiệu ứng) không
+    // chạm WebAudio trong jsdom — không liên quan tới cổng toolbar.
+    seedSettings({ shortcuts: shortcutsWith({}), effectsEnabled: false });
+    await mountPage();
+
+    // Đang luyện: các nút của thanh công cụ phiên có mặt trong vỏ.
+    expect(shellButton('Gõ theo')).toBeTruthy();
+    expect(shellButton('Nghe chép')).toBeTruthy();
+    expect(shellButton('Dấu câu:')).toBeTruthy();
+
+    // Gõ đúng trọn hai câu của bài mặc định trong harness
+    // ("Alpha beta" / "Gamma delta", Space chốt từng từ).
+    typeText('Alpha beta ');
+    typeText('Gamma delta ');
+
+    // Màn kết quả: StatsPanel hiện; vỏ chrome còn (AppHeader giữ
+    // nguyên) nhưng thanh công cụ phiên đã rời DOM.
+    expect(container.textContent).toContain('Hoàn thành!');
+    expect(shell()).not.toBeNull();
+    expect(shellButton('Gõ theo')).toBeUndefined();
+    expect(shellButton('Nghe chép')).toBeUndefined();
+    expect(shellButton('Dấu câu:')).toBeUndefined();
+
+    // Luyện lại từ StatsPanel → stats được xoá → toolbar trở lại.
+    const restartBtn = anyButton('Luyện lại');
+    expect(restartBtn).toBeTruthy();
+    act(() => {
+      (restartBtn as HTMLElement).click();
+    });
+    expect(container.textContent).not.toContain('Hoàn thành!');
+    expect(shellButton('Nghe chép')).toBeTruthy();
+    expect(shellButton('Dấu câu:')).toBeTruthy();
+  });
+});

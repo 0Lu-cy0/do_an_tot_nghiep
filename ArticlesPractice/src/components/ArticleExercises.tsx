@@ -832,17 +832,23 @@ function FillBlankView({
         {question.options.map((option, idx) => {
           const isChosen = selected === idx;
           const isAnswer = option === question.answer;
-          let className =
-            'min-h-[44px] rounded-xl border border-white/10 bg-white/5 px-4 py-3 text-left text-sm text-white/85 transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+          // Màu trạng thái THAY THẾ trọn bộ (viền/nền/chữ) như ở ArticleQuiz:
+          // nối thêm sau bg-white/5/border-white/10/text-white/85 sẽ bị các
+          // rule đó ghi đè trong CSS Tailwind đã biên dịch (chúng đứng sau).
+          const layoutClassName =
+            'min-h-[44px] rounded-xl border px-4 py-3 text-left text-sm transition-colors focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-not-allowed';
+          let colorClassName: string;
           if (selected === null) {
-            className += ' hover:bg-white/10 hover:text-white';
+            colorClassName =
+              'border-white/10 bg-white/5 text-white/85 hover:bg-white/10 hover:text-white';
           } else if (isAnswer) {
-            className += ' border-emerald-400/60 bg-emerald-400/25 text-emerald-100';
+            colorClassName = 'border-emerald-400/60 bg-emerald-400/25 text-emerald-100';
           } else if (isChosen) {
-            className += ' border-red-400/60 bg-red-400/25 text-red-100';
+            colorClassName = 'border-red-400/60 bg-red-400/25 text-red-100';
           } else {
-            className += ' opacity-50';
+            colorClassName = 'border-white/10 bg-white/5 text-white/85 opacity-50';
           }
+          const className = `${layoutClassName} ${colorClassName}`;
           return (
             <button
               key={idx}
@@ -925,15 +931,22 @@ function SpotErrorView({
         {question.tokens.map((token, idx) => {
           const isError = idx === question.errorIndex;
           const isWrongPick = wrongPicks.includes(idx);
-          let className =
-            'rounded-md px-1 py-0.5 text-white/90 underline decoration-white/20 decoration-dotted underline-offset-4 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default';
+          // Màu chữ/gạch chân theo trạng thái cũng phải THAY THẾ, không nối
+          // thêm: text-white/90 và decoration-white/20 trong chuỗi gốc đứng
+          // sau text-*/decoration-* màu trạng thái trong CSS đã biên dịch.
+          const layoutClassName =
+            'rounded-md px-1 py-0.5 underline decoration-dotted underline-offset-4 transition-colors hover:bg-white/10 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:cursor-default';
+          let colorClassName: string;
           if (resolved === 'found' && isError) {
-            className += ' bg-emerald-500/20 text-emerald-200 decoration-emerald-400';
+            colorClassName = 'bg-emerald-500/20 text-emerald-200 decoration-emerald-400';
           } else if (resolved === 'revealed' && isError) {
-            className += ' bg-amber-500/20 text-amber-200 decoration-amber-400';
+            colorClassName = 'bg-amber-500/20 text-amber-200 decoration-amber-400';
           } else if (isWrongPick) {
-            className += ' bg-red-500/20 text-red-200 decoration-red-400';
+            colorClassName = 'bg-red-500/20 text-red-200 decoration-red-400';
+          } else {
+            colorClassName = 'text-white/90 decoration-white/20';
           }
+          const className = `${layoutClassName} ${colorClassName}`;
           return (
             <button
               key={idx}
