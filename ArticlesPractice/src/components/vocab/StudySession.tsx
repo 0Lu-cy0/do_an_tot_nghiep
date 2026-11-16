@@ -3,6 +3,7 @@ import { Dialog } from '@base-ui/react/dialog';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../AppHeader';
 import { primaryButtonClassName } from '../ui/Button';
+import Skeleton from '../ui/Skeleton';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
 import WordTagChips from './WordTagChips';
 import WordCefrBadge from './WordCefrBadge';
@@ -253,8 +254,8 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
       <div className="min-h-screen bg-[var(--bg)] text-white">
         <AppHeader title="Phiên học" showBackButton />
         <main className="mx-auto max-w-3xl px-4 py-10" aria-busy="true">
-          <div className="h-6 w-1/3 animate-pulse rounded bg-white/5" />
-          <div className="mt-6 h-64 animate-pulse rounded-2xl bg-white/5" />
+          <Skeleton className="h-6 w-1/3 rounded" />
+          <Skeleton className="mt-6 h-64 rounded-2xl" />
         </main>
       </div>
     );

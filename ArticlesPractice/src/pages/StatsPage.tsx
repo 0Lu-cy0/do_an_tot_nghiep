@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { primaryButtonClassName } from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
+import Skeleton from '../components/ui/Skeleton';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
 import SampleWeekChart from '../components/stats/SampleWeekChart';
@@ -166,21 +167,21 @@ export default function StatsPage() {
               <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
                 {Array.from({ length: 8 }).map((_, i) => (
                   <div key={`metric-${i}`}>
-                    <div className="skeleton-shimmer h-3 rounded bg-white/10 w-20 mb-3" />
-                    <div className="skeleton-shimmer h-9 rounded bg-white/10 w-24" />
+                    <Skeleton className="h-3 rounded w-20 mb-3" />
+                    <Skeleton className="h-9 rounded w-24" />
                   </div>
                 ))}
               </div>
             </div>
             <div className="mt-4 grid items-start gap-4 lg:grid-cols-12">
               <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-8">
-                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-40 mb-3" />
-                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-2/3 mb-3" />
-                <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+                <Skeleton className="h-4 rounded w-40 mb-3" />
+                <Skeleton className="h-4 rounded w-2/3 mb-3" />
+                <Skeleton className="h-24 rounded-xl" />
               </div>
               <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-4">
-                <div className="skeleton-shimmer h-4 rounded bg-white/10 w-32 mb-3" />
-                <div className="skeleton-shimmer h-16 rounded-xl bg-white/10" />
+                <Skeleton className="h-4 rounded w-32 mb-3" />
+                <Skeleton className="h-16 rounded-xl" />
               </div>
             </div>
           </div>

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import AppHeader from '../components/AppHeader';
 import { primaryButtonClassName } from '../components/ui/Button';
+import Skeleton, { BookCardSkeleton } from '../components/ui/Skeleton';
 import { useVocabStore } from '../stores/useVocabStore';
 import AdvancePauseSelect from '../components/vocab/AdvancePauseSelect';
 import { formatStudyMs, weekdayLabel } from '../utils/studyTime';
@@ -214,9 +215,9 @@ export default function LearnPage() {
 
             {!today ? (
               <div className="mt-4 space-y-3" aria-busy="true">
-                <div className="h-5 w-2/3 animate-pulse rounded bg-white/5" />
-                <div className="h-5 w-1/2 animate-pulse rounded bg-white/5" />
-                <div className="h-11 w-full animate-pulse rounded-xl bg-white/5" />
+                <Skeleton className="h-5 w-2/3 rounded" />
+                <Skeleton className="h-5 w-1/2 rounded" />
+                <Skeleton className="h-11 w-full rounded-xl" />
               </div>
             ) : today.openSession ? (
               <div className="mt-4 space-y-4">
@@ -352,7 +353,7 @@ export default function LearnPage() {
               ))}
               {!today &&
                 [0, 1, 2, 3].map((i) => (
-                  <div key={i} className="h-[86px] animate-pulse rounded-xl bg-white/[0.03]" aria-hidden="true" />
+                  <BookCardSkeleton key={i} />
                 ))}
             </div>
           </section>
@@ -684,7 +685,7 @@ export default function LearnPage() {
                               title={`${day.date}: ${day.itemsDone} từ trong ${day.sessions} phiên`}
                             />
                           </div>
-                          <span className="text-[11px] text-white/45">{weekdayLabel(day.date)}</span>
+                          <span className="text-xs text-white/45">{weekdayLabel(day.date)}</span>
                         </div>
                       ))}
                     </div>
@@ -746,7 +747,7 @@ export default function LearnPage() {
                             title={`${day.date}: ${formatStudyMs(day.ms)}`}
                           />
                         </div>
-                        <span className="text-[11px] text-white/45">{weekdayLabel(day.date)}</span>
+                        <span className="text-xs text-white/45">{weekdayLabel(day.date)}</span>
                       </div>
                     ))}
                   </div>

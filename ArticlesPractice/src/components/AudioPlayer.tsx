@@ -221,7 +221,7 @@ export default function AudioPlayer({
           của CÂU hiện tại; ở Liền mạch là của TOÀN BÀI. Không có nhãn này
           thì cùng một con số mang hai nghĩa tuỳ chế độ (C10). */}
       <span
-        className="hidden sm:inline-flex px-2 py-1 rounded-md bg-white/5 border border-white/10 text-[11px] font-semibold text-white/50 whitespace-nowrap shrink-0"
+        className="hidden sm:inline-flex px-2 py-1 rounded-md bg-white/5 border border-white/10 text-xs font-semibold text-white/50 whitespace-nowrap shrink-0"
         title={audioMode === 'segmented'
           ? 'Thời gian hiển thị là của câu hiện tại (chế độ Tách câu)'
           : 'Thời gian hiển thị là của toàn bộ bài (chế độ Liền mạch)'}

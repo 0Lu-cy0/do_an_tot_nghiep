@@ -73,7 +73,9 @@ export default function DifficultyBadges({
   if (!level && speechWpm === null && !verdictDisplay) return null;
 
   const chipPadding = compact ? 'px-1.5 py-0' : 'px-2 py-0.5';
-  const chipText = compact ? 'text-[11px]' : 'text-xs';
+  // P13 (rà soát UI/UX 2026-11-15): chip cấp độ là chữ chức năng —
+  // cả hai biến thể dùng tối thiểu 12px (trước đây bản compact 11px).
+  const chipText = 'text-xs';
 
   return (
     <div
@@ -90,7 +92,7 @@ export default function DifficultyBadges({
         </span>
       )}
       {level && lowConfidence && (
-        <span className={`${compact ? 'text-[10px]' : 'text-[11px]'} text-white/40`}>
+        <span className="text-xs text-white/40">
           ước lượng
           <span className="sr-only"> — {LOW_CONFIDENCE_NOTE}</span>
         </span>

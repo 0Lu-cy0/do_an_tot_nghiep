@@ -30,6 +30,7 @@ import {
 import { createSession, VocabApiError } from '../services/vocab';
 import VisxProgressBar from './stats/VisxProgressBar';
 import { primaryButtonClassName } from './ui/Button';
+import Skeleton from './ui/Skeleton';
 
 type PanelPhase = 'loading' | 'error' | 'ready';
 
@@ -167,9 +168,9 @@ export default function ErrorDiagnosisPanel() {
 
       {phase === 'loading' && (
         <div aria-busy="true" role="status" aria-label="Đang tải nhận xét lỗi gõ">
-          <div className="skeleton-shimmer mb-3 h-4 w-2/3 rounded bg-white/10" />
-          <div className="skeleton-shimmer mb-5 h-4 w-1/2 rounded bg-white/10" />
-          <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+          <Skeleton className="mb-3 h-4 w-2/3 rounded" />
+          <Skeleton className="mb-5 h-4 w-1/2 rounded" />
+          <Skeleton className="h-24 rounded-xl" />
         </div>
       )}
 
@@ -227,8 +228,8 @@ function GeneratingView() {
         Đang phân tích hồ sơ lỗi của bạn… thường mất 10–30 giây. AI chỉ được nhận xét
         trên đúng các từ bạn đã gõ sai — không suy đoán ngoài dữ kiện.
       </p>
-      <div className="skeleton-shimmer mb-3 h-24 rounded-xl bg-white/10" />
-      <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+      <Skeleton className="mb-3 h-24 rounded-xl" />
+      <Skeleton className="h-24 rounded-xl" />
     </div>
   );
 }

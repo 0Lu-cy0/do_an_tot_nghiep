@@ -54,6 +54,7 @@ import {
 } from '../services/exercises';
 import { Letters, ListOrdered, PenLine, Puzzle, Search, Shuffle, Volume2, type LucideIcon } from 'lucide-react';
 import { primaryButtonClassName } from './ui/Button';
+import Skeleton from './ui/Skeleton';
 
 /** Dạng của một PHIÊN: 4 dạng gốc hoặc phiên trộn 'mixed'. */
 export type SessionKind = ExerciseKind | 'mixed';
@@ -356,8 +357,8 @@ export default function ArticleExercises({ articleId, sentences, onPlaySentence,
             Đang tạo bộ câu hỏi bằng AI cho dạng “{kindTitle(generatingKind)}”… AI đọc
             các câu trong bài và soạn câu hỏi riêng cho bạn — thường mất vài giây.
           </p>
-          <div className="skeleton-shimmer mb-3 h-24 rounded-xl bg-white/10" />
-          <div className="skeleton-shimmer mb-5 h-24 rounded-xl bg-white/10" />
+          <Skeleton className="mb-3 h-24 rounded-xl" />
+          <Skeleton className="mb-5 h-24 rounded-xl" />
           <button type="button" onClick={cancelGenerating} className={SECONDARY_BUTTON_CLASS}>
             Huỷ
           </button>

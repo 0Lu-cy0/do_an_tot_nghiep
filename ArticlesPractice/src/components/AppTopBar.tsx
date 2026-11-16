@@ -4,6 +4,7 @@ import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import FeedbackButton from './FeedbackDialog';
 import ThemeToggle from './ThemeToggle';
+import Skeleton from './ui/Skeleton';
 
 /**
  * AppTopBar — thanh điều hướng NGANG cho layout đã đăng nhập ở chế
@@ -132,7 +133,7 @@ export default function AppTopBar() {
           {isAuthLoading ? (
             // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout
             // / chớp sai trạng thái — như khối tài khoản của Sidebar.
-            <div className="h-11 w-36 rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
+            <Skeleton className="h-11 w-36 rounded-lg" />
           ) : account ? (
             <>
               {/* Kênh góp ý (mục 3.6): chỉ tài khoản đã đăng nhập —

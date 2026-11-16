@@ -141,7 +141,7 @@ function WordListCefrChip({ word }: { word: WordListWord }) {
     return <CefrBadge level={word.cefrLevel} />;
   }
   return (
-    <span className="shrink-0 rounded-full border border-rose-400/30 bg-rose-400/15 px-2 py-0.5 text-[11px] font-semibold leading-tight text-rose-300">
+    <span className="shrink-0 rounded-full border border-rose-400/30 bg-rose-400/15 px-2 py-0.5 text-xs font-semibold leading-tight text-rose-300">
       {word.cefrLevel}
     </span>
   );

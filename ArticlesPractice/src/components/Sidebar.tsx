@@ -16,6 +16,7 @@ import {
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsStore } from '../hooks/useSettings';
 import Button from './ui/Button';
+import Skeleton from './ui/Skeleton';
 import FeedbackButton from './FeedbackDialog';
 import ThemeToggle from './ThemeToggle';
 
@@ -277,7 +278,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
         <div className="border-t border-white/5 px-2 py-3">
           {isAuthLoading ? (
             // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout / chớp sai trạng thái
-            <div className="h-11 rounded-lg bg-white/5 animate-pulse" aria-hidden="true" />
+            <Skeleton className="h-11 rounded-lg" />
           ) : account ? (
             collapsed ? (
               <div className="flex flex-col items-center gap-1">

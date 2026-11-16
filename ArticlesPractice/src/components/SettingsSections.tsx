@@ -3,6 +3,7 @@ import { Radio } from '@base-ui/react/radio';
 import { RadioGroup } from '@base-ui/react/radio-group';
 import { toast } from 'sonner';
 import { primaryButtonClassName } from './ui/Button';
+import Skeleton from './ui/Skeleton';
 import type { AppSettings, KeySoundSkin, PracticeMode, ShortcutActionId, TypingDisplaySettings } from '../types';
 import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
 import { keyGainScale } from '../utils/audioLevels';
@@ -520,14 +521,19 @@ export function SettingsField({
   label,
   children,
   description,
+  controlId,
 }: {
   label: string;
   children: ReactNode;
   /** Da-4 chặng 5 (H6): mô tả một dòng của điều khiển, hiện dưới nhãn. */
   description?: string;
+  /** P13 (rà soát UI/UX 2026-11-15): khi trường chứa MỘT ô nhập duy
+   * nhất, truyền id của ô để nhãn liên kết tường minh bằng htmlFor
+   * (trước đây chỉ dựa vào liên kết ngầm do <label> bọc ngoài). */
+  controlId?: string;
 }) {
   return (
-    <label className="block">
+    <label className="block" htmlFor={controlId}>
       <div className="text-sm text-white/70 mb-2">{label}</div>
       {description && (
         <p className="text-xs leading-relaxed text-white/40 -mt-1 mb-2">{description}</p>
@@ -1059,8 +1065,8 @@ export function VocabSettingsSection() {
         <p role="alert" className="text-sm text-red-300">{loadError}</p>
       ) : !draft ? (
         <div className="space-y-3" aria-busy="true">
-          <div className="h-11 animate-pulse rounded-xl bg-white/5" />
-          <div className="h-11 animate-pulse rounded-xl bg-white/5" />
+          <Skeleton className="h-11 rounded-xl" />
+          <Skeleton className="h-11 rounded-xl" />
         </div>
       ) : (
         <>
@@ -1077,8 +1083,9 @@ export function VocabSettingsSection() {
               một hàng ngang full-width. Nút Lưu ở chân thẻ (sau lưới). */}
           <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
           <div className="space-y-4">
-          <SettingsField label="Liều từ mới mỗi ngày (1–50)" description="Số từ mới tối đa được đưa vào các phiên học mỗi ngày.">
+          <SettingsField label="Liều từ mới mỗi ngày (1–50)" description="Số từ mới tối đa được đưa vào các phiên học mỗi ngày." controlId="vocab-new-per-day">
             <input
+              id="vocab-new-per-day"
               type="number"
               min={1}
               max={50}
@@ -1130,8 +1137,9 @@ export function VocabSettingsSection() {
           </div>
 
           <div className="space-y-4">
-            <SettingsField label="Ngưỡng sai — Dễ (0–20)" description="Số lần gõ sai tối đa để một từ vẫn được xếp hạng Dễ.">
+            <SettingsField label="Ngưỡng sai — Dễ (0–20)" description="Số lần gõ sai tối đa để một từ vẫn được xếp hạng Dễ." controlId="vocab-easy-max-wrong">
               <input
+                id="vocab-easy-max-wrong"
                 type="number"
                 min={0}
                 max={20}
@@ -1140,8 +1148,9 @@ export function VocabSettingsSection() {
                 className={numberInputClass}
               />
             </SettingsField>
-            <SettingsField label="Ngưỡng sai — Tốt (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Tốt.">
+            <SettingsField label="Ngưỡng sai — Tốt (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Tốt." controlId="vocab-good-max-wrong">
               <input
+                id="vocab-good-max-wrong"
                 type="number"
                 min={0}
                 max={20}
@@ -1150,8 +1159,9 @@ export function VocabSettingsSection() {
                 className={numberInputClass}
               />
             </SettingsField>
-            <SettingsField label="Ngưỡng sai — Khó (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Khó — sai hơn nữa sẽ phải học lại.">
+            <SettingsField label="Ngưỡng sai — Khó (0–20)" description="Số lần gõ sai tối đa để một từ được xếp hạng Khó — sai hơn nữa sẽ phải học lại." controlId="vocab-hard-max-wrong">
               <input
+                id="vocab-hard-max-wrong"
                 type="number"
                 min={0}
                 max={20}

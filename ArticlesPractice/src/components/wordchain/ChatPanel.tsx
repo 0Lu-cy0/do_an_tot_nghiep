@@ -78,6 +78,7 @@ export default function ChatPanel({ channel, roomCode, matchId, className = '' }
           value={input}
           onChange={(e) => setInput(e.target.value)}
           placeholder="Nhập tin nhắn..."
+          aria-label="Nhập tin nhắn trò chuyện"
           maxLength={200}
           className="flex-1 px-3 min-h-[40px] bg-white/5 border border-white/10 rounded-lg text-sm text-white placeholder-gray-400 focus:outline-hidden focus:ring-1 focus:ring-[rgb(var(--wc-accent-rgb)/0.5)]"
         />

@@ -126,7 +126,7 @@ function BrowseCefrBadge({ item }: { item: BrowseWordItem }) {
   const approximate = item.cefrSuggested || item.levelInherited;
   return (
     <span
-      className={`shrink-0 rounded-full border border-rose-400/30 bg-rose-400/15 px-2 py-0.5 text-[11px] font-semibold leading-tight text-rose-300 ${
+      className={`shrink-0 rounded-full border border-rose-400/30 bg-rose-400/15 px-2 py-0.5 text-xs font-semibold leading-tight text-rose-300 ${
         approximate ? 'border-dashed' : ''
       }`}
     >

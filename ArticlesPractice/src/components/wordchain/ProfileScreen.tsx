@@ -276,7 +276,7 @@ export default function ProfileScreen() {
                 >
                   <span className="flex-1 text-sm text-gray-200">
                     {new Date(`${day.dateKey}T00:00:00`).toLocaleDateString('vi-VN')}
-                    <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-px text-[11px] font-bold text-orange-300 ring-1 ring-orange-500/25">
+                    <span className="ml-2 rounded bg-orange-500/15 px-1.5 py-px text-xs font-bold text-orange-300 ring-1 ring-orange-500/25">
                       {day.level}
                     </span>
                   </span>

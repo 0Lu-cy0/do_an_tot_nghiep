@@ -49,6 +49,7 @@ import {
 } from '../services/articleQuiz';
 import { VocabApiError } from '../services/vocab';
 import { primaryButtonClassName } from './ui/Button';
+import Skeleton from './ui/Skeleton';
 
 const PRIMARY_BUTTON_CLASS =
   `px-6 py-3 min-h-[44px] rounded-xl font-semibold focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] disabled:opacity-50 disabled:cursor-not-allowed ${primaryButtonClassName}`;
@@ -380,9 +381,9 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
 
       {phase === 'loading' && (
         <div aria-busy="true" role="status" aria-label="Đang tải bài kiểm tra">
-          <div className="skeleton-shimmer mb-3 h-4 w-2/3 rounded bg-white/10" />
-          <div className="skeleton-shimmer mb-5 h-4 w-1/2 rounded bg-white/10" />
-          <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+          <Skeleton className="mb-3 h-4 w-2/3 rounded" />
+          <Skeleton className="mb-5 h-4 w-1/2 rounded" />
+          <Skeleton className="h-24 rounded-xl" />
         </div>
       )}
 
@@ -403,8 +404,8 @@ export default function ArticleQuiz({ articleId }: { articleId: string }) {
           <p className="mb-4 text-sm text-white/70">
             AI đang đọc các câu trong bài và soạn câu hỏi… thường mất 10–30 giây.
           </p>
-          <div className="skeleton-shimmer mb-3 h-24 rounded-xl bg-white/10" />
-          <div className="skeleton-shimmer h-24 rounded-xl bg-white/10" />
+          <Skeleton className="mb-3 h-24 rounded-xl" />
+          <Skeleton className="h-24 rounded-xl" />
         </div>
       )}
 

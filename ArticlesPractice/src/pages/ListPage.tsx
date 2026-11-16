@@ -12,6 +12,7 @@ import { updateVocabSettings } from '../services/vocab';
 import type { ArticleDifficultyInfo } from '../types';
 import { primaryButtonClassName } from '../components/ui/Button';
 import EmptyState from '../components/ui/EmptyState';
+import { ArticleCardSkeleton } from '../components/ui/Skeleton';
 
 /** Backend error shape is { error: { code, message } } — read .message, never the object itself. */
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
@@ -385,7 +386,7 @@ export default function ListPage() {
         {loading ? (
           <div className="grid grid-cols-[repeat(auto-fill,minmax(min(100%,280px),1fr))] gap-4" aria-busy="true" role="status" aria-label="Đang tải danh sách bài luyện tập">
             {Array.from({ length: 4 }).map((_, index) => (
-              <SkeletonCard key={index} />
+              <ArticleCardSkeleton key={index} />
             ))}
           </div>
         ) : articles.length === 0 ? (
@@ -758,32 +759,6 @@ export default function ListPage() {
   );
 }
 
-function SkeletonCard() {
-  // Khung chờ khớp cấu trúc thẻ gần vuông: tiêu đề 2 dòng, meta
-  // một hàng, huy hiệu một hàng, trạng thái nhãn + thanh mỏng,
-  // hàng hành động duy nhất, hàng xoá. (Khung chờ vẫn vẽ sẵn 2
-  // thanh tiêu đề như thẻ có tiêu đề dài — chỉ là hình chờ, không
-  // cần khối dự trữ min-h như thẻ thật vòng 1.)
-  return (
-    <div className="rounded-xl border border-white/10 bg-[var(--surface-raised)] p-5 overflow-hidden">
-      <div className="mb-2">
-        <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-2 w-4/5" />
-        <div className="skeleton-shimmer h-5 rounded bg-white/10 w-2/3" />
-      </div>
-      <div className="skeleton-shimmer h-3.5 rounded bg-white/10 mb-2 w-44" />
-      <div className="skeleton-shimmer h-5 rounded bg-white/10 mb-2 w-52" />
-      <div className="mb-2 min-h-[2rem]">
-        <div className="skeleton-shimmer h-4 rounded-full bg-white/10 mb-1 w-40" />
-        <div className="skeleton-shimmer h-1 rounded-full bg-white/10 w-full" />
-      </div>
-      <div className="flex items-center gap-1.5">
-        <div className="skeleton-shimmer h-10 rounded-xl bg-white/10 flex-1" />
-        <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
-        <div className="skeleton-shimmer h-10 w-14 rounded-lg bg-white/10" />
-      </div>
-      <div className="mt-2 flex justify-end border-t border-white/5 pt-2">
-        <div className="skeleton-shimmer h-9 w-24 rounded-xl bg-white/10" />
-      </div>
-    </div>
-  );
-}
+{/* P10 (rà soát UI/UX 2026-11-15): khung chờ thẻ bài trước đây là
+    hàm SkeletonCard khai riêng ở cuối file này — nay là
+    ArticleCardSkeleton trong components/ui/Skeleton dùng chung. */}

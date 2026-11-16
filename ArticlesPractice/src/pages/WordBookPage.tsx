@@ -4,6 +4,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { toast } from 'sonner';
 import AppHeader from '../components/AppHeader';
 import EmptyState from '../components/ui/EmptyState';
+import { WordRowSkeleton } from '../components/ui/Skeleton';
 import { useAutoAnimateSafe } from '../hooks/useAutoAnimateSafe';
 import WordLookup from '../components/WordLookup';
 import WordTagChips from '../components/vocab/WordTagChips';
@@ -306,7 +307,7 @@ export default function WordBookPage() {
         {loading ? (
           <div className="space-y-2" aria-busy="true">
             {[0, 1, 2, 3, 4].map((i) => (
-              <div key={i} className="h-[72px] animate-pulse rounded-xl bg-white/[0.03]" />
+              <WordRowSkeleton key={i} />
             ))}
           </div>
         ) : visibleItems.length === 0 ? (

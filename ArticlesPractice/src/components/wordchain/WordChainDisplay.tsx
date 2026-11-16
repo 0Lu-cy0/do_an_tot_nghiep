@@ -110,7 +110,7 @@ function GradedChainChip({
         // nhìn thấy được ngay trên chip.
         <span className="inline-flex items-center gap-0.5" title="Từ qua phao đổi chữ — không cần bắt đầu bằng chữ yêu cầu">
           <IconLifeRing className="w-3.5 h-3.5 text-sky-400" />
-          <span className="text-[10px] font-semibold text-sky-300">qua phao</span>
+          <span className="text-xs font-semibold text-sky-300">qua phao</span>
         </span>
       )}
     </>
@@ -229,7 +229,7 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
         return (
           <span key={`${word}-${i}`} className="flex items-center gap-0.5">
             {hasMultipleSegments && (isFirst || segmentBreak) && (
-              <span className="mr-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-[11px] font-bold text-amber-300 ring-1 ring-amber-500/25">
+              <span className="mr-1 rounded-full bg-amber-500/10 px-2 py-0.5 text-xs font-bold text-amber-300 ring-1 ring-amber-500/25">
                 Đoạn {segmentOf(i)}
               </span>
             )}

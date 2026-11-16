@@ -102,7 +102,7 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
             </div>
             {/* P2-9: chú thích WPM ngay trong panel — trước đây chỉ là
                 một con số + chữ viết tắt không giải thích (D9). */}
-            <div className="text-[11px] leading-snug text-white/40 mt-1">
+            <div className="text-xs leading-snug text-white/40 mt-1">
               WPM = số từ gõ đúng trung bình mỗi phút
             </div>
           </div>

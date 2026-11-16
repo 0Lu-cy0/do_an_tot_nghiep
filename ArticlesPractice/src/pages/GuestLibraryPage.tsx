@@ -5,6 +5,7 @@ import { useGuestSession } from '../hooks/useGuestSession';
 import { useAuthPrompt } from '../components/authprompt/AuthPrompt';
 import { hasTypedFrontier } from '../services/practiceProgress';
 import { primaryButtonClassName } from '../components/ui/Button';
+import { GuestArticleCardSkeleton } from '../components/ui/Skeleton';
 
 /**
  * GuestLibraryPage — Danh sách bài của khách (route /articles, đợt
@@ -131,7 +132,7 @@ export default function GuestLibraryPage() {
         {isLoading ? (
           <div role="status" aria-label="Đang tải danh sách bài" className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
             {Array.from({ length: 3 }).map((_, i) => (
-              <div key={i} className="h-40 animate-pulse rounded-xl bg-white/5" aria-hidden="true" />
+              <GuestArticleCardSkeleton key={i} />
             ))}
           </div>
         ) : (

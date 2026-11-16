@@ -556,27 +556,27 @@ export default function ResultsScreen() {
                       {entry.word}
                     </button>
                     {entry.level && (
-                      <span className="rounded bg-indigo-500/15 px-1.5 py-px text-[11px] font-bold text-indigo-300 ring-1 ring-indigo-500/25">
+                      <span className="rounded bg-indigo-500/15 px-1.5 py-px text-xs font-bold text-indigo-300 ring-1 ring-indigo-500/25">
                         {entry.level}
                       </span>
                     )}
                     {entry.isNewForPlayer && (
-                      <span className="rounded bg-emerald-500/15 px-1.5 py-px text-[11px] font-bold text-emerald-300 ring-1 ring-emerald-500/25">
+                      <span className="rounded bg-emerald-500/15 px-1.5 py-px text-xs font-bold text-emerald-300 ring-1 ring-emerald-500/25">
                         Mới
                       </span>
                     )}
                     {!entry.isNewForPlayer && (
-                      <span className="rounded bg-white/5 px-1.5 py-px text-[11px] font-bold text-gray-400 ring-1 ring-white/10">
+                      <span className="rounded bg-white/5 px-1.5 py-px text-xs font-bold text-gray-400 ring-1 ring-white/10">
                         Đã có trong sổ
                       </span>
                     )}
                     {entry.viaLifeline && (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-sky-300">
+                      <span className="inline-flex items-center gap-0.5 text-xs text-sky-300">
                         <IconLifeRing className="w-3 h-3" /> qua phao
                       </span>
                     )}
                     {entry.rareConnection && (
-                      <span className="inline-flex items-center gap-0.5 text-[11px] text-amber-300">
+                      <span className="inline-flex items-center gap-0.5 text-xs text-amber-300">
                         <IconSparkles className="w-3 h-3" /> nối chữ hiếm
                       </span>
                     )}

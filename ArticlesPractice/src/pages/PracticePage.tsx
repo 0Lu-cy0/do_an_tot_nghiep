@@ -1257,7 +1257,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
               >
                 <Pencil size={14} aria-hidden="true" /> Dấu câu: {settings.punctuationMode ? 'Bật' : 'Tắt'}
               </button>
-              <span className="text-[11px] leading-tight text-white/35 max-w-[200px]">
+              <span className="text-xs leading-tight text-white/35 max-w-[200px]">
                 Bật: phải gõ cả dấu câu cuối từ — điểm khắt khe hơn.
                 {settings.punctuationMode !== sessionPunctuationMode && ' Áp dụng từ bài tiếp theo.'}
               </span>
@@ -1342,7 +1342,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
       {!stats && totalSentences > 0 && (
         <div className="relative z-10 border-b border-white/5 bg-white/[0.02]">
           <div className="max-w-4xl mx-auto px-6 pt-2.5 pb-2.5 lg:max-w-[var(--container-content)]">
-            <div className="flex items-center justify-between text-[11px] text-white/40 mb-1.5">
+            <div className="flex items-center justify-between text-xs text-white/40 mb-1.5">
               <span>Tiến độ buổi học</span>
               <span className="font-mono tabular-nums">
                 Câu {currentSentence}/{totalSentences} · {sessionPercent}%

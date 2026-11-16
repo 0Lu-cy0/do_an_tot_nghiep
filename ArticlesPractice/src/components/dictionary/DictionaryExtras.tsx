@@ -54,13 +54,13 @@ export function CefrBadge({ level, inherited = false, suggested = false, rootWor
       className="group relative inline-flex shrink-0 rounded-full focus:outline-hidden focus-visible:ring-2 focus-visible:ring-emerald-400/70"
     >
       <span
-        className={`rounded-full border px-2 py-0.5 text-[11px] font-semibold leading-tight ${classes}${dashed}`}
+        className={`rounded-full border px-2 py-0.5 text-xs font-semibold leading-tight ${classes}${dashed}`}
       >
         {text}
       </span>
       <span
         role="tooltip"
-        className="pointer-events-none absolute left-1/2 top-full z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-black/90 px-2 py-1 text-[11px] font-normal text-white/85 opacity-0 shadow-lg shadow-black/40 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
+        className="pointer-events-none absolute left-1/2 top-full z-10 mt-1.5 -translate-x-1/2 whitespace-nowrap rounded-md bg-black/90 px-2 py-1 text-xs font-normal text-white/85 opacity-0 shadow-lg shadow-black/40 transition-opacity duration-150 group-hover:opacity-100 group-focus-visible:opacity-100"
       >
         {cefrBadgeTooltip(level, inherited, rootWord, suggested)}
       </span>
@@ -211,7 +211,7 @@ export function FamilySection({ family, currentWord, onNavigate }: FamilySection
 
   return (
     <div className="border-t border-white/5 pt-3">
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-white/50">
+      <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-white/50">
         Gia đình từ · {Math.max(family.total, family.members.length)}
       </div>
       <nav

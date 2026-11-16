@@ -229,7 +229,7 @@ export default function LobbyScreen() {
                   >
                     {level}
                     {typeof playable === 'number' && (
-                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-gray-200' : 'text-[var(--text-muted)]'}`}>
+                      <span className={`ml-1.5 text-xs ${selected ? 'text-gray-200' : 'text-[var(--text-muted)]'}`}>
                         {playable.toLocaleString('vi-VN')} từ
                       </span>
                     )}
@@ -350,7 +350,7 @@ export default function LobbyScreen() {
                   >
                     {level}
                     {typeof playable === 'number' && (
-                      <span className={`ml-1.5 text-[11px] ${selected ? 'text-amber-200' : 'text-[var(--text-muted)]'}`}>
+                      <span className={`ml-1.5 text-xs ${selected ? 'text-amber-200' : 'text-[var(--text-muted)]'}`}>
                         {playable.toLocaleString('vi-VN')} từ
                       </span>
                     )}
@@ -732,7 +732,7 @@ export default function LobbyScreen() {
                 </span>
                 <span className="text-sm">{entry.avatar}</span>
                 <span title={entry.displayName} className="text-gray-300 flex-1 truncate text-xs">{entry.displayName}</span>
-                <span className="text-[11px] text-[var(--text-muted)]">
+                <span className="text-xs text-[var(--text-muted)]">
                   {formatLeagueRankDelta(entry.rank, entry.lastWeek)}
                 </span>
                 <span className="text-xs text-gray-400">{entry.weeklyRp} RP</span>
@@ -745,7 +745,7 @@ export default function LobbyScreen() {
                 </span>
                 <span className="text-sm">{user.avatar}</span>
                 <span title={user.displayName} className="text-gray-300 flex-1 truncate text-xs">{user.displayName} (bạn)</span>
-                <span className="text-[11px] text-[var(--text-muted)]">
+                <span className="text-xs text-[var(--text-muted)]">
                   {formatLeagueRankDelta(weeklyMeOutsideTop5.rank, weeklyMeOutsideTop5.lastWeek)}
                 </span>
                 <span className="text-xs text-gray-400">{weeklyMeOutsideTop5.weeklyRp} RP</span>
@@ -772,7 +772,7 @@ export default function LobbyScreen() {
           </div>
           {/* ĐỢT 2 — RÀ SOÁT UI/UX (P5): chú thích cách tính tuần là nội
               dung giải thích — nâng từ gray-500 lên sàn --text-muted */}
-          <p className="mt-3 border-t border-white/5 pt-2 text-[11px] text-[var(--text-muted)]">
+          <p className="mt-3 border-t border-white/5 pt-2 text-xs text-[var(--text-muted)]">
             Tuần tính từ thứ Hai · chỉ tính RP đấu hạng
           </p>
           </>
@@ -861,7 +861,7 @@ export default function LobbyScreen() {
               if (!info) return null;
               return (
                 <div key={code} className="text-sm">
-                  <dt className="text-gray-200 font-medium">{info.title} <span className="text-[11px] font-mono text-[var(--text-muted)]">{code}</span></dt>
+                  <dt className="text-gray-200 font-medium">{info.title} <span className="text-xs font-mono text-[var(--text-muted)]">{code}</span></dt>
                   <dd className="text-gray-400">{info.explanation} <span className="text-[var(--text-muted)]">{info.example}</span></dd>
                 </div>
               );

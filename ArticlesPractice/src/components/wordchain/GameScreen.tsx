@@ -479,7 +479,7 @@ export default function GameScreen() {
             từ roomTurnPace do server chốt); ranked/vocab giữ hiển thị
             theo mode như hiện tại, không thêm nhãn ở đây. */}
         {gameMode === 'custom_room' && (
-          <p className="text-[11px] text-gray-500">Nhịp: {turnPaceLabel(roomTurnPace)}/lượt</p>
+          <p className="text-xs text-gray-500">Nhịp: {turnPaceLabel(roomTurnPace)}/lượt</p>
         )}
         {currentPlayer && (
           <p className="text-sm text-gray-400">
@@ -553,6 +553,7 @@ export default function GameScreen() {
         <input
           ref={inputRef}
           type="text"
+          aria-label="Nhập từ tiếng Anh để nối tiếp"
           value={inputWord}
           onChange={(e) => {
             setInputWord(e.target.value.replace(/[^a-zA-Z]/g, ''));

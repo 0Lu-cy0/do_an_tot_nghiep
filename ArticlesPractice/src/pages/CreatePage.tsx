@@ -1386,7 +1386,7 @@ export default function CreatePage() {
 
                     {/* File field */}
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label htmlFor="create-file-input" className="block text-sm font-medium text-gray-300 mb-2">
                         Tệp nguồn
                       </label>
 
@@ -1456,6 +1456,7 @@ export default function CreatePage() {
                       )}
 
                       <input
+                        id="create-file-input"
                         ref={fileInputRef}
                         type="file"
                         accept={ACCEPTED_EXTENSIONS.map((ext) => `.${ext}`).join(',')}
@@ -1478,11 +1479,12 @@ export default function CreatePage() {
                   <>
                     {/* URL input */}
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label htmlFor="create-url-input" className="block text-sm font-medium text-gray-300 mb-2">
                         URL
                       </label>
                       <div className="flex gap-2">
                         <input
+                          id="create-url-input"
                           type="url"
                           value={urlInput}
                           onChange={e => {
@@ -1584,7 +1586,7 @@ export default function CreatePage() {
                     />
 
                     <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">
+                      <label htmlFor="create-document-input" className="block text-sm font-medium text-gray-300 mb-2">
                         Tệp văn bản
                       </label>
 
@@ -1656,6 +1658,7 @@ export default function CreatePage() {
                       )}
 
                       <input
+                        id="create-document-input"
                         ref={docFileInputRef}
                         type="file"
                         data-testid="document-file-input"

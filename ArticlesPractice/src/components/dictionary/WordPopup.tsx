@@ -309,7 +309,7 @@ export default function WordPopup({ word, position, onClose, showTimerRunningNot
 
               {data.definitions.map((def, i) => (
                 <div key={i} className="space-y-1">
-                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-400">
+                  <span className="rounded bg-emerald-500/10 px-1.5 py-0.5 text-xs font-medium text-emerald-400">
                     {def.pos}
                   </span>
                   <p className="text-sm text-gray-200">{def.meaning_en}</p>

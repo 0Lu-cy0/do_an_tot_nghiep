@@ -37,7 +37,7 @@ export default function WordTagChips({
         <span
           key={t.key}
           title={t.description}
-          className="whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-medium leading-4 text-sky-200"
+          className="whitespace-nowrap rounded-full border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-xs font-medium leading-4 text-sky-200"
         >
           {t.label}
         </span>
