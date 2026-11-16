@@ -10,6 +10,7 @@
 
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
+import { foldDiacritics } from './fold';
 
 /**
  * Tìm thư mục chứa dữ liệu từ điển (words.txt, words-common.txt).
@@ -79,9 +80,11 @@ export function getCommonWordSet(): Set<string> {
 
 /**
  * Check if a word is valid (exists in the full wordlist)
+ * Đối chiếu theo dạng GẬP DẤU (2026-11-16): "café" hợp lệ khi danh
+ * sách có "cafe" — danh sách words.txt thuần ASCII nên gập là đủ.
  */
 export function isValidWord(word: string): boolean {
-  return getFullWordSet().has(word.toLowerCase());
+  return getFullWordSet().has(foldDiacritics(word.toLowerCase()));
 }
 
 // ─── WC-16: chỉ mục theo chữ cái đầu, dựng 1 lần cho mỗi bộ từ ───
@@ -111,7 +114,8 @@ function getWordIndex(wordSet: Set<string>): Map<string, string[]> {
  */
 export function findWordsStartingWith(letter: string, useCommon: boolean = false): string[] {
   const wordSet = useCommon ? getCommonWordSet() : getFullWordSet();
-  const bucket = getWordIndex(wordSet).get(letter.toLowerCase());
+  // Chữ yêu cầu đi qua gập dấu: "é" (nếu lọt từ đường ngoài) → "e".
+  const bucket = getWordIndex(wordSet).get(foldDiacritics(letter.toLowerCase()));
   return bucket ? [...bucket] : [];
 }
 

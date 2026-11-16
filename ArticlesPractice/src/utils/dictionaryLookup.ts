@@ -302,12 +302,16 @@ export function normalizeLookupResponse(
  */
 export function normalizeLookupToken(raw: string): string | null {
   if (typeof raw !== 'string') return null;
+  // Lớp ký tự là chữ Unicode (\p{L}/\p{M}) — KHÔNG dùng [a-z]:
+  // "café" có "é" ở cuối, lọc theo ASCII sẽ cắt thành "caf" và tra
+  // sai từ (vá 2026-11-16, cùng đợt gập dấu phụ). Chỉ dấu câu/số ở
+  // hai đầu mới bị cắt; phần lõi giữ nguyên dạng gốc.
   const core = raw
     .trim()
     .toLowerCase()
-    .replace(/^[^a-z]+/, '')
-    .replace(/[^a-z]+$/, '');
-  return /[a-z]/.test(core) ? core : null;
+    .replace(/^[^\p{L}\p{M}]+/u, '')
+    .replace(/[^\p{L}\p{M}]+$/u, '');
+  return /\p{L}/u.test(core) ? core : null;
 }
 
 // ========================

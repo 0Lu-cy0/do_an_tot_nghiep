@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Segment, Word, Stats, Progress } from '../types';
 import { parseText, shouldAutoSkip } from '../utils/textParser';
+import { foldedCharsEqual } from '../utils/foldDiacritics';
 import { useProgress } from './useProgress';
 
 interface TypingEngineOptions {
@@ -61,12 +62,18 @@ interface TypingState {
   segments: Segment[];
 }
 
-/** True when the typed input of a word contains at least one wrong character. */
+/**
+ * True when the typed input of a word contains at least one wrong character.
+ * So sánh theo luật GẬP DẤU PHỤ (đợt vá 2026-11-16): gõ ký tự gốc
+ * cho ký tự có dấu ("e" cho "é" trong "café") là ĐÚNG — trước đây
+ * so nguyên ký tự khiến các từ có dấu phụ không bao giờ gõ đúng
+ * được. Mặt chữ đích giữ nguyên dạng gốc; chỉ phép chấm mới gập.
+ */
 function wordHadError(word: Word): boolean {
   if (word.input.length === 0) return false;
   for (let i = 0; i < word.input.length; i++) {
     const expected = word.word[i];
-    if (!expected || word.input[i].toLowerCase() !== expected.toLowerCase()) {
+    if (!expected || !foldedCharsEqual(word.input[i], expected)) {
       return true;
     }
   }
@@ -554,7 +561,9 @@ export function useTypingEngine(options: TypingEngineOptions) {
     const expectedChar = currentWord.word[s.charIndex];
     if (!expectedChar) return;
 
-    const isCorrect = key.toLowerCase() === expectedChar.toLowerCase();
+    // Gập dấu phụ như wordHadError: phím gốc cho ký tự có dấu là
+    // phím đúng (tiếng phím đúng, không beep lỗi) — nhất quán chấm.
+    const isCorrect = foldedCharsEqual(key, expectedChar);
 
     // Build the next state synchronously (outside any setState updater).
     const newSegments = [...s.segments];

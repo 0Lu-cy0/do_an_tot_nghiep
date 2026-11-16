@@ -8,6 +8,7 @@ import { useState, useRef, useEffect } from 'react';
 import { X } from 'lucide-react';
 import { Dialog } from '@base-ui/react/dialog';
 import { useWordChainStore, MAX_BLOCKED_ATTEMPTS_PER_TURN, botProfileInfo, turnPaceLabel } from '../../stores/wordChainStore';
+import { foldDiacritics } from '../../utils/foldDiacritics';
 import { getRejectionReason } from './rejectionReasons';
 import { roomTopicLabel } from './roomTopics';
 import { useNavPositionStore } from '../../hooks/useNavPosition';
@@ -556,7 +557,12 @@ export default function GameScreen() {
           aria-label="Nhập từ tiếng Anh để nối tiếp"
           value={inputWord}
           onChange={(e) => {
-            setInputWord(e.target.value.replace(/[^a-zA-Z]/g, ''));
+            // GẬP DẤU PHỤ trước khi lọc (vá 2026-11-16): gõ/paste
+            // "café" phải thành "cafe" — lọc [^a-zA-Z] trực tiếp như
+            // trước sẽ XOÁ ký tự "é" giữa từ, từ đến server thành
+            // "caf" sai hẳn. Ô nhập hiển thị dạng đã gập (chấp nhận
+            // được); từ đã nộp hiển thị trên chuỗi theo dữ liệu ván.
+            setInputWord(foldDiacritics(e.target.value).replace(/[^a-zA-Z]/g, ''));
             // Người chơi bắt đầu sửa từ → ẩn lý do từ chối của lần nộp trước.
             if (rejectedWord) clearRejectedWord();
           }}

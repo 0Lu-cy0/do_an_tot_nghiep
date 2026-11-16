@@ -1,5 +1,6 @@
 import type { Segment, Word } from '../types';
 import { SENTENCE_PUNCTUATION } from './textParser';
+import { foldedCharsEqual } from './foldDiacritics';
 
 /**
  * TT-02 đợt 1 — trích chi tiết lỗi theo từ từ trạng thái CHỐT của
@@ -34,12 +35,17 @@ export interface AttemptWordError {
   occurrences: number;
 }
 
-/** Số vị trí ký tự lệch giữa input chốt và từ đích (đếm như wordHadError). */
+/**
+ * Số vị trí ký tự lệch giữa input chốt và từ đích (đếm như wordHadError).
+ * Cùng luật GẬP DẤU PHỤ với engine (2026-11-16): vị trí gõ ký tự gốc
+ * cho ký tự có dấu không tính là lệch — nếu lệch ở đây mà engine
+ * không tính sai thì chẩn đoán TT-02 sinh lỗi ma cho từ có dấu.
+ */
 function countErrorPositions(token: Word): number {
   let count = 0;
   for (let i = 0; i < token.input.length; i++) {
     const expected = token.word[i];
-    if (!expected || token.input[i].toLowerCase() !== expected.toLowerCase()) {
+    if (!expected || !foldedCharsEqual(token.input[i], expected)) {
       count++;
     }
   }

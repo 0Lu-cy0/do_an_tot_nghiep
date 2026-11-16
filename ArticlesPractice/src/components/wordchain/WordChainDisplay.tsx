@@ -15,6 +15,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { ChainWordMeta } from '../../stores/wordChainStore';
 import { lookupWord } from '../../services/dictionary';
 import { useWordChainStore } from '../../stores/wordChainStore';
+import { foldDiacritics } from '../../utils/foldDiacritics';
 import { IconLifeRing, IconSparkles } from './icons';
 
 interface WordChainDisplayProps {
@@ -223,7 +224,9 @@ export default function WordChainDisplay({ chain, className = '', chainMeta, onO
       {chain.map((word, i) => {
         const isFirst = i === 0;
         const isLast = i === chain.length - 1;
-        const lastChar = word.charAt(word.length - 1).toUpperCase();
+        // Huy hiệu chữ kết thúc = chữ yêu cầu của nước sau: gập dấu
+        // như luật server ("café" → "E", không phải "É", 2026-11-16).
+        const lastChar = foldDiacritics(word.charAt(word.length - 1)).toUpperCase();
         const segmentBreak = hasMultipleSegments && i > 0 && segmentOf(i) !== segmentOf(i - 1);
 
         return (

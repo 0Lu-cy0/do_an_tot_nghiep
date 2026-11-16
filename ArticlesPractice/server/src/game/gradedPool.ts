@@ -46,6 +46,7 @@
 import { readFileSync, existsSync } from 'fs';
 import { join } from 'path';
 import { pool as dbPool } from '../db';
+import { foldDiacritics } from './fold';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -249,10 +250,41 @@ export function isGradedPoolReady(): boolean {
   return currentPool !== null;
 }
 
-/** Tra một chuỗi trong hệ thống (đã strict, gồm cả từ kết thúc x). null = hệ thống không biết chuỗi này. */
+/**
+ * Chỉ mục GẬP DẤU của `system`, dựng lười một lần cho mỗi pool
+ * (WeakMap theo chính đối tượng pool — pool test thay mới thì chỉ
+ * mục tự dựng lại). Hai chuỗi gập về cùng một dạng: giữ entry gặp
+ * đầu tiên (membership chỉ cần tồn tại; xem resolveTopicLemma).
+ */
+const foldedSystemCache = new WeakMap<GradedPoolData, Map<string, PoolEntry>>();
+
+function foldedSystemIndex(data: GradedPoolData): Map<string, PoolEntry> {
+  let index = foldedSystemCache.get(data);
+  if (!index) {
+    index = new Map();
+    for (const [word, entry] of data.system) {
+      const folded = foldDiacritics(word);
+      if (!index.has(folded)) index.set(folded, entry);
+    }
+    foldedSystemCache.set(data, index);
+  }
+  return index;
+}
+
+/**
+ * Tra một chuỗi trong hệ thống (đã strict, gồm cả từ kết thúc x).
+ * null = hệ thống không biết chuỗi này.
+ * Tra thẳng trước; trượt thì tra theo dạng GẬP DẤU (vá 2026-11-16):
+ * nước nộp đã gập ("cafe") khớp headword nguyên dạng ("café") nếu
+ * dữ liệu hệ thống có từ có dấu. Dữ liệu hiện tại (allowlist CEFR +
+ * luật chuỗi game [a-z]) thuần ASCII nên đường gập là lớp bảo hiểm
+ * không đổi hành vi — nó chỉ có tác dụng khi dữ liệu đổi.
+ */
 export function lookupSystemWord(word: string): PoolEntry | null {
   if (!currentPool) return null;
-  return currentPool.system.get(word) ?? null;
+  const direct = currentPool.system.get(word);
+  if (direct) return direct;
+  return foldedSystemIndex(currentPool).get(foldDiacritics(word)) ?? null;
 }
 
 /**
@@ -265,7 +297,10 @@ export function lookupSystemWord(word: string): PoolEntry | null {
  */
 export function poolEntriesFor(cap: CefrLevel, letter: string, lemmaFilter?: Set<string>): PoolEntry[] {
   if (!currentPool) return [];
-  const bucket = currentPool.byCap.get(cap)?.get(letter.toLowerCase()) ?? [];
+  // Khoá bucket theo chữ ĐÃ GẬP (2026-11-16): chữ yêu cầu từ
+  // getLastLetter vốn đã gập; gập tại đây nữa để mọi caller khác
+  // (bot chấm ứng viên bằng chữ cuối nguyên dạng) cũng nhất quán.
+  const bucket = currentPool.byCap.get(cap)?.get(foldDiacritics(letter.toLowerCase())) ?? [];
   return bucket.filter(e => e.lemma === e.word && (!lemmaFilter || lemmaFilter.has(e.lemma)));
 }
 

@@ -16,6 +16,7 @@ import {
 } from '../services/wordchainDaily';
 import type { WeeklyLeagueResponse } from '../services/wordchainLeague';
 import { isRoomTopicKey } from '../components/wordchain/roomTopics';
+import { foldDiacritics } from '../utils/foldDiacritics';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -185,7 +186,9 @@ export function lastLetterOfChain(chain: string[]): string {
   if (chain.length === 0) return '';
   const lastWord = chain[chain.length - 1];
   if (!lastWord) return '';
-  return lastWord.charAt(lastWord.length - 1).toUpperCase();
+  // Gập dấu phụ như server (getLastLetter): từ cuối "café" → chữ
+  // yêu cầu "E", không phải "É" (vá 2026-11-16).
+  return foldDiacritics(lastWord.charAt(lastWord.length - 1)).toUpperCase();
 }
 
 export interface MatchResult {

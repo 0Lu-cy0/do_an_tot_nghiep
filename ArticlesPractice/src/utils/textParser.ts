@@ -65,6 +65,13 @@ function mergeSentencePunctuation(tokens: RawToken[]): RawToken[] {
 }
 
 export function parseText(sentence: string, idPrefix = 'text', options: ParseTextOptions = {}): Word[] {
+  // NFC (đợt vá gập dấu 2026-11-16): chuẩn hoá về dạng dựng sẵn để
+  // một ký tự có dấu LUÔN là một đơn vị mã duy nhất ("é" = U+00E9).
+  // Văn bản nguồn dạng NFD ("e" + dấu kết hợp) sẽ cho token dài hơn
+  // số phím người học gõ — engine đếm theo vị trí ký tự nên từ không
+  // bao giờ chốt được dù phép chấm đã gập dấu. Mặt chữ hiển thị
+  // không đổi (NFC/NFD đồng dạng trực quan).
+  sentence = sentence.normalize('NFC');
   // Normalize smart quotes to straight quotes
   sentence = sentence
     .replace(/[‘’‚‛]/g, "'")

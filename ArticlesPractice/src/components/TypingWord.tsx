@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import type { TypingDisplaySettings, TypingDisplayWeight, Word } from '../types';
+import { foldedCharsEqual } from '../utils/foldDiacritics';
 import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
 
 interface TypingWordProps {
@@ -58,14 +59,20 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
       let runText = '';
       for (let i = 0; i < word.word.length; i++) {
         const typed = word.input[i];
-        const differs = typed !== undefined && typed.toLowerCase() !== word.word[i].toLowerCase();
+        // GẬP DẤU PHỤ (2026-11-16): "khác" = khác cả khi đã gập dấu —
+        // gõ "e" cho "é" không phải lỗi và cũng không phải cảnh báo.
+        const differs = typed !== undefined && !foldedCharsEqual(typed, word.word[i]);
         // CASE-WARN: không differs (cùng chữ khi hạ thường) nhưng khác
         // nguyên dạng → chỉ lệch hoa/thường: run cảnh báo vàng, nằm lại
         // sau khi đã gõ qua — vẫn tính đúng, không đánh dấu đỏ. Riêng
         // run cảnh báo hiện ký tự ĐÃ GÕ (user chốt 4/11 sau khi xem
         // live: giữ "bằng chứng" chữ thường đã gõ); hai run 'complete'
         // và 'wrong' (lỗi thật) vẫn hiện ký tự ĐÍCH theo thông lệ C-02.
-        const caseDiffers = !differs && typed !== undefined && typed !== word.word[i];
+        // Điều kiện hạ-thường-bằng-nhau phân biệt lệch hoa/thường THẬT
+        // ("É" cho "é") với lệch dấu phụ ("e" cho "é" — khớp trọn vẹn
+        // theo luật gập, hiện 'complete' bằng ký tự đích nguyên dạng).
+        const caseDiffers = !differs && typed !== undefined && typed !== word.word[i]
+          && typed.toLowerCase() === word.word[i].toLowerCase();
         const t = differs ? 'wrong' : caseDiffers ? 'caseWarning' : 'complete';
         const displayChar = t === 'caseWarning' && typed !== undefined ? typed : word.word[i];
         if (t === runType) {
@@ -106,14 +113,18 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
     for (let i = 0; i < word.input.length; i++) {
       const inputChar = word.input[i];
       const expectedChar = word.word[i];
-      const isRight = !!expectedChar && inputChar.toLowerCase() === expectedChar.toLowerCase();
+      // GẬP DẤU PHỤ (2026-11-16): đúng = khớp sau khi gập dấu (như
+      // engine chấm). Lệch dấu phụ ("e" cho "é") là khớp TRỌN VẸN —
+      // hiện 'correct' trên ký tự đã gõ, không vàng, không đỏ.
+      const isRight = !!expectedChar && foldedCharsEqual(inputChar, expectedChar);
 
-      // CASE-WARN: đúng chữ (isRight theo hạ thường) nhưng khác nguyên
-      // dạng → 'caseWarning' vàng nhẹ trên ký tự ĐÃ GÕ, vẫn tính đúng;
-      // chỉ sai hẳn (khác cả khi hạ thường) mới là 'wrong'.
+      // CASE-WARN: đúng chữ nhưng chỉ lệch hoa/thường (hạ thường thì
+      // bằng nhau, nguyên dạng thì khác) → 'caseWarning' vàng nhẹ
+      // trên ký tự ĐÃ GÕ, vẫn tính đúng; sai hẳn (khác cả khi gập)
+      // mới là 'wrong'.
       const charType: 'correct' | 'wrong' | 'caseWarning' = !isRight
         ? 'wrong'
-        : inputChar !== expectedChar
+        : inputChar !== expectedChar && inputChar.toLowerCase() === expectedChar.toLowerCase()
           ? 'caseWarning'
           : 'correct';
 

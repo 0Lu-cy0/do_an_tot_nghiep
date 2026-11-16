@@ -22,8 +22,10 @@ import {
   getTopicFormLemmas,
   getTopicRoomLabel,
   normalizeTopicRoomKey,
+  resolveTopicLemma,
   topicWordsStartingWith,
 } from './topicPool';
+import { foldDiacritics } from './fold';
 
 // ─── Types ──────────────────────────────────────────────────
 
@@ -495,12 +497,29 @@ export function getRequiredLetter(game: GameState): string | null {
 }
 
 /**
+ * Vệ sinh một từ nộp vào chuỗi (SR-04) — điểm vệ sinh DUY NHẤT cho
+ * đường thường và đường phao: hạ thường, cắt khoảng trắng, GẬP DẤU
+ * PHỤ rồi mới lọc ký tự ngoài [a-z]. Thứ tự gập-trước-lọc là cốt
+ * lõi của đợt vá 2026-11-16: "café" phải thành "cafe"; lọc trực
+ * tiếp như trước xoá mất ký tự "é" giữa từ thành "caf" sai hẳn.
+ * Dạng đã gập là dạng chuẩn cho MỌI logic trong ván (chuỗi, tập đã
+ * dùng, chữ bắt đầu); mặt chữ hiển thị lấy từ dữ liệu ván/từ điển
+ * nên vẫn nguyên dạng gốc ở các đường hạt giống/bot.
+ */
+function sanitizeChainWord(word: string): string {
+  return foldDiacritics(word.toLowerCase().trim()).replace(/[^a-z]/g, '');
+}
+
+/**
  * Get the last letter of the word chain (for next word validation)
+ * Chữ trả về ĐÃ GẬP DẤU PHỤ: từ cuối chuỗi có thể là hạt giống/bot
+ * nguyên dạng gốc ("café") — chữ yêu cầu phải là "e", không phải
+ * "é" (không từ nào bắt đầu bằng "é" → ván tắc).
  */
 function getLastLetter(game: GameState): string | null {
   if (game.wordChain.length === 0) return null;
   const lastWord = game.wordChain[game.wordChain.length - 1];
-  return lastWord.charAt(lastWord.length - 1);
+  return foldDiacritics(lastWord.charAt(lastWord.length - 1)).toLowerCase();
 }
 
 /**
@@ -924,11 +943,13 @@ function checkSystemWord(
     };
   }
 
-  if (entry.lemma !== sanitized) {
+  if (foldDiacritics(entry.lemma) !== sanitized) {
     // Luật CHỈ DẠNG GỐC: entry có lemma khác chính chuỗi ⟺ chuỗi là form
     // thuần của headword đó (lemma độc lập luôn có entry.lemma === chính
     // nó, kể cả khi đồng thời là form của từ khác — song thân phận được
     // chấp nhận theo lemma của chính nó, không lọt vào nhánh này).
+    // So sánh GẬP dấu (2026-11-16): sanitized đã gập, lemma của entry
+    // giữ dạng gốc — "café" (lemma) với nước nộp "cafe" là cùng một từ.
     registerBlockedAttempt(game, player, callbacks);
     return {
       rejection: {
@@ -944,8 +965,11 @@ function checkSystemWord(
     // Phòng theo chủ đề (ván có cấp): sau NOT_LEMMA, trước luật chữ x —
     // lemma của từ phải thuộc tập chủ đề của phòng. Đường phao đi qua
     // checkSystemWord nên tự hưởng luật chủ đề này.
+    // Tập chủ đề giữ lemma nguyên dạng gốc (từ từ điển) — kiểm cả
+    // dạng gập: lemma "café" trong chủ đề phải nhận nước nộp "cafe"
+    // (resolveTopicLemma đối chiếu theo dạng đã gập, 2026-11-16).
     const topicSet = getTopicLemmaSet(game.topicKey);
-    if (!topicSet?.has(entry.lemma)) {
+    if (!topicSet?.has(entry.lemma) && !resolveTopicLemma(game.topicKey, entry.lemma)) {
       registerBlockedAttempt(game, player, callbacks);
       return {
         rejection: {
@@ -1047,8 +1071,8 @@ export function submitWord(
   if ('rejection' in gate) return gate.rejection;
   const player = gate.player;
 
-  // Sanitize input (SR-04)
-  const sanitized = word.toLowerCase().trim().replace(/[^a-z]/g, '');
+  // Sanitize input (SR-04) — gập dấu phụ trước khi lọc, xem sanitizeChainWord
+  const sanitized = sanitizeChainWord(word);
 
   if (sanitized.length < 2 || sanitized.length > 24) {
     // Invalid format → lose a life
@@ -1069,7 +1093,9 @@ export function submitWord(
     // luật ván thường hiện hành; kiểm chữ đầu/trùng giữ nguyên sau đó.
     const topicKey = game.topicKey;
     const topicSet = getTopicLemmaSet(topicKey);
-    if (topicSet?.has(sanitized)) {
+    // Tập chủ đề giữ lemma nguyên dạng gốc: nước nộp đã gập ("cafe")
+    // phải khớp cả lemma nguyên dạng ("café") qua resolveTopicLemma.
+    if (topicSet?.has(sanitized) || resolveTopicLemma(topicKey, sanitized)) {
       // 1) Lemma thuộc chủ đề: qua — trừ từ kết thúc 'x' (parity luật x
       // của ván cấp: NOT_IN_SYSTEM kèm message luật x, trừ mạng ở ván này).
       if (sanitized.endsWith('x')) {
@@ -1115,7 +1141,7 @@ export function submitWord(
     // nạp (lookup trả null) → bỏ qua kiểm tra này, hành vi cũ nguyên vẹn.
     // Song thân phận: entry.lemma === chính chuỗi → qua như lemma độc lập.
     const sysEntry = lookupSystemWord(sanitized);
-    if (sysEntry && sysEntry.lemma !== sanitized) {
+    if (sysEntry && foldDiacritics(sysEntry.lemma) !== sanitized) {
       loseLife(game, player, callbacks);
       return {
         valid: false,
@@ -1185,7 +1211,7 @@ export function submitLifelineWord(
   }
 
   // Sanitize input (SR-04) — cùng luật định dạng với đường thường
-  const sanitized = word.toLowerCase().trim().replace(/[^a-z]/g, '');
+  const sanitized = sanitizeChainWord(word);
 
   if (sanitized.length < 2 || sanitized.length > 24) {
     loseLife(game, player, callbacks);

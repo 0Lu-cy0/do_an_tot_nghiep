@@ -21,6 +21,7 @@
 
 import { pool as dbPool } from '../db';
 import { getGradedPool, isGameWordString, type CefrLevel } from './gradedPool';
+import { foldDiacritics } from './fold';
 
 // ─── Danh sách lựa chọn phòng (mục 2 — hợp đồng BE/FE) ──────
 
@@ -106,6 +107,19 @@ export interface TopicPoolData {
   allTaggedLemmas: Set<string>;
   /** form → các lemma CÓ THẺ mà form thuộc về (vũ trụ chủ đề, ván không cấp). */
   formLemmas: Map<string, Set<string>>;
+  /**
+   * Chỉ mục GẬP DẤU theo phòng (vá 2026-11-16): dạng đã gập → lemma
+   * nguyên dạng trong tập phòng. Lemma từ điển giữ nguyên dạng gốc
+   * ("café") trong khi nước nộp đã được vệ sinh thành dạng gập
+   * ("cafe") — membership chủ đề phải đối chiếu qua chỉ mục này.
+   * Hai lemma gập về cùng một dạng ("resume"/"résumé"): ưu tiên
+   * lemma vốn đã là dạng gập đó (khớp chính xác), còn lại lấy lemma
+   * đầu tiên theo thứ tự duyệt — membership chỉ cần TỒN TẠI là hợp
+   * lệ, lemma thắng cuộc chỉ dùng cho hiển thị/gợi ý.
+   */
+  foldedLemmaByRoomKey: Map<string, Map<string, string>>;
+  /** Chỉ mục GẬP DẤU của formLemmas: dạng form đã gập → các lemma có thẻ. */
+  formLemmasFolded: Map<string, Set<string>>;
 }
 
 /** Builder thuần (test bằng fixture, không chạm DB) — cùng khuôn buildGradedPool. */
@@ -151,7 +165,33 @@ export function buildTopicPool(
     set.add(lemma);
   }
 
-  return { lemmasByTag, lemmaSetByRoomKey, allTaggedLemmas, formLemmas };
+  // Chỉ mục gập dấu (2026-11-16): dựng từ các tập ĐÃ chốt ở trên.
+  const foldedLemmaByRoomKey = new Map<string, Map<string, string>>();
+  for (const [roomKey, set] of lemmaSetByRoomKey) {
+    const folded = new Map<string, string>();
+    for (const lemma of set) {
+      const f = foldDiacritics(lemma);
+      const existing = folded.get(f);
+      // Ưu tiên lemma vốn đã là dạng gập (khớp chính xác "resume"
+      // thắng "résumé" cho khoá "resume"); chưa có thì nhận lemma
+      // đầu tiên — xem ghi chú ở TopicPoolData.
+      if (existing === undefined || lemma === f) folded.set(f, lemma);
+    }
+    foldedLemmaByRoomKey.set(roomKey, folded);
+  }
+  const formLemmasFolded = new Map<string, Set<string>>();
+  for (const [form, lemmas] of formLemmas) {
+    const f = foldDiacritics(form);
+    if (f === form) continue; // dạng không dấu: tra trực tiếp đã đủ
+    let set = formLemmasFolded.get(f);
+    if (!set) {
+      set = new Set();
+      formLemmasFolded.set(f, set);
+    }
+    for (const lemma of lemmas) set.add(lemma);
+  }
+
+  return { lemmasByTag, lemmaSetByRoomKey, allTaggedLemmas, formLemmas, foldedLemmaByRoomKey, formLemmasFolded };
 }
 
 // ─── Singleton + truy vấn runtime ───────────────────────────
@@ -180,10 +220,29 @@ export function getTopicLemmaSet(key: string | null | undefined): Set<string> | 
  * Các lemma CÓ THẺ mà `word` là form của chúng (oracle NOT_LEMMA cho
  * ván chủ đề không cấp). null = pool chưa sẵn sàng; pool đã sẵn sàng
  * thì trả tập (rỗng khi word không là form của lemma có thẻ nào).
+ * Tra thêm chỉ mục GẬP DẤU: nước nộp đã vệ sinh ("cafes") phải khớp
+ * form nguyên dạng trong dữ liệu ("cafés").
  */
 export function getTopicFormLemmas(word: string): Set<string> | null {
   if (!currentPool) return null;
-  return currentPool.formLemmas.get(word.toLowerCase()) ?? new Set<string>();
+  const lowered = word.toLowerCase();
+  const direct = currentPool.formLemmas.get(lowered);
+  if (direct) return direct;
+  return currentPool.formLemmasFolded.get(foldDiacritics(lowered)) ?? new Set<string>();
+}
+
+/**
+ * Lemma nguyên dạng trong tập của phòng mà dạng GẬP của nó bằng
+ * `word` (đầu vào được gập tại đây nên truyền dạng gốc hay đã gập
+ * đều được). null = pool chưa sẵn sàng / key không hợp lệ / không
+ * lemma nào khớp. Dùng cho membership chủ đề của nước nộp đã gập:
+ * "cafe" → "café" khi phòng có lemma "café" (vá 2026-11-16).
+ */
+export function resolveTopicLemma(key: string | null | undefined, word: string): string | null {
+  if (!currentPool || !key || !isTopicRoomKey(key)) return null;
+  const folded = currentPool.foldedLemmaByRoomKey.get(key);
+  if (!folded) return null;
+  return folded.get(foldDiacritics(word.toLowerCase())) ?? null;
 }
 
 /** Lemma chơi được của chủ đề: luật chuỗi game (2–24, [a-z]) và không kết thúc 'x' — parity với pool theo cấp. */
@@ -198,7 +257,9 @@ function isPlayableTopicLemma(w: string): boolean {
 export function topicWordsStartingWith(key: string, letter: string): string[] {
   const set = getTopicLemmaSet(key);
   if (!set) return [];
-  const first = letter.toLowerCase();
+  // Chữ yêu cầu có thể đến nguyên dạng có dấu (đầu vào ngoài
+  // getLastLetter) — gập về chữ gốc như luật nộp từ (2026-11-16).
+  const first = foldDiacritics(letter.toLowerCase());
   const out: string[] = [];
   for (const lemma of set) {
     if (lemma.charAt(0) === first && isPlayableTopicLemma(lemma)) out.push(lemma);

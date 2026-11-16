@@ -17,8 +17,9 @@ export default function HoverableText({ text, className = '' }: HoverableTextPro
   const [popupPos, setPopupPos] = useState({ x: 0, y: 0 });
 
   const handleWordClick = useCallback((word: string, e: React.MouseEvent) => {
-    // Extract only alphabetic characters
-    const cleanWord = word.replace(/[^a-zA-Z]/g, '');
+    // Chỉ giữ ký tự chữ (Unicode — gồm chữ có dấu phụ như "café"):
+    // trước đây lọc [^a-zA-Z] cắt "café" thành "caf" khi tra cứu.
+    const cleanWord = word.replace(/[^\p{L}\p{M}]/gu, '');
     if (cleanWord.length < 2) return;
 
     setPopupPos({ x: e.clientX, y: e.clientY });
@@ -40,8 +41,10 @@ export default function HoverableText({ text, className = '' }: HoverableTextPro
           return <span key={i}>{token}</span>;
         }
 
-        // Split token into word part and punctuation
-        const match = token.match(/^([^a-zA-Z]*)([a-zA-Z]+)([^a-zA-Z]*)$/);
+        // Split token into word part and punctuation — lớp ký tự là
+        // chữ Unicode (\p{L}/\p{M}) để từ có dấu phụ ("café,") là
+        // MỘT vùng bấm nguyên vẹn, không bị cắt ở ký tự có dấu.
+        const match = token.match(/^([^\p{L}\p{M}]*)([\p{L}\p{M}]+)([^\p{L}\p{M}]*)$/u);
         if (!match) {
           return <span key={i}>{token}</span>;
         }
