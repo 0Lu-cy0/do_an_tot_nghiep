@@ -44,7 +44,7 @@ export default function StudyCard({
   onIdentifySubmit,
 }: StudyCardProps) {
   return (
-    <div className="rounded-2xl border border-white/10 bg-[#111122] p-6 sm:p-8">
+    <div className="study-card rounded-2xl border border-white/10 bg-[#111122] p-6 sm:p-8">
       <div className="mb-5 flex flex-wrap items-center justify-center gap-2">
         <span className="rounded-full border border-violet-400/40 bg-violet-500/15 px-3 py-1 text-xs font-semibold text-violet-200">
           {STAGE_LABELS[item.stage] ?? item.stage}

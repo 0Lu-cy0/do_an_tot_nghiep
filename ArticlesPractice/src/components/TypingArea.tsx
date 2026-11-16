@@ -8,7 +8,7 @@ import type {
 } from '../types';
 import TypingWord from './TypingWord';
 import { useSettings, DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
-import { TYPING_BASE_COLOR_HEX } from '../lib/typingDisplayColors';
+import { effectivePendingOpacity, typingSentenceColor } from '../lib/typingDisplayColors';
 
 /** TYPING-DISPLAY: nấc kiểu chữ → font-family của div câu. Cả 4 phông
  * đều đã được app nạp sẵn (Google Fonts ở index.css). */
@@ -20,10 +20,11 @@ const SENTENCE_FONT_FAMILY: Record<TypingDisplayFont, string> = {
 };
 
 /** TYPING-DISPLAY: mã hex của các màu chữ nền lấy từ NGUỒN DUY NHẤT
- * TYPING_BASE_COLOR_HEX (lib/typingDisplayColors — ĐỢT 2, P9; trước
- * đây khai trùng với swatch trong SettingsSections). 'white' không
- * qua bảng này: trắng giữ nguyên class text-white cũ để mặc định
- * không đổi một pixel. */
+ * lib/typingDisplayColors (ĐỢT 2, P9; trước đây khai trùng với
+ * swatch trong SettingsSections) qua hàm typingSentenceColor —
+ * hàm tự chọn bảng classic/neo theo theme. 'white' không qua
+ * đường inline: trắng giữ nguyên class text-white cũ để mặc
+ * định không đổi một pixel. */
 
 /** TYPING-DISPLAY: cỡ chữ nghĩa dịch tỉ lệ theo nấc cỡ chữ văn bản. */
 const TRANSLATION_FONT_SIZE: Record<AppSettings['fontSize'], number> = {
@@ -183,6 +184,15 @@ export default function TypingArea({
       </p>
       {visibleSegments.map((segment, vi) => {
         const si = windowStart + vi;
+        // Màu inline cho baseColor khác 'white' — hàm dùng chung
+        // typingSentenceColor tự chọn bảng hex + nấc theo theme
+        // (neo: biến thể đậm 95/80; classic: bảng gốc 90/60).
+        // 'white' → null → màu đi qua class text-white như cũ.
+        const sentenceColor = typingSentenceColor(
+          display.baseColor,
+          settings.theme,
+          isSegmentCompleted(si),
+        );
         return (
         <div
           key={segment.id}
@@ -236,13 +246,15 @@ export default function TypingArea({
 
           {/* English text with typing words */}
           {/* TYPING-DISPLAY: font theo nấc kiểu chữ (thay Georgia cứng);
-              màu chữ nền theo baseColor ở HAI mức: 90% cho mọi câu
-              CHƯA GÕ XONG (đang gõ + sắp tới — cùng một màu như
-              dòng đang gõ, user chốt 2026-11-04) và 60% cho câu
-              ĐÃ XONG (phần chữ đã gõ, lùi về nền). 'white' giữ
-              class cũ tương ứng hai mức; màu khác dùng color-mix
-              với cùng hai mức phần trăm như khuôn nghĩa dịch. Màu
-              trạng thái trong TypingWord không bị ảnh hưởng vì có
+              màu chữ nền theo baseColor ở HAI mức: mức cao cho
+              mọi câu CHƯA GÕ XONG (đang gõ + sắp tới — cùng một
+              màu như dòng đang gõ, user chốt 2026-11-04) và mức
+              thấp cho câu ĐÃ XONG (phần chữ đã gõ, lùi về nền).
+              'white' giữ class cũ tương ứng hai mức; màu khác
+              dùng color-mix qua typingSentenceColor — classic
+              90/60 với bảng hex gốc, neo 95/80 với biến thể đậm
+              cùng họ (sân khấu gõ sáng 2026-11-16). Màu trạng
+              thái trong TypingWord không bị ảnh hưởng vì có
               class màu riêng đè lên màu thừa hưởng này. */}
           <div
             className={`sentence leading-[2.6] tracking-wide ${
@@ -254,13 +266,7 @@ export default function TypingArea({
             }`}
             style={{
               fontFamily: SENTENCE_FONT_FAMILY[display.font],
-              ...(display.baseColor !== 'white'
-                ? {
-                    color: `color-mix(in srgb, ${TYPING_BASE_COLOR_HEX[display.baseColor]} ${
-                      isSegmentCompleted(si) ? 60 : 90
-                    }%, transparent)`,
-                  }
-                : {}),
+              ...(sentenceColor ? { color: sentenceColor } : {}),
             }}
           >
             {segment.words.map((word: Word, wi: number) => {
@@ -289,6 +295,7 @@ export default function TypingArea({
                       isSegmentCompleted={isSegmentCompleted(si)}
                       caretDonePulse={active && caretDonePulse}
                       display={display}
+                      pendingOpacity={effectivePendingOpacity(display, settings.theme)}
                       onClick={(w, e) => onWordClick(w, e, { segmentIndex: si, sentence: segment.text })}
                     />
                     {/* Active word bottom highlight */}
@@ -330,7 +337,10 @@ export default function TypingArea({
               đúng ý nghĩa "xem trộm" có chủ đích.) */}
           {showTranslation && segment.translation && (mode !== 'dictation' || isSegmentCompleted(si)) && (
             <div
-              className={`mt-1.5 leading-relaxed transition-all duration-500 ${
+              data-tier={
+                isSegmentActive(si) ? 'active' : isSegmentCompleted(si) ? 'completed' : 'upcoming'
+              }
+              className={`segment-translation mt-1.5 leading-relaxed transition-all duration-500 ${
                 isSegmentActive(si)
                   ? 'text-[color-mix(in_srgb,var(--accent)_60%,transparent)]'
                   : isSegmentCompleted(si)

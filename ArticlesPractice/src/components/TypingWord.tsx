@@ -13,6 +13,11 @@ interface TypingWordProps {
    * diện mạo y hệt trước khi có bộ tuỳ chỉnh. Màu trạng thái
    * (emerald/đỏ/amber) KHÔNG đi qua prop này và không đổi được. */
   display?: TypingDisplaySettings;
+  /** Độ rõ HIỆU DỤNG (%) của ký tự chưa gõ sau khi đã bù theo
+   * theme (xem effectivePendingOpacity ở lib/typingDisplayColors):
+   * nơi gọi tính sẵn theo theme của nó; không truyền thì dùng
+   * thẳng display.pendingOpacity như cũ. */
+  pendingOpacity?: number;
   /** C-02: câu chứa từ này đã hoàn thành (đã sang câu tiếp) — render
    * sạch theo đúng văn bản gốc, không giữ chữ sai màu đỏ của lúc gõ. */
   isSegmentCompleted?: boolean;
@@ -40,7 +45,10 @@ const WEIGHT_CLASS: Record<TypingDisplayWeight, string> = {
   bold: 'font-bold',
 };
 
-export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY }: TypingWordProps) {
+export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY, pendingOpacity }: TypingWordProps) {
+  // Độ rõ ký tự chưa gõ: ưu tiên giá trị hiệu dụng nơi gọi đã
+  // bù theo theme; thiếu thì lấy nấc gốc trong display.
+  const pendingPct = pendingOpacity ?? display.pendingOpacity;
   const segments = useMemo((): CharSegment[] => {
     const result: CharSegment[] = [];
 
@@ -285,7 +293,7 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
             className={className}
             style={
               isPendingRun && !hideForDictation
-                ? { opacity: display.pendingOpacity / 100 }
+                ? { opacity: pendingPct / 100 }
                 : undefined
             }
           >

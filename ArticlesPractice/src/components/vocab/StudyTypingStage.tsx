@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { useTypingEngine } from '../../hooks/useTypingEngine';
 import { useKeyboardSound } from '../../hooks/useKeyboardSound';
+import { DEFAULT_TYPING_DISPLAY, useSettings } from '../../hooks/useSettings';
+import { effectivePendingOpacity } from '../../lib/typingDisplayColors';
 import { tuneWordAudio } from '../../utils/wordAudio';
 import TypingWord from '../TypingWord';
 import type { Segment } from '../../types';
@@ -79,6 +81,13 @@ export default function StudyTypingStage({
   // hook) và tự đọc settings tươi từ store khi phát — tắt tiếng phím
   // ở Cài đặt thì ở đây cũng im, đổi skin thì đổi cùng PracticePage.
   const { playKeySound, playBeep, playCompleteChime } = useKeyboardSound();
+  // Độ rõ ký tự chưa gõ: stage này dùng bộ hiển thị mặc định
+  // (không có prop display như trang Practice) nhưng vẫn phải
+  // bù theo theme như bên Practice — ở neo sân khấu là giấy
+  // sáng, opacity gốc làm chữ chờ chìm hơn classic (xem
+  // effectivePendingOpacity).
+  const { settings } = useSettings();
+  const pendingOpacity = effectivePendingOpacity(DEFAULT_TYPING_DISPLAY, settings.theme);
 
   const segments = useMemo<Segment[]>(
     () => [
@@ -150,7 +159,7 @@ export default function StudyTypingStage({
   const example = firstExample(item);
 
   return (
-    <div>
+    <div className="study-typing-stage">
       {/* Vùng nhắc đề theo stage */}
       {stage === 'follow' && (
         <div className="text-center">
@@ -203,7 +212,7 @@ export default function StudyTypingStage({
             const active = engine.segmentIndex === 0 && engine.wordIndex === wi && !engine.isEnd;
             return (
               <span key={w.id} className="relative inline-block">
-                <TypingWord word={w} isActive={active} isDictation={isDictation} />
+                <TypingWord word={w} isActive={active} isDictation={isDictation} pendingOpacity={pendingOpacity} />
                 {active && w.type === 'word' && (
                   <span className="absolute -bottom-0.5 left-0 h-[2px] w-full rounded-full bg-emerald-500/40" />
                 )}

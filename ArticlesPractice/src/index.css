@@ -653,14 +653,16 @@ html.theme-vt-active::view-transition-new(root) {
       KHÔNG nhoè, màu kẹo (vàng #FFC93C, mint #57D99A, hồng
       #FF9FD6, lavender #B3A4FF).
 
-   RANH GIỚI CỨNG (user chốt từ trước, giữ nguyên ở đợt này):
-   - --state-correct / --state-error KHÔNG định nghĩa lại: màu
-     đúng/sai của bề mặt gõ không đổi theo theme.
-   - Bên trong .typing-area (bề mặt gõ trang Luyện tập): giữ
-     nguyên sân khấu tối + mọi màu classic (xem khối bảo vệ cuối
-     mục này) — chữ nền do người dùng tự chọn (trắng/ấm/bạc/băng)
-     chỉ đọc được trên nền tối, và màu đúng/sai/caret là bất khả
-     xâm phạm. Theme chỉ đổi KHUNG quanh sân khấu.
+   RANH GIỚI (cập nhật 2026-11-16 — user ĐẢO quyết định cũ):
+   - --state-correct / --state-error KHÔNG định nghĩa lại ở tầng
+     toàn cục: ngoài bề mặt gõ, màu đúng/sai không đổi theo theme.
+   - Bên trong .typing-area (bề mặt gõ trang Luyện tập) và sân
+     khấu gõ Học từ: đợt theme gốc giữ sân khấu TỐI classic trong
+     khung neo; user xem ảnh hiện trạng và chốt NGƯỢC LẠI tối
+     2026-11-16 — sân khấu gõ cũng chuyển GIẤY KEM theo neo, màu
+     trạng thái lấy biến thể đậm đo tương phản ≥ 4,5:1 trên kem
+     (xem khối sân khấu gõ sáng ở cuối mục này). Classic không
+     đổi một pixel: mọi luật neo chỉ sống dưới [data-theme='neo'].
    ===================================================== */
 :root[data-theme='neo'] {
   --bg: #FFF6E5; /* kem */
@@ -725,7 +727,8 @@ html.theme-vt-active::view-transition-new(root) {
 [data-theme='neo'] .text-slate-400 { color: rgb(22 19 14 / 0.58); }
 
 /* Chữ nhấn/trạng thái dạng text: đậm xuống cho đọc rõ trên kem.
-   NGOẠI LỆ: trong .typing-area có khối khôi phục ở cuối mục. */
+   NGOẠI LỆ: trong .typing-area có khối sân khấu gõ sáng ở cuối
+   mục (biến thể đậm hơn nữa cho bề mặt gõ). */
 [data-theme='neo'] .text-\[var\(--accent\)\] { color: #C7431F; }
 [data-theme='neo'] .text-emerald-300 { color: #0E9F6E; }
 [data-theme='neo'] .text-emerald-400 { color: #0B8A5F; }
@@ -845,6 +848,18 @@ html.theme-vt-active::view-transition-new(root) {
    dịch thì nền ở lại tối trong khi chữ bên trong đã lật sang mực
    theo thang chung — về thẻ giấy viền mực như mọi hộp thoại neo. */
 [data-theme='neo'] [class*='bg-[#141824]'] {
+  background-color: #FFFDF8;
+  border-color: #16130E;
+}
+
+/* Thẻ phiên Học từ (StudyCard, nền viết cứng bg-[#111122]):
+   cùng lớp lỗi với hộp thoại trên — nền ở lại tối trong khi chữ
+   bên trong (nghĩa, ví dụ, chữ chờ gõ) đã lật sang mực theo
+   thang chung nên chìm hẳn (đo harness 2026-11-16: chữ chờ và
+   dòng ví dụ tương phản ~1,0 trên thẻ tối ở neo). Về thẻ giấy
+   viền mực; scope theo class riêng .study-card để không đụng
+   bề mặt khác cũng dùng bg-[#111122] (SettingsPanel). */
+[data-theme='neo'] .study-card {
   background-color: #FFFDF8;
   border-color: #16130E;
 }
@@ -991,39 +1006,86 @@ html.theme-vt-active::view-transition-new(root) {
 }
 
 /* =====================================================
-   BẢO VỆ BỀ MẶT GÕ — .typing-area ở theme neo.
-   Sân khấu gõ GIỮ NGUYÊN nền tối classic (đựng trong khung viền
-   mực + bóng cứng của theme) và mọi màu bên trong khôi phục đúng
-   giá trị classic: thang chữ trắng, màu đúng/sai/case-warning,
-   gạch chân nghe chép, chip số câu. Chỉ khung TRANG quanh sân
-   khấu theo theme. Specificity (0,3,0) thắng tầng cấu trúc neo
-   (0,2,0) ở trên.
+   SÂN KHẤU GÕ SÁNG Ở THEME NEO — .typing-area (Luyện tập) và
+   .study-typing-stage (Học từ). Quyết định user tối 2026-11-16
+   (ĐẢO ranh giới đợt theme gốc "giữ sân khấu tối"): sân khấu
+   gõ cũng chuyển GIẤY KEM theo neo, giữ khung viền mực + bóng
+   cứng. Mọi màu chữ/trạng thái trong sân khấu lấy biến thể đậm
+   đã đo tương phản trên giấy #FFFDF8 (harness đo computed
+   style trên bản build — xem specs): đúng emerald-800, sai
+   red-700 trên tint 12% cùng họ, lệch hoa/thường amber đậm
+   #8A6100, caret và hai biến trạng thái thu hẹp (scoped) về
+   đúng các tông đậm đó ngay trong sân khấu. Các nấc chữ trắng
+   hạ thành thang mực đậm hơn tầng cấu trúc chung vì chữ trong
+   sân khấu là chữ nội dung cỡ lớn phải đọc lâu. Phần chrome
+   còn lại (nền chip bg-white/5, hover, viền trắng, chip số câu
+   theo token nhấn) để tầng cấu trúc neo phía trên tự dịch như
+   mọi bề mặt neo khác. Specificity (0,3,0) thắng tầng cấu
+   trúc (0,2,0). Classic không có luật nào ở khối này.
    ===================================================== */
 [data-theme='neo'] .typing-area {
-  background: #0A0A1A;
+  background: var(--surface);
   border: 2.5px solid #16130E;
   border-radius: 1rem;
   box-shadow: var(--neo-shadow);
   padding: 1.25rem 1.25rem 0.25rem;
+  /* Caret + micro-feedback đúng/sai ngay trong sân khấu: tông
+     đậm đọc rõ trên giấy (biến toàn cục giữ nguyên cho classic
+     và mọi bề mặt ngoài sân khấu). */
+  --caret: #16130E;
+  --state-correct: #065F46;
+  --state-error: #B91C1C;
 }
-[data-theme='neo'] .typing-area .text-white\/90 { color: rgb(255 255 255 / 0.9); }
-[data-theme='neo'] .typing-area .text-white\/60 { color: rgb(255 255 255 / 0.6); }
-[data-theme='neo'] .typing-area .text-white\/50 { color: rgb(255 255 255 / 0.5); }
-[data-theme='neo'] .typing-area .text-white\/40 { color: rgb(255 255 255 / 0.4); }
-[data-theme='neo'] .typing-area .text-white\/35 { color: rgb(255 255 255 / 0.35); }
-[data-theme='neo'] .typing-area .hover\:text-white:hover { color: #FFFFFF; }
-[data-theme='neo'] .typing-area .text-emerald-400 { color: #34D399; }
-[data-theme='neo'] .typing-area .text-emerald-400\/70 { color: rgb(52 211 153 / 0.7); }
-[data-theme='neo'] .typing-area .text-red-400 { color: #F87171; }
-[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(248 113 113 / 0.1); }
-[data-theme='neo'] .typing-area .text-amber-300 { color: #FCD34D; }
-[data-theme='neo'] .typing-area .bg-white\/5 { background-color: rgb(255 255 255 / 0.05); }
-[data-theme='neo'] .typing-area .bg-white\/15 { background-color: rgb(255 255 255 / 0.15); }
-[data-theme='neo'] .typing-area .hover\:bg-white\/10:hover { background-color: rgb(255 255 255 / 0.1); }
-[data-theme='neo'] .typing-area .border-white\/10 { border-color: rgb(255 255 255 / 0.1); }
-[data-theme='neo'] .typing-area .border-white\/20 { border-color: rgb(255 255 255 / 0.2); }
-[data-theme='neo'] .typing-area .text-\[var\(--accent\)\] { color: #FF6B4A; }
-[data-theme='neo'] .typing-area .bg-\[var\(--accent-soft\)\] {
-  background-color: rgb(255 107 74 / 0.12);
-  color: #FF6B4A;
+[data-theme='neo'] .typing-area .text-white\/90 { color: rgb(22 19 14 / 0.97); }
+[data-theme='neo'] .typing-area .text-white\/60 { color: rgb(22 19 14 / 0.8); }
+[data-theme='neo'] .typing-area .text-white\/50 { color: rgb(22 19 14 / 0.74); }
+[data-theme='neo'] .typing-area .text-white\/40 { color: rgb(22 19 14 / 0.7); }
+[data-theme='neo'] .typing-area .text-white\/35 { color: rgb(22 19 14 / 0.64); }
+[data-theme='neo'] .typing-area .hover\:text-white:hover { color: #16130E; }
+[data-theme='neo'] .typing-area .text-emerald-400 { color: #065F46; }
+[data-theme='neo'] .typing-area .text-emerald-400\/70 { color: #047857; }
+[data-theme='neo'] .typing-area .text-red-400 { color: #B91C1C; }
+[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.12); }
+[data-theme='neo'] .typing-area .text-amber-300 { color: #8A6100; }
+/* Gạch chân nghe chép + thanh chờ Space: vạch mực rõ trên giấy
+   (bản trắng mờ của classic chìm hẳn trên nền sáng). */
+[data-theme='neo'] .typing-area .bg-white\/15 { background-color: rgb(22 19 14 / 0.22); }
+[data-theme='neo'] .typing-area .bg-white\/20 { background-color: rgb(22 19 14 / 0.3); }
+/* Gạch chân từ đang gõ + quầng nền từ đang gõ: emerald đậm để
+   còn nhìn rõ trên giấy. */
+[data-theme='neo'] .typing-area .bg-emerald-500\/40 { background-color: rgb(6 95 70 / 0.45); }
+[data-theme='neo'] .typing-area .active-word .word-wrapper {
+  background: color-mix(in srgb, var(--state-correct) 10%, transparent);
 }
+/* Dòng dịch nghĩa theo nấc câu (class ngữ nghĩa do TypingArea
+   gắn): nấc đang gõ đậm nhất; nấc đã xong lùi về tông ấm nhạt
+   có chủ đích như classic (ở classic nấc này ~1,1:1 trên nền
+   tối — ở neo vẫn cao hơn hẳn dù là nấc lùi). */
+[data-theme='neo'] .typing-area .segment-translation[data-tier='active'] { color: #B3401F; }
+[data-theme='neo'] .typing-area .segment-translation[data-tier='upcoming'] { color: #B34A24; }
+[data-theme='neo'] .typing-area .segment-translation[data-tier='completed'] { color: #BC6C38; }
+
+/* Sân khấu gõ Học từ: cùng bảng màu đậm như .typing-area.
+   Thẻ chứa (.study-card) đã về giấy ở tầng cấu trúc phía trên;
+   khối này lo chữ/trạng thái bên trong stage gõ và hai nấc
+   chữ phụ của thẻ (ví dụ + ghi chú câu gốc). */
+[data-theme='neo'] .study-typing-stage {
+  --caret: #16130E;
+  --state-correct: #065F46;
+  --state-error: #B91C1C;
+}
+[data-theme='neo'] .study-card .text-white\/45 { color: rgb(22 19 14 / 0.68); }
+[data-theme='neo'] .study-typing-stage .text-white\/90 { color: rgb(22 19 14 / 0.97); }
+[data-theme='neo'] .study-typing-stage .text-white\/50 { color: rgb(22 19 14 / 0.72); }
+[data-theme='neo'] .study-typing-stage .text-emerald-400 { color: #065F46; }
+[data-theme='neo'] .study-typing-stage .text-emerald-400\/70 { color: #047857; }
+[data-theme='neo'] .study-typing-stage .text-emerald-400\/90 { color: #065F46; }
+[data-theme='neo'] .study-typing-stage .text-red-400 { color: #B91C1C; }
+[data-theme='neo'] .study-typing-stage .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.12); }
+[data-theme='neo'] .study-typing-stage .text-amber-300 { color: #8A6100; }
+/* Nút "Nghe lại" (stage listen): chữ emerald-200 của classic
+   chìm trên giấy — về emerald-800 trên tint mint đậm hơn. */
+[data-theme='neo'] .study-typing-stage .text-emerald-200 { color: #065F46; }
+[data-theme='neo'] .study-typing-stage .border-emerald-400\/40 { border-color: rgb(6 95 70 / 0.55); }
+[data-theme='neo'] .study-typing-stage .bg-emerald-500\/15 { background-color: rgb(6 95 70 / 0.12); }
+[data-theme='neo'] .study-typing-stage .bg-emerald-500\/40 { background-color: rgb(6 95 70 / 0.45); }
