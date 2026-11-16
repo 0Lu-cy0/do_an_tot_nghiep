@@ -15,7 +15,7 @@
  *     cuối nhịp 1 (không tắt dốc đứng như exp(−20t) cũ).
  */
 import { describe, it, expect } from 'vitest';
-import { generateBeepBuffer, keySkinProfile } from '../../utils/keySound';
+import { generateBeepBuffer, generateCelebrationBuffer, keySkinProfile } from '../../utils/keySound';
 
 describe('keySkinProfile', () => {
   it("mechanical giữ nguyên hệ số click cũ", () => {
@@ -111,5 +111,56 @@ describe('generateBeepBuffer — còi lỗi hai nhịp gắt (2026-11-04)', () =
     // Hồ sơ cũ ở cửa sổ 0.05–0.08s chỉ còn biên độ trung bình ~0.05;
     // hồ sơ mới giữ ~0.37 — assert > 0.25 để khoá tính chất này.
     expect(windowStats(beepData(), 0.05, 0.08).mean).toBeGreaterThan(0.25);
+  });
+});
+
+describe('generateCelebrationBuffer — tiếng ăn mừng ba nốt đi lên (2026-11-17)', () => {
+  const SAMPLE_RATE = 44100;
+
+  function fakeAudioContext(): AudioContext {
+    return {
+      sampleRate: SAMPLE_RATE,
+      createBuffer: (_channels: number, length: number, sampleRate: number) => {
+        const data = new Float32Array(length);
+        return {
+          duration: length / sampleRate,
+          length,
+          sampleRate,
+          numberOfChannels: 1,
+          getChannelData: () => data,
+        } as unknown as AudioBuffer;
+      },
+    } as unknown as AudioContext;
+  }
+
+  function celebData(): Float32Array {
+    return generateCelebrationBuffer(fakeAudioContext()).getChannelData(0);
+  }
+
+  function windowMax(data: Float32Array, fromS: number, toS: number) {
+    let max = 0;
+    for (let i = 0; i < data.length; i++) {
+      const t = i / SAMPLE_RATE;
+      if (t >= fromS && t < toS) max = Math.max(max, Math.abs(data[i]));
+    }
+    return max;
+  }
+
+  it('dài 0.5s (dài hơn chuông hoàn thành 0.35s)', () => {
+    expect(celebData().length).toBe(Math.floor(SAMPLE_RATE * 0.5));
+  });
+
+  it('cả ba nốt đều có mặt theo thứ tự thời gian (0s, ~0.09s, ~0.18s)', () => {
+    const data = celebData();
+    // Cửa sổ riêng của từng nốt trước khi nốt kế tiếp bắt đầu.
+    expect(windowMax(data, 0.01, 0.08)).toBeGreaterThan(0.2);
+    expect(windowMax(data, 0.1, 0.17)).toBeGreaterThan(0.2);
+    expect(windowMax(data, 0.19, 0.3)).toBeGreaterThan(0.2);
+  });
+
+  it('đỉnh không clip (≤ 0.95) và đuôi tiếng tắt hẳn về cuối buffer', () => {
+    const data = celebData();
+    expect(windowMax(data, 0, 0.5)).toBeLessThanOrEqual(0.95);
+    expect(windowMax(data, 0.45, 0.5)).toBeLessThan(0.05);
   });
 });

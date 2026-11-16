@@ -3,6 +3,7 @@ import { useSettingsStore } from './useSettings';
 import { effectsGainScale, keyGainScale } from '../utils/audioLevels';
 import {
   generateBeepBuffer,
+  generateCelebrationBuffer,
   generateChimeBuffer,
   generateKeyClickBuffer,
   playBufferWithGain,
@@ -43,6 +44,7 @@ export function useKeyboardSound(_initialEnabled = true) {
   const keyBufferRef = useRef<{ skin: KeySoundSkin; buffer: AudioBuffer } | null>(null);
   const beepBufferRef = useRef<AudioBuffer | null>(null);
   const chimeBufferRef = useRef<AudioBuffer | null>(null);
+  const celebrationBufferRef = useRef<AudioBuffer | null>(null);
 
   const getContext = useCallback(() => {
     if (!audioCtxRef.current || audioCtxRef.current.state === 'closed') {
@@ -51,6 +53,7 @@ export function useKeyboardSound(_initialEnabled = true) {
       keyBufferRef.current = null;
       beepBufferRef.current = null;
       chimeBufferRef.current = null;
+      celebrationBufferRef.current = null;
     }
     if (audioCtxRef.current.state === 'suspended') {
       // FE-10: resume() returns a promise — don't leave it unhandled.
@@ -100,6 +103,20 @@ export function useKeyboardSound(_initialEnabled = true) {
     playBufferWithGain(ctx, chimeBufferRef.current, 0.3 * effectsGainScale(settings));
   }, [getContext]);
 
+  // Play the celebration sound (top-tier achievement, e.g. a 100%
+  // article completion; effects channel only, same gate + gain shape
+  // as the completion chime — no separate settings toggle).
+  const playCelebrationSound = useCallback(() => {
+    const settings = useSettingsStore.getState().settings;
+    if (!settings.effectsEnabled) return;
+
+    const ctx = getContext();
+    if (!celebrationBufferRef.current) {
+      celebrationBufferRef.current = generateCelebrationBuffer(ctx);
+    }
+    playBufferWithGain(ctx, celebrationBufferRef.current, 0.3 * effectsGainScale(settings));
+  }, [getContext]);
+
   const setEnabled = useCallback((value: boolean) => {
     updateSettings({ keyboardSoundEnabled: value });
   }, [updateSettings]);
@@ -119,6 +136,7 @@ export function useKeyboardSound(_initialEnabled = true) {
       keyBufferRef.current = null;
       beepBufferRef.current = null;
       chimeBufferRef.current = null;
+      celebrationBufferRef.current = null;
       if (ctx && ctx.state !== 'closed') {
         ctx.close().catch(() => {});
       }
@@ -132,5 +150,6 @@ export function useKeyboardSound(_initialEnabled = true) {
     playKeySound,
     playBeep,
     playCompleteChime,
+    playCelebrationSound,
   };
 }

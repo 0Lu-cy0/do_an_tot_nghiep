@@ -1,13 +1,20 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { Check, CircleCheck, CircleX, Copy, FileText, Library, RotateCcw, TriangleAlert } from 'lucide-react';
 import type { Stats } from '../types';
 import WordLookup from './WordLookup';
 import { primaryButtonClassName } from './ui/Button';
+import CelebrationBurst, { celebrationTierForAccuracy } from './ui/CelebrationBurst';
+import { prefersReducedMotion } from '../utils/theme';
 
 interface StatsPanelProps {
   stats: Stats;
   wrongWords: string[];
+  /** ĂN MỪNG (Đợt 1, 2026-11-17): true CHỈ khi panel này vừa dựng
+   * từ đường hoàn thành trực tiếp trong phiên (PracticePage đặt ở
+   * handleComplete). Mở lại bài đã hoàn thành từ trước → false →
+   * không bắn hiệu ứng ăn mừng lại. */
+  justCompleted?: boolean;
   onRestart: () => void;
   /** P2-9: đường về danh sách bài — trước đây panel chỉ có "Luyện lại",
    * người học muốn đổi bài phải tự tìm đường ra. (Prop chết `onClose`
@@ -21,10 +28,37 @@ function formatTime(seconds: number): string {
   return `${m}:${s.toString().padStart(2, '0')}`;
 }
 
-export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnother }: StatsPanelProps) {
+export default function StatsPanel({ stats, wrongWords, justCompleted = false, onRestart, onChooseAnother }: StatsPanelProps) {
   const [copied, setCopied] = useState(false);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
+
+  // ĂN MỪNG (Đợt 1): tầng suy thuần từ accuracy (100% → 2, 90–99%
+  // → 1, <90% → 0); vòng + hạt lan từ khối "Độ chính xác" — con số
+  // người học nhìn vào đầu tiên. CelebrationBurst tự gác
+  // reduced-motion + bắn một lần cho mỗi fireKey.
+  const celebrationTier = celebrationTierForAccuracy(stats.accuracy);
+  const accuracyBlockRef = useRef<HTMLDivElement>(null);
+  const emojiRef = useRef<HTMLDivElement>(null);
+  const emojiPoppedRef = useRef(false);
+
+  // Tầng 2: emoji 🎉 ở header nảy một nhịp (scale pop bằng WAAPI,
+  // chỉ transform). Các tầng khác giữ 🎉 tĩnh như cũ.
+  useEffect(() => {
+    if (!justCompleted || celebrationTier !== 2 || emojiPoppedRef.current) return;
+    if (prefersReducedMotion()) return;
+    const el = emojiRef.current;
+    if (!el || typeof el.animate !== 'function') return;
+    emojiPoppedRef.current = true;
+    el.animate(
+      [
+        { transform: 'scale(1)' },
+        { transform: 'scale(1.35)', offset: 0.4 },
+        { transform: 'scale(1)' },
+      ],
+      { duration: 450, easing: 'ease-out' },
+    );
+  }, [justCompleted, celebrationTier]);
 
   const accuracyColor =
     stats.accuracy >= 90
@@ -53,7 +87,7 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
       <div className="max-w-lg mx-auto lg:max-w-none">
         {/* Celebration header */}
         <div className="text-center mb-8">
-          <div className="text-5xl mb-3">🎉</div>
+          <div ref={emojiRef} className="text-5xl mb-3">🎉</div>
           <h2 className="text-2xl font-bold text-white mb-1">Hoàn thành!</h2>
           <p className="text-white/50 text-sm">Kết quả luyện tập của bạn</p>
         </div>
@@ -79,13 +113,20 @@ export default function StatsPanel({ stats, wrongWords, onRestart, onChooseAnoth
           />
         </div>
 
-        {/* Big accuracy display */}
-        <div className="text-center mb-6 p-6 rounded-2xl bg-white/5 border border-white/10">
+        {/* Big accuracy display — neo của hiệu ứng ăn mừng (Đợt 1):
+            vòng sáng + hạt giấy lan ra từ chính khối này, lớp phủ
+            không nhận sự kiện chuột nên không che/không chặn chữ. */}
+        <div ref={accuracyBlockRef} className="text-center mb-6 p-6 rounded-2xl bg-white/5 border border-white/10">
           <div className="text-sm text-white/50 mb-1 uppercase tracking-wider">Độ chính xác</div>
           <div className={`text-5xl font-bold ${accuracyColor} font-mono`}>
             {stats.accuracy}%
           </div>
         </div>
+        <CelebrationBurst
+          fireKey={justCompleted && celebrationTier > 0 ? 'just-completed' : null}
+          originRef={accuracyBlockRef}
+          tier={celebrationTier === 2 ? 2 : 1}
+        />
 
         {/* Secondary stats */}
         <div className="grid grid-cols-2 gap-3 mb-8">

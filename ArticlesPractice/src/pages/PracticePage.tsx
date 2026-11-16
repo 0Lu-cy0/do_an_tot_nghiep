@@ -403,6 +403,12 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const [allowHoverTip, setAllowHoverTip] = useState(settings.allowHoverTipDefault);
   const [showTranslation, setShowTranslation] = useState(settings.showTranslationDefault);
   const [stats, setStats] = useState<Stats | null>(null);
+  // ĂN MỪNG (Đợt 1, 2026-11-17): cờ "vừa hoàn thành trong phiên
+  // này" — CHỈ bật ở handleComplete (đường hoàn thành trực tiếp)
+  // và tắt khi luyện lại. StatsPanel dùng cờ này để quyết có bắn
+  // hiệu ứng ăn mừng không; màn kết quả dựng lại ngoài đường này
+  // (mở lại bài đã xong) không có cờ → không bắn lại.
+  const [justCompleted, setJustCompleted] = useState(false);
   const [lookupWord, setLookupWord] = useState<string | null>(null);
   const [lookupPosition, setLookupPosition] = useState<{ x: number; y: number } | null>(null);
   // TT-05: ngữ cảnh của lượt tra hiện tại (bài/đoạn/câu gốc) — TypingArea
@@ -581,10 +587,17 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // Handle practice complete
   const handleComplete = useCallback((s: Stats, segments?: Segment[]) => {
     setStats(s);
+    setJustCompleted(true);
     clearInterval(elapsedTimerRef.current);
     // Gói âm thanh: chuông nhẹ khi hoàn thành bài (kênh hiệu ứng; hook
     // tự gác công tắc hiệu ứng). Chỉ phát ở đây — một lần mỗi buổi.
-    keyboardSound.playCompleteChime();
+    // ĂN MỪNG (Đợt 1): đạt 100% là tầng cao nhất → tiếng ăn mừng
+    // THAY chuông hoàn thành thường; dưới 100% giữ chuông vốn có.
+    if (s.accuracy >= 100) {
+      keyboardSound.playCelebrationSound();
+    } else {
+      keyboardSound.playCompleteChime();
+    }
     // Đợt 2 (P0-1): ghi lượt luyện lên server để trang Thống kê có dữ liệu
     // thật. Fire-and-forget: lỗi mạng nuốt im lặng (không toast, không
     // chặn luồng luyện) — thống kê chỉ là ghi nhận phụ. durationSeconds
@@ -1029,6 +1042,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   // second interval here (FE-06).
   const handleRestart = useCallback(() => {
     setStats(null);
+    setJustCompleted(false);
     // Buổi mới bắt đầu với chrome + rail hiện đầy đủ như mặc định.
     setChromeCollapsed(false);
     setRailCollapsed(false);
@@ -1671,6 +1685,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
             <StatsPanel
               stats={stats}
               wrongWords={Array.from(engine.wrongWordsSet)}
+              justCompleted={justCompleted}
               onRestart={handleRestart}
               onChooseAnother={() => navigate('/')}
             />

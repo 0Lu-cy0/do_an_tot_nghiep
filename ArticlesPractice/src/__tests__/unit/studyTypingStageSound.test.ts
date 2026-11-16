@@ -21,12 +21,14 @@ const buffers = vi.hoisted(() => ({
   KEY: { kind: 'key-click' } as unknown as AudioBuffer,
   BEEP: { kind: 'beep' } as unknown as AudioBuffer,
   CHIME: { kind: 'chime' } as unknown as AudioBuffer,
+  CELEB: { kind: 'celebration' } as unknown as AudioBuffer,
 }));
 
 vi.mock('../../utils/keySound', () => ({
   generateKeyClickBuffer: vi.fn(() => buffers.KEY),
   generateBeepBuffer: vi.fn(() => buffers.BEEP),
   generateChimeBuffer: vi.fn(() => buffers.CHIME),
+  generateCelebrationBuffer: vi.fn(() => buffers.CELEB),
   playBufferWithGain: vi.fn(),
 }));
 

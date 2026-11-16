@@ -36,6 +36,7 @@ vi.mock('../../utils/keySound', () => ({
   generateKeyClickBuffer: vi.fn(() => ({}) as AudioBuffer),
   generateBeepBuffer: vi.fn(() => ({}) as AudioBuffer),
   generateChimeBuffer: vi.fn(() => ({}) as AudioBuffer),
+  generateCelebrationBuffer: vi.fn(() => ({}) as AudioBuffer),
   playBufferWithGain: vi.fn(),
 }));
 class FakeAudioContext {

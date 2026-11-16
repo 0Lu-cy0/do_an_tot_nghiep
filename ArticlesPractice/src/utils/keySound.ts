@@ -193,6 +193,47 @@ export function generateChimeBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
+/**
+ * Tiếng ăn mừng (Đợt 1 gói hiệu ứng ăn mừng, 2026-11-17): ba nốt sine
+ * ĐI LÊN 659.25Hz (E5) → 987.77Hz (B5) → 1318.5Hz (E6) nối tiếp nhau,
+ * mỗi nốt kèm hài bậc hai rất nhẹ cho tiếng sáng hơn chuông hoàn
+ * thành thường — dành cho thành tích tầng cao nhất (vd gõ xong bài
+ * đạt 100%). Envelope cùng khuôn chuông (attack 8ms, tắt hàm mũ)
+ * nên tiếng vẫn nhẹ, không gắt. Tổng ~0.5s. Chỉ phát qua kênh hiệu
+ * ứng như chuông hoàn thành (xem useKeyboardSound.playCelebrationSound).
+ */
+export function generateCelebrationBuffer(ctx: AudioContext): AudioBuffer {
+  const sampleRate = ctx.sampleRate;
+  const duration = 0.5;
+  const length = Math.floor(sampleRate * duration);
+  const buffer = ctx.createBuffer(1, length, sampleRate);
+  const data = buffer.getChannelData(0);
+  const notes = [
+    { freq: 659.25, start: 0, dur: 0.15 },
+    { freq: 987.77, start: 0.09, dur: 0.17 },
+    { freq: 1318.5, start: 0.18, dur: 0.32 },
+  ];
+
+  for (let i = 0; i < length; i++) {
+    const t = i / sampleRate;
+    let sample = 0;
+    for (const note of notes) {
+      const local = t - note.start;
+      if (local < 0 || local > note.dur) continue;
+      // Attack 8ms rồi tắt hàm mũ nhẹ — cùng khuôn chuông hoàn thành.
+      const attack = Math.min(1, local / 0.008);
+      const envelope = attack * Math.exp(-local * 9);
+      sample +=
+        (Math.sin(2 * Math.PI * note.freq * local) +
+          0.25 * Math.sin(2 * Math.PI * note.freq * 2 * local)) *
+        envelope;
+    }
+    data[i] = sample * 0.5;
+  }
+
+  return buffer;
+}
+
 /** Phát một buffer qua gain node với hệ số cho trước. */
 export function playBufferWithGain(
   ctx: AudioContext,
