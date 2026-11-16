@@ -721,7 +721,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 [data-theme='neo'] .text-rose-400 { color: #D6336C; }
 [data-theme='neo'] .text-amber-200 { color: #8A6100; }
 [data-theme='neo'] .text-amber-300 { color: #9A6A00; }
-[data-theme='neo'] .text-amber-400 { color: #B07E00; }
+/* amber-400 đậm ở mức #9A6A00 (bằng tông amber-300): #B07E00 chỉ
+   đạt ~3.9:1 ở cỡ chữ nhỏ — nhãn "Đang kết nối…" 12px ở dải trạng
+   thái Nối Từ bị báo khó đọc khi kiểm chứng live 2026-11-16. */
+[data-theme='neo'] .text-amber-400 { color: #9A6A00; }
 [data-theme='neo'] .text-sky-200 { color: #0369A1; }
 [data-theme='neo'] .text-sky-300 { color: #0277BD; }
 [data-theme='neo'] .text-sky-400 { color: #0284C7; }
@@ -772,6 +775,74 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 [data-theme='neo'] .from-emerald-500,
 [data-theme='neo'] .from-emerald-600,
 [data-theme='neo'] .from-teal-500 { --tw-gradient-from: #57D99A; }
+
+/* --- BỔ SUNG PHỦ SÓNG SẢNH NỐI TỪ THẬT (sửa lỗi 2026-11-16) ---
+   Đợt theme đầu mới kiểm chứng bản XEM TRƯỚC của khách; kiểm
+   chứng live trên sảnh THẬT (sau đăng nhập) lộ thêm các màu viết
+   cứng theo giả định nền tối chưa có luật dịch dưới đây. Mọi luật
+   vẫn chỉ sống dưới [data-theme='neo'] — classic không đổi. */
+
+/* Chữ cam/vàng tông 100/200 (tiêu đề + nhãn cấp + nút của thẻ
+   Daily Chain và thẻ Học từ mới) → tông đậm đọc rõ trên kem. */
+[data-theme='neo'] .text-orange-100 { color: #9A3412; }
+[data-theme='neo'] .text-orange-200 { color: #9A3412; }
+[data-theme='neo'] .text-orange-200\/90 { color: rgb(154 52 18 / 0.92); }
+[data-theme='neo'] .text-amber-100 { color: #8A6100; }
+
+/* Điểm dừng gradient 900 của các thẻ chế độ ở sảnh (Vào phòng
+   bằng mã / Học từ mới / Daily Chain) → tint kẹo sáng cùng họ
+   màu, thay bản tối 40–50% làm chữ trên thẻ chìm hẳn. */
+[data-theme='neo'] .from-violet-900\/50 { --tw-gradient-from: rgb(179 164 255 / 0.55); }
+[data-theme='neo'] .to-purple-900\/30 { --tw-gradient-to: rgb(179 164 255 / 0.18); }
+[data-theme='neo'] .from-amber-900\/50 { --tw-gradient-from: rgb(255 201 60 / 0.5); }
+[data-theme='neo'] .to-orange-900\/30 { --tw-gradient-to: rgb(255 150 90 / 0.22); }
+[data-theme='neo'] .from-orange-900\/40 { --tw-gradient-from: rgb(255 170 90 / 0.42); }
+
+/* Viền thẻ/nút/chip họ amber + orange (và nốt violet /20) → mực
+   như họ violet đã dịch ở trên; kèm bản hover của viền thẻ. */
+[data-theme='neo'] .border-violet-500\/20,
+[data-theme='neo'] .border-amber-500\/20,
+[data-theme='neo'] .border-amber-500\/30,
+[data-theme='neo'] .border-amber-500\/40,
+[data-theme='neo'] .border-orange-500\/25,
+[data-theme='neo'] .border-orange-500\/40,
+[data-theme='neo'] .border-amber-400\/60,
+[data-theme='neo'] .border-orange-400\/60 { border-color: rgb(22 19 14 / 0.55); }
+[data-theme='neo'] .hover\:border-violet-500\/40:hover,
+[data-theme='neo'] .hover\:border-amber-500\/40:hover,
+[data-theme='neo'] .hover\:border-orange-500\/40:hover { border-color: rgb(22 19 14 / 0.55); }
+
+/* Hộp thoại xác nhận vào đấu hạng (nền viết cứng #141824): không
+   dịch thì nền ở lại tối trong khi chữ bên trong đã lật sang mực
+   theo thang chung — về thẻ giấy viền mực như mọi hộp thoại neo. */
+[data-theme='neo'] [class*='bg-[#141824]'] {
+  background-color: #FFFDF8;
+  border-color: #16130E;
+}
+
+/* Khung chat ở sảnh: bg-white/[0.02] về giấy như [0.03] đã dịch. */
+[data-theme='neo'] .bg-white\/\[0\.02\] { background-color: #FFFDF8; }
+
+/* Huy hiệu hạng RankBadge (ở đầu sảnh + hồ sơ): gradient theo
+   tier vốn là các dải màu ĐẬM cho chữ trắng; ở neo chữ đã lật
+   sang mực theo thang chung nên dải màu phải sáng lên thành
+   tint kẹo cùng họ thì chữ mới đọc rõ trên mọi tier. */
+[data-theme='neo'] .from-amber-700 { --tw-gradient-from: #E3B341; }
+[data-theme='neo'] .to-amber-900 { --tw-gradient-to: #C98F2D; }
+[data-theme='neo'] .from-gray-300 { --tw-gradient-from: #D8D4CC; }
+[data-theme='neo'] .to-gray-500 { --tw-gradient-to: #A8A29A; }
+[data-theme='neo'] .from-yellow-400 { --tw-gradient-from: #FFC93C; }
+[data-theme='neo'] .to-amber-500 { --tw-gradient-to: #F5A623; }
+[data-theme='neo'] .from-cyan-200 { --tw-gradient-from: #A5E8F5; }
+[data-theme='neo'] .to-slate-400 { --tw-gradient-to: #9FB3C8; }
+[data-theme='neo'] .from-sky-300 { --tw-gradient-from: #7ED3F7; }
+[data-theme='neo'] .to-blue-500 { --tw-gradient-to: #6FA8E8; }
+[data-theme='neo'] .from-purple-400 { --tw-gradient-from: #C4A8FF; }
+[data-theme='neo'] .to-violet-600 { --tw-gradient-to: #B3A4FF; }
+[data-theme='neo'] .from-red-400 { --tw-gradient-from: #FF9D8A; }
+[data-theme='neo'] .to-rose-600 { --tw-gradient-to: #FF8FB5; }
+[data-theme='neo'] .from-gray-500 { --tw-gradient-from: #B8B2A6; }
+[data-theme='neo'] .to-gray-700 { --tw-gradient-to: #8E887C; }
 
 /* --- Viền trắng → viền mực --- */
 [data-theme='neo'] .border-white\/10,

@@ -37,6 +37,11 @@ import { DEFAULT_SETTINGS, useSettingsStore } from '../../hooks/useSettings';
 import { normalizeTheme, readStoredTheme } from '../../utils/theme';
 import ThemeToggle from '../../components/ThemeToggle';
 import SettingsModal from '../../components/SettingsModal';
+import Sidebar from '../../components/Sidebar';
+import AppTopBar from '../../components/AppTopBar';
+import GuestTopBar from '../../components/GuestTopBar';
+import { MemoryRouter } from 'react-router-dom';
+import { useAuthStore } from '../../stores/useAuthStore';
 import { useSettingsModalStore } from '../../stores/useSettingsModalStore';
 
 let container: HTMLDivElement;
@@ -195,5 +200,72 @@ describe('THEME NEO — thẻ Theme trong SettingsModal', () => {
     expect(useSettingsStore.getState().settings.theme).toBe('neo');
     expect(document.documentElement.getAttribute('data-theme')).toBe('neo');
     expect(neoCard.getAttribute('aria-pressed')).toBe('true');
+  });
+});
+
+describe('THEME NEO — vị trí đặt toggle (hồi quy tràn, sửa 2026-11-16)', () => {
+  // Kiểm chứng live sau phát hành đo được: pill hai đoạn rộng
+  // 225px đặt ở chân sidebar 220px tràn ~62px khỏi mép sidebar —
+  // drawer đóng (layout 'top') vẫn ló khúc cuối pill vào viewport
+  // ở góc dưới-trái; pill ở AppTopBar làm hàng ngang vượt khung
+  // 1280px, nav bị ép và cắt hai mục cuối ở mọi bề rộng desktop.
+  // jsdom không đo layout nên ở đây khoá CẤU TRÚC: Sidebar (mọi
+  // trạng thái) và AppTopBar chỉ dùng bản compact một nút;
+  // GuestTopBar (đủ rộng, đã kiểm chứng) giữ bản hai đoạn.
+  const ACCOUNT = { id: 'acc-1', email: 'demo@example.com', displayName: 'Demo User', avatar: '😀' };
+
+  function seedAccount() {
+    useAuthStore.setState({ account: ACCOUNT, isAuthenticated: true, isLoading: false });
+  }
+
+  it('Sidebar mở rộng: chân sidebar là toggle compact kèm tên theme, không có pill hai đoạn', () => {
+    seedAccount();
+    const el = mount(
+      createElement(MemoryRouter, null, createElement(Sidebar, { collapsed: false, onToggleCollapsed: () => {} })),
+    );
+    const aside = el.querySelector('aside')!;
+    const toggles = aside.querySelectorAll('[data-testid="theme-toggle"]');
+    expect(toggles).toHaveLength(1);
+    expect(toggles[0].tagName).toBe('BUTTON');
+    expect(aside.querySelector('[data-theme-option]')).toBeNull();
+    // Tên theme đang dùng hiện cạnh nút compact (mặc định: classic).
+    expect(aside.textContent).toContain('Mặc định');
+    // Bấm nút compact vẫn đổi theme qua cùng một store.
+    act(() => {
+      (toggles[0] as HTMLButtonElement).click();
+    });
+    expect(useSettingsStore.getState().settings.theme).toBe('neo');
+    expect(aside.textContent).toContain('Neo-brutalism');
+  });
+
+  it('Sidebar drawer (layout top, đang đóng): toggle vẫn là bản compact trong aside', () => {
+    seedAccount();
+    const el = mount(
+      createElement(MemoryRouter, null, createElement(Sidebar, { drawerOnly: true, mobileOpen: false })),
+    );
+    const aside = el.querySelector('aside')!;
+    const toggle = aside.querySelector('[data-testid="theme-toggle"]')!;
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(aside.querySelector('[data-theme-option]')).toBeNull();
+    // aside drawer đóng phải mang lớp trượt ẩn ở mọi breakpoint.
+    expect(aside.className).toContain('-translate-x-full');
+  });
+
+  it('AppTopBar: toggle compact một nút, nav vẫn đủ 6 mục', () => {
+    seedAccount();
+    const el = mount(createElement(MemoryRouter, null, createElement(AppTopBar)));
+    const header = el.querySelector('[data-testid="app-topbar"]')!;
+    const toggle = header.querySelector('[data-testid="theme-toggle"]')!;
+    expect(toggle.tagName).toBe('BUTTON');
+    expect(header.querySelector('[data-theme-option]')).toBeNull();
+    for (const label of ['Danh sách bài', 'Tạo bài mới', 'Học từ', 'Từ điển', 'Thống kê', 'Nối Từ']) {
+      expect(header.textContent).toContain(label);
+    }
+  });
+
+  it('GuestTopBar: giữ pill hai đoạn đầy đủ cho khách', () => {
+    const el = mount(createElement(MemoryRouter, null, createElement(GuestTopBar)));
+    expect(el.querySelector('[data-theme-option="classic"]')).not.toBeNull();
+    expect(el.querySelector('[data-theme-option="neo"]')).not.toBeNull();
   });
 });

@@ -120,8 +120,15 @@ export default function AppTopBar() {
         <div className="ml-auto flex shrink-0 items-center gap-2">
           {/* THEME NEO (2026-11-16): đổi theme ngay trên thanh trên
               cùng như phía khách — hiện cả khi đang chờ kiểm tra
-              phiên để vào web là bấm được ngay. */}
-          <ThemeToggle />
+              phiên để vào web là bấm được ngay.
+              Dùng bản COMPACT (một nút tròn): bản pill hai đoạn
+              rộng 225px làm tổng hàng vượt khung 1280px — đo thật
+              2026-11-16: nav bị ép còn 445px so với 519px nội dung
+              nên hai mục cuối (Thống kê, Nối Từ) bị cắt ở MỌI bề
+              rộng desktop. Bản compact (44px) đưa hàng về vừa
+              khung; tên hai theme vẫn có ở tooltip + aria-label
+              của nút và ở thẻ chọn trong Cài đặt → Hiển thị. */}
+          <ThemeToggle compact />
           {isAuthLoading ? (
             // Giữ chỗ trong lúc kiểm tra phiên để tránh nhảy layout
             // / chớp sai trạng thái — như khối tài khoản của Sidebar.

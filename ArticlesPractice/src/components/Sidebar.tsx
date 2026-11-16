@@ -14,6 +14,7 @@ import {
   UserPlus,
 } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
+import { useSettingsStore } from '../hooks/useSettings';
 import Button from './ui/Button';
 import FeedbackButton from './FeedbackDialog';
 import ThemeToggle from './ThemeToggle';
@@ -68,6 +69,9 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
   const account = useAuthStore((s) => s.account);
   const isAuthLoading = useAuthStore((s) => s.isLoading);
   const logout = useAuthStore((s) => s.logout);
+  // Nhãn theme hiện tại cho hàng theme ở chân sidebar (bản compact
+  // kèm tên theme đang dùng — xem khối chân bên dưới).
+  const theme = useSettingsStore((s) => s.settings.theme);
 
   // Avatar của tài khoản là emoji do user chọn; rỗng/null thì dùng avatar mặc định.
   const avatarEmoji = account?.avatar?.trim() ? account.avatar : '👤';
@@ -180,7 +184,7 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
 
       {/* Sidebar container */}
       <aside
-        className={`fixed ${sidePositionClass} top-0 h-screen flex flex-col bg-[var(--bg-sidebar)] border-white/5 z-sidebar transition-all duration-300
+        className={`fixed ${sidePositionClass} top-0 h-screen flex flex-col overflow-x-clip bg-[var(--bg-sidebar)] border-white/5 z-sidebar transition-all duration-300
           ${collapsed ? 'w-[var(--sidebar-w-collapsed)]' : 'w-[var(--sidebar-w)]'}
           ${visibilityClass}
         `}
@@ -237,9 +241,20 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
           })}
         </nav>
 
-        {/* THEME NEO (2026-11-16): đổi theme ngay ở chân sidebar —
-            bản đầy đủ khi mở rộng, bản compact (một nút tròn) khi
-            thu gọn; cùng nguồn sự thật với toggle trên thanh ngang. */}
+        {/* THEME NEO (2026-11-16): đổi theme ngay ở chân sidebar;
+            cùng nguồn sự thật với toggle trên thanh ngang.
+            SỬA LỖI TRÀN (kiểm chứng live 2026-11-16): bản pill hai
+            đoạn đầy đủ RỘNG 225px — hơn cả sidebar 220px — nên hàng
+            "Theme + pill" trước đây tràn ~62px khỏi mép sidebar:
+            sidebar mở thì pill đè lên nội dung chính, drawer đóng
+            (layout 'top') thì khúc cuối pill vẫn ló vào viewport ở
+            góc dưới-trái dù aside đã trượt trọn ra ngoài. Chân
+            sidebar vì vậy dùng bản COMPACT (một nút tròn) kèm TÊN
+            theme đang dùng ở cả hai trạng thái; pill hai đoạn đầy
+            đủ chỉ còn ở GuestTopBar (đủ rộng) và thẻ chọn trong
+            Cài đặt → Hiển thị. overflow-x-clip trên <aside> là lớp
+            chặn phụ: không nội dung nào trong sidebar được phép
+            chìa khỏi hộp của nó nữa. */}
         <div className="border-t border-white/5 px-2 py-2">
           {collapsed ? (
             <div className="flex justify-center">
@@ -248,7 +263,12 @@ export default function Sidebar({ collapsed = false, onToggleCollapsed, mobileOp
           ) : (
             <div className="flex items-center justify-between gap-2 px-1">
               <span className="text-xs font-medium text-gray-400">Theme</span>
-              <ThemeToggle />
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="truncate text-xs font-semibold text-gray-200">
+                  {theme === 'neo' ? 'Neo-brutalism' : 'Mặc định'}
+                </span>
+                <ThemeToggle compact />
+              </span>
             </div>
           )}
         </div>
