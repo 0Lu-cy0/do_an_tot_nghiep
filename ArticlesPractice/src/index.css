@@ -718,6 +718,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 [data-theme='neo'] .text-red-300 { color: #E2574C; }
 [data-theme='neo'] .text-red-400 { color: #D92D20; }
 [data-theme='neo'] .text-red-400\/80 { color: rgb(217 45 32 / 0.85); }
+/* Chữ đáp án ĐÃ CHẤM của quiz + bài tập (text-emerald-100 /
+   text-red-100): tông 100 gần trắng chỉ hợp trên nền tối classic;
+   ở neo nền nút là lớp emerald/red-400 phủ 25% trên kem nên chữ
+   chìm hẳn (đo harness 2026-11-16 trên bản build: tương phản
+   1.17 / 1.16). Về tông 800 đậm, đạt ≥ 4.5:1 trên đúng nền nút
+   đó theo số đo. Hai class này còn dùng ở banner phản hồi Học từ
+   (StudySession, bg-emerald-500/10) và chip chọn bài ở LearnPage
+   (bg-emerald-500/15) — cùng là bề mặt sáng ở neo nên hưởng cùng
+   luật; không bề mặt tối nào ở neo dùng chúng (sân khấu gõ
+   .typing-area không dùng) nên không cần luật khôi phục. */
+[data-theme='neo'] .text-emerald-100 { color: #065F46; }
+[data-theme='neo'] .text-red-100 { color: #991B1B; }
 [data-theme='neo'] .text-rose-400 { color: #D6336C; }
 [data-theme='neo'] .text-amber-200 { color: #8A6100; }
 [data-theme='neo'] .text-amber-300 { color: #9A6A00; }
