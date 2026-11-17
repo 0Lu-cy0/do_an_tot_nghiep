@@ -65,7 +65,7 @@ export default function SettingsPanel({
         aria-modal="false"
         aria-label="Cài đặt luyện tập"
         aria-hidden={!isOpen}
-        className={`fixed top-0 right-0 z-modal h-full w-full max-w-[320px] bg-[#111122] border-l border-white/10 shadow-2xl shadow-black/40 transition-all duration-300 ease-out ${
+        className={`fixed top-0 right-0 z-modal h-full w-full max-w-[320px] settings-panel bg-[#111122] border-l border-white/10 shadow-2xl shadow-black/40 transition-all duration-300 ease-out ${
           isOpen ? 'translate-x-0 visible' : 'translate-x-full invisible'
         }`}
       >

@@ -750,6 +750,33 @@ html.theme-vt-active::view-transition-new(root) {
    .typing-area không dùng) nên không cần luật khôi phục. */
 [data-theme='neo'] .text-emerald-100 { color: #065F46; }
 [data-theme='neo'] .text-red-100 { color: #991B1B; }
+/* Chữ token ĐÃ CHẤM tông 200 của Bài tập (span điền từ +
+   token tìm-từ-sai ở ArticleExercises: text-emerald-200 /
+   text-red-200) và các bề mặt đúng/sai CÙNG HỌ: nút identify
+   "Biết nghĩa / Không biết" (StudyIdentifyStage), banner xanh
+   ở LearnPage, chip "Sai N lần" (WordBookPage), các cảnh báo
+   đỏ bg-red-500/10 (quiz, trang luyện, lịch sử tra từ...).
+   Tông 200 là màu phấn cho nền tối classic; ở neo mọi bề mặt
+   chứa chúng đều sáng (giấy / kem / tint cùng họ) nên chữ
+   chìm hẳn — đo harness 2026-11-17 trên bản build: token
+   bài tập 1.06–1.27:1, nút identify 1.10 / 1.25:1, banner
+   LearnPage 1.15:1. Về đúng tông 800 như luật tông 100 ở
+   trên. Đã quét toàn src: không bề mặt tối nào ở neo dùng
+   hai class này; nút "Nghe lại" trong .study-typing-stage
+   có luật scope riêng (specificity cao hơn) nên không đổi. */
+[data-theme='neo'] .text-emerald-200 { color: #065F46; }
+[data-theme='neo'] .text-red-200 { color: #991B1B; }
+/* Viền chân + gạch chân chấm của chính các token bài tập đó
+   (chỉ dùng ở ArticleExercises): bản classic là tông 400 mờ,
+   trên giấy neo đo 1.48–1.87:1 (viền) và 1.59–2.28:1 (gạch
+   chân) — về tông đậm cùng họ để trạng thái còn đọc được
+   bằng cả viền / gạch, khớp với chữ đã dịch ở trên. */
+[data-theme='neo'] .border-emerald-400\/70 { border-color: rgb(6 95 70 / 0.7); }
+[data-theme='neo'] .border-red-400\/70 { border-color: rgb(153 27 27 / 0.7); }
+[data-theme='neo'] .border-amber-400\/70 { border-color: rgb(138 97 0 / 0.7); }
+[data-theme='neo'] .decoration-emerald-400 { text-decoration-color: #065F46; }
+[data-theme='neo'] .decoration-red-400 { text-decoration-color: #991B1B; }
+[data-theme='neo'] .decoration-amber-400 { text-decoration-color: #8A6100; }
 [data-theme='neo'] .text-rose-400 { color: #D6336C; }
 [data-theme='neo'] .text-amber-200 { color: #8A6100; }
 [data-theme='neo'] .text-amber-300 { color: #9A6A00; }
@@ -770,7 +797,11 @@ html.theme-vt-active::view-transition-new(root) {
 [data-theme='neo'] .text-yellow-400 { color: #A16207; }
 /* Biến thể kèm độ mờ của các họ trên (quét toàn src — vd phiên âm
    thẻ Học từ dùng text-emerald-300/80, để sót là chữ nhạt trên giấy) */
-[data-theme='neo'] .text-emerald-200\/70 { color: rgb(14 159 110 / 0.8); }
+/* Riêng emerald-200/70 (nút × của banner phản hồi Học từ —
+   StudySession): bản 0E9F6E/0.8 đo chỉ 2.33:1 trên nền mint
+   của banner (harness 2026-11-17) nên lấy nền tông 800 đậm
+   như chữ banner, giữ độ mờ nhẹ 0.9. */
+[data-theme='neo'] .text-emerald-200\/70 { color: rgb(6 95 70 / 0.9); }
 [data-theme='neo'] .text-emerald-300\/80 { color: rgb(14 159 110 / 0.85); }
 [data-theme='neo'] .text-emerald-300\/90 { color: rgb(14 159 110 / 0.92); }
 [data-theme='neo'] .text-emerald-400\/70 { color: rgb(11 138 95 / 0.78); }
@@ -862,6 +893,23 @@ html.theme-vt-active::view-transition-new(root) {
 [data-theme='neo'] .study-card {
   background-color: #FFFDF8;
   border-color: #16130E;
+}
+
+/* Panel Cài đặt trượt (SettingsPanel, nền viết cứng bg-[#111122]):
+   cùng lớp lỗi với thẻ Học từ ở trên — nền ở lại tối trong khi
+   chữ bên trong đã lật sang mực theo thang chung nên chìm hẳn
+   (đo harness 2026-11-17 trên bản build: tiêu đề "Cài đặt" và
+   các nhãn/ghi chú nằm trực tiếp trên nền panel chỉ 1.00–1.01:1;
+   chỉ phần tử có nền con tự lật — nút đóng, nút khôi phục — mới
+   đọc được). Về giấy viền mực như .study-card; bóng cứng lệch
+   TRÁI vì panel bám mép phải viewport (bóng lệch phải của luật
+   .shadow-2xl chung rơi ra ngoài màn hình) — selector có thêm
+   phần tử `aside` để thắng luật .shadow-2xl đó theo
+   specificity. Scope theo class riêng .settings-panel. */
+[data-theme='neo'] aside.settings-panel {
+  background-color: #FFFDF8;
+  border-color: #16130E;
+  box-shadow: -6px 0 0 #16130E;
 }
 
 /* Khung chat ở sảnh: bg-white/[0.02] về giấy như [0.03] đã dịch. */
