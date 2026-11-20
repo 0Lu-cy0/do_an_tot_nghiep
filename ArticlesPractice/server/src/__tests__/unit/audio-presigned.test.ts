@@ -42,8 +42,8 @@ afterEach(() => {
 });
 
 describe('presignStoredAudioUrl', () => {
-  it('hằng TTL là 3600 giây (khớp Cache-Control của proxy dự phòng)', () => {
-    expect(AUDIO_PRESIGN_TTL_SECONDS).toBe(3600);
+  it('hằng TTL là 14400 giây (4 giờ — phủ buổi học dài + treo tab)', () => {
+    expect(AUDIO_PRESIGN_TTL_SECONDS).toBe(14400);
   });
 
   it('URL hợp lệ → gọi presignedGetObject đúng bucket/object/TTL và trả URL ký', async () => {
@@ -66,7 +66,7 @@ describe('presignStoredAudioUrl', () => {
     expect(presignedGetObjectMock).toHaveBeenCalledWith(
       'dictation-app',
       'art-9/clips/seg-3.mp3',
-      3600,
+      14400,
     );
   });
 
@@ -81,7 +81,7 @@ describe('presignStoredAudioUrl', () => {
     expect(presignedGetObjectMock).toHaveBeenCalledWith(
       'custom-bucket',
       'art-1/a.wav',
-      3600,
+      14400,
     );
   });
 

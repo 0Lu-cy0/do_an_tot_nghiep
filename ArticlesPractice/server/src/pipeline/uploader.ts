@@ -111,8 +111,14 @@ export async function deleteArticleFiles(jobId: string): Promise<void> {
   console.log(`[MinIO] Deleted ${objectsList.length} objects for job ${jobId}`);
 }
 
-/** Thời hạn (giây) của URL audio ký sẵn — khớp Cache-Control max-age=3600 của proxy dự phòng. */
-export const AUDIO_PRESIGN_TTL_SECONDS = 3600;
+/**
+ * Thời hạn (giây) của URL audio ký sẵn — 4 giờ, phủ một buổi học dài
+ * cộng thời gian treo tab/nghỉ giữa buổi (URL được ký từ lúc TẢI dữ liệu
+ * bài, trình duyệt vẫn xin range request mới khi phát/tua/chuyển câu).
+ * Phần vượt quá 4 giờ do lớp phục hồi phía client xử lý (useAudio xin
+ * URL mới khi phát bị kẹt/hết hạn).
+ */
+export const AUDIO_PRESIGN_TTL_SECONDS = 14400;
 
 /**
  * Ký sẵn URL tải thẳng từ kho lưu trữ cho một URL audio đã lưu trong DB.
