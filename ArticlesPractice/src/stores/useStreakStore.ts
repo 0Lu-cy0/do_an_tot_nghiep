@@ -14,6 +14,14 @@ import { getStreak, type StreakStatus } from '../services/streak';
  */
 interface StreakStore {
   status: StreakStatus | null;
+  /**
+   * HƯỚNG A (2026-11-20): bản trạng thái NGAY TRƯỚC bản hiện tại
+   * (chỉ giữ trong phiên, không API/localStorage mới) — bề mặt
+   * hoàn thành so prev/next để biết hôm nay vừa được tính ngày
+   * hay streak vừa tăng, từ đó bắn "khoảnh khắc streak tăng"
+   * đúng một lần. null khi chưa từng có bản nào.
+   */
+  previousStatus: StreakStatus | null;
   loading: boolean;
   error: boolean;
   fetchStreak: (force?: boolean) => Promise<StreakStatus | null>;
@@ -27,6 +35,7 @@ let inFlight: Promise<StreakStatus | null> | null = null;
 
 export const useStreakStore = create<StreakStore>((set, get) => ({
   status: null,
+  previousStatus: null,
   loading: false,
   error: false,
   fetchStreak: (force = false) => {
@@ -37,7 +46,7 @@ export const useStreakStore = create<StreakStore>((set, get) => ({
     inFlight = (async () => {
       try {
         const data = await getStreak();
-        set({ status: data, loading: false, error: false });
+        set({ status: data, previousStatus: get().status, loading: false, error: false });
         return data;
       } catch {
         set({ loading: false, error: true });
@@ -48,6 +57,7 @@ export const useStreakStore = create<StreakStore>((set, get) => ({
     })();
     return inFlight;
   },
-  setStatus: (status) => set({ status, error: false }),
-  reset: () => set({ status: null, loading: false, error: false }),
+  setStatus: (status) =>
+    set((state) => ({ status, previousStatus: state.status, error: false })),
+  reset: () => set({ status: null, previousStatus: null, loading: false, error: false }),
 }));

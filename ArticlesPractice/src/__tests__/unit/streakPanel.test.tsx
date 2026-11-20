@@ -157,6 +157,64 @@ describe('StreakPanel', () => {
     expect(retry).toBeTruthy();
   });
 
+  it('HƯỚNG A: ô done dùng gradient, ô hôm nay đã học lấp gradient + lửa nhỏ', async () => {
+    streakPayload = streakFixture({ todayCounted: true, unitsToday: 1 });
+    await renderPanel();
+    const cells = container.querySelectorAll('[role="listitem"]');
+    expect(cells[0]?.className).toContain('linear-gradient');
+    // Ô hôm nay (index 4): lấp đầy gradient, không còn animate-pulse, có lửa nhỏ.
+    expect(cells[4]?.className).toContain('linear-gradient');
+    expect(cells[4]?.className).not.toContain('animate-pulse');
+    expect(cells[4]?.querySelector('svg')?.getAttribute('class')).toContain('lucide-flame');
+  });
+
+  it('HƯỚNG A: lửa panel tiến hoá theo cấp streak (cỡ + hào quang ở cấp cao nhất)', async () => {
+    await renderPanel();
+    // Fixture mặc định streak 12 → cấp 1 → 48px.
+    let flame = container.querySelector('[data-testid="streak-panel-flame"]');
+    expect(flame?.getAttribute('data-tier')).toBe('1');
+    expect(flame?.getAttribute('width')).toBe('48');
+  });
+
+  it('HƯỚNG A: streak ≥ 100 — lửa cấp 3 cỡ 64 trong vòng hào quang', async () => {
+    streakPayload = streakFixture({ currentStreak: 120, todayCounted: true });
+    await renderPanel();
+    const flame = container.querySelector('[data-testid="streak-panel-flame"]');
+    expect(flame?.getAttribute('data-tier')).toBe('3');
+    expect(flame?.getAttribute('width')).toBe('64');
+    expect(flame?.parentElement?.className).toContain('rounded-full');
+    expect(flame?.getAttribute('class')).toContain('streak-flame-glow-lg');
+  });
+
+  it('HƯỚNG A: thanh tiến trình mốc có transition width', async () => {
+    await renderPanel();
+    const bar = container.querySelector('[role="progressbar"] > div');
+    expect(bar?.className).toContain('transition-[width]');
+  });
+
+  it('HƯỚNG A: tuần hoàn hảo 7/7 — các ô nối thành một dải liên tục', async () => {
+    streakPayload = streakFixture({
+      todayCounted: true,
+      week: [
+        { date: '2026-11-09', state: 'done' },
+        { date: '2026-11-10', state: 'done' },
+        { date: '2026-11-11', state: 'frozen' },
+        { date: '2026-11-12', state: 'done' },
+        { date: '2026-11-13', state: 'done' },
+        { date: '2026-11-14', state: 'done' },
+        { date: '2026-11-15', state: 'done' },
+      ],
+    });
+    await renderPanel();
+    const grid = container.querySelector('[aria-label="Tuần này"]');
+    expect(grid?.className).toContain('gap-0');
+    expect(grid?.className).not.toContain('gap-2');
+    const cells = container.querySelectorAll('[role="listitem"]');
+    expect(cells[0]?.className).toContain('rounded-l-xl');
+    expect(cells[3]?.className).toContain('rounded-none');
+    expect(cells[6]?.className).toContain('rounded-r-xl');
+  });
+
   it('khối Cách tính mặc định thu gọn sau nút bấm, bấm thì mở ra', async () => {
     await renderPanel();
     const toggle = Array.from(container.querySelectorAll('button')).find((b) =>

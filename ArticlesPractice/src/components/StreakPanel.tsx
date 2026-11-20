@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Flame, Snowflake, Undo2 } from 'lucide-react';
 import type { StreakWeekDay, StreakWeekDayState } from '../services/streak';
 import { useStreakStore } from '../stores/useStreakStore';
+import { FLAME_TIER_SIZE, flameTierForStreak } from '../utils/streakVisual';
 import Skeleton from './ui/Skeleton';
 import { primaryButtonClassName } from './ui/Button';
 
@@ -48,8 +49,18 @@ const STATE_DESCRIPTION: Record<StreakWeekDayState, string> = {
   future: 'chưa tới',
 };
 
+/**
+ * HƯỚNG A (2026-11-20): ô "done" dùng GRADIENT persimmon → hổ
+ * phách (lửa cháy có lõi sáng) thay nền phẳng; ô hôm nay ĐÃ học
+ * thì lấp đầy cùng gradient + lửa nhỏ thay dấu tích (ngày được
+ * "thắp"), bỏ animate-pulse vì ô đã đầy. Chuỗi class của từng
+ * trạng thái dựng THAY THẾ trọn bộ như cũ (không nối thêm class
+ * màu — bài học cascade Tailwind v4).
+ */
+const DONE_GRADIENT_CLASS = 'bg-[linear-gradient(160deg,var(--accent)_0%,#FFA53C_100%)]';
+
 const STATE_CELL_CLASS: Record<StreakWeekDayState, string> = {
-  done: 'border-transparent bg-[var(--accent)] text-[var(--on-accent)]',
+  done: `border-transparent ${DONE_GRADIENT_CLASS} text-[var(--on-accent)]`,
   frozen: 'border-sky-300/30 bg-sky-400/15 text-sky-200',
   repaired: 'border-2 border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]',
   today: 'border-2 border-[var(--accent)] text-white animate-pulse',
@@ -57,7 +68,26 @@ const STATE_CELL_CLASS: Record<StreakWeekDayState, string> = {
   future: 'border-dashed border-white/10 text-white/35',
 };
 
-function WeekCell({ day, todayCounted }: { day: StreakWeekDay; todayCounted: boolean }) {
+const TODAY_COUNTED_CLASS = `border-2 border-[var(--accent)] ${DONE_GRADIENT_CLASS} text-[var(--on-accent)]`;
+
+/** Vị trí trong dải perfect-week (null = ô rời như thường). */
+type StripPosition = 'first' | 'middle' | 'last' | null;
+
+const STRIP_ROUNDING_CLASS: Record<'first' | 'middle' | 'last', string> = {
+  first: 'rounded-l-xl rounded-r-none border-r-0',
+  middle: 'rounded-none border-x-0',
+  last: 'rounded-r-xl rounded-l-none border-l-0',
+};
+
+function WeekCell({
+  day,
+  todayCounted,
+  stripPosition = null,
+}: {
+  day: StreakWeekDay;
+  todayCounted: boolean;
+  stripPosition?: StripPosition;
+}) {
   const weekday = weekdayOfDateKey(day.date);
   const description =
     day.state === 'today'
@@ -65,12 +95,15 @@ function WeekCell({ day, todayCounted }: { day: StreakWeekDay; todayCounted: boo
         ? 'hôm nay — đã tính ngày luyện'
         : 'hôm nay — chưa học'
       : STATE_DESCRIPTION[day.state];
+  const stateClass =
+    day.state === 'today' && todayCounted ? TODAY_COUNTED_CLASS : STATE_CELL_CLASS[day.state];
+  const roundingClass = stripPosition ? STRIP_ROUNDING_CLASS[stripPosition] : 'rounded-xl';
   return (
     <div
       role="listitem"
       aria-label={`${WEEKDAY_FULL[weekday]} ${dayOfMonth(day.date)}: ${description}`}
       title={`${WEEKDAY_FULL[weekday]}: ${description}`}
-      className={`flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-xl border px-1 py-2 ${STATE_CELL_CLASS[day.state]}`}
+      className={`flex min-h-[64px] flex-col items-center justify-center gap-1 border px-1 py-2 ${roundingClass} ${stateClass}`}
     >
       <span className="text-[11px] font-medium uppercase tracking-wide opacity-80">
         {WEEKDAY_SHORT[weekday]}
@@ -82,13 +115,50 @@ function WeekCell({ day, todayCounted }: { day: StreakWeekDay; todayCounted: boo
         {day.state === 'repaired' && <Undo2 size={14} />}
         {day.state === 'today' &&
           (todayCounted ? (
-            <Check size={14} strokeWidth={3} className="text-[var(--accent)]" />
+            <Flame size={14} aria-hidden="true" fill="currentColor" />
           ) : (
             <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" />
           ))}
       </span>
     </div>
   );
+}
+
+/**
+ * HƯỚNG A (2026-11-20) — lửa "anh hùng" cạnh số streak lớn:
+ * TIẾN HOÁ theo cấp độ dài chuỗi (helper flameTierForStreak):
+ * cỡ tăng 40 → 48 → 56 → 64px, quầng sáng tĩnh mạnh dần, cấp
+ * cao nhất (≥100) thêm vòng hào quang tĩnh. Đang cháy (hôm nay
+ * đã học) → persimmon tô đặc + nhịp thở; chưa học hôm nay →
+ * xám tĩnh như chip. Chỉ transform/opacity động (class breathe),
+ * glow là filter TĨNH — đúng ràng buộc hiệu ứng.
+ */
+function PanelFlame({ currentStreak, lit }: { currentStreak: number; lit: boolean }) {
+  const tier = flameTierForStreak(currentStreak);
+  const size = FLAME_TIER_SIZE[tier];
+  const flameClassName = lit
+    ? `text-[var(--accent)] streak-flame-breathe ${
+        tier >= 2 ? 'streak-flame-glow-lg' : tier >= 1 ? 'streak-flame-glow' : ''
+      }`.trim()
+    : 'text-gray-500';
+  const flame = (
+    <Flame
+      size={size}
+      aria-hidden="true"
+      data-testid="streak-panel-flame"
+      data-tier={tier}
+      className={flameClassName}
+      fill={lit ? 'currentColor' : 'none'}
+    />
+  );
+  if (tier === 3 && lit) {
+    return (
+      <span className="inline-flex shrink-0 rounded-full border-2 border-[var(--accent)] bg-[var(--accent-soft)] p-2">
+        {flame}
+      </span>
+    );
+  }
+  return <span className="inline-flex shrink-0">{flame}</span>;
 }
 
 function formatDeadline(iso: string): string | null {
@@ -129,6 +199,17 @@ export default function StreakPanel() {
   }, [status]);
 
   const week = status && Array.isArray(status.week) && status.week.length === 7 ? status.week : null;
+  // Tuần hoàn hảo: cả 7 ngày đều done/frozen — ô "today" kèm
+  // todayCounted cũng tính là hoàn thành (ngày hôm nay trong tuần
+  // luôn mang trạng thái 'today' ở API, không bao giờ là 'done').
+  const perfectWeek =
+    week !== null &&
+    week.every(
+      (d) =>
+        d.state === 'done' ||
+        d.state === 'frozen' ||
+        (d.state === 'today' && status?.todayCounted === true),
+    );
   const deadlineText = status?.repair ? formatDeadline(status.repair.deadline) : null;
   const milestonePct =
     status?.nextMilestone && status.nextMilestone > 0
@@ -177,11 +258,14 @@ export default function StreakPanel() {
               KHÔNG reset khi đứt chuỗi — khi đứt, người học nhìn
               vào thành tích tích luỹ chứ không chỉ con số 0. */}
           <div className="mt-4 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <div className="text-xs uppercase tracking-wider text-white/50">Chuỗi hiện tại</div>
-              <div className="mt-1 font-display text-5xl font-bold leading-none text-white">
-                {status.currentStreak}
-                <span className="ml-2 text-base font-medium text-white/50">ngày</span>
+            <div className="flex items-end gap-3">
+              <PanelFlame currentStreak={status.currentStreak} lit={status.todayCounted} />
+              <div>
+                <div className="text-xs uppercase tracking-wider text-white/50">Chuỗi hiện tại</div>
+                <div className="mt-1 font-display text-5xl font-bold leading-none text-white">
+                  {status.currentStreak}
+                  <span className="ml-2 text-base font-medium text-white/50">ngày</span>
+                </div>
               </div>
             </div>
             <div className="flex gap-6 text-right">
@@ -208,9 +292,24 @@ export default function StreakPanel() {
           )}
 
           {week && (
-            <div role="list" aria-label="Tuần này" className="mt-5 grid grid-cols-7 gap-2">
-              {week.map((day) => (
-                <WeekCell key={day.date} day={day} todayCounted={status.todayCounted} />
+            // HƯỚNG A: tuần hoàn hảo (7/7 done/frozen) → các ô
+            // NỐI thành một dải liên tục (gap-0 + bo góc chỉ ở
+            // hai đầu) như thanh streak của Duolingo; tuần thường
+            // giữ ô rời gap-2.
+            <div
+              role="list"
+              aria-label="Tuần này"
+              className={`mt-5 grid grid-cols-7 ${perfectWeek ? 'gap-0' : 'gap-2'}`}
+            >
+              {week.map((day, i) => (
+                <WeekCell
+                  key={day.date}
+                  day={day}
+                  todayCounted={status.todayCounted}
+                  stripPosition={
+                    perfectWeek ? (i === 0 ? 'first' : i === week.length - 1 ? 'last' : 'middle') : null
+                  }
+                />
               ))}
             </div>
           )}
@@ -283,7 +382,10 @@ export default function StreakPanel() {
                 aria-valuemax={status.nextMilestone}
                 aria-label={`Tiến trình tới mốc ${status.nextMilestone} ngày`}
               >
-                <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: `${milestonePct}%` }} />
+                <div
+                  className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-700 ease-out"
+                  style={{ width: `${milestonePct}%` }}
+                />
               </div>
             </div>
           )}

@@ -122,4 +122,31 @@ describe('StreakChip', () => {
     await renderChip();
     expect(chip()).toBeNull();
   });
+
+  it('HƯỚNG A: hôm nay ĐÃ học — lửa bật (persimmon + breathe + glow), aria-label nêu đã học', async () => {
+    streakPayload = streakFixture({ currentStreak: 5, todayCounted: true, unitsToday: 1 });
+    await renderChip();
+    const el = chip();
+    expect(el).not.toBeNull();
+    const flame = el?.querySelector('svg');
+    expect(flame?.getAttribute('class')).toContain('text-[var(--accent)]');
+    expect(flame?.getAttribute('class')).toContain('streak-flame-breathe');
+    expect(flame?.getAttribute('class')).toContain('streak-flame-glow');
+    expect(flame?.getAttribute('fill')).toBe('currentColor');
+    expect(el?.getAttribute('aria-label')).toContain('hôm nay đã học');
+  });
+
+  it('HƯỚNG A: chuỗi còn sống nhưng hôm nay CHƯA học — lửa xám chưa thắp, số vẫn hiện', async () => {
+    streakPayload = streakFixture({ currentStreak: 5, todayCounted: false, unitsToday: 0 });
+    await renderChip();
+    const el = chip();
+    expect(el).not.toBeNull();
+    // Số streak vẫn hiện (tài sản còn đó) dù lửa chưa thắp hôm nay.
+    expect(el?.textContent).toContain('5');
+    const flame = el?.querySelector('svg');
+    expect(flame?.getAttribute('class')).toContain('text-gray-500');
+    expect(flame?.getAttribute('class')).not.toContain('streak-flame-breathe');
+    expect(flame?.getAttribute('fill')).toBe('none');
+    expect(el?.getAttribute('aria-label')).toContain('hôm nay chưa học');
+  });
 });

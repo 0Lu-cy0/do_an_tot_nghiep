@@ -322,6 +322,48 @@ body {
   100% { transform: translateX(100%); }
 }
 
+/* STREAK HƯỚNG A (2026-11-20) — "lửa sống": nhịp thở/bập bùng
+   của ngọn lửa streak ở chip + panel. CHỈ transform (scale +
+   rotate rất nhẹ, gốc dưới-giữa cho cảm giác lửa cháy từ chân)
+   — GPU-composite, không animate filter/box-shadow. Nhịp chậm
+   ~2,2s đúng tinh thần nghiên cứu Duolingo (lửa "thở" ~2s khi
+   an toàn). Reduced-motion: khối @media toàn cục phía dưới tự
+   bóp thời lượng về ~0 nên lửa đứng yên. */
+@keyframes flame-breathe {
+  0%, 100% { transform: scale(1) rotate(-1.5deg); }
+  50% { transform: scale(1.06) rotate(1.5deg); }
+}
+
+.streak-flame-breathe {
+  transform-origin: 50% 85%;
+  animation: flame-breathe 2.2s ease-in-out infinite;
+}
+
+/* Nảy MỘT lần khi streak vừa tăng (khoảnh khắc hoàn thành):
+   phồng lên rồi settle — transform thuần, 600ms, không lặp. */
+@keyframes flame-pop {
+  0% { transform: scale(1); }
+  35% { transform: scale(1.35) rotate(-3deg); }
+  65% { transform: scale(0.94) rotate(2deg); }
+  100% { transform: scale(1) rotate(0deg); }
+}
+
+.streak-flame-pop {
+  transform-origin: 50% 85%;
+  animation: flame-pop 600ms cubic-bezier(.17,.67,.35,1) 1;
+}
+
+/* Quầng sáng TĨNH quanh lửa đang cháy (drop-shadow cố định —
+   không animate, đúng ràng buộc: cấm box-shadow/filter ĐỘNG,
+   glow tĩnh được phép). */
+.streak-flame-glow {
+  filter: drop-shadow(0 0 6px rgb(255 107 74 / 0.55));
+}
+
+.streak-flame-glow-lg {
+  filter: drop-shadow(0 0 12px rgb(255 107 74 / 0.65));
+}
+
 .animate-blink {
   animation: blink 1s ease-in-out infinite;
 }
