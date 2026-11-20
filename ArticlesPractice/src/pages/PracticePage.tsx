@@ -14,6 +14,7 @@ import {
 import { extractWordErrors } from '../utils/extractWordErrors';
 import { effectiveArticleSpeed, effectiveArticleVolume } from '../utils/audioLevels';
 import { useAudio } from '../hooks/useAudio';
+import { useStallReplay } from '../hooks/useStallReplay';
 import { useKeyboardSound } from '../hooks/useKeyboardSound';
 import { SHORTCUT_ACTION_IDS, chordFromEvent, formatChord } from '../utils/shortcuts';
 import { useSettings, useSettingsStore } from '../hooks/useSettings';
@@ -549,6 +550,11 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     []
   );
 
+  // ĐX-3: trang tiêu thụ onSegmentEnd của useAudio qua ref trung
+  // gian (cùng mẫu seekSyncHandlerRef ở trên) — handler thật cần
+  // engineRef + hook chờ-gõ, cả hai đều được tạo SAU useAudio.
+  const stallBoundaryHandlerRef = useRef<() => void>(() => {});
+
   const [audioMode, setAudioMode] = useState<'continuous' | 'segmented'>(
     settings.audioModeDefault ?? 'continuous'
   );
@@ -579,6 +585,10 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     mode: audioMode,
     onError: handleAudioError,
     onSeek: (timeSeconds) => seekSyncHandlerRef.current(timeSeconds),
+    // ĐX-3: audio vừa dừng ở biên câu → báo hook chờ-gõ (chỉ Liền
+    // mạch mới có tác dụng; hook tự gác chế độ). Trước đợt này trang
+    // không truyền onSegmentEnd nên khoảng lặng ở biên là vô hạn.
+    onSegmentEnd: () => stallBoundaryHandlerRef.current(),
     refreshUrl: handleRefreshAudioUrlStable,
   });
 
@@ -589,8 +599,22 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     keyboardSound.setEnabled(settings.keyboardSoundEnabled);
   }, [keyboardSound, settings.keyboardSoundEnabled]);
 
+  // ĐX-3: hook chờ-gõ ở biên câu (chỉ Liền mạch) — audio dừng ở
+  // biên mà người học kẹt 15 giây không gõ phím nào thì tự phát lại
+  // câu đang chờ, tối đa 2 lần/đợt kẹt. enabled = buổi chưa hoàn
+  // thành (stats lên = buổi đã xong, AudioPlayer cũng đã gỡ).
+  const stallReplay = useStallReplay({
+    mode: audioMode,
+    enabled: !stats,
+    isPlaying: audio.isPlaying,
+    onReplay: () => audio.replaySegment(),
+  });
+
   // Handle segment change — play audio
   const handleSegmentChange = useCallback((segIdx: number) => {
+    // ĐX-3: chuyển câu = huỷ đợt chờ-gõ của câu cũ (hook tự đặt lại
+    // bộ đếm); biên câu mới khi phát xong sẽ dựng đợt chờ mới.
+    stallReplay.notifySegmentChange(segIdx);
     const segment = data.segments[segIdx];
     if (segment) {
       // Chuyển câu mới = một lần thử audio mới: xoá banner lỗi cũ, nếu vẫn
@@ -609,7 +633,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
         audio.loadSegment(segment, data.audioUrl || '');
       }
     }
-  }, [audio, data, settings.autoPlayOnSegmentChange]);
+  }, [audio, data, settings.autoPlayOnSegmentChange, stallReplay]);
 
   // Load initial segment on mount/ready — CHỐT CHẶN: chỉ chạy khi
   // (bài, điểm học tiếp) THẬT SỰ đổi so với lần đã khởi tạo. Sau khi
@@ -637,6 +661,10 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
 
   // Handle practice complete
   const handleComplete = useCallback((s: Stats, segments?: Segment[]) => {
+    // ĐX-3: buổi kết thúc — huỷ đợt chờ-gõ ngay (hook cũng tự vô
+    // hiệu qua enabled=!stats sau render này; huỷ tại đây để không
+    // còn hẹn giờ nào sống sót qua khoảnh khắc hoàn thành).
+    stallReplay.notifyUserControl();
     setStats(s);
     setJustCompleted(true);
     clearInterval(elapsedTimerRef.current);
@@ -695,7 +723,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
       });
       pendingResetRef.current = false;
     }
-  }, [data.id, data.segments.length, sessionPunctuationMode, keyboardSound]);
+  }, [data.id, data.segments.length, sessionPunctuationMode, keyboardSound, stallReplay]);
 
   // Vá 2026-10-26 (sau kiểm chứng trực quan đợt phím tắt tự sửa):
   // khai báo cho engine MỌI tổ hợp đã gán trong bảng phím tắt của
@@ -718,12 +746,25 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     punctuationMode: sessionPunctuationMode,
     onSegmentChange: handleSegmentChange,
     onComplete: handleComplete,
-    onCorrectKey: () => keyboardSound.playKeySound(),
-    onWrongKey: () => keyboardSound.playBeep(),
+    // ĐX-3: mọi phím gõ engine xử lý (đúng/sai/trung tính — gồm cả
+    // Backspace qua onNeutralKey) đều là "hoạt động gõ": báo hook
+    // chờ-gõ đặt lại đợt kẹt, để 15 giây lặng được tính từ phím gần
+    // nhất chứ không phải từ lúc chạm biên câu.
+    onCorrectKey: () => {
+      stallReplay.notifyActivity();
+      keyboardSound.playKeySound();
+    },
+    onWrongKey: () => {
+      stallReplay.notifyActivity();
+      keyboardSound.playBeep();
+    },
     // KEY-SOUND-GAPS: Backspace + Space/dấu phẩy ở input rỗng cũng
     // phát tiếng click phím (playKeySound tự gác bởi công tắc tiếng
     // phím như mọi tiếng click khác).
-    onNeutralKey: () => keyboardSound.playKeySound(),
+    onNeutralKey: () => {
+      stallReplay.notifyActivity();
+      keyboardSound.playKeySound();
+    },
     isReservedChord,
     onProgressSaved: handleProgressSaved,
   });
@@ -757,6 +798,14 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     // cũ (không đổi câu) thì xoá cờ ở đây để lần đổi câu do gõ sau đó
     // không bị hiểu nhầm là do tua.
     seekSyncRef.current = false;
+  };
+
+  // ĐX-3: handler biên câu thật cho onSegmentEnd (đi qua
+  // stallBoundaryHandlerRef vì useAudio tạo trước engine): câu vừa
+  // dừng ở biên chính là câu gõ hiện tại — đọc segmentIndex qua
+  // engineRef như handler seek ở trên.
+  stallBoundaryHandlerRef.current = () => {
+    stallReplay.notifyBoundary(engineRef.current.segmentIndex);
   };
 
   const startElapsedTimer = useCallback(() => {
@@ -830,6 +879,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
       switch (action) {
         case 'replay':
           e.preventDefault();
+          // ĐX-3: người học tự nghe lại = điều khiển thủ công —
+          // huỷ đợt chờ-gõ đang hẹn (nếu có) và đặt lại bộ đếm.
+          stallReplay.notifyUserControl();
           audio.replaySegment();
           break;
         case 'hint':
@@ -841,6 +893,9 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
           break;
         case 'playPause':
           e.preventDefault();
+          // ĐX-3: tự bấm phát/dừng thì hook chờ-gõ không được tự
+          // phát lại sau lưng — huỷ đợt chờ + đặt lại bộ đếm.
+          stallReplay.notifyUserControl();
           audio.togglePlay();
           break;
         case 'prevSentence':
@@ -880,7 +935,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
       if (hintTimeoutRef.current) clearTimeout(hintTimeoutRef.current);
       if (enterNoticeTimeoutRef.current) clearTimeout(enterNoticeTimeoutRef.current);
     };
-  }, [audio, settingsOpen, mode, settings.shortcuts]);
+  }, [audio, settingsOpen, mode, settings.shortcuts, stallReplay]);
 
   // Word lookup — TT-05: nhận kèm ngữ cảnh câu từ TypingArea để popup
   // ghi vết tra (từ + bài + câu gốc) khi tra thành công.
@@ -1092,6 +1147,8 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
   // previous one first, e.g. after handleComplete stopped it); never stack a
   // second interval here (FE-06).
   const handleRestart = useCallback(() => {
+    // ĐX-3: buổi mới — huỷ mọi đợt chờ-gõ còn sót của buổi cũ.
+    stallReplay.notifyUserControl();
     setStats(null);
     setJustCompleted(false);
     // Buổi mới bắt đầu với chrome + rail hiện đầy đủ như mặc định.
@@ -1108,12 +1165,39 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     pendingResetRef.current = false;
     setDisplayTime(0);
     startElapsedTimer();
-  }, [engine, startElapsedTimer, data.id]);
+  }, [engine, startElapsedTimer, data.id, stallReplay]);
 
   // Replay current segment
   const handleReplay = useCallback(() => {
+    // ĐX-3: bấm nút nghe lại = điều khiển thủ công — huỷ đợt
+    // chờ-gõ đang hẹn và đặt lại bộ đếm như đường phím tắt.
+    stallReplay.notifyUserControl();
     audio.replaySegment();
-  }, [audio]);
+  }, [audio, stallReplay]);
+
+  // ĐX-3: nút phát/dừng trên player cũng là điều khiển thủ công —
+  // gói togglePlay để hook chờ-gõ huỷ đợt chờ + đặt lại bộ đếm,
+  // tránh tự phát lại ngay sau khi người học vừa chủ động dừng.
+  const handlePlayPause = useCallback(() => {
+    stallReplay.notifyUserControl();
+    audio.togglePlay();
+  }, [audio, stallReplay]);
+
+  // ĐX-3: tua thanh player cũng là điều khiển audio thủ công —
+  // gói seek cùng lý do với handlePlayPause ở trên. (Ở Liền mạch,
+  // seek còn đổi câu qua onSeek → notifySegmentChange cũng đặt
+  // lại; gói này phủ trường hợp tua trong cùng một câu.)
+  const handleSeek = useCallback((fraction: number) => {
+    stallReplay.notifyUserControl();
+    audio.seek(fraction);
+  }, [audio, stallReplay]);
+
+  // ĐX-2: handler nhảy câu ỔN ĐỊNH truyền xuống TypingArea (đã memo
+  // hoá) — đi qua engineRef như handler seek của trang, thay cho
+  // arrow nội tuyến tạo identity mới mỗi render làm memo vô hiệu.
+  const handleJumpToSegment = useCallback((targetIdx: number) => {
+    engineRef.current.jumpToSegment(targetIdx);
+  }, []);
 
   const formatElapsed = (s: number) => {
     const m = Math.floor(s / 60);
@@ -1137,29 +1221,38 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
     : Math.min(engine.segmentIndex + 1, totalSentences);
 
   // Da-4 chặng 8 (7.4): số liệu phiên TRỰC TIẾP cho các thanh phiên
-  // (≥lg) và rail phải (≥1920px) — đếm từ ĐÃ CHỐT trạng thái trong
-  // chính engine.segments (đúng/sai); từ đang gõ dở còn 'pending'
-  // và từ bị bỏ qua 'skipped' không vào mẫu số độ chính xác — cùng
-  // tinh thần cách tính accuracy của buổi. Từ đã gõ sai lấy từ
-  // wrongWordsSet (Set giữ thứ tự chèn; danh sách hiển thị là
-  // tối đa 50 từ ở CUỐI tập, đảo ngược để gần nhất đứng trước —
-  // 50 chỉ là trần chống phình bộ nhớ của phiên dài, KHÔNG phải
-  // số dòng hiển thị: ô danh sách trong rail cao cố định ~8 dòng
-  // và cuộn bên trong, xem thẻ "Từ đã gõ sai" ở khối render).
-  let correctWords = 0;
-  let wrongWords = 0;
-  for (const segment of engine.segments) {
-    for (const word of segment.words) {
-      if (word.status === 'correct') correctWords += 1;
-      else if (word.status === 'wrong') wrongWords += 1;
-    }
-  }
+  // (≥lg) và rail phải (≥1920px) — đếm từ ĐÃ CHỐT (đúng/sai); từ
+  // đang gõ dở chưa chốt và từ bị bỏ qua 'skipped' không vào mẫu số
+  // độ chính xác — cùng tinh thần cách tính accuracy của buổi. Từ
+  // đã gõ sai lấy từ wrongWordsSet (Set giữ thứ tự chèn; danh sách
+  // hiển thị là tối đa 50 từ ở CUỐI tập, đảo ngược để gần nhất đứng
+  // trước — 50 chỉ là trần chống phình bộ nhớ của phiên dài, KHÔNG
+  // phải số dòng hiển thị: ô danh sách trong rail cao cố định ~8
+  // dòng và cuộn bên trong, xem thẻ "Từ đã gõ sai" ở khối render).
+  // ĐX-2 (rà soát gõ đoạn văn 2026-11-20): bản cũ QUÉT LẠI status
+  // của mọi từ trong engine.segments ở mỗi lần render — chi phí
+  // O(toàn bài) sau từng phím gõ. Nay đọc thẳng bộ đếm chốt điểm
+  // FE-01 của engine (correctCount/wrongCount): đó là nguồn engine
+  // tự duy trì tăng dần theo từng lần chốt/huỷ chốt và cũng là
+  // nguồn của thống kê cuối buổi, nên số trực tiếp nay KHỚP tuyệt
+  // đối với số cuối buổi theo đúng định nghĩa cũ (từ 'pending' /
+  // 'skipped' chưa từng vào bộ đếm). Danh sách từ sai được memo
+  // hoá: Set của engine bị mutate tại chỗ khi thêm từ sai và chỉ
+  // thay identity lúc khởi tạo/khôi phục, nên deps gồm cả size để
+  // bắt đúng lần thêm từ sai mới giữa hai render.
+  const correctWords = engine.correctCount;
+  const wrongWords = engine.wrongCount;
   const judgedWords = correctWords + wrongWords;
   const liveAccuracy = judgedWords > 0 ? Math.round((correctWords / judgedWords) * 100) : null;
-  const recentWrongWords = Array.from(engine.wrongWordsSet).slice(-50).reverse();
+  const wrongWordsSetSize = engine.wrongWordsSet.size;
+  const recentWrongWords = useMemo(
+    () => Array.from(engine.wrongWordsSet).slice(-50).reverse(),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [engine.wrongWordsSet, wrongWordsSetSize]
+  );
   // Tổng số từ sai phân biệt của cả phiên (chân ô "Từ đã gõ sai"
   // dùng để nói thật khi danh sách dài hơn phần đang thấy).
-  const wrongWordsTotal = engine.wrongWordsSet.size;
+  const wrongWordsTotal = wrongWordsSetSize;
 
   return (
     <div className={`app relative min-h-screen bg-[var(--bg)] text-white font-size-${settings.fontSize}${railReserved ? ' pr-[264px]' : ''}`}>
@@ -1803,7 +1896,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
               showTranslation={showTranslation}
               onWordClick={handleWordClick}
               allowHoverTip={allowHoverTip}
-              onJumpToSegment={(targetIdx) => engine.jumpToSegment(targetIdx)}
+              onJumpToSegment={handleJumpToSegment}
             />
 
             {/* Hint overlay for Escape key */}
@@ -1856,11 +1949,11 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshA
               currentTime={audio.currentTime}
               duration={audio.duration}
               progress={audio.progress}
-              onPlayPause={audio.togglePlay}
+              onPlayPause={handlePlayPause}
               onReplay={handleReplay}
               onSpeedChange={audio.changeSpeed}
               onVolumeChange={audio.changeVolume}
-              onSeek={audio.seek}
+              onSeek={handleSeek}
               audioMode={audioMode}
               onAudioModeChange={handleAudioModeChange}
               segmentIndex={engine.segmentIndex}

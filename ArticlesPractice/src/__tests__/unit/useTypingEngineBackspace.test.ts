@@ -25,8 +25,10 @@
  *  - Ở trạng thái từ-đã-mở-lại: Space xác nhận lại từ và đi tiếp;
  *    phím chữ được báo lỗi (âm thanh) nhưng KHÔNG lật từ thành sai
  *    trong thống kê và không ghi thêm ký tự ma.
- *  - FE-08 giữ nguyên: phím lạ ngay sau khi vừa gõ xong một từ (đang
- *    chờ Space, từ đã chốt) vẫn tính là lỗi trên từ đó.
+ *  - ĐX-1 (user chốt 20/11/2026, thay FE-08 cũ): phím chữ gõ ngay
+ *    sau khi vừa gõ xong một từ (đang chờ Space, từ đã chốt) không
+ *    còn lật từ đó thành sai — engine tự chuyển từ và nhận phím đó
+ *    làm ký tự đầu của từ mới.
  *  - Sửa lỗi gõ sai THẬT bằng Backspace vẫn nguyên vẹn.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -251,23 +253,29 @@ describe('BS-01 — Backspace ở đầu từ mới sau khi bấm Space', () => 
 });
 
 describe('BS-01 — hành vi cũ đúng ý đồ phải giữ nguyên', () => {
-  it('FE-08 giữ nguyên: phím lạ ngay sau khi vừa gõ xong từ (đang chờ Space) vẫn tính lỗi trên từ đó', () => {
+  it('ĐX-1 (thay FE-08 cũ): phím chữ ngay sau khi vừa gõ xong từ (đang chờ Space) KHÔNG lật từ thành sai — nó thành ký tự đầu của từ mới', () => {
     mountEngine(['That is why.']);
     typeText('That');
     expect(engine.isSpace).toBe(true);
 
-    press('x'); // chưa hề Backspace — FE-08: lỗi trên từ vừa gõ xong
-    expect(wordAt(0, 0).status).toBe('wrong');
-    expect(engine.isSpace).toBe(true); // vẫn phải bấm Space mới đi tiếp
+    press('x'); // chưa hề Backspace — gõ liền thay cho Space
+    // "That" giữ ĐÚNG (FE-08 cũ lật nó thành sai ngay tại đây);
+    // 'x' lọt vào "is" thành ký tự đầu sai của từ mới, sửa được
+    // như một lỗi gõ thường bằng Backspace.
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(engine.isSpace).toBe(false);
+    expect(engine.currentWord?.word).toBe('is');
+    expect(wordAt(0, 1).input).toBe('x');
 
-    press(' ');
+    press(BS); // xoá ký tự lạc 'x' khỏi "is"
+    expect(wordAt(0, 1).input).toBe('');
     typeText('is');
     press(' ');
     typeText('why');
     expect(engine.isEnd).toBe(true);
     expect(completedStats?.totalWords).toBe(3);
-    expect(completedStats?.correctWords).toBe(2);
-    expect(completedStats?.wrongWords).toBe(1);
+    expect(completedStats?.correctWords).toBe(3);
+    expect(completedStats?.wrongWords).toBe(0);
   });
 
   it('sửa lỗi gõ sai THẬT: Backspace mở lại từ sai, xoá ký tự sai, gõ lại thành đúng', () => {

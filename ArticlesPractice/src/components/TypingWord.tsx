@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import type { TypingDisplaySettings, TypingDisplayWeight, Word } from '../types';
 import { foldedCharsEqual } from '../utils/foldDiacritics';
 import { DEFAULT_TYPING_DISPLAY } from '../hooks/useSettings';
@@ -45,7 +45,14 @@ const WEIGHT_CLASS: Record<TypingDisplayWeight, string> = {
   bold: 'font-bold',
 };
 
-export default function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY, pendingOpacity }: TypingWordProps) {
+// ĐX-2 (rà soát gõ đoạn văn 2026-11-20): bọc React.memo — engine giữ
+// identity cho mọi word ngoài vị trí gõ nên props của chúng không đổi
+// giữa hai lần render; memo cho phép React bỏ qua toàn bộ thân component
+// (và cây span ký tự) của hàng trăm từ không liên quan sau mỗi phím gõ.
+// Props đều là primitive hoặc object có identity ổn định (word của
+// engine, display đã memo hoá ở TypingArea, DEFAULT_TYPING_DISPLAY là
+// hằng module) nên phép so sánh nông mặc định là đủ và an toàn.
+function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY, pendingOpacity }: TypingWordProps) {
   // Độ rõ ký tự chưa gõ: ưu tiên giá trị hiệu dụng nơi gọi đã
   // bù theo theme; thiếu thì lấy nấc gốc trong display.
   const pendingPct = pendingOpacity ?? display.pendingOpacity;
@@ -304,3 +311,5 @@ export default function TypingWord({ word, isActive, isDictation, isSegmentCompl
     </span>
   );
 }
+
+export default memo(TypingWord);

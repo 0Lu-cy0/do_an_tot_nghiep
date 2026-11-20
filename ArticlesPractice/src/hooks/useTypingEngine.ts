@@ -80,6 +80,34 @@ function wordHadError(word: Word): boolean {
   return false;
 }
 
+/**
+ * ĐX-1: bản "chỉ đọc" của moveToNextWord — tìm từ gõ được tiếp theo
+ * sau vị trí (segIdx, wIdx) mà KHÔNG chạm vào trạng thái (không đánh
+ * dấu skipped). Dùng ở trạng thái chờ Space để xem trước ký tự đầu
+ * của từ mới trước khi quyết định phím gõ liền có được nhận hay là
+ * phím thừa trung tính (ngoại lệ dấu câu của PM-01).
+ */
+function peekNextTypeableWord(
+  segments: Segment[],
+  segIdx: number,
+  wIdx: number,
+): { word: Word; segmentIndex: number; wordIndex: number } | null {
+  let si = segIdx;
+  let wi = wIdx + 1;
+  while (si < segments.length) {
+    const seg = segments[si];
+    while (wi < seg.words.length) {
+      if (!shouldAutoSkip(seg.words[wi])) {
+        return { word: seg.words[wi], segmentIndex: si, wordIndex: wi };
+      }
+      wi++;
+    }
+    si++;
+    wi = 0;
+  }
+  return null;
+}
+
 export function useTypingEngine(options: TypingEngineOptions) {
   const { segments: rawSegments, articleId, punctuationMode, onSegmentChange, onComplete, onCorrectKey, onWrongKey, onNeutralKey, isReservedChord, onProgressSaved } = options;
   const punctuationOn = punctuationMode ?? false;
@@ -113,6 +141,26 @@ export function useTypingEngine(options: TypingEngineOptions) {
   const wrongCount = useRef(0);
   const countedRef = useRef<Map<string, boolean>>(new Map());
   const completedRef = useRef(false);
+
+  // ĐX-2 (rà soát gõ đoạn văn 2026-11-20): bốn callback của nơi gọi đi
+  // qua ref trung gian — nơi gọi (trang Practice) truyền callback âm
+  // thanh dạng arrow nội tuyến và onSegmentChange bọc useAudio (object
+  // mới mỗi render) nên identity đổi MỖI lần render; nếu để chúng trong
+  // deps của typeChar/handleBackspace thì handleKeyDown sinh lại liên
+  // tục và listener keydown bị gỡ/đăng lại theo từng phím gõ. Qua ref,
+  // lời gọi luôn tới bản callback MỚI NHẤT (gán lại mỗi render, đúng
+  // mẫu handleBackspaceRef/finishPracticeRef của chính file này) trong
+  // khi typeChar/handleKeyDown giữ identity ổn định — listener chỉ
+  // đăng ký một lần. Hành vi gọi không đổi: cùng callback, cùng thời
+  // điểm, cùng đối số.
+  const onSegmentChangeRef = useRef(onSegmentChange);
+  onSegmentChangeRef.current = onSegmentChange;
+  const onCorrectKeyRef = useRef(onCorrectKey);
+  onCorrectKeyRef.current = onCorrectKey;
+  const onWrongKeyRef = useRef(onWrongKey);
+  onWrongKeyRef.current = onWrongKey;
+  const onNeutralKeyRef = useRef(onNeutralKey);
+  onNeutralKeyRef.current = onNeutralKey;
 
   // FE-06: elapsed time is measured from wall-clock timestamps, not by
   // counting setInterval ticks (hidden tabs throttle intervals and made
@@ -272,8 +320,8 @@ export function useTypingEngine(options: TypingEngineOptions) {
       || (frontier.segmentIndex === floor.segmentIndex && frontier.wordIndex >= floor.wordIndex)
     ) {
       // Frontier bắt kịp hoặc vượt mốc sàn: nhận frontier làm mốc lưu
-      // mới (thống kê kèm frontier cũng mới hơn — vd từ vừa bị phím lạ
-      // lúc chờ Space lật từ đúng thành sai, FE-08).
+      // mới (thống kê kèm frontier cũng mới hơn — vd từ vừa được chốt
+      // qua đường gõ liền ở trạng thái chờ Space, ĐX-1).
       progressFloorRef.current = frontier;
     }
     const effective = progressFloorRef.current!;
@@ -437,16 +485,161 @@ export function useTypingEngine(options: TypingEngineOptions) {
     // Trước đây hai phím này rơi vào nhánh gõ thường và thành ký tự
     // sai đầu tiên của từ mới (người học ấn Space/dấu phẩy theo thói
     // quen sau một từ dính dấu câu bị auto-skip là trúng ngay). Chốt
-    // này chỉ kích hoạt khi input RỖNG nên không giao nhau với FE-08
-    // (đang chờ Space — input của từ vừa gõ luôn đầy) hay nhánh BS-01
-    // của Đội 19 (từ đã đầy nhưng chưa chốt — input cũng đầy): cả hai
-    // trạng thái đó giữ nguyên hành vi cũ.
+    // này chỉ kích hoạt khi input RỖNG nên không giao nhau với nhánh
+    // chờ Space (input của từ vừa gõ luôn đầy — xem ĐX-1 bên dưới)
+    // hay nhánh BS-01 của Đội 19 (từ đã đầy nhưng chưa chốt — input
+    // cũng đầy).
     if ((key === ' ' || key === ',') && currentWord.input.length === 0) {
       // KEY-SOUND-GAPS: vẫn là phím vật lý được ấn giữa phiên —
       // phát tiếng click trung tính, ngoài ra giữ nguyên no-op.
-      onNeutralKey?.();
+      onNeutralKeyRef.current?.();
       return;
     }
+
+    // Phần gõ vào TỪ HIỆN TẠI (nhánh BS-01 + nhánh gõ thường), tách
+    // thành hàm nội bộ đọc state MỚI NHẤT từ stateRef tại thời điểm
+    // gọi: luồng chính gọi nó sau khi qua các chốt PM-01/chờ Space,
+    // và đường ĐX-1 (gõ liền thay Space) gọi lại ĐÚNG MỘT LẦN trên
+    // state mới sau khi đã chuyển từ — phím chỉ được tiêu thụ một
+    // lần, không đệ quy qua trạng thái chờ Space lần nữa (từ mới dù
+    // gõ một phím là đầy và lại vào chờ Space thì phím đó cũng
+    // không bị xử lý thêm lần nào nữa).
+    const typeIntoCurrentWord = (k: string) => {
+      const st = stateRef.current;
+      if (st.isEnd || st.segments.length === 0) return;
+      const stSeg = st.segments[st.segmentIndex];
+      if (!stSeg) return;
+      const stWord = stSeg.words[st.wordIndex];
+      if (!stWord) return;
+
+      // BS-01: the current word is fully typed but NOT finalized
+      // (charIndex at its end, isSpace false, input intact). This state
+      // is only reachable by Backspace reopening a completed word. The
+      // old code fell through to `expectedChar === undefined` below and
+      // silently swallowed EVERY printable key — letters and Space
+      // alike — so the keyboard looked hard-locked and only Backspace
+      // still worked. Now:
+      //  - Space re-confirms the word: finalize it again and advance
+      //    exactly as if Space had been pressed at the space wait (the
+      //    keypress IS the separator, so a nextSpace word advances
+      //    directly instead of re-entering the wait).
+      //  - Any other key is an extra key with no slot to land in:
+      //    report it as a wrong key (sound only), but change nothing —
+      //    the word is unfinalized and will be judged when re-completed,
+      //    so flipping its stats here would corrupt the counts.
+      if (stWord.word.length > 0 && st.charIndex >= stWord.word.length) {
+        if (k === ' ') {
+          const newSegments = [...st.segments];
+          const seg = { ...newSegments[st.segmentIndex] };
+          const words = [...seg.words];
+          const word: Word = { ...words[st.wordIndex] };
+          words[st.wordIndex] = word;
+          seg.words = words;
+          newSegments[st.segmentIndex] = seg;
+
+          finalizeWord(word);
+          words[st.wordIndex] = { ...word }; // carry the status set by finalizeWord
+
+          const prevSegIdx = st.segmentIndex;
+          const next = moveToNextWord(newSegments, st.segmentIndex, st.wordIndex);
+
+          commit({
+            ...st,
+            segments: newSegments,
+            segmentIndex: next.segmentIndex,
+            wordIndex: next.wordIndex,
+            charIndex: 0,
+            isSpace: false,
+            isEnd: next.isEnd,
+          });
+
+          if (next.isEnd) {
+            finishPracticeRef.current();
+          } else {
+            if (next.segmentIndex !== prevSegIdx) {
+              onSegmentChangeRef.current?.(next.segmentIndex);
+            }
+            saveCurrentProgress();
+          }
+
+          onCorrectKeyRef.current?.();
+        } else {
+          onWrongKeyRef.current?.();
+        }
+        return;
+      }
+
+      // Normal typing: compare key with expected character
+      const expectedChar = stWord.word[st.charIndex];
+      if (!expectedChar) return;
+
+      // Gập dấu phụ như wordHadError: phím gốc cho ký tự có dấu là
+      // phím đúng (tiếng phím đúng, không beep lỗi) — nhất quán chấm.
+      const isCorrect = foldedCharsEqual(k, expectedChar);
+
+      // Build the next state synchronously (outside any setState updater).
+      const newSegments = [...st.segments];
+      const seg = { ...newSegments[st.segmentIndex] };
+      const words = [...seg.words];
+      const word: Word = { ...words[st.wordIndex], input: words[st.wordIndex].input + k };
+      words[st.wordIndex] = word;
+      seg.words = words;
+      newSegments[st.segmentIndex] = seg;
+
+      const newCharIndex = st.charIndex + 1;
+
+      if (newCharIndex >= word.word.length) {
+        // Word finished — finalize its stats exactly once (FE-01).
+        finalizeWord(word);
+        words[st.wordIndex] = { ...word }; // carry the status set by finalizeWord
+
+        if (word.nextSpace) {
+          // Wait for space
+          commit({
+            ...st,
+            segments: newSegments,
+            charIndex: newCharIndex,
+            isSpace: true,
+          });
+          saveCurrentProgress();
+        } else {
+          // No space needed, move to next word directly
+          const prevSegIdx = st.segmentIndex;
+          const next = moveToNextWord(newSegments, st.segmentIndex, st.wordIndex);
+
+          commit({
+            ...st,
+            segments: newSegments,
+            segmentIndex: next.segmentIndex,
+            wordIndex: next.wordIndex,
+            charIndex: 0,
+            isSpace: false,
+            isEnd: next.isEnd,
+          });
+
+          if (next.isEnd) {
+            finishPracticeRef.current();
+          } else {
+            if (next.segmentIndex !== prevSegIdx) {
+              onSegmentChangeRef.current?.(next.segmentIndex);
+            }
+            saveCurrentProgress();
+          }
+        }
+      } else {
+        commit({
+          ...st,
+          segments: newSegments,
+          charIndex: newCharIndex,
+        });
+      }
+
+      if (!isCorrect) {
+        onWrongKeyRef.current?.();
+      } else {
+        onCorrectKeyRef.current?.();
+      }
+    };
 
     // If waiting for space
     if (s.isSpace) {
@@ -468,72 +661,49 @@ export function useTypingEngine(options: TypingEngineOptions) {
           finishPracticeRef.current();
         } else {
           if (next.segmentIndex !== prevSegIdx) {
-            onSegmentChange?.(next.segmentIndex);
+            onSegmentChangeRef.current?.(next.segmentIndex);
           }
           saveCurrentProgress();
         }
 
-        onCorrectKey?.();
+        onCorrectKeyRef.current?.();
       } else {
-        // FE-08: a wrong key while waiting for space is an ERROR on the
-        // just-finished word — it must not silently advance, and it must
-        // not be re-processed through a synthetic KeyboardEvent (which
-        // raced with real keystrokes and reordered input). The word flips
-        // to "wrong" in the stats and the user still has to press Space.
-        const word = currentWord;
-        if (word.type === 'word' && countedRef.current.get(word.id) === false) {
-          countedRef.current.set(word.id, true);
-          correctCount.current = Math.max(0, correctCount.current - 1);
-          wrongCount.current++;
-          wrongWordsSet.current.add(word.word.toLowerCase());
-
-          const newSegments = [...s.segments];
-          const seg = { ...newSegments[s.segmentIndex] };
-          const words = [...seg.words];
-          words[s.wordIndex] = { ...word, status: 'wrong' };
-          seg.words = words;
-          newSegments[s.segmentIndex] = seg;
-          commit({ ...s, segments: newSegments });
+        // ĐX-1 (user chốt 20/11/2026 — THAY hành vi FE-08 cũ): phím ký
+        // tự gõ trong lúc đang chờ Space KHÔNG còn lật từ vừa gõ thành
+        // sai. FE-08 cũ trừ correctCount, cộng wrongCount, đưa từ vào
+        // wrongWordsSet và beep lỗi dù người học chỉ gõ liền chữ đầu
+        // của từ sau theo thói quen gõ thật — điểm khựng lớn nhất của
+        // luồng gõ đoạn văn. Nay: từ vừa gõ GIỮ NGUYÊN kết quả đã chốt
+        // (đúng vẫn đúng, sai vẫn sai, bộ đếm không đổi), engine tự
+        // chuyển sang từ tiếp theo đúng như đường Space ở trên (qua
+        // moveToNextWord — kèm tự điền/bỏ qua các token
+        // shouldAutoSkip, đổi câu, lưu tiến độ), rồi xử lý chính phím
+        // đó như ký tự đầu của từ mới qua typeIntoCurrentWord. Phím
+        // chỉ được tiêu thụ đúng một lần và KHÔNG đi qua một
+        // KeyboardEvent tổng hợp nào (bài học cũ của FE-08 về đua
+        // thứ tự phím vẫn giữ).
+        //
+        // Ngoại lệ PM-01: phím dấu câu/ký hiệu (không phải chữ cái/
+        // chữ số) mà KHÔNG khớp ký tự đầu mong đợi của từ mới thì là
+        // phím thừa TRUNG TÍNH — không chuyển từ, giữ nguyên trạng
+        // thái chờ Space, chỉ phát tiếng click trung tính như
+        // Space/dấu phẩy ở input rỗng. Khớp ký tự đầu của từ mới
+        // (theo luật gập dấu) thì xử lý bình thường như trên.
+        const isLetterOrDigitKey = /[\p{L}\p{N}]/u.test(key);
+        if (!isLetterOrDigitKey) {
+          const peek = peekNextTypeableWord(s.segments, s.segmentIndex, s.wordIndex);
+          const firstChar = peek?.word.word[0];
+          if (!firstChar || !foldedCharsEqual(key, firstChar)) {
+            onNeutralKeyRef.current?.();
+            return;
+          }
         }
-        onWrongKey?.();
-      }
-      return;
-    }
-
-    // BS-01: the current word is fully typed but NOT finalized
-    // (charIndex at its end, isSpace false, input intact). This state
-    // is only reachable by Backspace reopening a completed word. The
-    // old code fell through to `expectedChar === undefined` below and
-    // silently swallowed EVERY printable key — letters and Space
-    // alike — so the keyboard looked hard-locked and only Backspace
-    // still worked. Now:
-    //  - Space re-confirms the word: finalize it again and advance
-    //    exactly as if Space had been pressed at the space wait (the
-    //    keypress IS the separator, so a nextSpace word advances
-    //    directly instead of re-entering the wait).
-    //  - Any other key is an extra key with no slot to land in:
-    //    report it like FE-08's wrong key, but change nothing — the
-    //    word is unfinalized and will be judged when re-completed, so
-    //    flipping its stats here would corrupt the counts.
-    if (currentWord.word.length > 0 && s.charIndex >= currentWord.word.length) {
-      if (key === ' ') {
-        const newSegments = [...s.segments];
-        const seg = { ...newSegments[s.segmentIndex] };
-        const words = [...seg.words];
-        const word: Word = { ...words[s.wordIndex] };
-        words[s.wordIndex] = word;
-        seg.words = words;
-        newSegments[s.segmentIndex] = seg;
-
-        finalizeWord(word);
-        words[s.wordIndex] = { ...word }; // carry the status set by finalizeWord
 
         const prevSegIdx = s.segmentIndex;
-        const next = moveToNextWord(newSegments, s.segmentIndex, s.wordIndex);
+        const next = moveToNextWord(s.segments, s.segmentIndex, s.wordIndex);
 
         commit({
           ...s,
-          segments: newSegments,
           segmentIndex: next.segmentIndex,
           wordIndex: next.wordIndex,
           charIndex: 0,
@@ -542,92 +712,26 @@ export function useTypingEngine(options: TypingEngineOptions) {
         });
 
         if (next.isEnd) {
+          // Không còn từ mới để nhận phím: phím này đóng vai trò dấu
+          // phân cách như Space — kết thúc bài, tiếng phím đúng như
+          // đường Space.
           finishPracticeRef.current();
-        } else {
-          if (next.segmentIndex !== prevSegIdx) {
-            onSegmentChange?.(next.segmentIndex);
-          }
-          saveCurrentProgress();
+          onCorrectKeyRef.current?.();
+          return;
         }
 
-        onCorrectKey?.();
-      } else {
-        onWrongKey?.();
-      }
-      return;
-    }
-
-    // Normal typing: compare key with expected character
-    const expectedChar = currentWord.word[s.charIndex];
-    if (!expectedChar) return;
-
-    // Gập dấu phụ như wordHadError: phím gốc cho ký tự có dấu là
-    // phím đúng (tiếng phím đúng, không beep lỗi) — nhất quán chấm.
-    const isCorrect = foldedCharsEqual(key, expectedChar);
-
-    // Build the next state synchronously (outside any setState updater).
-    const newSegments = [...s.segments];
-    const seg = { ...newSegments[s.segmentIndex] };
-    const words = [...seg.words];
-    const word: Word = { ...words[s.wordIndex], input: words[s.wordIndex].input + key };
-    words[s.wordIndex] = word;
-    seg.words = words;
-    newSegments[s.segmentIndex] = seg;
-
-    const newCharIndex = s.charIndex + 1;
-
-    if (newCharIndex >= word.word.length) {
-      // Word finished — finalize its stats exactly once (FE-01).
-      finalizeWord(word);
-      words[s.wordIndex] = { ...word }; // carry the status set by finalizeWord
-
-      if (word.nextSpace) {
-        // Wait for space
-        commit({
-          ...s,
-          segments: newSegments,
-          charIndex: newCharIndex,
-          isSpace: true,
-        });
+        if (next.segmentIndex !== prevSegIdx) {
+          onSegmentChangeRef.current?.(next.segmentIndex);
+        }
         saveCurrentProgress();
-      } else {
-        // No space needed, move to next word directly
-        const prevSegIdx = s.segmentIndex;
-        const next = moveToNextWord(newSegments, s.segmentIndex, s.wordIndex);
 
-        commit({
-          ...s,
-          segments: newSegments,
-          segmentIndex: next.segmentIndex,
-          wordIndex: next.wordIndex,
-          charIndex: 0,
-          isSpace: false,
-          isEnd: next.isEnd,
-        });
-
-        if (next.isEnd) {
-          finishPracticeRef.current();
-        } else {
-          if (next.segmentIndex !== prevSegIdx) {
-            onSegmentChange?.(next.segmentIndex);
-          }
-          saveCurrentProgress();
-        }
+        typeIntoCurrentWord(key);
       }
-    } else {
-      commit({
-        ...s,
-        segments: newSegments,
-        charIndex: newCharIndex,
-      });
+      return;
     }
 
-    if (!isCorrect) {
-      onWrongKey?.();
-    } else {
-      onCorrectKey?.();
-    }
-  }, [moveToNextWord, onSegmentChange, onCorrectKey, onWrongKey, onNeutralKey, saveCurrentProgress, finalizeWord, commit]);
+    typeIntoCurrentWord(key);
+  }, [moveToNextWord, saveCurrentProgress, finalizeWord, commit]);
 
   const handleKeyDown = useCallback((e: KeyboardEvent) => {
     // FE-04: never steal keys from other UI or the OS/browser.
@@ -709,7 +813,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
     // kể cả khi lần ấn này không xoá được ký tự nào, cho nhất quán
     // với cảm giác phím vật lý. Thuần âm thanh, logic xoá bên dưới
     // không đổi.
-    onNeutralKey?.();
+    onNeutralKeyRef.current?.();
 
     const newSegments = [...prev.segments];
     let si = prev.segmentIndex;
@@ -805,7 +909,7 @@ export function useTypingEngine(options: TypingEngineOptions) {
       charIndex: ci,
       isSpace,
     });
-  }, [commit, unfinalizeWord, onNeutralKey]);
+  }, [commit, unfinalizeWord]);
 
   const handleBackspaceRef = useRef(handleBackspace);
   handleBackspaceRef.current = handleBackspace;
@@ -842,10 +946,10 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (next.isEnd) {
       finishPracticeRef.current();
     } else {
-      onSegmentChange?.(next.segmentIndex);
+      onSegmentChangeRef.current?.(next.segmentIndex);
       saveCurrentProgress();
     }
-  }, [normalizePosition, onSegmentChange, saveCurrentProgress, commit, unfinalizeWord]);
+  }, [normalizePosition, saveCurrentProgress, commit, unfinalizeWord]);
 
   // ─── Jump to segment (P1-5: đồng bộ seek của player với vị trí gõ) ───
   //
@@ -910,10 +1014,10 @@ export function useTypingEngine(options: TypingEngineOptions) {
     if (start.isEnd) {
       finishPracticeRef.current();
     } else {
-      onSegmentChange?.(start.segmentIndex);
+      onSegmentChangeRef.current?.(start.segmentIndex);
       saveCurrentProgress();
     }
-  }, [normalizePosition, onSegmentChange, saveCurrentProgress, commit, unfinalizeWord]);
+  }, [normalizePosition, saveCurrentProgress, commit, unfinalizeWord]);
 
   // ─── Finish / reset ───
 
@@ -997,6 +1101,15 @@ export function useTypingEngine(options: TypingEngineOptions) {
     currentWord,
     currentSegment,
     wrongWordsSet: wrongWordsSet.current,
+    // ĐX-2: bản chụp bộ đếm chốt điểm FE-01 (đọc tại thời điểm render).
+    // Mọi lần finalize/unfinalize đều nằm trong một thao tác có commit()
+    // ngay sau đó (gõ/Backspace/bỏ câu/nhảy câu/khôi phục) nên bản chụp
+    // lúc render luôn khớp bộ đếm thật — trang Practice đọc thẳng hai số
+    // này cho số liệu trực tiếp thay vì quét lại status của toàn bài sau
+    // mỗi phím. Đây cũng là nguồn của thống kê cuối buổi (finishPractice)
+    // nên số trực tiếp và số cuối buổi không thể lệch nhau.
+    correctCount: correctCount.current,
+    wrongCount: wrongCount.current,
     getElapsedTime,
     skipSentence,
     jumpToSegment,

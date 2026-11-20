@@ -11,9 +11,11 @@
  *     luận Đội 24), hoàn thành cả câu không cần gõ dấu câu nào.
  *  3. Hệ quả phụ (cả hai chế độ): Space và dấu "," ở đầu từ mới tinh
  *     (input rỗng) là no-op vô hại — không ghi ký tự sai, không gọi
- *     onWrongKey; nhưng Space GIỮA từ vẫn ghi như ký tự thường, và
- *     FE-08 (phím lạ khi đang chờ Space vẫn lật từ vừa gõ thành sai)
- *     giữ nguyên.
+ *     onWrongKey; nhưng Space GIỮA từ vẫn ghi như ký tự thường. Và
+ *     ĐX-1 (user chốt 20/11/2026, THAY FE-08 cũ): gõ chữ đầu của từ
+ *     sau trong lúc đang chờ Space thì từ vừa gõ giữ nguyên kết quả
+ *     đã chốt, engine tự chuyển từ và nhận phím đó vào từ mới —
+ *     khối test ĐX-1 riêng ở dưới khoá trọn hợp đồng này.
  *  4. Tiến độ đã lưu ở chế độ này không khôi phục được ở chế độ kia
  *     (hai cách parse cho dãy token khác nhau) — engine bắt đầu lại
  *     từ đầu thay vì khôi phục sai vị trí; cùng chế độ vẫn khôi phục.
@@ -253,17 +255,164 @@ describe('PM-01 hệ quả phụ — Space/dấu phẩy ở đầu từ mới l�
     expect(onWrongKey).toHaveBeenCalled();
   });
 
-  it('FE-08 giữ nguyên: phím lạ khi đang chờ Space vẫn lật từ vừa gõ thành sai', () => {
+  it('ĐX-1 (thay FE-08 cũ): gõ liền ký tự của từ sau lúc chờ Space — từ vừa gõ GIỮ ĐÚNG, phím lọt vào từ mới', () => {
     mountEngine([SENTENCE], { punctuationMode: false });
 
     typeText('He');
     expect(engine.isSpace).toBe(true);
 
+    // 'x' không phải Space: theo FE-08 cũ nó lật "He" thành sai và
+    // vẫn kẹt ở trạng thái chờ Space. Theo ĐX-1: "He" giữ đúng,
+    // engine tự sang "exits" và 'x' thành ký tự đầu (sai) của
+    // "exits" — lỗi gõ thường ở từ mới, sửa được bằng Backspace.
     press('x');
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(engine.wrongWordsSet.has('he')).toBe(false);
+    expect(engine.isSpace).toBe(false);
+    expect(engine.currentWord?.word).toBe('exits');
+    expect(engine.currentWord?.input).toBe('x');
+    expect(engine.charIndex).toBe(1);
+    // Tiếng phím sai duy nhất lúc này là của ký tự 'x' trong từ MỚI,
+    // không phải lỗi trừ điểm trên "He".
+    expect(onWrongKey).toHaveBeenCalledTimes(1);
+
+    // Xoá ký tự lạc rồi gõ nốt bài: thống kê cuối sạch — "He" chưa
+    // từng bị tính sai ở bất kỳ thời điểm nào.
+    press('Backspace');
+    expect(engine.currentWord?.input).toBe('');
+    typeText('exits');
+    typeText('then');
+    press(' ');
+    typeText('returns');
+    press(' ');
+    typeText('home');
+    expect(engine.isEnd).toBe(true);
+    expect(completedStats!.totalWords).toBe(5);
+    expect(completedStats!.correctWords).toBe(5);
+    expect(completedStats!.wrongWords).toBe(0);
+  });
+});
+
+describe('ĐX-1 — gõ liền thay Space ở trạng thái chờ Space (user chốt 20/11/2026, thay FE-08)', () => {
+  it('từ vừa gõ SAI sẵn: gõ liền giữ nguyên sai, KHÔNG cộng thêm lần sai nào', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('Hx'); // "He" gõ sai ký tự cuối → chốt sai, đang chờ Space
     expect(wordAt(0, 0).status).toBe('wrong');
-    expect(onWrongKey).toHaveBeenCalled();
-    // Vẫn phải bấm Space mới đi tiếp được
     expect(engine.isSpace).toBe(true);
+    onWrongKey.mockClear();
+
+    press('e'); // chữ đầu đúng của "exits"
+    expect(wordAt(0, 0).status).toBe('wrong'); // giữ nguyên sai như đã chốt
+    expect(engine.currentWord?.word).toBe('exits');
+    expect(engine.currentWord?.input).toBe('e');
+    // 'e' là phím đúng ở từ mới và không có lần sai nào bị cộng thêm
+    expect(onWrongKey).not.toHaveBeenCalled();
+
+    typeText('xits');
+    typeText('then');
+    press(' ');
+    typeText('returns');
+    press(' ');
+    typeText('home');
+    expect(engine.isEnd).toBe(true);
+    // Chỉ đúng 1 từ sai duy nhất là "He" — phím gõ liền không tạo thêm.
+    expect(completedStats!.totalWords).toBe(5);
+    expect(completedStats!.wrongWords).toBe(1);
+    expect(completedStats!.correctWords).toBe(4);
+  });
+
+  it('chuyển từ qua chuỗi token auto-skip (số): gõ liền vẫn tới đúng từ đích, token bị bỏ qua thành skipped', () => {
+    mountEngine(['Room 101 is big.'], { punctuationMode: false });
+
+    typeText('Room');
+    expect(engine.isSpace).toBe(true);
+
+    press('i'); // chữ đầu của "is" — ở giữa có token số "101" bị auto-skip
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(wordAt(0, 1).status).toBe('skipped'); // "101"
+    expect(wordAt(0, 1).input).toBe('101');
+    expect(engine.currentWord?.word).toBe('is');
+    expect(engine.currentWord?.input).toBe('i');
+
+    press('s');
+    press(' ');
+    typeText('big');
+    expect(engine.isEnd).toBe(true);
+    // Chỉ 3 từ loại word được tính (Room / is / big); số không vào tổng.
+    expect(completedStats!.totalWords).toBe(3);
+    expect(completedStats!.correctWords).toBe(3);
+    expect(completedStats!.wrongWords).toBe(0);
+  });
+
+  it('phím dấu câu KHÔNG khớp ký tự đầu của từ mới ở trạng thái chờ Space = no-op trung tính, không chuyển từ', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    expect(engine.isSpace).toBe(true);
+    onNeutralKey.mockClear();
+    onWrongKey.mockClear();
+    onCorrectKey.mockClear();
+
+    press(',');
+    expect(onNeutralKey).toHaveBeenCalledTimes(1);
+    expect(onWrongKey).not.toHaveBeenCalled();
+    expect(onCorrectKey).not.toHaveBeenCalled();
+    // Vẫn nguyên trạng thái chờ Space ở từ "He", kết quả không đổi
+    expect(engine.isSpace).toBe(true);
+    expect(engine.wordIndex).toBe(0);
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(wordAt(0, 0).input).toBe('He');
+
+    press('.');
+    expect(onNeutralKey).toHaveBeenCalledTimes(2);
+    expect(engine.isSpace).toBe(true);
+    expect(engine.wordIndex).toBe(0);
+
+    // Sau các phím thừa trung tính, gõ liền vẫn hoạt động như thường
+    press('e');
+    expect(engine.currentWord?.word).toBe('exits');
+    expect(engine.currentWord?.input).toBe('e');
+  });
+
+  it('Space truyền thống ở trạng thái chờ Space giữ nguyên 100%: chốt từ, sang từ mới trống, tiếng phím đúng', () => {
+    mountEngine([SENTENCE], { punctuationMode: false });
+
+    typeText('He');
+    expect(engine.isSpace).toBe(true);
+    onCorrectKey.mockClear();
+
+    press(' ');
+    expect(onCorrectKey).toHaveBeenCalledTimes(1);
+    expect(engine.isSpace).toBe(false);
+    expect(engine.currentWord?.word).toBe('exits');
+    expect(engine.currentWord?.input).toBe('');
+    expect(engine.charIndex).toBe(0);
+    expect(wordAt(0, 0).status).toBe('correct');
+  });
+
+  it('từ mới chỉ có 1 ký tự: phím gõ liền hoàn thành nó rồi dừng ở chờ Space của nó — phím không chảy tiếp sang từ sau', () => {
+    mountEngine(['He is a man.'], { punctuationMode: false });
+
+    typeText('He');
+    press('i'); // gõ liền sang "is"
+    press('s'); // "is" xong → chờ Space
+    expect(engine.isSpace).toBe(true);
+
+    press('a'); // gõ liền: chuyển từ + 'a' hoàn thành luôn từ "a"
+    expect(engine.currentWord?.word).toBe('a');
+    expect(engine.currentWord?.input).toBe('a');
+    expect(wordAt(0, 2).status).toBe('correct');
+    // Dừng ở chờ Space của "a" — 'a' không bị xử lý lần hai ở "man"
+    expect(engine.isSpace).toBe(true);
+    expect(wordAt(0, 3).input).toBe('');
+
+    press(' ');
+    typeText('man');
+    expect(engine.isEnd).toBe(true);
+    expect(completedStats!.totalWords).toBe(4);
+    expect(completedStats!.correctWords).toBe(4);
+    expect(completedStats!.wrongWords).toBe(0);
   });
 });
 
