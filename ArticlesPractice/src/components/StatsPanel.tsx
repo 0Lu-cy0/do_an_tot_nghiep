@@ -5,6 +5,7 @@ import type { Stats } from '../types';
 import WordLookup from './WordLookup';
 import { primaryButtonClassName } from './ui/Button';
 import CelebrationBurst, { celebrationTierForAccuracy } from './ui/CelebrationBurst';
+import StreakMilestoneCelebration from './StreakMilestoneCelebration';
 import { prefersReducedMotion } from '../utils/theme';
 
 interface StatsPanelProps {
@@ -127,6 +128,11 @@ export default function StatsPanel({ stats, wrongWords, justCompleted = false, o
           originRef={accuracyBlockRef}
           tier={celebrationTier === 2 ? 2 : 1}
         />
+        {/* STREAK (2026-11-20): ăn mừng cột mốc chuỗi ngày học +
+            toast khôi phục — chỉ chạy khi panel dựng từ đường
+            hoàn thành trực tiếp (justCompleted), tự kiểm tra
+            pendingMilestone phía server một lần. */}
+        <StreakMilestoneCelebration active={justCompleted} originRef={accuracyBlockRef} />
 
         {/* Secondary stats */}
         <div className="grid grid-cols-2 gap-3 mb-8">

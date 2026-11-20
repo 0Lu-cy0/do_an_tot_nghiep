@@ -48,6 +48,7 @@ import {
   listWords,
 } from '../services/vocabSessions';
 import { getTags } from '../services/wordTags';
+import { recordStreakActivity } from '../services/streak';
 
 const router = Router();
 
@@ -107,6 +108,13 @@ router.post(
 
 router.post('/sessions/:id/complete', authenticateProfile, async (req: Request, res: Response) => {
   const result = await completeSession(req.profileId!, req.params.id as string);
+  // Streak (050): phiên chốt thành công = một đơn vị Học từ.
+  // complete vốn idempotent (phiên đã completed gọi lại vẫn 200)
+  // và streak chống trùng theo (user, kind, session id) nên gọi
+  // lặp vô hại. Hàm ghi nuốt lỗi — không hỏng luồng chốt phiên.
+  if (result.status === 200 && req.accountId) {
+    await recordStreakActivity(req.accountId, 'vocab', req.params.id as string);
+  }
   res.status(result.status).json(result.body);
 });
 

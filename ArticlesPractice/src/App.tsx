@@ -23,6 +23,7 @@ import EmailVerificationBanner from './components/EmailVerificationBanner';
 import { SidebarContext } from './hooks/useSidebarContext';
 import { useSidebarPreference } from './hooks/useSidebarPreference';
 import { useNavPosition } from './hooks/useNavPosition';
+import { useStreakTimezoneReport } from './hooks/useStreakTimezoneReport';
 import { useAuthStore } from './stores/useAuthStore';
 
 // ĐỢT 0 — BIG UPDATE (bản thử 2026-11-13): tách code theo trang.
@@ -123,6 +124,10 @@ function AppLayout() {
   useEffect(() => {
     checkSession();
   }, [checkSession]);
+
+  // STREAK (2026-11-20): báo múi giờ thiết bị cho server khi đã
+  // đăng nhập (chỉ khi đổi so với lần báo trước — xem hook).
+  useStreakTimezoneReport();
 
   // Dọn danh tính khách cũ đúng một lần cho các trình duyệt đã dùng app
   // trước khi chính sách tài khoản bắt buộc được áp dụng. Cờ riêng giúp

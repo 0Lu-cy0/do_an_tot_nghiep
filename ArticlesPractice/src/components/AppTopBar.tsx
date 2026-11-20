@@ -3,6 +3,7 @@ import { LogOut } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore } from '../stores/useSettingsModalStore';
 import FeedbackButton from './FeedbackDialog';
+import StreakChip from './StreakChip';
 import ThemeToggle from './ThemeToggle';
 import Skeleton from './ui/Skeleton';
 
@@ -142,6 +143,9 @@ export default function AppTopBar() {
         </nav>
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
+          {/* STREAK (2026-11-20): chip lửa chuỗi ngày học — tự ẩn
+              khi chưa đăng nhập/chưa có dữ liệu (xem StreakChip). */}
+          <StreakChip />
           {/* THEME NEO (2026-11-16): đổi theme ngay trên thanh trên
               cùng như phía khách — hiện cả khi đang chờ kiểm tra
               phiên để vào web là bấm được ngay.

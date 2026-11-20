@@ -15,6 +15,7 @@ import vocabRouter from './routes/vocab.route';
 import dictionaryRouter from './routes/dictionary.route';
 import feedbackRouter from './routes/feedback.route';
 import wordListsRouter from './routes/wordLists.route';
+import streakRouter from './routes/streak.route';
 import { runMigrations } from './db/migrate';
 import { startJobReaper } from './services/jobReaper';
 import { runUrlPipeline } from './pipeline/urlRunner';
@@ -144,6 +145,7 @@ app.use('/api/vocab', vocabRouter);
 app.use('/api/dictionary', dictionaryRouter);
 app.use('/api/feedback', feedbackRouter);
 app.use('/api/word-lists', wordListsRouter);
+app.use('/api/streak', streakRouter);
 
 // ─── Audio proxy: stream MinIO files through backend ────────
 // Handles requests like /api/audio/dictation-app/{articleId}/full_audio.wav

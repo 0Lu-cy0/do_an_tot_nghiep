@@ -34,6 +34,7 @@ import { jobCreationLimiter } from '../middleware/jobCreationRateLimit';
 import { urlInfoLimiter } from '../middleware/urlInfoRateLimit';
 import { validateWordErrors, type AttemptWordErrorEntry } from '../services/typingErrorWords';
 import { getDiagnosisState, generateDiagnosis } from '../services/typingDiagnosis';
+import { recordStreakActivity } from '../services/streak';
 import { answerQuiz, generateQuiz, getQuiz, restartQuiz } from '../services/articleQuiz';
 import { generateExerciseSet, generateMixedExerciseSet, type ExerciseAiKind } from '../services/articleExercises';
 import { getExerciseStats, saveExerciseResult } from '../services/exerciseResults';
@@ -1603,6 +1604,12 @@ router.post('/:articleId/attempts', resolvePracticeIdentity, async (req: Request
     if (wordErrorEntries.length === 0) {
       // Đường cũ nguyên vẹn: một INSERT là đủ (tự nó đã nguyên tử).
       const result = await pool.query(insertAttemptSql, attemptParams);
+      // Streak (050): attempt ghi thành công = một đơn vị luyện.
+      // Chỉ tài khoản thật (khách không có streak); hàm ghi nuốt
+      // lỗi nên không bao giờ làm hỏng đường trả 201 này.
+      if (req.accountId) {
+        await recordStreakActivity(req.accountId, 'practice', attemptId);
+      }
       res.status(201).json(result.rows[0]);
       return;
     }
@@ -1638,6 +1645,11 @@ router.post('/:articleId/attempts', resolvePracticeIdentity, async (req: Request
         detailValues
       );
       await client.query('COMMIT');
+      // Streak (050): như đường không chi tiết — ghi sau COMMIT,
+      // nuốt lỗi, chỉ tài khoản thật.
+      if (req.accountId) {
+        await recordStreakActivity(req.accountId, 'practice', attemptId);
+      }
       res.status(201).json(result.rows[0]);
     } catch (err) {
       await client.query('ROLLBACK').catch(() => { /* kết nối đã hỏng — không còn gì để rollback */ });

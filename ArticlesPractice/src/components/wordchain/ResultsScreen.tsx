@@ -18,6 +18,7 @@ import { formatDurationMs } from './ChallengeScreen';
 import WordChainDisplay from './WordChainDisplay';
 import WordPopup from '../dictionary/WordPopup';
 import CelebrationBurst, { type CelebrationTier } from '../ui/CelebrationBurst';
+import StreakMilestoneCelebration from '../StreakMilestoneCelebration';
 import { useKeyboardSound } from '../../hooks/useKeyboardSound';
 import { IconBookOpen, IconBot, IconFlame, IconLifeRing, IconMedal, IconSparkles, IconTrophy } from './icons';
 
@@ -451,6 +452,14 @@ export default function ResultsScreen() {
         originRef={headerRef}
         paletteScopeRef={headerRef}
         tier={celebration?.tier ?? 1}
+      />
+      {/* STREAK (2026-11-20): ăn mừng cột mốc chuỗi ngày học +
+          toast khôi phục — ván vừa kết thúc (có kết quả của ván
+          hiện tại) thì kiểm tra pendingMilestone một lần. */}
+      <StreakMilestoneCelebration
+        active={Boolean(matchId && results.length > 0)}
+        originRef={headerRef}
+        paletteScopeRef={headerRef}
       />
 
       {/* B-04: banner nêu TÊN NGƯỜI THẮNG của ván — trước đây màn

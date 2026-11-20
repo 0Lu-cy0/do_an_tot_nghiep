@@ -5,6 +5,7 @@ import AppHeader from '../AppHeader';
 import { primaryButtonClassName } from '../ui/Button';
 import Skeleton from '../ui/Skeleton';
 import CelebrationBurst, { type CelebrationTier } from '../ui/CelebrationBurst';
+import StreakMilestoneCelebration from '../StreakMilestoneCelebration';
 import StudyCard, { STAGE_LABELS } from './StudyCard';
 import WordTagChips from './WordTagChips';
 import WordCefrBadge from './WordCefrBadge';
@@ -505,6 +506,13 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
                   ? summaryCelebration.tier
                   : 1
               }
+            />
+            {/* STREAK (2026-11-20): ăn mừng cột mốc chuỗi ngày học +
+                toast khôi phục — cùng cổng với ăn mừng tổng kết ở
+                trên (chỉ khi phiên vừa chốt trong lần mở này). */}
+            <StreakMilestoneCelebration
+              active={summaryCelebration?.sessionId === session.id}
+              originRef={summaryCardRef}
             />
           </div>
         </main>

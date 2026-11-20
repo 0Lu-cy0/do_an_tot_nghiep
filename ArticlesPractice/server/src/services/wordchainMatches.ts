@@ -19,6 +19,7 @@ import { createId } from '@paralleldrive/cuid2';
 import { pool } from '../db';
 import { validateMode, validateParticipants } from '../routes/wordchain/validation';
 import { calculateRankRp } from '../routes/wordchain/rank-system';
+import { recordStreakActivityForProfile } from './streak';
 
 // ─── Daily Chain (Đợt 2, WORDCHAIN-APPLY-DESIGN mục 5/5c) ──
 // Hợp đồng đóng băng A↔B: payload cộng khối tuỳ chọn
@@ -417,6 +418,32 @@ export async function saveMatchResult(body: unknown): Promise<SaveMatchResult> {
       }
     } catch (vocabErr) {
       console.error('[WordChain] saveMatchResult vocab recording error (match already saved):', vocabErr);
+    }
+
+    // 7. Streak (050): ván đã chốt = một đơn vị Nối Từ cho mỗi
+    // người chơi là tài khoản thật. Best-effort SAU COMMIT như
+    // ghi vocab: hàm ghi tự tra account_id từ profile (hồ sơ
+    // khách/bot tự bỏ qua), chống trùng theo ref
+    // `${matchId}:${profileId}`, và nuốt lỗi — lỗi streak
+    // không bao giờ làm mất trận đã lưu. occurred_at lấy theo
+    // thời điểm kết thúc ván của payload (lưu lại/lặp lại sau
+    // đó không dời ngày luyện của ván).
+    try {
+      const ended = new Date(endedAt);
+      const occurredAt = Number.isNaN(ended.getTime()) ? undefined : ended;
+      const seenProfiles = new Set<string>();
+      for (const p of participants) {
+        if (p.isBot || !p.userId || seenProfiles.has(p.userId)) continue;
+        seenProfiles.add(p.userId);
+        await recordStreakActivityForProfile(
+          p.userId,
+          'wordchain',
+          `${matchId}:${p.userId}`,
+          occurredAt
+        );
+      }
+    } catch (streakErr) {
+      console.error('[WordChain] saveMatchResult streak recording error (match already saved):', streakErr);
     }
 
     return { status: 201, body: { matchId } };

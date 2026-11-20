@@ -380,5 +380,13 @@ export async function runMigrations(): Promise<void> {
   const emailVerificationSql = readMigration('049_email_verification.sql');
   await pool.query(emailVerificationSql);
 
+  // Migration 050: Streak luyện tập toàn cục (2026-11-20) —
+  // ba bảng mới streak_activity / user_streaks /
+  // streak_repairs cho tính năng streak (thiết kế
+  // research_notes/streak-implementation); chỉ thêm bảng mới,
+  // idempotent: CREATE TABLE/INDEX IF NOT EXISTS
+  const streakSql = readMigration('050_streak.sql');
+  await pool.query(streakSql);
+
   console.log('[DB] Migrations applied');
 }

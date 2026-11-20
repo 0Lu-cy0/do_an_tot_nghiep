@@ -6,6 +6,7 @@ import EmptyState from '../components/ui/EmptyState';
 import Skeleton from '../components/ui/Skeleton';
 import ErrorDiagnosisPanel from '../components/ErrorDiagnosisPanel';
 import ExerciseStatsBlock from '../components/ExerciseStatsBlock';
+import StreakPanel from '../components/StreakPanel';
 import SampleWeekChart from '../components/stats/SampleWeekChart';
 
 // Hợp đồng với backend (Đợt 2, P0-1): GET /api/practice/stats/summary
@@ -156,6 +157,12 @@ export default function StatsPage() {
         <div className="mb-6">
           <p className="text-sm text-white/40">Theo dõi tiến độ luyện tập của bạn.</p>
         </div>
+
+        {/* STREAK (2026-11-20): panel chuỗi ngày học — tự nạp dữ
+            liệu riêng qua useStreakStore, độc lập với trạng thái
+            tải của thống kê luyện gõ bên dưới (kể cả tài khoản 0
+            buổi luyện vẫn có chuỗi từ Học từ/Nối Từ để xem). */}
+        <StreakPanel />
 
         {loadState === 'loading' && (
           <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
