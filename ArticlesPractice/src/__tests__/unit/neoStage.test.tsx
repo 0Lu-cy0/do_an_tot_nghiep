@@ -5,10 +5,13 @@
  *
  *  1. index.css: khối khôi phục tối cũ của .typing-area đã GỠ
  *     (không còn luật nào ép chữ trắng/nền #0A0A1A trong sân
- *     khấu ở neo); sân khấu neo là giấy var(--surface) với caret
- *     + biến trạng thái thu hẹp tông đậm; màu đúng/sai/case-warn
- *     trong sân khấu là các tông đậm đã đo (emerald-800 /
- *     red-700 / #8A6100); dòng dịch có luật theo data-tier; thẻ
+ *     khấu ở neo); sân khấu neo là giấy #FAF0DC (var(--surface)
+ *     ở đợt 2026-11-16, hạ tông giảm lóa ở đợt vá 2026-11-20)
+ *     với caret + biến trạng thái thu hẹp tông đậm; màu
+ *     đúng/sai/case-warn trong sân khấu là các tông đậm đã đo
+ *     (emerald-800 / red-800 / #8A6100); span lỗi mang tint đỏ
+ *     28% + gạch chân đỏ 2px (đợt vá 2026-11-20); dòng dịch có
+ *     luật theo data-tier; thẻ
  *     Học từ (.study-card) về giấy và stage gõ Học từ dùng cùng
  *     bảng đậm. Mọi luật đều nằm dưới [data-theme='neo'] nên
  *     classic không đổi — khẳng định bằng việc các luật sân
@@ -105,7 +108,10 @@ describe('SÂN KHẤU GÕ SÁNG NEO — luật CSS trong index.css', () => {
 
   it('sân khấu neo là giấy + caret/biến trạng thái thu hẹp tông đậm', () => {
     const stageBlock = /\[data-theme='neo'\] \.typing-area \{([^}]*)\}/.exec(css);
-    expect(stageBlock?.[1]).toContain('background: var(--surface);');
+    expect(stageBlock?.[1]).toContain('background: #FAF0DC;');
+    // Giấy sân khấu hạ tông CỤC BỘ: biến --surface toàn cục của
+    // neo vẫn #FFFDF8 cho mọi bề mặt ngoài sân khấu.
+    expect(css).toContain('--surface: #FFFDF8;');
     expect(stageBlock?.[1]).toContain('--caret: #16130E;');
     expect(stageBlock?.[1]).toContain('--state-correct: #065F46;');
     expect(stageBlock?.[1]).toContain('--state-error: #B91C1C;');
@@ -123,13 +129,35 @@ describe('SÂN KHẤU GÕ SÁNG NEO — luật CSS trong index.css', () => {
       String.raw`[data-theme='neo'] .typing-area .text-emerald-400\/70 { color: #047857; }`,
     );
     expect(css).toContain(
-      String.raw`[data-theme='neo'] .typing-area .text-red-400 { color: #B91C1C; }`,
+      String.raw`[data-theme='neo'] .typing-area .text-red-400 { color: #991B1B; }`,
     );
     expect(css).toContain(
-      String.raw`[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.12); }`,
+      String.raw`[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.28); }`,
     );
     expect(css).toContain(
       String.raw`[data-theme='neo'] .typing-area .text-amber-300 { color: #8A6100; }`,
+    );
+  });
+
+  it('span lỗi có gạch chân đỏ 2px ở cả hai scope sân khấu (đợt vá 2026-11-20)', () => {
+    // Selector ghép hai class: chỉ span lỗi của TypingWord (mang
+    // đồng thời .text-red-400 và .bg-red-400/10) mới có gạch
+    // chân; luật .text-red-400 đơn thuần không chứa gạch chân.
+    const typingRule = /\[data-theme='neo'\] \.typing-area \.text-red-400\.bg-red-400\\\/10 \{([^}]*)\}/.exec(css);
+    expect(typingRule).not.toBeNull();
+    expect(typingRule?.[1]).toContain('text-decoration-line: underline;');
+    expect(typingRule?.[1]).toContain('text-decoration-color: #B91C1C;');
+    expect(typingRule?.[1]).toContain('text-decoration-thickness: 2px;');
+    expect(typingRule?.[1]).toContain('text-underline-offset: 3px;');
+    const studyRule = /\[data-theme='neo'\] \.study-typing-stage \.text-red-400\.bg-red-400\\\/10 \{([^}]*)\}/.exec(css);
+    expect(studyRule).not.toBeNull();
+    expect(studyRule?.[1]).toContain('text-decoration-line: underline;');
+    expect(studyRule?.[1]).toContain('text-decoration-color: #B91C1C;');
+    expect(studyRule?.[1]).toContain('text-decoration-thickness: 2px;');
+    expect(studyRule?.[1]).toContain('text-underline-offset: 3px;');
+    // Scope Học từ cũng dùng tint 28% như Luyện tập.
+    expect(css).toContain(
+      String.raw`[data-theme='neo'] .study-typing-stage .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.28); }`,
     );
   });
 
@@ -147,12 +175,12 @@ describe('SÂN KHẤU GÕ SÁNG NEO — luật CSS trong index.css', () => {
 
   it('thẻ Học từ về giấy và stage gõ Học từ dùng cùng bảng đậm', () => {
     const cardBlock = /\[data-theme='neo'\] \.study-card \{([^}]*)\}/.exec(css);
-    expect(cardBlock?.[1]).toContain('background-color: #FFFDF8;');
+    expect(cardBlock?.[1]).toContain('background-color: #FAF0DC;');
     expect(css).toContain(
       String.raw`[data-theme='neo'] .study-typing-stage .text-emerald-400 { color: #065F46; }`,
     );
     expect(css).toContain(
-      String.raw`[data-theme='neo'] .study-typing-stage .text-red-400 { color: #B91C1C; }`,
+      String.raw`[data-theme='neo'] .study-typing-stage .text-red-400 { color: #991B1B; }`,
     );
     expect(css).toContain(
       String.raw`[data-theme='neo'] .study-typing-stage .text-amber-300 { color: #8A6100; }`,

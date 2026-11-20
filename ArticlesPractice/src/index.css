@@ -891,7 +891,7 @@ html.theme-vt-active::view-transition-new(root) {
    viền mực; scope theo class riêng .study-card để không đụng
    bề mặt khác cũng dùng bg-[#111122] (SettingsPanel). */
 [data-theme='neo'] .study-card {
-  background-color: #FFFDF8;
+  background-color: #FAF0DC;
   border-color: #16130E;
 }
 
@@ -1059,9 +1059,10 @@ html.theme-vt-active::view-transition-new(root) {
    (ĐẢO ranh giới đợt theme gốc "giữ sân khấu tối"): sân khấu
    gõ cũng chuyển GIẤY KEM theo neo, giữ khung viền mực + bóng
    cứng. Mọi màu chữ/trạng thái trong sân khấu lấy biến thể đậm
-   đã đo tương phản trên giấy #FFFDF8 (harness đo computed
-   style trên bản build — xem specs): đúng emerald-800, sai
-   red-700 trên tint 12% cùng họ, lệch hoa/thường amber đậm
+   đã đo tương phản trên giấy (harness đo computed style trên
+   bản build — xem specs): đúng emerald-800, sai red-800 trên
+   tint đỏ cùng họ (12% ở đợt 2026-11-16, đã thay bằng 28% ở
+   đợt vá 2026-11-20 dưới đây), lệch hoa/thường amber đậm
    #8A6100, caret và hai biến trạng thái thu hẹp (scoped) về
    đúng các tông đậm đó ngay trong sân khấu. Các nấc chữ trắng
    hạ thành thang mực đậm hơn tầng cấu trúc chung vì chữ trong
@@ -1070,9 +1071,23 @@ html.theme-vt-active::view-transition-new(root) {
    theo token nhấn) để tầng cấu trúc neo phía trên tự dịch như
    mọi bề mặt neo khác. Specificity (0,3,0) thắng tầng cấu
    trúc (0,2,0). Classic không có luật nào ở khối này.
+
+   Đợt vá 2026-11-20 (user phản ánh ký tự lỗi khó nhìn + sân
+   khấu bị lóa): (1) mảng tint lỗi đậm 12% → 28% và span lỗi
+   (selector ghép .text-red-400.bg-red-400/10, đúng span của
+   TypingWord) thêm gạch chân đỏ 2px — kênh hình dạng phụ trợ
+   kênh màu; chữ lỗi red-700 #B91C1C → red-800 #991B1B. Số đo
+   trước/sau: độ tách nền của mảng tint so với giấy 1.22:1 →
+   1.60:1; chữ lỗi trên tint mới 4.59:1. (2) Giấy sân khấu
+   .typing-area và thẻ .study-card hạ #FFFDF8 → #FAF0DC (độ
+   sáng tương đối 0.983 → 0.878) để giảm lóa; chữ mực trên
+   giấy mới vẫn 16.4:1. Phạm vi CHỈ sân khấu gõ neo (cả hai
+   scope .typing-area và .study-typing-stage); --state-error
+   giữ #B91C1C vì biến này nuôi caret micro-feedback; classic
+   và mọi bề mặt neo ngoài sân khấu không đổi.
    ===================================================== */
 [data-theme='neo'] .typing-area {
-  background: var(--surface);
+  background: #FAF0DC;
   border: 2.5px solid #16130E;
   border-radius: 1rem;
   box-shadow: var(--neo-shadow);
@@ -1092,8 +1107,19 @@ html.theme-vt-active::view-transition-new(root) {
 [data-theme='neo'] .typing-area .hover\:text-white:hover { color: #16130E; }
 [data-theme='neo'] .typing-area .text-emerald-400 { color: #065F46; }
 [data-theme='neo'] .typing-area .text-emerald-400\/70 { color: #047857; }
-[data-theme='neo'] .typing-area .text-red-400 { color: #B91C1C; }
-[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.12); }
+[data-theme='neo'] .typing-area .text-red-400 { color: #991B1B; }
+[data-theme='neo'] .typing-area .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.28); }
+/* Span lỗi của TypingWord mang ĐỒNG THỜI .text-red-400 và
+   .bg-red-400/10: gạch chân đỏ chỉ bám đúng span lỗi đó (kênh
+   hình dạng phụ trợ kênh màu, đợt vá 2026-11-20) — phần tử
+   chỉ có .text-red-400 đơn thuần (thông báo lỗi dạng chữ)
+   không dính gạch chân này. */
+[data-theme='neo'] .typing-area .text-red-400.bg-red-400\/10 {
+  text-decoration-line: underline;
+  text-decoration-color: #B91C1C;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
 [data-theme='neo'] .typing-area .text-amber-300 { color: #8A6100; }
 /* Gạch chân nghe chép + thanh chờ Space: vạch mực rõ trên giấy
    (bản trắng mờ của classic chìm hẳn trên nền sáng). */
@@ -1128,8 +1154,16 @@ html.theme-vt-active::view-transition-new(root) {
 [data-theme='neo'] .study-typing-stage .text-emerald-400 { color: #065F46; }
 [data-theme='neo'] .study-typing-stage .text-emerald-400\/70 { color: #047857; }
 [data-theme='neo'] .study-typing-stage .text-emerald-400\/90 { color: #065F46; }
-[data-theme='neo'] .study-typing-stage .text-red-400 { color: #B91C1C; }
-[data-theme='neo'] .study-typing-stage .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.12); }
+[data-theme='neo'] .study-typing-stage .text-red-400 { color: #991B1B; }
+[data-theme='neo'] .study-typing-stage .bg-red-400\/10 { background-color: rgb(185 28 28 / 0.28); }
+/* Như scope .typing-area: gạch chân đỏ chỉ bám span lỗi của
+   TypingWord (mang đồng thời cả hai class), đợt vá 2026-11-20. */
+[data-theme='neo'] .study-typing-stage .text-red-400.bg-red-400\/10 {
+  text-decoration-line: underline;
+  text-decoration-color: #B91C1C;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
 [data-theme='neo'] .study-typing-stage .text-amber-300 { color: #8A6100; }
 /* Nút "Nghe lại" (stage listen): chữ emerald-200 của classic
    chìm trên giấy — về emerald-800 trên tint mint đậm hơn. */
