@@ -29,6 +29,11 @@
  *    sau khi vừa gõ xong một từ (đang chờ Space, từ đã chốt) không
  *    còn lật từ đó thành sai — engine tự chuyển từ và nhận phím đó
  *    làm ký tự đầu của từ mới.
+ *  - BS-02 (user chốt 2026-11-20): Backspace NGAY tại chờ Space
+ *    (từ vừa gõ đủ, chưa bấm Space) cũng không còn bước ma — một
+ *    lần bấm vừa mở lại từ (huỷ chốt) vừa xoá luôn ký tự cuối.
+ *    Trước BS-02, lần bấm đầu chỉ mở lại với input nguyên vẹn nên
+ *    phải bấm hai lần mới xoá được ký tự cuối.
  *  - Sửa lỗi gõ sai THẬT bằng Backspace vẫn nguyên vẹn.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
@@ -303,6 +308,76 @@ describe('BS-01 — hành vi cũ đúng ý đồ phải giữ nguyên', () => {
     expect(completedStats?.totalWords).toBe(3);
     expect(completedStats?.correctWords).toBe(3);
     expect(completedStats?.wrongWords).toBe(0);
+  });
+});
+
+describe('BS-02 — Backspace ngay tại chờ Space (chưa bấm Space) xoá luôn ký tự cuối', () => {
+  it('gõ đủ từ đúng: MỘT Backspace xoá ký tự cuối + huỷ chốt, gõ lại chốt đúng một lần', () => {
+    mountEngine(['That is why.']);
+    typeText('That');
+    expect(engine.isSpace).toBe(true);
+    expect(wordAt(0, 0).status).toBe('correct');
+
+    press(BS); // BS-02: mở lại VÀ xoá luôn 't' trong cùng một lần bấm
+    expect(engine.isSpace).toBe(false);
+    expect(wordAt(0, 0).input).toBe('Tha');
+    expect(wordAt(0, 0).status).toBe('pending');
+    expect(engine.charIndex).toBe(3);
+
+    press(BS); // từ đây xoá tiếp như bình thường
+    expect(wordAt(0, 0).input).toBe('Th');
+
+    typeText('at'); // gõ lại đủ từ → chốt lại
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(engine.isSpace).toBe(true);
+
+    press(' ');
+    typeText('is');
+    press(' ');
+    typeText('why');
+    expect(engine.isEnd).toBe(true);
+    // Từ chỉ được tính đúng MỘT lần dù đã chốt → huỷ chốt → chốt lại.
+    expect(completedStats?.totalWords).toBe(3);
+    expect(completedStats?.correctWords).toBe(3);
+    expect(completedStats?.wrongWords).toBe(0);
+  });
+
+  it('gõ đủ từ SAI: MỘT Backspace xoá ký tự sai cuối, sửa thành đúng, điểm tính một lần', () => {
+    mountEngine(['That is why.']);
+    typeText('Thax');
+    expect(engine.isSpace).toBe(true);
+    expect(wordAt(0, 0).status).toBe('wrong');
+
+    press(BS);
+    expect(wordAt(0, 0).input).toBe('Tha');
+    expect(wordAt(0, 0).status).toBe('pending');
+
+    press('t');
+    expect(wordAt(0, 0).status).toBe('correct');
+    press(' ');
+    typeText('is');
+    press(' ');
+    typeText('why');
+    expect(engine.isEnd).toBe(true);
+    expect(completedStats?.correctWords).toBe(3);
+    expect(completedStats?.wrongWords).toBe(0);
+  });
+
+  it('từ một ký tự: Backspace ở chờ Space xoá sạch input, con trỏ vẫn ở nguyên từ đó', () => {
+    mountEngine(['A b c.']);
+    press('a');
+    expect(engine.isSpace).toBe(true);
+    expect(wordAt(0, 0).status).toBe('correct');
+
+    press(BS);
+    expect(wordAt(0, 0).input).toBe('');
+    expect(engine.charIndex).toBe(0);
+    expect(engine.wordIndex).toBe(0);
+    expect(wordAt(0, 0).status).toBe('pending');
+
+    press('a');
+    expect(wordAt(0, 0).status).toBe('correct');
+    expect(engine.isSpace).toBe(true);
   });
 });
 

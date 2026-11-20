@@ -833,13 +833,21 @@ export function useTypingEngine(options: TypingEngineOptions) {
     };
 
     if (isSpace) {
-      // Cancel the space wait and REOPEN the finished word (FE-01):
-      // it stops counting until it is completed again.
+      // BS-02 (user chốt 2026-11-20): ONE Backspace at the space wait
+      // cancels the wait, REOPENS the finished word (FE-01: it stops
+      // counting until completed again) AND deletes its last
+      // character in the same step. The old code only reopened with
+      // the input intact, so the first Backspace after completing a
+      // word visibly did nothing — a "ghost step" — and a second
+      // press was needed to actually delete a character. This is the
+      // same ghost-step pattern BS-01 removed at the start of a fresh
+      // word; here it survived because the word had not been spaced
+      // yet. ci follows the input length (the engine's invariant).
       const word = newSegments[si].words[wi];
       unfinalizeWord(word);
-      replaceWord(si, wi, { status: 'pending' });
+      ci = Math.max(0, word.input.length - 1);
+      replaceWord(si, wi, { input: word.input.slice(0, ci), status: 'pending' });
       isSpace = false;
-      ci = word.word.length;
     } else if (ci > 0) {
       // Remove last character of the current (not yet finalized) word
       ci--;
