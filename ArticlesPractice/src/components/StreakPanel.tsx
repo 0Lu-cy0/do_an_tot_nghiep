@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Check, Flame, Snowflake, Undo2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Check, ChevronDown, Flame, Snowflake, Undo2 } from 'lucide-react';
 import type { StreakWeekDay, StreakWeekDayState } from '../services/streak';
 import { useStreakStore } from '../stores/useStreakStore';
 import Skeleton from './ui/Skeleton';
@@ -13,8 +13,10 @@ import { primaryButtonClassName } from './ui/Button';
  * nhất (hai con số KHÔNG bao giờ mất khi đứt chuỗi); ô đóng băng
  * còn lại; mục tiêu hôm nay tách riêng (chỉ hiển thị, không trừng
  * phạt); tiến trình tới cột mốc tiếp theo; dòng múi giờ reset
- * 03:00; khối "Cách tính" minh bạch luật; banner khôi phục khi
- * server báo còn cửa sổ khôi phục 48 giờ.
+ * 03:00; khối "Cách tính" minh bạch luật (từ đợt STATS-TOPGRID
+ * 2026-11-20: thu gọn sau nút bấm, dòng 03:00 nằm trong khối
+ * thu gọn); banner khôi phục khi server báo còn cửa sổ khôi
+ * phục 48 giờ.
  *
  * Panel tự nạp dữ liệu qua useStreakStore (dùng chung đệm với chip
  * lửa trên thanh trên cùng) — độc lập với trạng thái tải của phần
@@ -106,6 +108,11 @@ export default function StreakPanel() {
   const error = useStreakStore((s) => s.error);
   const fetchStreak = useStreakStore((s) => s.fetchStreak);
   const sectionRef = useRef<HTMLElement>(null);
+  // STATS-TOPGRID (2026-11-20): khối giải thích "Cách tính" mặc
+  // định THU GỌN sau một nút bấm — panel hết cao, trang Thống kê
+  // thành dashboard hai cột. Nội dung vẫn mount (bọc hidden như
+  // tiền lệ thu/mở panel AI) để mở ra là có ngay.
+  const [howOpen, setHowOpen] = useState(false);
 
   // Panel luôn nạp bản mới nhất khi mở trang Thống kê (chip có thể
   // đã nạp từ trước nhưng hoàn thành hoạt động nằm ngoài trang này).
@@ -133,7 +140,7 @@ export default function StreakPanel() {
       id="streak-panel"
       ref={sectionRef}
       aria-label="Chuỗi ngày học"
-      className="mb-4 scroll-mt-24 rounded-2xl border border-white/10 bg-[var(--surface)] p-5"
+      className="scroll-mt-24 rounded-2xl border border-white/10 bg-[var(--surface)] p-5"
     >
       <div className="flex items-center gap-2">
         <Flame size={20} aria-hidden="true" className="text-[var(--accent)]" fill="currentColor" />
@@ -281,18 +288,33 @@ export default function StreakPanel() {
             </div>
           )}
 
-          <p className="mt-5 text-xs text-white/40">
-            Ngày luyện mới bắt đầu lúc 03:00 — múi giờ {status.timezone}.
-          </p>
-
-          <div className="mt-3 border-t border-white/5 pt-3">
-            <h3 className="text-xs font-semibold uppercase tracking-wider text-white/50">Cách tính</h3>
-            <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-snug text-white/60">
-              <li>Hoàn thành một lượt luyện bài, một phiên Học từ hoặc một ván Nối Từ là tính một ngày.</li>
-              <li>Hoạt động trước 03:00 sáng được tính cho ngày hôm trước.</li>
-              <li>Lỡ một ngày, ô đóng băng tự giữ chuỗi cho bạn; ô được nạp đầy mỗi thứ Hai.</li>
-              <li>Chuỗi lỡ đứt vẫn khôi phục được trong 48 giờ bằng 2 hoạt động (mỗi tháng một lần).</li>
-            </ul>
+          <div className="mt-5 border-t border-white/5 pt-1">
+            <button
+              type="button"
+              onClick={() => setHowOpen((v) => !v)}
+              aria-expanded={howOpen}
+              className="flex min-h-[44px] w-full items-center justify-between rounded-lg text-left focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)] cursor-pointer"
+            >
+              <span className="text-xs font-semibold uppercase tracking-wider text-white/50">
+                Cách tính
+              </span>
+              <ChevronDown
+                size={16}
+                aria-hidden="true"
+                className={`text-white/40 transition-transform ${howOpen ? 'rotate-180' : ''}`}
+              />
+            </button>
+            <div className={howOpen ? undefined : 'hidden'}>
+              <p className="text-xs text-white/40">
+                Ngày luyện mới bắt đầu lúc 03:00 — múi giờ {status.timezone}.
+              </p>
+              <ul className="mt-2 list-disc space-y-1 pl-5 text-sm leading-snug text-white/60">
+                <li>Hoàn thành một lượt luyện bài, một phiên Học từ hoặc một ván Nối Từ là tính một ngày.</li>
+                <li>Hoạt động trước 03:00 sáng được tính cho ngày hôm trước.</li>
+                <li>Lỡ một ngày, ô đóng băng tự giữ chuỗi cho bạn; ô được nạp đầy mỗi thứ Hai.</li>
+                <li>Chuỗi lỡ đứt vẫn khôi phục được trong 48 giờ bằng 2 hoạt động (mỗi tháng một lần).</li>
+              </ul>
+            </div>
           </div>
         </>
       )}

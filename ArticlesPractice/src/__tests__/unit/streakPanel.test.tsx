@@ -71,6 +71,13 @@ async function renderPanel() {
   return container;
 }
 
+async function click(el: HTMLElement) {
+  await act(async () => {
+    el.click();
+  });
+  await flush();
+}
+
 beforeEach(() => {
   streakPayload = streakFixture();
   streakOk = true;
@@ -148,5 +155,22 @@ describe('StreakPanel', () => {
       b.textContent?.includes('Thử lại'),
     );
     expect(retry).toBeTruthy();
+  });
+
+  it('khối Cách tính mặc định thu gọn sau nút bấm, bấm thì mở ra', async () => {
+    await renderPanel();
+    const toggle = Array.from(container.querySelectorAll('button')).find((b) =>
+      b.textContent?.includes('Cách tính'),
+    );
+    expect(toggle).toBeTruthy();
+    expect(toggle!.getAttribute('aria-expanded')).toBe('false');
+    // Nội dung vẫn mount nhưng bọc hidden; dòng 03:00 nằm trong đó.
+    const content = toggle!.parentElement!.querySelector('div');
+    expect(content?.classList.contains('hidden')).toBe(true);
+    expect(content?.textContent).toContain('Ngày luyện mới bắt đầu lúc 03:00');
+
+    await click(toggle!);
+    expect(toggle!.getAttribute('aria-expanded')).toBe('true');
+    expect(content?.classList.contains('hidden')).toBe(false);
   });
 });

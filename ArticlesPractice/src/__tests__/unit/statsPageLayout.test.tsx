@@ -89,11 +89,14 @@ function leafWith(text: string): HTMLElement[] {
   ) as HTMLElement[];
 }
 
-/** Thẻ dải chỉ số: thẻ cha trực tiếp của lưới 2/4 cột chứa 8 ô. */
+/** Thẻ dải chỉ số: thẻ cha trực tiếp của lưới chứa 8 ô.
+ *  STATS-TOPGRID (2026-11-20): thẻ nằm trong cột phải span 5 của
+ *  lưới dashboard hai cột nên lưới trong chỉ còn 2 cột ở mọi cỡ
+ *  (bỏ md:grid-cols-4) — định vị bằng cặp grid-cols-2 + gap-y-5. */
 function stripCard(): HTMLElement {
   const grid = [...container.querySelectorAll('div')].find((d) => {
     const tokens = (d.className ?? '').split(/\s+/);
-    return tokens.includes('grid-cols-2') && tokens.includes('md:grid-cols-4');
+    return tokens.includes('grid-cols-2') && tokens.includes('gap-y-5');
   });
   if (!grid?.parentElement) throw new Error('Không thấy thẻ dải chỉ số');
   return grid.parentElement as HTMLElement;
@@ -201,6 +204,32 @@ describe('StatsPage — STATS-LAYOUT dải chỉ số hợp nhất + panel AI th
 
     // Dòng chân thẻ: lần luyện gần nhất nằm trong cùng thẻ dải.
     expect(card.textContent).toContain('Lần luyện gần nhất:');
+  });
+
+  it('STATS-TOPGRID: panel streak ở cột trái lg:col-span-7, thẻ chỉ số ở cột phải lg:col-span-5 cùng một lưới lg:grid-cols-12', async () => {
+    await renderStats();
+
+    const panel = container.querySelector('#streak-panel');
+    expect(panel).not.toBeNull();
+    const leftCell = panel!.parentElement!;
+    expect((leftCell.className ?? '').split(/\s+/)).toContain('lg:col-span-7');
+    const grid = leftCell.parentElement!;
+    const gridTokens = (grid.className ?? '').split(/\s+/);
+    expect(gridTokens).toContain('grid');
+    expect(gridTokens).toContain('lg:grid-cols-12');
+
+    // Thẻ dải chỉ số nằm trong cột phải span 5 của CÙNG lưới đó.
+    let el: HTMLElement | null = stripCard();
+    let rightCol: HTMLElement | null = null;
+    while (el && el !== grid) {
+      if ((el.className ?? '').split(/\s+/).includes('lg:col-span-5')) {
+        rightCol = el;
+        break;
+      }
+      el = el.parentElement;
+    }
+    expect(rightCol).not.toBeNull();
+    expect(rightCol!.parentElement).toBe(grid);
   });
 
   it('mặc định panel AI MỞ: khung panel không hidden, có nút thu gọn, không có thanh thu gọn', async () => {

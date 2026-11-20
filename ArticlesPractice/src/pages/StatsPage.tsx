@@ -158,43 +158,48 @@ export default function StatsPage() {
           <p className="text-sm text-white/40">Theo dõi tiến độ luyện tập của bạn.</p>
         </div>
 
-        {/* STREAK (2026-11-20): panel chuỗi ngày học — tự nạp dữ
-            liệu riêng qua useStreakStore, độc lập với trạng thái
-            tải của thống kê luyện gõ bên dưới (kể cả tài khoản 0
-            buổi luyện vẫn có chuỗi từ Học từ/Nối Từ để xem). */}
-        <StreakPanel />
-
-        {loadState === 'loading' && (
-          <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
-            {/* Skeleton theo bố cục STATS-DASHBOARD: một thẻ dải
-                chỉ số (8 ô) + lưới 2 cột bên dưới (cột trái span 8
-                khối panel + cột phải span 4 khối ngắn hơn) — trang
-                không nhảy bố cục khi số liệu về. */}
-            <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
-                {Array.from({ length: 8 }).map((_, i) => (
-                  <div key={`metric-${i}`}>
-                    <Skeleton className="h-3 rounded w-20 mb-3" />
-                    <Skeleton className="h-9 rounded w-24" />
-                  </div>
-                ))}
-              </div>
-            </div>
-            <div className="mt-4 grid items-start gap-4 lg:grid-cols-12">
-              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-8">
-                <Skeleton className="h-4 rounded w-40 mb-3" />
-                <Skeleton className="h-4 rounded w-2/3 mb-3" />
-                <Skeleton className="h-24 rounded-xl" />
-              </div>
-              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-4">
-                <Skeleton className="h-4 rounded w-32 mb-3" />
-                <Skeleton className="h-16 rounded-xl" />
-              </div>
-            </div>
+        {/* STATS-TOPGRID (2026-11-20, user duyệt hướng A "dashboard
+            hai cột" — trang hết là một dải dọc): hàng đầu là MỘT
+            lưới 12 cột. Cột trái (span 7): panel chuỗi ngày học —
+            tự nạp dữ liệu riêng qua useStreakStore, độc lập với
+            trạng thái tải của thống kê luyện gõ bên dưới (kể cả
+            tài khoản 0 buổi luyện vẫn có chuỗi từ Học từ/Nối Từ
+            để xem). Cột phải (span 5): thẻ dải chỉ số (STATS-LAYOUT
+            giữ nguyên một thẻ, lưới trong thu còn 2 cột) + ô Hoạt
+            động 7 ngày xếp dọc bên dưới nó; lúc tải/lỗi/trống cột
+            phải mang skeleton / thẻ lỗi / trạng thái trống tương
+            ứng. Dưới lg lưới về một cột: streak trước, chỉ số sau.
+            Lưới dashboard AI + Bài tập giữ nguyên khuôn
+            STATS-DASHBOARD ở dưới lưới này. */}
+        <div className="grid items-start gap-4 lg:grid-cols-12">
+          <div className="lg:col-span-7">
+            <StreakPanel />
           </div>
-        )}
 
-        {loadState === 'error' && (
+          <div className="flex flex-col gap-4 lg:col-span-5">
+            {loadState === 'loading' && (
+              <div aria-busy="true" role="status" aria-label="Đang tải thống kê luyện tập">
+                {/* Skeleton theo bố cục STATS-TOPGRID: thẻ chỉ số
+                    (8 ô, 2 cột) + thẻ biểu đồ — trang không nhảy
+                    bố cục khi số liệu về. */}
+                <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
+                  <div className="grid grid-cols-2 gap-x-4 gap-y-5">
+                    {Array.from({ length: 8 }).map((_, i) => (
+                      <div key={`metric-${i}`}>
+                        <Skeleton className="h-3 rounded w-20 mb-3" />
+                        <Skeleton className="h-9 rounded w-24" />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-4 rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
+                  <Skeleton className="h-4 rounded w-32 mb-3" />
+                  <Skeleton className="h-40 rounded-xl" />
+                </div>
+              </div>
+            )}
+
+            {loadState === 'error' && (
           <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-8 text-center">
             <div className="text-5xl mb-4 opacity-60">⚠️</div>
             <h2 className="text-xl font-semibold text-white mb-2">Không tải được thống kê</h2>
@@ -208,9 +213,9 @@ export default function StatsPage() {
               Thử lại
             </button>
           </div>
-        )}
+            )}
 
-        {loadState === 'success' && summary && isEmpty && (
+            {loadState === 'success' && summary && isEmpty && (
           // ĐỢT 1 — RÀ SOÁT UI/UX (P2): hoán đổi TRÌNH BÀY thuần tuý
           // sang EmptyState dùng chung — nội dung chữ và nút giữ
           // nguyên, quyết định "tài khoản 0 buổi chỉ hiện trạng thái
@@ -229,10 +234,10 @@ export default function StatsPage() {
               </button>
             }
           />
-        )}
+            )}
 
-        {loadState === 'success' && summary && !isEmpty && (
-          <>
+            {loadState === 'success' && summary && !isEmpty && (
+              <>
             {/* STATS-LAYOUT (2026-11-05, user duyệt Cách 1): gom
                 theo khuôn DICTIONARY-LAYOUT / LEARN-LAYOUT. Tám
                 chỉ số của CÙNG một hoạt động luyện gõ — trước đây
@@ -243,7 +248,7 @@ export default function StatsPage() {
                 dải. Mỗi nhãn vẫn chỉ xuất hiện đúng một lần (giữ
                 bất biến của test bố cục: không số nào hiện trùng). */}
             <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5">
-              <div className="grid grid-cols-2 gap-x-4 gap-y-5 md:grid-cols-4">
+              <div className="grid grid-cols-2 gap-x-4 gap-y-5">
                 <StatsMetric
                   label="Buổi đã luyện"
                   value={formatNumber(summary.totalAttempts)}
@@ -287,6 +292,62 @@ export default function StatsPage() {
               )}
             </div>
 
+            {/* ĐỢT 3 — RÀ SOÁT UI/UX (P6): ô "Hoạt động 7 ngày"
+                dùng dữ liệu THẬT (dailyActivity của summary) —
+                hàng riêng span 12 dưới lưới dashboard, cùng
+                khuôn thẻ với dải chỉ số; biểu đồ tái sử dụng
+                SampleWeekChart của bản xem trước khách (cùng
+                họ visx, cùng token màu) để bản thật và bản xem
+                trước kể cùng một câu chuyện. Ô CHỈ nằm trong
+                nhánh !isEmpty: tài khoản 0 buổi vẫn chỉ thấy
+                trạng thái trống như quyết định đã chốt. SVG của
+                biểu đồ là aria-hidden (như bản xem trước) nên
+                kèm danh sách sr-only để công nghệ hỗ trợ đọc
+                được số phút từng ngày. */}
+            {dailyActivity && weekChartData && (
+                <section
+                  aria-label="Hoạt động 7 ngày"
+                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5"
+                >
+                  <h2 className="text-sm font-semibold text-white">Hoạt động 7 ngày</h2>
+                  <p className="mt-1 text-xs text-white/40">
+                    Phút luyện mỗi ngày trong 7 ngày gần nhất
+                  </p>
+                  <div className="relative mt-5 h-40">
+                    <SampleWeekChart data={weekChartData} />
+                  </div>
+                  <ul className="sr-only">
+                    {dailyActivity.map((d) => (
+                      <li key={d.date}>
+                        {WEEKDAY_FULL[weekdayOfDateKey(d.date)]}: {d.minutes} phút
+                      </li>
+                    ))}
+                  </ul>
+                </section>
+            )}
+              </>
+            )}
+          </div>
+        </div>
+
+        {loadState === 'loading' && (
+          <div aria-hidden="true">
+            <div className="mt-4 grid items-start gap-4 lg:grid-cols-12">
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-8">
+                <Skeleton className="h-4 rounded w-40 mb-3" />
+                <Skeleton className="h-4 rounded w-2/3 mb-3" />
+                <Skeleton className="h-24 rounded-xl" />
+              </div>
+              <div className="rounded-2xl border border-white/10 bg-[var(--surface)] p-6 lg:col-span-4">
+                <Skeleton className="h-4 rounded w-32 mb-3" />
+                <Skeleton className="h-16 rounded-xl" />
+              </div>
+            </div>
+          </div>
+        )}
+
+        {loadState === 'success' && summary && !isEmpty && (
+          <>
             {/* STATS-DASHBOARD (2026-11-05, user duyệt Cách A):
                 dưới dải chỉ số là MỘT lưới dashboard 12 cột —
                 cột trái là panel AI (span 8 khi có khối Bài tập,
@@ -374,42 +435,6 @@ export default function StatsPage() {
                 <ExerciseStatsBlock onVisibilityChange={handleExercisesVisibility} />
               </div>
             </div>
-
-            {/* ĐỢT 3 — RÀ SOÁT UI/UX (P6): ô "Hoạt động 7 ngày"
-                dùng dữ liệu THẬT (dailyActivity của summary) —
-                hàng riêng span 12 dưới lưới dashboard, cùng
-                khuôn thẻ với dải chỉ số; biểu đồ tái sử dụng
-                SampleWeekChart của bản xem trước khách (cùng
-                họ visx, cùng token màu) để bản thật và bản xem
-                trước kể cùng một câu chuyện. Ô CHỈ nằm trong
-                nhánh !isEmpty: tài khoản 0 buổi vẫn chỉ thấy
-                trạng thái trống như quyết định đã chốt. SVG của
-                biểu đồ là aria-hidden (như bản xem trước) nên
-                kèm danh sách sr-only để công nghệ hỗ trợ đọc
-                được số phút từng ngày. */}
-            {dailyActivity && weekChartData && (
-              <div className="mt-4 grid gap-4 lg:grid-cols-12">
-                <section
-                  aria-label="Hoạt động 7 ngày"
-                  className="rounded-2xl border border-white/10 bg-[var(--surface)] p-5 lg:col-span-12"
-                >
-                  <h2 className="text-sm font-semibold text-white">Hoạt động 7 ngày</h2>
-                  <p className="mt-1 text-xs text-white/40">
-                    Phút luyện mỗi ngày trong 7 ngày gần nhất
-                  </p>
-                  <div className="relative mt-5 h-40">
-                    <SampleWeekChart data={weekChartData} />
-                  </div>
-                  <ul className="sr-only">
-                    {dailyActivity.map((d) => (
-                      <li key={d.date}>
-                        {WEEKDAY_FULL[weekdayOfDateKey(d.date)]}: {d.minutes} phút
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              </div>
-            )}
           </>
         )}
 
