@@ -2,7 +2,6 @@ import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { LogOut } from 'lucide-react';
 import { useAuthStore } from '../stores/useAuthStore';
 import { useSettingsModalStore } from '../stores/useSettingsModalStore';
-import FeedbackButton from './FeedbackDialog';
 import StreakChip from './StreakChip';
 import ThemeToggle from './ThemeToggle';
 import Skeleton from './ui/Skeleton';
@@ -163,9 +162,10 @@ export default function AppTopBar() {
             <Skeleton className="h-11 w-36 rounded-lg" />
           ) : account ? (
             <>
-              {/* Kênh góp ý (mục 3.6): chỉ tài khoản đã đăng nhập —
-                  FeedbackButton tự ẩn khi không có tài khoản. */}
-              <FeedbackButton />
+              {/* Góp ý KHÔNG còn nút riêng trên thanh này (user chốt
+                  2026-11-20, gỡ để thanh bớt chen chúc): biểu mẫu góp
+                  ý vẫn sống nguyên trong bong bóng "?" (HelpBubble,
+                  tab Góp ý — cùng FeedbackForm dùng chung). */}
               <button
                 type="button"
                 onClick={() => openSettingsModal('account')}
