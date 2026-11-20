@@ -664,6 +664,21 @@ html.theme-vt-active::view-transition-new(root) {
      (xem khối sân khấu gõ sáng ở cuối mục này). Classic không
      đổi một pixel: mọi luật neo chỉ sống dưới [data-theme='neo'].
    ===================================================== */
+
+/* Logo theo theme (2026-11-20): AppTopBar dựng cả hai biến thể,
+   CSS này chọn đúng một — classic hiện bản nền tối, neo hiện bản
+   giấy. Luật ẩn bản neo nằm NGOÀI khối [data-theme='neo'] vì nó
+   là trạng thái mặc định của classic. */
+.app-logo-neo {
+  display: none;
+}
+[data-theme='neo'] .app-logo-neo {
+  display: block;
+}
+[data-theme='neo'] .app-logo-classic {
+  display: none;
+}
+
 :root[data-theme='neo'] {
   --bg: #FFF6E5; /* kem */
   --bg-secondary: #FFEFC9;

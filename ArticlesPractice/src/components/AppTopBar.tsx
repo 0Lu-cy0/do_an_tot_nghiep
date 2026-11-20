@@ -22,7 +22,8 @@ import Skeleton from './ui/Skeleton';
  *    vào hợp đồng này khi offset wrapper sticky của nó xuống đúng
  *    var(--header-h) ở chế độ 'top'.
  *
- * Bên trái: logo 🎧 + Articles Practice → '/'. Giữa: 6 mục nav
+ * Bên trái: logo ảnh (public/logo.png, user chốt 2026-11-20) +
+ * wordmark Articles Practice → '/'. Giữa: 6 mục nav
  * cùng thứ tự/nhãn/route với Sidebar, active theo TIỀN TỐ route
  * nhất quán Sidebar ('/' khớp '/' và '/practice/'). Bên phải: khối
  * tài khoản (avatar + tên → mở modal Cài đặt) và nút Đăng xuất. Layout
@@ -87,6 +88,28 @@ export default function AppTopBar() {
           aria-label="Articles Practice — về trang danh sách bài"
           className="mr-2 inline-flex min-h-[44px] shrink-0 items-center gap-2 rounded-lg font-bold transition-opacity hover:opacity-85 focus:outline-hidden focus-visible:ring-2 focus-visible:ring-[var(--ring)]"
         >
+          {/* Logo ảnh (user chốt 2026-11-20, tự gen theo web):
+              HAI biến thể cùng một biểu tượng (chữ A + sóng âm +
+              caret) — classic nền tối chữ persimmon (/logo.png),
+              neo nền giấy chữ mực + sóng persimmon (/logo-neo.png).
+              Đổi qua lại bằng CSS [data-theme='neo'] trong
+              index.css (class app-logo-classic/app-logo-neo);
+              favicon đổi cùng nhịp trong applyTheme. Cả hai đều
+              nền đặc nên hiển thị dạng ô icon bo góc + viền mảnh,
+              cao 32px. Trang trí thuần: Link đã có aria-label nên
+              img để alt rỗng. */}
+          <img
+            src="/logo.png"
+            alt=""
+            aria-hidden="true"
+            className="app-logo-classic h-8 w-auto shrink-0 rounded-lg ring-1 ring-white/15"
+          />
+          <img
+            src="/logo-neo.png"
+            alt=""
+            aria-hidden="true"
+            className="app-logo-neo h-8 w-auto shrink-0 rounded-lg ring-1 ring-white/15"
+          />
           {/* Khóa thương hiệu (BẢN SẮC C, 4.4 vị trí 1): wordmark
               Space Grotesk + caret nhấp nháy, bỏ gradient + emoji. */}
           <span className="font-display text-sm font-bold tracking-wide text-[var(--text)] sm:text-base">

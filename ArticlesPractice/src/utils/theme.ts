@@ -28,6 +28,17 @@ export function applyTheme(theme: AppTheme): void {
   } else {
     root.removeAttribute('data-theme');
   }
+  // Logo theo theme (user chốt 2026-11-20: màu logo phải khớp
+  // theme): favicon đổi cùng nhịp — classic dùng bản nền tối
+  // (/logo.png), neo dùng bản giấy mực (/logo-neo.png). Logo trên
+  // thanh trên cùng đổi bằng CSS [data-theme='neo'] trong
+  // index.css nên không cần đụng ở đây. Thiếu thẻ link (môi
+  // trường kiểm thử) thì bỏ qua lặng lẽ.
+  const icon = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+  if (icon) {
+    const href = theme === 'neo' ? '/logo-neo.png' : '/logo.png';
+    if (icon.getAttribute('href') !== href) icon.setAttribute('href', href);
+  }
 }
 
 /* =====================
