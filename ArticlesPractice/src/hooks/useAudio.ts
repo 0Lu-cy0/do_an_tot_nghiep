@@ -5,6 +5,14 @@ interface UseAudioOptions {
   /** Called when audio cannot be loaded/played (empty URL, network/format error). */
   onError?: (message: string) => void;
   /**
+   * Xin URL audio MỚI khi URL hiện tại chết (ký sẵn hết hạn → kho lưu
+   * trữ trả 403 cho các range request chưa tải, phần tử audio kẹt im
+   * lặng không bắn 'error'). Trang cung cấp (tải lại dữ liệu bài, lấy
+   * audioUrl vừa ký lại); hook tự áp lại ý định phát/nạp hiện tại với
+   * URL mới trước khi báo lỗi. Không truyền → hành vi cũ nguyên vẹn.
+   */
+  refreshUrl?: () => Promise<string | null>;
+  /**
    * P1-5: called after a user seek in CONTINUOUS mode with the absolute
    * time (seconds) the playhead landed on — the page uses it to sync the
    * typing position to the segment containing that time. Not fired in
@@ -15,6 +23,16 @@ interface UseAudioOptions {
   initialVolume?: number;
   mode?: 'continuous' | 'segmented';
 }
+
+/** Thông điệp lỗi phát audio dùng chung (sự kiện 'error' + watchdog kẹt). */
+const AUDIO_LOAD_ERROR_MESSAGE =
+  'Không phát được âm thanh. Tệp audio có thể bị lỗi hoặc không tải được.';
+/** Sau một lần playSegment, quá thời gian này mà phần tử chưa từng bắn 'play' và vẫn paused → coi như kẹt (URL chết lặng). */
+const STALL_WATCHDOG_MS = 5000;
+/** Khoảng cách tối thiểu giữa hai lần tự phục hồi URL. */
+const RECOVERY_COOLDOWN_MS = 30_000;
+/** Số lần phục hồi LIÊN TIẾP tối đa khi chưa có lần phát thành công nào ở giữa. */
+const MAX_CONSECUTIVE_RECOVERIES = 2;
 
 const resolveUrl = (url: string) => {
   if (!url) return '';
@@ -77,6 +95,8 @@ export function useAudio(options: UseAudioOptions = {}) {
   onErrorRef.current = options.onError;
   const onSeekRef = useRef(options.onSeek);
   onSeekRef.current = options.onSeek;
+  const refreshUrlRef = useRef(options.refreshUrl);
+  refreshUrlRef.current = options.refreshUrl;
 
   // Use refs for volume/speed to stabilize useCallback deps
   const volumeRef = useRef(volume);
@@ -153,6 +173,107 @@ export function useAudio(options: UseAudioOptions = {}) {
     onErrorRef.current?.(message);
   }, []);
 
+  // ─── Tự phục hồi khi URL audio chết/kẹt ─────────────────────────
+  // Ý định phát hiện tại: câu đang nhắm tới + có muốn NGHE hay chỉ
+  // nạp. playSegment ghi shouldPlay=true, loadSegment ghi false;
+  // người dùng chủ động dừng (pause/togglePlay) → shouldPlay=false
+  // để phục hồi không tự phát lại trái ý.
+  const intentRef = useRef<{
+    segment: { startTime: number; endTime: number };
+    shouldPlay: boolean;
+  } | null>(null);
+  // playSegment/loadSegment được khai báo SAU khối này — phục hồi gọi
+  // chúng qua ref trung gian (gán ở thân component, cạnh return).
+  const playSegmentRef = useRef<(
+    segment: { startTime: number; endTime: number },
+    mainAudioUrl: string,
+  ) => void>(() => {});
+  const loadSegmentRef = useRef<(
+    segment: { startTime: number; endTime: number },
+    mainAudioUrl: string,
+  ) => void>(() => {});
+  // Watchdog kẹt phát: hẹn giờ thuộc về lần playSegment mới nhất
+  // (gắn kèm seq của loadSeqRef như FE-05) + cờ "lần thử này đã bắn
+  // 'play' hay chưa".
+  const watchdogTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const attemptPlayedRef = useRef(false);
+  const lastRecoveryAtRef = useRef(0);
+  const consecutiveRecoveriesRef = useRef(0);
+  const recoveryInFlightRef = useRef(false);
+
+  const clearWatchdog = useCallback(() => {
+    if (watchdogTimerRef.current) {
+      clearTimeout(watchdogTimerRef.current);
+      watchdogTimerRef.current = null;
+    }
+  }, []);
+
+  /**
+   * Thử chữa URL chết: xin URL mới qua refreshUrl của trang rồi áp
+   * lại ĐÚNG ý định hiện tại qua đường prepareSegment chuẩn
+   * (playSegment/loadSegment tự tăng loadSeq, gán src, chờ canplay).
+   * Trả true khi đã áp URL mới; false khi không chữa được (không có
+   * refreshUrl, đang chống lặp/trần liên tiếp, URL mới null/trùng cũ)
+   * — nơi gọi tự reportError như hành vi cũ. Không hiện lỗi trong lúc
+   * đang chữa.
+   */
+  const attemptRecovery = useCallback(async (): Promise<boolean> => {
+    const refresh = refreshUrlRef.current;
+    const audio = audioRef.current;
+    const intent = intentRef.current;
+    if (!refresh || !audio || !intent || recoveryInFlightRef.current) return false;
+    const now = Date.now();
+    if (now - lastRecoveryAtRef.current < RECOVERY_COOLDOWN_MS) return false;
+    if (consecutiveRecoveriesRef.current >= MAX_CONSECUTIVE_RECOVERIES) return false;
+
+    recoveryInFlightRef.current = true;
+    lastRecoveryAtRef.current = now;
+    consecutiveRecoveriesRef.current++;
+    try {
+      const newUrl = await refresh();
+      if (!newUrl) return false;
+      const current = audioRef.current;
+      if (!current) return false;
+      // URL mới mà giống hệt URL đang gán = server chưa ký lại được
+      // (hoặc lỗi ở chỗ khác) — áp lại cũng kẹt tiếp, coi như thất bại.
+      if (resolveUrl(newUrl) === current.src) return false;
+      if (intent.shouldPlay) {
+        playSegmentRef.current(intent.segment, newUrl);
+      } else {
+        loadSegmentRef.current(intent.segment, newUrl);
+      }
+      return true;
+    } catch {
+      return false;
+    } finally {
+      recoveryInFlightRef.current = false;
+    }
+  }, []);
+
+  // Đặt watchdog sau mỗi lần playSegment: sau STALL_WATCHDOG_MS mà
+  // lần thử này chưa từng bắn 'play' và phần tử vẫn paused → URL có
+  // thể đã chết lặng (403 cho range request không sinh 'error') →
+  // thử phục hồi; chữa không được thì báo lỗi như cũ.
+  const armWatchdog = useCallback(() => {
+    clearWatchdog();
+    // Không có refreshUrl → không có đường phục hồi: giữ hành vi cũ
+    // nguyên vẹn (kẹt lặng, không tự báo lỗi sau 5 giây).
+    if (!refreshUrlRef.current) return;
+    attemptPlayedRef.current = false;
+    const seq = loadSeqRef.current;
+    const timer = setTimeout(() => {
+      if (watchdogTimerRef.current === timer) watchdogTimerRef.current = null;
+      if (seq !== loadSeqRef.current) return; // lần thử mới hơn/cleanup đã thay
+      const audio = audioRef.current;
+      if (!audio) return;
+      if (attemptPlayedRef.current || !audio.paused) return; // đã phát được
+      void attemptRecovery().then((recovered) => {
+        if (!recovered) reportError(AUDIO_LOAD_ERROR_MESSAGE);
+      });
+    }, STALL_WATCHDOG_MS);
+    watchdogTimerRef.current = timer;
+  }, [clearWatchdog, attemptRecovery, reportError]);
+
   // Segment boundary handling — uses ref so it always calls latest onSegmentEnd
   const handleTimeUpdate = useCallback(() => {
     const audio = audioRef.current;
@@ -192,6 +313,11 @@ export function useAudio(options: UseAudioOptions = {}) {
       audio.preload = 'auto';
       const listeners = {
         play: () => {
+          // Phát thành công: lần thử hiện tại đã "sống" — huỷ
+          // watchdog kẹt và đặt lại bộ đếm phục hồi liên tiếp.
+          attemptPlayedRef.current = true;
+          consecutiveRecoveriesRef.current = 0;
+          clearWatchdog();
           setIsPlaying(true);
           startProgressTracking();
         },
@@ -205,10 +331,19 @@ export function useAudio(options: UseAudioOptions = {}) {
           stopProgressTracking();
         },
         // FE-18: surface load/format errors instead of total silence.
+        // Nay: có refreshUrl thì thử PHỤC HỒI trước (URL ký sẵn chết
+        // là lỗi chữa được), chỉ báo lỗi khi chữa không xong; không
+        // có refreshUrl → báo ngay như cũ.
         error: () => {
           setIsPlaying(false);
           stopProgressTracking();
-          reportError('Không phát được âm thanh. Tệp audio có thể bị lỗi hoặc không tải được.');
+          if (!refreshUrlRef.current) {
+            reportError(AUDIO_LOAD_ERROR_MESSAGE);
+            return;
+          }
+          void attemptRecovery().then((recovered) => {
+            if (!recovered) reportError(AUDIO_LOAD_ERROR_MESSAGE);
+          });
         },
       };
       audio.addEventListener('play', listeners.play);
@@ -220,7 +355,7 @@ export function useAudio(options: UseAudioOptions = {}) {
       audioRef.current = audio;
     }
     return audioRef.current;
-  }, [startProgressTracking, stopProgressTracking, handleTimeUpdate, reportError]);
+  }, [startProgressTracking, stopProgressTracking, handleTimeUpdate, reportError, clearWatchdog, attemptRecovery]);
 
   /**
    * Shared load/play preparation.
@@ -280,6 +415,10 @@ export function useAudio(options: UseAudioOptions = {}) {
     segment: { startTime: number; endTime: number },
     mainAudioUrl: string,
   ) => {
+    // Ý định hiện tại: chỉ NẠP câu này (phục hồi nếu URL chết cũng
+    // chỉ nạp lại, không tự phát).
+    intentRef.current = { segment, shouldPlay: false };
+    clearWatchdog();
     prepareSegment(segment, mainAudioUrl, (audio) => {
       audio.volume = volumeRef.current / 100;
       audio.playbackRate = speedRef.current;
@@ -304,13 +443,16 @@ export function useAudio(options: UseAudioOptions = {}) {
         setDuration(fullDuration);
       }
     });
-  }, [prepareSegment]);
+  }, [prepareSegment, clearWatchdog]);
 
   // Play a segment (seek & play)
   const playSegment = useCallback((
     segment: { startTime: number; endTime: number },
     mainAudioUrl: string,
   ) => {
+    // Ý định hiện tại: PHÁT câu này (phục hồi nếu URL chết sẽ phát
+    // lại đúng câu này bằng URL mới).
+    intentRef.current = { segment, shouldPlay: true };
     prepareSegment(segment, mainAudioUrl, (audio) => {
       audio.volume = volumeRef.current / 100;
       audio.playbackRate = speedRef.current;
@@ -326,21 +468,37 @@ export function useAudio(options: UseAudioOptions = {}) {
       // FE-05: log play() failures (autoplay policy etc.) instead of
       // swallowing them completely.
       playSafely(audio);
+      // Watchdog kẹt phát: URL chết lặng thì play() có thể resolve
+      // mà không bao giờ phát thật — hẹn giờ kiểm tra sau.
+      armWatchdog();
     });
-  }, [prepareSegment]);
+  }, [prepareSegment, armWatchdog]);
+
+  // Gán ref trung gian cho đường phục hồi (attemptRecovery khai báo
+  // ở trên, trước hai hàm này).
+  playSegmentRef.current = playSegment;
+  loadSegmentRef.current = loadSegment;
 
   // Replay current segment
   const replaySegment = useCallback(() => {
     const audio = audioRef.current;
     if (!audio || !audio.src) return;
+    // Nghe lại cũng là một ý định PHÁT: gắn watchdog như playSegment
+    // để nếu URL đã chết lặng thì đường phục hồi vẫn chữa được thay
+    // vì im lặng vĩnh viễn.
+    if (intentRef.current) intentRef.current.shouldPlay = true;
     audio.currentTime = segStartRef.current;
     playSafely(audio);
-  }, []);
+    armWatchdog();
+  }, [armWatchdog]);
 
-  // Pause
+  // Pause — người dùng chủ động dừng: xoá ý định phát để watchdog/
+  // phục hồi không tự phát lại sau lưng.
   const pause = useCallback(() => {
+    if (intentRef.current) intentRef.current.shouldPlay = false;
+    clearWatchdog();
     audioRef.current?.pause();
-  }, []);
+  }, [clearWatchdog]);
 
   // Seek relative to mode (0-1)
   const seek = useCallback((fraction: number) => {
@@ -380,8 +538,12 @@ export function useAudio(options: UseAudioOptions = {}) {
     if (!audio || !audio.src) return;
 
     if (!audio.paused) {
+      // Sang trạng thái dừng do người dùng: xoá ý định phát như pause().
+      if (intentRef.current) intentRef.current.shouldPlay = false;
+      clearWatchdog();
       audio.pause();
     } else {
+      if (intentRef.current) intentRef.current.shouldPlay = true;
       const boundary = modeRef.current === 'continuous'
         ? segEndRef.current
         : segEndRef.current - 0.05;
@@ -390,8 +552,10 @@ export function useAudio(options: UseAudioOptions = {}) {
         audio.currentTime = segStartRef.current;
       }
       playSafely(audio);
+      // Phát tiếp thủ công cũng gắn watchdog kẹt như playSegment.
+      armWatchdog();
     }
-  }, []);
+  }, [clearWatchdog, armWatchdog]);
 
   // Change speed
   const changeSpeed = useCallback((newSpeed: number) => {
@@ -414,6 +578,8 @@ export function useAudio(options: UseAudioOptions = {}) {
   // the practice page).
   const cleanup = useCallback(() => {
     loadSeqRef.current++; // invalidate pending load callbacks
+    clearWatchdog();
+    intentRef.current = null;
     stopProgressTracking();
     const audio = audioRef.current;
     if (audio) {
@@ -438,7 +604,7 @@ export function useAudio(options: UseAudioOptions = {}) {
     segStartRef.current = 0;
     segEndRef.current = 0;
     setIsPlaying(false);
-  }, [stopProgressTracking, removePendingListener]);
+  }, [stopProgressTracking, removePendingListener, clearWatchdog]);
 
   // Clean up on unmount
   useEffect(() => {

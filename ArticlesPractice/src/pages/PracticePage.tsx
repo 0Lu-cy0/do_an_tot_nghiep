@@ -83,6 +83,24 @@ export default function PracticePage() {
     }
   };
 
+  // Tải dữ liệu bài (GET /api/practice/:id) — dùng cho lần mở bài
+  // lẫn đường làm mới URL audio: URL ký sẵn hết hạn giữa buổi thì
+  // tải lại để nhận audioUrl vừa được ký lại (xem handleRefreshAudioUrl).
+  const fetchPracticeData = useCallback(async (): Promise<PracticeData> => {
+    const res = await fetch(`/api/practice/${encodeURIComponent(articleId ?? '')}`, {
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      // Backend error shape is { error: { code, message } } — reading
+      // data.error directly would print "[object Object]" (FE-11)
+      const data = await res.json().catch(() => null);
+      throw new Error(
+        data?.error?.message || data?.message || `Không tải được bài viết (${res.status})`
+      );
+    }
+    return (await res.json()) as PracticeData;
+  }, [articleId]);
+
   useEffect(() => {
     if (!articleId) {
       setError('Không có mã bài viết');
@@ -94,18 +112,7 @@ export default function PracticePage() {
 
     async function fetchArticle() {
       try {
-        const res = await fetch(`/api/practice/${encodeURIComponent(articleId ?? '')}`, {
-          credentials: 'include',
-        });
-        if (!res.ok) {
-          // Backend error shape is { error: { code, message } } — reading
-          // data.error directly would print "[object Object]" (FE-11)
-          const data = await res.json().catch(() => null);
-          throw new Error(
-            data?.error?.message || data?.message || `Không tải được bài viết (${res.status})`
-          );
-        }
-        const data: PracticeData = await res.json();
+        const data = await fetchPracticeData();
         // Hoà giải tiến trình server ↔ local TRƯỚC khi PracticeUI
         // (và engine) mount: bản thắng được gieo vào localStorage
         // để engine khôi phục bằng đúng cơ chế cũ, và effect quyết
@@ -201,7 +208,7 @@ export default function PracticePage() {
 
     fetchArticle();
     return () => { cancelled = true; };
-  }, [articleId]);
+  }, [articleId, fetchPracticeData]);
 
   // Check progress once data is loaded
   useEffect(() => {
@@ -239,6 +246,26 @@ export default function PracticePage() {
       setResumeState('ready');
     }
   }, [practiceData]);
+
+  // Làm mới URL audio cho PracticeUI (useAudio.refreshUrl): tải lại
+  // dữ liệu bài để lấy audioUrl ký mới, nhưng GIỮ NGUYÊN mảng
+  // segments hiện tại (cùng identity) để engine gõ không bị dựng
+  // lại giữa buổi. Lỗi/không có dữ liệu → null (hook tự rơi về báo
+  // lỗi như cũ).
+  const practiceDataRef = useRef(practiceData);
+  practiceDataRef.current = practiceData;
+  const handleRefreshAudioUrl = useCallback(async (): Promise<string | null> => {
+    const current = practiceDataRef.current;
+    if (!current) return null;
+    try {
+      const fresh = await fetchPracticeData();
+      if (fresh.id !== current.id) return null;
+      setPracticeData({ ...fresh, segments: current.segments });
+      return fresh.audioUrl || null;
+    } catch {
+      return null;
+    }
+  }, [fetchPracticeData]);
 
   const handleResume = () => {
     if (savedProgress) {
@@ -372,6 +399,7 @@ export default function PracticePage() {
       data={practiceData}
       resumeSegmentIndex={resumeSegmentIndex}
       progressResetPending={progressResetPending}
+      onRefreshAudioUrl={handleRefreshAudioUrl}
     />
   );
 }
@@ -383,9 +411,11 @@ interface PracticeUIProps {
   resumeSegmentIndex?: number;
   /** Server đang giữ mốc completed cho bài này: lượt lưu tiến trình đầu tiên của phiên phải kèm reset để gỡ mốc đó. */
   progressResetPending?: boolean;
+  /** Xin URL audio ký mới khi URL hiện tại chết giữa buổi (useAudio.refreshUrl). */
+  onRefreshAudioUrl?: () => Promise<string | null>;
 }
 
-function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: PracticeUIProps) {
+function PracticeUI({ data, resumeSegmentIndex, progressResetPending, onRefreshAudioUrl }: PracticeUIProps) {
   const navigate = useNavigate();
   // Đợt TRẢI NGHIỆM KHÁCH: khách (không account, đã kiểm tra phiên
   // xong) KHÔNG thấy ArticleQuiz + ArticleExercises ở màn hoàn
@@ -509,6 +539,16 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
   const seekSyncRef = useRef(false);
   const seekSyncHandlerRef = useRef<(timeSeconds: number) => void>(() => {});
 
+  // Làm mới URL audio khi URL ký sẵn chết giữa buổi: prop đi qua ref
+  // + callback ổn định (cùng mẫu seekSyncHandlerRef) để useAudio
+  // luôn gọi đúng bản mới nhất, không giữ closure cũ.
+  const refreshAudioUrlRef = useRef(onRefreshAudioUrl);
+  refreshAudioUrlRef.current = onRefreshAudioUrl;
+  const handleRefreshAudioUrlStable = useCallback(
+    () => refreshAudioUrlRef.current?.() ?? Promise.resolve(null),
+    []
+  );
+
   const [audioMode, setAudioMode] = useState<'continuous' | 'segmented'>(
     settings.audioModeDefault ?? 'continuous'
   );
@@ -539,6 +579,7 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     mode: audioMode,
     onError: handleAudioError,
     onSeek: (timeSeconds) => seekSyncHandlerRef.current(timeSeconds),
+    refreshUrl: handleRefreshAudioUrlStable,
   });
 
   // Keyboard sounds
@@ -570,9 +611,19 @@ function PracticeUI({ data, resumeSegmentIndex, progressResetPending }: Practice
     }
   }, [audio, data, settings.autoPlayOnSegmentChange]);
 
-  // Load initial segment on mount/ready
+  // Load initial segment on mount/ready — CHỐT CHẶN: chỉ chạy khi
+  // (bài, điểm học tiếp) THẬT SỰ đổi so với lần đã khởi tạo. Sau khi
+  // làm mới URL audio, data.audioUrl đổi nhưng buổi học không đổi:
+  // chạy lại effect này sẽ nạp/phát lại câu resumeSegmentIndex (sai
+  // câu đang học), nên cặp đã xử lý được ghi vào ref để chặn.
+  const initializedForRef = useRef<{ articleId: string; resumeIndex: number } | null>(null);
   useEffect(() => {
     const segIdx = resumeSegmentIndex ?? 0;
+    const prevInit = initializedForRef.current;
+    if (prevInit && prevInit.articleId === data.id && prevInit.resumeIndex === segIdx) {
+      return;
+    }
+    initializedForRef.current = { articleId: data.id, resumeIndex: segIdx };
     const segment = data.segments[segIdx];
     if (segment) {
       if (settings.autoPlayOnSegmentChange) {
