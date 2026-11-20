@@ -91,7 +91,7 @@ async function loadSessionItems(q: Queryable, sessionId: string): Promise<any[]>
   const res = await q.query(
     `SELECT id, session_id, word, item_kind, position, stage, status,
             is_retry, wrong_times, grade, sentence, article_id,
-            self_rating, duration_ms
+            self_rating, duration_ms, wrong_total_all, retry_round, retry_passed
        FROM vocab_session_items
       WHERE session_id = $1
       ORDER BY position ASC`,
@@ -198,6 +198,10 @@ async function buildSessionPayload(q: Queryable, session: any): Promise<any> {
         status: i.status,
         isRetry: i.is_retry === true,
         wrongTimes: i.wrong_times,
+        // Đợt siết vòng làm lại (migration 051): FE hiển thị
+        // nhãn vòng làm lại + kết quả qua sạch ở tổng kết.
+        retryRound: i.retry_round ?? 0,
+        retryPassed: i.retry_passed ?? null,
         durationMs: i.duration_ms ?? 0,
         grade: i.grade,
         sentence: i.sentence,
@@ -1644,7 +1648,7 @@ export async function submitItemResult(
     const itemRes = await client.query(
       `SELECT id, session_id, word, item_kind, position, stage, status,
               is_retry, wrong_times, grade, sentence, article_id,
-              self_rating, duration_ms
+              self_rating, duration_ms, wrong_total_all, retry_round, retry_passed
          FROM vocab_session_items
         WHERE id = $1 AND session_id = $2 FOR UPDATE`,
       [itemId, sessionId]
@@ -1714,12 +1718,26 @@ export async function submitItemResult(
           WHERE id = $1`,
         [item.id, durationMs ?? 0, item.stage === 'identify' && selfRating !== null, selfRating, now]
       );
+      // Migration 051 — tổng sai CHƯA LỌC của item gốc: cộng
+      // effectiveWrong của MỌI stage gốc (gồm cả follow bị
+      // loại khỏi điểm hạng). Đây là căn cứ ứng viên vòng làm
+      // lại (thiết kế 5.2); sai ở các stage vòng làm lại
+      // KHÔNG cộng vào đây (chỉ cộng wrong_total toàn cục ở
+      // trên như cũ).
+      await client.query(
+        `UPDATE vocab_session_items
+            SET wrong_total_all = wrong_total_all + $2, updated_at = $3
+          WHERE id = $1`,
+        [item.id, effectiveWrong, now]
+      );
     }
 
     let itemStatus: string = item.status;
     let itemStageOut: string = item.stage;
     let gradeInfo: { grade: GradeValue; gradeLabel: string; nextDueAt: string } | null = null;
     let masteredMarked = false;
+    let retryPassedNow: boolean | null = null;
+    let retryRoundOut: number | null = null;
 
     if (selfRating === 'mastered') {
       // "Đã thuộc" ở identify: rời phiên ngay (item skipped), thẻ
@@ -1741,10 +1759,21 @@ export async function submitItemResult(
       );
     } else if (item.is_retry === true) {
       // Vòng làm lại xong: không đổi hạng/lịch đã chốt, không ghi log.
+      // Đợt siết vòng làm lại (migration 051, thiết kế 5.2):
+      // stage cuối của chuỗi retry luôn là spell — "qua sạch"
+      // khi spell nộp 0 sai. Chưa sạch mà còn vòng (retry_round
+      // < 3) thì khối mở vòng bên dưới mở vòng kế ngay trong
+      // cùng giao dịch; hết trần thì item đóng hẳn với
+      // retry_passed = false.
       itemStatus = 'done';
+      retryPassedNow = effectiveWrong === 0;
+      // Chụp vòng VỪA khép trước khi khối mở vòng bên dưới
+      // cộng retry_round cho vòng kế (response phải nói vòng
+      // vừa xong, payload GET mới nói vòng sắp học).
+      retryRoundOut = item.retry_round ?? 0;
       await client.query(
-        `UPDATE vocab_session_items SET status = 'done', updated_at = $2 WHERE id = $1`,
-        [item.id, now]
+        `UPDATE vocab_session_items SET status = 'done', retry_passed = $2, updated_at = $3 WHERE id = $1`,
+        [item.id, retryPassedNow, now]
       );
     } else {
       // Chốt hạng ngay khi item xong (mục 2.3) + lên lịch FSRS
@@ -1776,19 +1805,28 @@ export async function submitItemResult(
       );
     }
 
-    // Vòng làm lại (mục 4.2): khi mọi item vòng đầu đã kết thúc, các
-    // item có sai đã lọc > 0 được mở lại đúng một vòng follow → spell.
+    // Vòng làm lại (mục 4.2 + siết vòng làm lại, migration 051,
+    // thiết kế 5.2): khi MỌI item của phiên đã đóng (không còn
+    // pending/in_progress — vòng mở theo "đợt sóng": cả vòng
+    // hiện tại đóng hết mới mở vòng kế), các item có tổng sai
+    // CHƯA LỌC > 0 và chưa qua sạch được mở vòng làm lại
+    // follow → spell. Predicate hợp nhất cho cả vòng đầu
+    // (retry_round 0, retry_passed NULL) và vòng kế (đã trượt
+    // vòng trước): retry_passed IS NOT TRUE và retry_round < 3
+    // (trần 3 vòng). Item 'skipped' (Đã thuộc ở identify)
+    // không bao giờ là ứng viên — giữ như hành vi cũ.
     let retryItemIds: string[] = [];
     if (itemStatus === 'done' || itemStatus === 'skipped') {
       const remainingRes = await client.query(
         `SELECT COUNT(*)::int AS n FROM vocab_session_items
-          WHERE session_id = $1 AND is_retry = false AND status IN ('pending', 'in_progress')`,
+          WHERE session_id = $1 AND status IN ('pending', 'in_progress')`,
         [sessionId]
       );
       if (remainingRes.rows[0].n === 0) {
         const candRes = await client.query(
           `SELECT id FROM vocab_session_items
-            WHERE session_id = $1 AND is_retry = false AND status = 'done' AND wrong_times > 0
+            WHERE session_id = $1 AND status = 'done' AND wrong_total_all > 0
+              AND retry_passed IS NOT TRUE AND retry_round < 3
             ORDER BY position ASC`,
           [sessionId]
         );
@@ -1796,7 +1834,8 @@ export async function submitItemResult(
           retryItemIds = candRes.rows.map((r: any) => r.id);
           await client.query(
             `UPDATE vocab_session_items
-                SET is_retry = true, status = 'pending', stage = 'follow', updated_at = $2
+                SET is_retry = true, status = 'pending', stage = 'follow',
+                    retry_round = retry_round + 1, updated_at = $2
               WHERE id = ANY($1::text[])`,
             [retryItemIds, now]
           );
@@ -1831,6 +1870,10 @@ export async function submitItemResult(
       itemBody.nextDueAt = gradeInfo.nextDueAt;
     }
     if (masteredMarked) itemBody.mastered = true;
+    if (retryPassedNow !== null) {
+      itemBody.retryPassed = retryPassedNow;
+      itemBody.retryRound = retryRoundOut ?? 0;
+    }
 
     const responseBody: any = {
       item: itemBody,

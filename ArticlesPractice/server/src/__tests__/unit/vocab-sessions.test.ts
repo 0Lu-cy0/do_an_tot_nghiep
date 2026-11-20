@@ -16,8 +16,10 @@
  *   duration_ms cộng dồn qua các stage; hạn ôn do FSRS quyết định từ
  *   đợt 4 (đợt 2 là lịch cố định +7/+3/+1 — các kỳ vọng hạn ở đây đã
  *   đổi sang khoảng FSRS đo thật, khai báo ở báo cáo đợt 4),
- *   thuộc tự động sau 3 lần gặp liên tiếp 0 sai, vòng làm lại một
- *   vòng follow → spell cho item có sai, complete còn item → 409.
+ *   thuộc tự động sau 3 lần gặp liên tiếp 0 sai, vòng làm lại
+ *   follow → spell cho item có sai — từ migration 051: ứng viên
+ *   theo tổng sai CHƯA lọc, lặp vòng tới khi spell qua sạch,
+ *   trần 3 vòng — complete còn item → 409.
  * - GET /sessions/:id khôi phục học dở đúng position/stage/wrong_times;
  *   lệch chủ → 404. Ba sổ + learning (mục 3.7/5.3), mastered/enqueue.
  *
@@ -185,6 +187,9 @@ interface FakeItem {
   article_id: string | null;
   self_rating: string | null;
   duration_ms: number;
+  wrong_total_all: number;
+  retry_round: number;
+  retry_passed: boolean | null;
 }
 
 interface FakeArticle {
@@ -489,6 +494,9 @@ function createFakeQuery(state: FakeState) {
         article_id: articleId,
         self_rating: null,
         duration_ms: 0,
+        wrong_total_all: 0,
+        retry_round: 0,
+        retry_passed: null,
       });
       return { rows: [] };
     }
@@ -511,6 +519,21 @@ function createFakeQuery(state: FakeState) {
         (i) => !i.is_retry && (i.status === 'pending' || i.status === 'in_progress')
       ).length;
       return { rows: [{ n }] };
+    }
+    if (/SELECT id FROM vocab_session_items/.test(sql) && /wrong_total_all > 0/.test(sql)) {
+      // Migration 051: ứng viên vòng làm lại hợp nhất (vòng đầu +
+      // vòng kế) — done, tổng sai chưa lọc > 0, chưa qua sạch,
+      // chưa chạm trần 3 vòng.
+      const rows = sessionItems(state, params[0])
+        .filter(
+          (i) =>
+            i.status === 'done' &&
+            i.wrong_total_all > 0 &&
+            i.retry_passed !== true &&
+            i.retry_round < 3
+        )
+        .map((i) => ({ id: i.id }));
+      return { rows };
     }
     if (/SELECT id FROM vocab_session_items/.test(sql) && /wrong_times > 0/.test(sql)) {
       const rows = sessionItems(state, params[0])
@@ -541,13 +564,17 @@ function createFakeQuery(state: FakeState) {
             item.is_retry = true;
             item.status = 'pending';
             item.stage = 'follow';
+            item.retry_round += 1;
           }
         }
         return { rows: [] };
       }
       const item = state.items.get(params[0]);
       if (item) {
-        if (/SET duration_ms = duration_ms/.test(sql)) {
+        if (/SET wrong_total_all = wrong_total_all/.test(sql)) {
+          // Migration 051: cộng tổng sai chưa lọc của item gốc
+          item.wrong_total_all += params[1] as number;
+        } else if (/SET duration_ms = duration_ms/.test(sql)) {
           // Migration 023: cộng dồn thời lượng + lưu self_rating ở identify
           item.duration_ms += params[1] as number;
           if (params[2]) item.self_rating = params[3] as string;
@@ -562,6 +589,10 @@ function createFakeQuery(state: FakeState) {
           item.status = 'done';
           item.grade = params[1];
           item.wrong_times = params[2];
+        } else if (/SET status = 'done', retry_passed = \$2/.test(sql)) {
+          // Migration 051: khép một vòng làm lại — qua sạch hay chưa
+          item.status = 'done';
+          item.retry_passed = params[1] as boolean;
         } else if (/SET status = 'done', updated_at/.test(sql)) {
           item.status = 'done';
         }
@@ -1249,6 +1280,9 @@ describe('POST /api/vocab/sessions — trộn gói', () => {
       article_id: null,
       self_rating: null,
       duration_ms: 0,
+      wrong_total_all: 0,
+      retry_round: 0,
+      retry_passed: null,
     });
     seedCard(state, { word: 'dog', learning_state: 'REVIEWING', reps: 2, due_at: daysFromNow(-1) });
     // 'cat' vừa đến hạn vừa có event chờ: vào gói MỘT lần dạng review, câu gốc đi kèm
@@ -1380,7 +1414,7 @@ describe('POST /api/vocab/sessions — trộn gói', () => {
 // ═══════════════════════════════════════════════════════════════
 
 describe('luồng học một item lookup (chuỗi đầy đủ + vòng làm lại)', () => {
-  it('follow sai không vào hạng nhưng cộng wrong_total; chốt Good ở 1 sai đã lọc → hạn FSRS của thẻ mới; làm lại 1 vòng rồi complete', async () => {
+  it('follow sai không vào hạng nhưng cộng wrong_total; chốt Good ở 1 sai đã lọc → hạn FSRS của thẻ mới; làm lại tới khi sạch (vòng 1 trượt → vòng 2 qua) rồi complete', async () => {
     setSettings({ new_per_day: 1 });
     seedEvent(state, { word: 'simmer', sentence: 'Let it simmer.' });
     const session = await createSessionOk();
@@ -1427,10 +1461,13 @@ describe('luồng học một item lookup (chuỗi đầy đủ + vòng làm l�
     expect(state.logs[0].stability_after).toBeGreaterThan(0);
     expect(state.logs[0].difficulty_after).toBeGreaterThan(0);
 
-    // Có sai đã lọc → mở vòng làm lại đúng 1 vòng follow → spell
+    // Tổng sai chưa lọc = 4 (3 follow + 1 listen) > 0 → mở vòng
+    // làm lại 1 (follow → spell), payload mang retryRound = 1
     expect(r.body.retryItems).toEqual([item.id]);
     const retryView = await call('get', '/sessions/:id', { params: { id: session.id } });
-    expect(retryView.body.items[0]).toMatchObject({ isRetry: true, stage: 'follow', status: 'pending', grade: 3 });
+    expect(retryView.body.items[0]).toMatchObject({
+      isRetry: true, stage: 'follow', status: 'pending', grade: 3, retryRound: 1, retryPassed: null,
+    });
 
     // Chưa xong vòng làm lại → complete bị chặn 409
     const early = await call('post', '/sessions/:id/complete', { params: { id: session.id } });
@@ -1441,14 +1478,133 @@ describe('luồng học một item lookup (chuỗi đầy đủ + vòng làm l�
     expect(r.body.item.stage).toBe('spell');
     r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 2 });
     expect(r.body.item.status).toBe('done');
+    // Vòng 1 spell còn sai → CHƯA qua sạch: mở ngay vòng 2 trong
+    // cùng response (siết vòng làm lại, migration 051)
+    expect(r.body.item.retryPassed).toBe(false);
+    expect(r.body.retryItems).toEqual([item.id]);
     // Vòng làm lại: không đổi hạng/lịch, không thêm log; sai vẫn cộng wrong_total (3+1+2)
     expect(state.logs).toHaveLength(1);
     expect(getCard(state, 'simmer')?.wrong_total).toBe(6);
     expect(sessionItems(state, session.id)[0].grade).toBe(3);
 
+    // Còn vòng làm lại chưa qua → complete vẫn bị chặn 409
+    const stillEarly = await call('post', '/sessions/:id/complete', { params: { id: session.id } });
+    expect(stillEarly.status).toBe(409);
+
+    // Vòng 2: gõ sạch cả follow + spell → qua sạch, không mở vòng nữa
+    r = await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    expect(r.body.item.stage).toBe('spell');
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
+    expect(r.body.item.status).toBe('done');
+    expect(r.body.item.retryPassed).toBe(true);
+    expect(r.body.retryItems).toBeUndefined();
+    expect(getCard(state, 'simmer')?.wrong_total).toBe(6);
+    expect(sessionItems(state, session.id)[0].grade).toBe(3);
+    const passedView = await call('get', '/sessions/:id', { params: { id: session.id } });
+    expect(passedView.body.items[0]).toMatchObject({ retryRound: 2, retryPassed: true });
+
     const done = await call('post', '/sessions/:id/complete', { params: { id: session.id } });
     expect(done.status).toBe(200);
     expect(done.body.session.status).toBe('completed');
+  });
+});
+
+describe('siết vòng làm lại (migration 051)', () => {
+  it('(a) từ CHỈ sai ở follow (đã lọc = 0) vẫn vào vòng làm lại theo tổng sai chưa lọc; (b) spell vòng làm lại 0 sai → qua sạch, không mở vòng nữa', async () => {
+    setSettings({ new_per_day: 1 });
+    seedEvent(state, { word: 'banana' }); // banana: không audio → follow → spell → identify
+    const session = await createSessionOk();
+    expect(session.totalItems).toBe(1);
+    const item = session.items[0];
+    expect(item).toMatchObject({ word: 'banana', kind: 'lookup', stage: 'follow' });
+
+    // follow sai 2: đã lọc giữ 0 (hạng Easy) nhưng tổng chưa lọc = 2
+    let r = await submit(session.id, item.id, { stage: 'follow', wrongTimes: 2 });
+    expect(r.body.item).toMatchObject({ stage: 'spell', wrongTimes: 0 });
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
+    r = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0 });
+    expect(r.body.item).toMatchObject({ status: 'done', grade: 4, gradeLabel: 'Easy' });
+    // Trước 051: sai đã lọc = 0 → KHÔNG có vòng làm lại. Nay ứng
+    // viên tính theo wrong_total_all → mở vòng 1.
+    expect(r.body.retryItems).toEqual([item.id]);
+    expect(sessionItems(state, session.id)[0]).toMatchObject({
+      wrong_times: 0, wrong_total_all: 2, retry_round: 1, retry_passed: null,
+    });
+    const view = await call('get', '/sessions/:id', { params: { id: session.id } });
+    expect(view.body.items[0]).toMatchObject({ retryRound: 1, retryPassed: null });
+
+    // (b) Vòng làm lại gõ sạch → retry_passed = true, không mở vòng kế
+    r = await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    expect(r.body.item.stage).toBe('spell');
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
+    expect(r.body.item).toMatchObject({ status: 'done', retryPassed: true, retryRound: 1 });
+    expect(r.body.retryItems).toBeUndefined();
+    expect(sessionItems(state, session.id)[0]).toMatchObject({ retry_round: 1, retry_passed: true });
+
+    const done = await call('post', '/sessions/:id/complete', { params: { id: session.id } });
+    expect(done.status).toBe(200);
+    expect(done.body.session.status).toBe('completed');
+  });
+
+  it('(c) spell vòng làm lại còn sai → mở vòng 2 rồi vòng 3; (d) chạm trần 3 vòng vẫn sai → phiên kết thúc, retry_passed = false; (e) grade/lịch không đổi vì vòng làm lại', async () => {
+    setSettings({ new_per_day: 1 });
+    seedEvent(state, { word: 'simmer', sentence: 'Let it simmer.' });
+    const session = await createSessionOk();
+    expect(session.totalItems).toBe(1);
+    const item = session.items[0];
+
+    // Chuỗi gốc: listen sai 1 (đã lọc 1 → Good), còn lại sạch
+    await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    await submit(session.id, item.id, { stage: 'listen', wrongTimes: 1 });
+    await submit(session.id, item.id, { stage: 'spell', wrongTimes: 0 });
+    const fin = await submit(session.id, item.id, { stage: 'identify', wrongTimes: 0 });
+    expect(fin.body.item).toMatchObject({ status: 'done', grade: 3, gradeLabel: 'Good' });
+    expect(fin.body.retryItems).toEqual([item.id]);
+    const cardBefore = getCard(state, 'simmer')!;
+    const dueBefore = new Date(cardBefore.due_at as any).getTime();
+    expect(cardBefore.reps).toBe(1);
+    expect(state.logs).toHaveLength(1);
+
+    // Vòng 1: spell sai 2 → trượt, mở vòng 2 ngay trong cùng response
+    let r = await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    expect(r.body.item.stage).toBe('spell');
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 2 });
+    expect(r.body.item).toMatchObject({ status: 'done', retryPassed: false, retryRound: 1 });
+    expect(r.body.retryItems).toEqual([item.id]);
+    let view = await call('get', '/sessions/:id', { params: { id: session.id } });
+    expect(view.body.items[0]).toMatchObject({ retryRound: 2, retryPassed: false, status: 'pending' });
+
+    // Vòng 2: spell sai 1 → trượt, mở vòng 3 (vòng cuối)
+    await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 1 });
+    expect(r.body.item).toMatchObject({ status: 'done', retryPassed: false, retryRound: 2 });
+    expect(r.body.retryItems).toEqual([item.id]);
+    view = await call('get', '/sessions/:id', { params: { id: session.id } });
+    expect(view.body.items[0]).toMatchObject({ retryRound: 3, retryPassed: false, status: 'pending' });
+
+    // Vòng 3: spell vẫn sai → hết trần: KHÔNG mở vòng 4, item đóng hẳn
+    await submit(session.id, item.id, { stage: 'follow', wrongTimes: 0 });
+    r = await submit(session.id, item.id, { stage: 'spell', wrongTimes: 1 });
+    expect(r.body.item).toMatchObject({ status: 'done', retryPassed: false, retryRound: 3 });
+    expect(r.body.retryItems).toBeUndefined();
+    expect(sessionItems(state, session.id)[0]).toMatchObject({
+      retry_round: 3, retry_passed: false, status: 'done',
+    });
+
+    // (d) Phiên kết thúc được dù từ chưa qua sạch
+    const done = await call('post', '/sessions/:id/complete', { params: { id: session.id } });
+    expect(done.status).toBe(200);
+    expect(done.body.session.status).toBe('completed');
+
+    // (e) Grade + lịch FSRS giữ nguyên bất kể kết quả vòng làm lại:
+    // hạng vẫn Good, reps vẫn 1, hạn không nhúc nhích, không thêm log;
+    // wrong_total toàn cục vẫn cộng mọi lần sai ở vòng làm lại (1 + 2 + 1 + 1)
+    expect(sessionItems(state, session.id)[0].grade).toBe(3);
+    const cardAfter = getCard(state, 'simmer')!;
+    expect(cardAfter.reps).toBe(1);
+    expect(new Date(cardAfter.due_at as any).getTime()).toBe(dueBefore);
+    expect(cardAfter.wrong_total).toBe(5);
+    expect(state.logs).toHaveLength(1);
   });
 });
 

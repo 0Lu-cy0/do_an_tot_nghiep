@@ -388,5 +388,16 @@ export async function runMigrations(): Promise<void> {
   const streakSql = readMigration('050_streak.sql');
   await pool.query(streakSql);
 
+  // Migration 051: Siết vòng làm lại Học từ (2026-11-21) —
+  // vocab_session_items cộng wrong_total_all (tổng sai chưa
+  // lọc, căn cứ ứng viên vòng làm lại) + retry_round (vòng
+  // làm lại hiện tại, trần 3) + retry_passed (qua sạch khi
+  // spell vòng làm lại nộp 0 sai); thiết kế
+  // research_notes/vocab-strict-typing mục 5; chỉ cộng cột,
+  // không backfill; idempotent: DO block kiểm tra bảng +
+  // ADD COLUMN IF NOT EXISTS như 023/048
+  const vocabRetryRoundsSql = readMigration('051_vocab_retry_rounds.sql');
+  await pool.query(vocabRetryRoundsSql);
+
   console.log('[DB] Migrations applied');
 }

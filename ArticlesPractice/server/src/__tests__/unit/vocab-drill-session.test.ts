@@ -174,6 +174,9 @@ interface FakeItem {
   article_id: string | null;
   self_rating: string | null;
   duration_ms: number;
+  wrong_total_all: number;
+  retry_round: number;
+  retry_passed: boolean | null;
 }
 
 interface FakeLog {
@@ -437,6 +440,9 @@ function createFakeQuery(state: FakeState) {
           article_id: null,
           self_rating: null,
           duration_ms: 0,
+          wrong_total_all: 0,
+          retry_round: 0,
+          retry_passed: null,
         });
         return { rows: [] };
       }
@@ -457,6 +463,9 @@ function createFakeQuery(state: FakeState) {
         article_id: articleId,
         self_rating: null,
         duration_ms: 0,
+        wrong_total_all: 0,
+        retry_round: 0,
+        retry_passed: null,
       });
       return { rows: [] };
     }
@@ -479,6 +488,21 @@ function createFakeQuery(state: FakeState) {
         (i) => !i.is_retry && (i.status === 'pending' || i.status === 'in_progress')
       ).length;
       return { rows: [{ n }] };
+    }
+    if (/SELECT id FROM vocab_session_items/.test(sql) && /wrong_total_all > 0/.test(sql)) {
+      // Migration 051: ứng viên vòng làm lại hợp nhất (vòng đầu +
+      // vòng kế) — done, tổng sai chưa lọc > 0, chưa qua sạch,
+      // chưa chạm trần 3 vòng.
+      const rows = sessionItems(state, params[0])
+        .filter(
+          (i) =>
+            i.status === 'done' &&
+            i.wrong_total_all > 0 &&
+            i.retry_passed !== true &&
+            i.retry_round < 3
+        )
+        .map((i) => ({ id: i.id }));
+      return { rows };
     }
     if (/SELECT id FROM vocab_session_items/.test(sql) && /wrong_times > 0/.test(sql)) {
       const rows = sessionItems(state, params[0])
@@ -503,13 +527,17 @@ function createFakeQuery(state: FakeState) {
             item.is_retry = true;
             item.status = 'pending';
             item.stage = 'follow';
+            item.retry_round += 1;
           }
         }
         return { rows: [] };
       }
       const item = state.items.get(params[0]);
       if (item) {
-        if (/SET duration_ms = duration_ms/.test(sql)) {
+        if (/SET wrong_total_all = wrong_total_all/.test(sql)) {
+          // Migration 051: cộng tổng sai chưa lọc của item gốc
+          item.wrong_total_all += params[1] as number;
+        } else if (/SET duration_ms = duration_ms/.test(sql)) {
           item.duration_ms += params[1] as number;
           if (params[2]) item.self_rating = params[3] as string;
         } else if (/SET stage = \$2, status = 'in_progress'/.test(sql)) {
@@ -523,6 +551,10 @@ function createFakeQuery(state: FakeState) {
           item.status = 'done';
           item.grade = params[1];
           item.wrong_times = params[2];
+        } else if (/SET status = 'done', retry_passed = \$2/.test(sql)) {
+          // Migration 051: khép một vòng làm lại — qua sạch hay chưa
+          item.status = 'done';
+          item.retry_passed = params[1] as boolean;
         } else if (/SET status = 'done', updated_at/.test(sql)) {
           item.status = 'done';
         }
