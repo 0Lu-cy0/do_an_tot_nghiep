@@ -10,6 +10,12 @@
  * AudioContext) nhưng chạy hook và settings store THẬT để khẳng định
  * luôn cơ chế gác: tắt tiếng phím trong Cài đặt thì Học từ cũng im,
  * đổi skin thì tiếng đổi theo.
+ *
+ * Cập nhật đợt GÕ NGHIÊM KHẮC (2026-11-21): StudyTypingStage đổi
+ * sang engine riêng useVocabTypingEngine và prop engineScope của
+ * engine Practice cũ đã bị gỡ — test bỏ engineScope khi render.
+ * Các khẳng định tiếng phím giữ nguyên vì hợp đồng callback
+ * (onCorrectKey/onWrongKey/onComplete) không đổi.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { act, createElement } from 'react';
@@ -98,7 +104,6 @@ async function renderStage(
       createElement(StudyTypingStage, {
         item: makeItem({ stage }),
         stage,
-        engineScope: `test-sound-${stage}`,
         onWrongKey: spies.onWrongKey,
         onDone: spies.onDone,
       })

@@ -26,6 +26,12 @@ interface TypingWordProps {
    * mới pulse sang --state-correct một lần. Tuỳ chọn: không truyền
    * (mặc định false) thì hành vi caret như cũ. */
   caretDonePulse?: boolean;
+  /** GÕ NGHIÊM KHẮC HỌC TỪ (2026-11-21): ký tự sai đang chớp tại
+   * vị trí con trỏ trong cửa sổ khoá 500 ms (engine riêng của Học
+   * từ không cho ký tự sai vào input nên cần kênh hiển thị riêng).
+   * Tuỳ chọn: không truyền (mặc định undefined) thì render y hệt
+   * hiện tại — trang Practice không truyền prop này. */
+  wrongFlash?: string | null;
   onClick?: (word: string, event: React.MouseEvent) => void;
 }
 
@@ -52,7 +58,7 @@ const WEIGHT_CLASS: Record<TypingDisplayWeight, string> = {
 // Props đều là primitive hoặc object có identity ổn định (word của
 // engine, display đã memo hoá ở TypingArea, DEFAULT_TYPING_DISPLAY là
 // hằng module) nên phép so sánh nông mặc định là đủ và an toàn.
-function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, onClick, display = DEFAULT_TYPING_DISPLAY, pendingOpacity }: TypingWordProps) {
+function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDonePulse, wrongFlash, onClick, display = DEFAULT_TYPING_DISPLAY, pendingOpacity }: TypingWordProps) {
   // Độ rõ ký tự chưa gõ: ưu tiên giá trị hiệu dụng nơi gọi đã
   // bù theo theme; thiếu thì lấy nấc gốc trong display.
   const pendingPct = pendingOpacity ?? display.pendingOpacity;
@@ -104,6 +110,11 @@ function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDone
 
     if (!word.input.length) {
       // No input yet — show full word as pending
+      // GÕ NGHIÊM KHẮC HỌC TỪ: ký tự sai chớp ngay tại con trỏ
+      // (trước cả ký tự chờ đầu tiên) trong cửa sổ khoá.
+      if (wrongFlash) {
+        result.push({ type: 'wrong', text: wrongFlash });
+      }
       // Insert cursor at the beginning if active
       if (isActive) {
         result.push({ type: 'cursor', text: '' });
@@ -168,8 +179,25 @@ function TypingWord({ word, isActive, isDictation, isSegmentCompleted, caretDone
       result.push({ type: 'pending', text: word.word.slice(word.input.length) });
     }
 
+    // GÕ NGHIÊM KHẮC HỌC TỪ: chớp ký tự sai ngay trước con trỏ
+    // (ký tự sai không nằm trong input nên chèn như một run 'wrong'
+    // độc lập tại đúng vị trí đang gõ; style 'wrong' có sẵn lo phần
+    // màu — ở scope .study-typing-stage của Neo nó tự theo luật
+    // dịch tông đã khoá của sân khấu đó).
+    if (wrongFlash) {
+      const flashSeg: CharSegment = { type: 'wrong', text: wrongFlash };
+      const cursorIdx = result.findIndex((s) => s.type === 'cursor');
+      if (cursorIdx >= 0) {
+        result.splice(cursorIdx, 0, flashSeg);
+      } else {
+        const pendingIdx = result.findIndex((s) => s.type === 'pending');
+        if (pendingIdx >= 0) result.splice(pendingIdx, 0, flashSeg);
+        else result.push(flashSeg);
+      }
+    }
+
     return result;
-  }, [word.input, word.word, isActive, isSegmentCompleted]);
+  }, [word.input, word.word, isActive, isSegmentCompleted, wrongFlash]);
 
   // Micro-feedback caret (mục 4.5, Da-3) — CHỈ lớp trình bày, suy từ
   // segments đã tính ở trên, không đổi logic gõ/chấm: từ active vừa có

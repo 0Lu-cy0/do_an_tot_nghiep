@@ -271,6 +271,11 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
   const totalWrongLive =
     sortedItems.reduce((sum, i) => sum + i.wrongTimes, 0) + (current ? stageWrong : 0);
   const summary = useMemo(() => sessionSummary(sortedItems), [sortedItems]);
+  // Kết quả vòng làm lại (gõ nghiêm khắc 2026-11-21): suy thuần từ
+  // cờ retryPassed server chốt trên từng item — qua sạch / còn sai
+  // sau trần vòng. Không item nào có cờ thì màn tổng kết giữ nguyên.
+  const retryPassedCount = sortedItems.filter((i) => i.retryPassed === true).length;
+  const retryFailedCount = sortedItems.filter((i) => i.retryPassed === false).length;
   const gradeCounts = useMemo(() => {
     const counts = new Map<number, number>();
     for (const i of sortedItems) {
@@ -460,6 +465,19 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
               <p className="mt-4 text-sm text-amber-200/90">
                 Từ sai nhiều nhất: <strong>{summary.worstWord.word}</strong> ({summary.worstWord.wrongTimes} lần) —
                 nó đã vào sổ Từ hay sai để được ưu tiên ôn lại.
+              </p>
+            )}
+
+            {retryPassedCount + retryFailedCount > 0 && (
+              <p className="mt-4 text-sm text-white/70">
+                Vòng gặp lại: <strong>{retryPassedCount} từ</strong> đã gõ sạch
+                {retryFailedCount > 0 && (
+                  <>
+                    ; <strong>{retryFailedCount} từ</strong> vẫn còn sai sau các vòng gặp lại
+                    và đã ở lại sổ Từ hay sai để ôn tiếp
+                  </>
+                )}
+                .
               </p>
             )}
 
@@ -662,8 +680,9 @@ export default function StudySession({ sessionId }: { sessionId: string }) {
 
             {current?.isRetry && (
               <p className="mb-4 rounded-xl border border-amber-400/25 bg-amber-500/[0.08] px-4 py-3 text-sm text-amber-100/90">
-                Vòng gặp lại: các từ từng sai trong phiên được luyện thêm một lượt để nhớ lâu
-                hơn. Lượt này không tính lại hạng và không đổi lịch ôn đã chốt.
+                Vòng gặp lại{current.retryRound ? ` — vòng ${current.retryRound}` : ''}: các từ
+                từng sai trong phiên được luyện thêm một lượt để nhớ lâu hơn. Lượt này không
+                tính lại hạng và không đổi lịch ôn đã chốt.
               </p>
             )}
 

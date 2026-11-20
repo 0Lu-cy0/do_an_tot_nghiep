@@ -1,35 +1,38 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useTypingEngine } from '../../hooks/useTypingEngine';
+import { useCallback, useEffect, useRef } from 'react';
+import { useVocabTypingEngine } from '../../hooks/useVocabTypingEngine';
 import { useKeyboardSound } from '../../hooks/useKeyboardSound';
 import { DEFAULT_TYPING_DISPLAY, useSettings } from '../../hooks/useSettings';
 import { effectivePendingOpacity } from '../../lib/typingDisplayColors';
 import { tuneWordAudio } from '../../utils/wordAudio';
 import TypingWord from '../TypingWord';
-import type { Segment } from '../../types';
 import type { VocabSessionItem } from '../../services/vocab';
 
 /**
- * Một dạng bài GÕ của phiên học (follow / listen / spell) — tái dùng
- * nguyên engine gõ của trang Practice (useTypingEngine) với một
- * Segment giả chứa đúng một từ (thiết kế mục 4.3). Số lần sai của
- * stage = số lần callback onWrongKey bắn ra, do store đếm; engine
- * không bị sửa một dòng nào.
+ * Một dạng bài GÕ của phiên học (follow / listen / spell) — từ đợt
+ * GÕ NGHIÊM KHẮC (2026-11-21) dùng engine riêng của Học từ
+ * (useVocabTypingEngine): ký tự sai KHÔNG vào input, khoá nhập
+ * 500 ms, từ chỉ hoàn thành khi gõ khớp toàn bộ. Engine khoan dung
+ * của trang Practice (useTypingEngine) không còn được mượn ở đây
+ * và không bị sửa — Practice giữ hành vi riêng của nó. Số lần sai
+ * của stage = số lần callback onWrongKey bắn ra, do store đếm.
  *
  * - follow: hiện từ mẫu + phiên âm + nghĩa; tự phát audio một lần.
  * - listen: ẩn mặt chữ (chế độ dictation của TypingWord), phát audio,
  *   nút nghe lại không giới hạn.
  * - spell: chỉ hiện nghĩa Việt + câu ví dụ đã che từ đích; gõ lại từ.
  *
- * Âm thanh phím nối ĐÚNG khuôn PracticePage (cùng hook
- * useKeyboardSound, cùng settings): onCorrectKey → tiếng click theo
- * skin, onWrongKey → beep lỗi (vẫn gọi tiếp prop onWrongKey để store
- * đếm số lần sai như cũ), engine onComplete → chime hoàn thành.
- * Trước đây stage này không nối hook nên gõ ở Học từ im lặng hoàn
- * toàn dù Cài đặt đang bật tiếng phím (user báo 2026-10-28).
+ * Âm thanh nối ĐÚNG khuôn PracticePage (cùng hook useKeyboardSound,
+ * cùng settings): onCorrectKey → tiếng click theo skin, onWrongKey
+ * → beep lỗi (vẫn gọi tiếp prop onWrongKey để store đếm số lần sai
+ * như cũ) + PHÁT LẠI phát âm của từ (bỏ qua nếu audio đang phát,
+ * chống dội), engine onComplete → chime hoàn thành. Trước đây stage
+ * này không nối hook nên gõ ở Học từ im lặng hoàn toàn dù Cài đặt
+ * đang bật tiếng phím (user báo 2026-10-28).
  *
  * Component được parent remount bằng key (item + stage + vòng làm
- * lại) nên mỗi stage là một engine mới tinh, kho lưu tiến độ riêng
- * theo engineScope để không va chạm tiến độ bài luyện thật.
+ * lại) nên mỗi stage là một engine mới tinh. Hook mới không lưu
+ * tiến độ localStorage như engine cũ — vị trí phiên do server giữ,
+ * không còn kho tiến độ vocab riêng nào để va chạm.
  */
 
 export type TypingStageKind = 'follow' | 'listen' | 'spell';
@@ -37,8 +40,6 @@ export type TypingStageKind = 'follow' | 'listen' | 'spell';
 interface StudyTypingStageProps {
   item: VocabSessionItem;
   stage: TypingStageKind;
-  /** articleId riêng cho engine (kho tiến độ localStorage của engine). */
-  engineScope: string;
   onWrongKey: () => void;
   onDone: () => void;
 }
@@ -70,7 +71,6 @@ export function maskTargetWord(sentence: string, item: VocabSessionItem): string
 export default function StudyTypingStage({
   item,
   stage,
-  engineScope,
   onWrongKey,
   onDone,
 }: StudyTypingStageProps) {
@@ -89,47 +89,6 @@ export default function StudyTypingStage({
   const { settings } = useSettings();
   const pendingOpacity = effectivePendingOpacity(DEFAULT_TYPING_DISPLAY, settings.theme);
 
-  const segments = useMemo<Segment[]>(
-    () => [
-      {
-        id: `vocab-${item.id}-${stage}`,
-        text: item.word,
-        translation: firstMeaningVi(item) ?? '',
-        startTime: 0,
-        endTime: 0,
-        words: [],
-      },
-    ],
-    [item, stage]
-  );
-
-  const handleDone = useCallback(() => {
-    if (doneRef.current) return;
-    doneRef.current = true;
-    // Chime ở onComplete của engine — tương ứng chime hoàn thành bài
-    // ở PracticePage (PracticePage phát trong onComplete của nó).
-    playCompleteChime();
-    onDone();
-  }, [onDone, playCompleteChime]);
-
-  // Sai một phím: beep lỗi NHƯ PracticePage + vẫn báo parent đếm lỗi.
-  const handleWrongKey = useCallback(() => {
-    playBeep();
-    onWrongKey();
-  }, [playBeep, onWrongKey]);
-
-  const engine = useTypingEngine({
-    segments,
-    articleId: engineScope,
-    punctuationMode: false,
-    onComplete: handleDone,
-    onCorrectKey: playKeySound,
-    onWrongKey: handleWrongKey,
-    // KEY-SOUND-GAPS: Backspace + Space/dấu phẩy ở input rỗng cũng
-    // có tiếng click phím như trang Practice (chung engine).
-    onNeutralKey: playKeySound,
-  });
-
   const playAudio = useCallback(() => {
     if (!audioUrl) return;
     if (!audioRef.current || audioRef.current.src !== audioUrl) {
@@ -142,6 +101,42 @@ export default function StudyTypingStage({
     });
   }, [audioUrl]);
 
+  // Gõ sai: phát lại phát âm của từ để người học nghe lại mà sửa —
+  // NHƯNG bỏ qua nếu audio đang phát dở (phát lại phát âm liên tiếp
+  // theo từng phím sai sẽ dội chồng lên nhau nghe rất rối).
+  const replayPronunciation = useCallback(() => {
+    const el = audioRef.current;
+    if (el && !el.paused && !el.ended) return;
+    playAudio();
+  }, [playAudio]);
+
+  const handleDone = useCallback(() => {
+    if (doneRef.current) return;
+    doneRef.current = true;
+    // Chime ở onComplete của engine — tương ứng chime hoàn thành bài
+    // ở PracticePage (PracticePage phát trong onComplete của nó).
+    playCompleteChime();
+    onDone();
+  }, [onDone, playCompleteChime]);
+
+  // Sai một phím: beep lỗi NHƯ PracticePage + phát lại phát âm +
+  // vẫn báo parent đếm lỗi.
+  const handleWrongKey = useCallback(() => {
+    playBeep();
+    replayPronunciation();
+    onWrongKey();
+  }, [playBeep, replayPronunciation, onWrongKey]);
+
+  const engine = useVocabTypingEngine({
+    target: item.word,
+    onComplete: handleDone,
+    onCorrectKey: playKeySound,
+    onWrongKey: handleWrongKey,
+    // KEY-SOUND-GAPS: Backspace + Space no-op cũng có tiếng click
+    // phím như khuôn cũ của stage này.
+    onNeutralKey: playKeySound,
+  });
+
   // follow + listen: tự phát audio một lần khi stage bắt đầu.
   useEffect(() => {
     if (stage === 'follow' || stage === 'listen') playAudio();
@@ -153,10 +148,10 @@ export default function StudyTypingStage({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item.id, stage]);
 
-  const parsedWords = engine.segments[0]?.words ?? [];
   const isDictation = stage !== 'follow';
   const meaningVi = firstMeaningVi(item);
   const example = firstExample(item);
+  const active = !engine.isComplete;
 
   return (
     <div className="study-typing-stage">
@@ -208,17 +203,18 @@ export default function StudyTypingStage({
         aria-label={isDictation ? 'Gõ từ tiếng Anh' : `Gõ từ ${item.word}`}
       >
         <div className="leading-[2.2] tracking-wide text-white/90" style={{ fontSize: '2rem' }}>
-          {parsedWords.map((w, wi) => {
-            const active = engine.segmentIndex === 0 && engine.wordIndex === wi && !engine.isEnd;
-            return (
-              <span key={w.id} className="relative inline-block">
-                <TypingWord word={w} isActive={active} isDictation={isDictation} pendingOpacity={pendingOpacity} />
-                {active && w.type === 'word' && (
-                  <span className="absolute -bottom-0.5 left-0 h-[2px] w-full rounded-full bg-emerald-500/40" />
-                )}
-              </span>
-            );
-          })}
+          <span className="relative inline-block">
+            <TypingWord
+              word={engine.word}
+              isActive={active}
+              isDictation={isDictation}
+              pendingOpacity={pendingOpacity}
+              wrongFlash={engine.wrongFlash}
+            />
+            {active && (
+              <span className="absolute -bottom-0.5 left-0 h-[2px] w-full rounded-full bg-emerald-500/40" />
+            )}
+          </span>
         </div>
       </div>
 

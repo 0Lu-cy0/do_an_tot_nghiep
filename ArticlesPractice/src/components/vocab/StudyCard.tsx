@@ -7,9 +7,9 @@ import type { SelfRating, VocabSessionItem } from '../../services/vocab';
 /**
  * Thẻ học của MỘT từ trong phiên: khung hiển thị (nhãn dạng bài +
  * nguồn từ) và điều phối theo item.stage hiện tại do server giữ —
- * ba stage gõ qua StudyTypingStage (engine Practice), stage tự kiểm
- * tra qua StudyIdentifyStage. Parent remount bằng key nên state của
- * từng stage luôn mới.
+ * ba stage gõ qua StudyTypingStage (engine gõ nghiêm khắc riêng
+ * của Học từ), stage tự kiểm tra qua StudyIdentifyStage. Parent
+ * remount bằng key nên state của từng stage luôn mới.
  */
 
 export const STAGE_LABELS: Record<string, string> = {
@@ -55,7 +55,7 @@ export default function StudyCard({
         <WordCefrBadge level={item.card?.cefr_level} suggested={item.card?.cefr_suggested} size="md" />
         {item.isRetry && (
           <span className="rounded-full border border-amber-400/40 bg-amber-500/15 px-3 py-1 text-xs font-semibold text-amber-200">
-            Vòng gặp lại
+            Vòng gặp lại{item.retryRound ? ` — vòng ${item.retryRound}` : ''}
           </span>
         )}
       </div>
@@ -72,7 +72,6 @@ export default function StudyCard({
         <StudyTypingStage
           item={item}
           stage={item.stage}
-          engineScope={`vocab-${sessionId}-${item.id}-${item.stage}${item.isRetry ? '-retry' : ''}`}
           onWrongKey={onWrongKey}
           onDone={onTypingDone}
         />

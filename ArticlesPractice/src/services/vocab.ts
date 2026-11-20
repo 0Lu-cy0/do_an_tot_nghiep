@@ -182,6 +182,12 @@ export interface VocabSessionItem {
   stages: StudyStageName[];
   status: VocabItemStatus;
   isRetry: boolean;
+  /** Vòng làm lại hiện tại của item (server trả; vắng mặt/0 = chưa
+   * vào vòng làm lại). */
+  retryRound?: number;
+  /** Kết quả vòng làm lại (server trả): true = đã gõ sạch ở vòng
+   * làm lại, false = hết trần vòng vẫn còn sai, null = chưa chốt. */
+  retryPassed?: boolean | null;
   wrongTimes: number;
   durationMs: number;
   grade: number | null;
