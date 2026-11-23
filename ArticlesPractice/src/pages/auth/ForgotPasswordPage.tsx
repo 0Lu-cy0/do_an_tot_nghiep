@@ -63,6 +63,9 @@ export default function ForgotPasswordPage() {
             </svg>
           </div>
           <p className="text-white/70 text-sm">{message}</p>
+          <p className="text-white/65 text-xs">
+            Kiểm tra hộp thư đến — nếu không thấy, xem thêm mục Thư rác (Spam) hoặc Quảng cáo (Promotions). Liên kết chỉ có hiệu lực trong 30 phút.
+          </p>
           <Link
             to="/login"
             className={`inline-block px-6 py-3 rounded-xl font-semibold ${primaryButtonClassName}`}

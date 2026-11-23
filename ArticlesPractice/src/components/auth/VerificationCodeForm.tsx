@@ -147,6 +147,10 @@ export default function VerificationCodeForm({
               : 'Gửi lại mã'}
         </button>
       </div>
+
+      <p className="text-center text-xs text-white/65">
+        Không thấy thư trong hộp thư đến? Kiểm tra thêm mục Thư rác (Spam) hoặc Quảng cáo (Promotions) — thư được gửi từ Articles Practice.
+      </p>
     </form>
   );
 }
